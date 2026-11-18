@@ -1,0 +1,66 @@
+[package]
+name = "y-plore"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+# `cargo run -p y-plore` runs the app, not one of the samples below.
+default-run = "y-plore"
+
+# The app is `src/main.rs`. The spikes of docs/design/file-explorer.md
+# ("Spikes") are kept in `samples/` as the reference to port from, and are
+# removed when no longer needed (the branch is rebased). Each one is a binary
+# rather than an example because embed-resource links the manifest into
+# binaries only, and they need it (common controls v6, per-monitor DPI). Run
+# one with `cargo run -p y-plore --release --bin <name>`.
+
+[[bin]]
+name = "s1-bench"
+path = "samples/s1-bench.rs"
+
+[[bin]]
+name = "s1-list"
+path = "samples/s1-list.rs"
+
+[[bin]]
+name = "s2-tabs"
+path = "samples/s2-tabs/main.rs"
+
+[[bin]]
+name = "s3-dark"
+path = "samples/s3-dark/main.rs"
+
+[[bin]]
+name = "s4-fileops"
+path = "samples/s4-fileops.rs"
+
+[[bin]]
+name = "s5-shellmenu"
+path = "samples/s5-shellmenu.rs"
+
+[[bin]]
+name = "s6-wsl"
+path = "samples/s6-wsl.rs"
+
+[[bin]]
+name = "s7-git"
+path = "samples/s7-git.rs"
+
+[[bin]]
+name = "s8-nav"
+path = "samples/s8-nav/main.rs"
+
+[[bin]]
+name = "s9-columns"
+path = "samples/s9-columns.rs"
+
+[[bin]]
+name = "s10-popmenu"
+path = "samples/s10-popmenu.rs"
+
+[dependencies]
+y-core.workspace = true
+windows.workspace = true
+git2 = { version = "0.21.0", default-features = false }
+
+[build-dependencies]
+y-core = { path = "../core", default-features = false, features = ["build"] }

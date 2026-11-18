@@ -1,0 +1,41 @@
+// Resource script: compiled by build.rs through `y_core::build::embed_resources`.
+// Linked into every executable of the crate (the spikes included), which is
+// what gives them common controls v6 and per-monitor DPI awareness.
+//
+// No icon yet: `y_core::resources` falls back to the system one.
+
+/////////////////////////////////////////////////////////////////////////////
+// Application manifest (1 = CREATEPROCESS_MANIFEST_RESOURCE_ID, 24 = RT_MANIFEST)
+
+1 24 "y-plore.exe.manifest"
+
+/////////////////////////////////////////////////////////////////////////////
+// Version information
+
+1 VERSIONINFO
+ FILEVERSION    @VERSION_COMMAS@
+ PRODUCTVERSION @VERSION_COMMAS@
+ FILEFLAGSMASK  0x3fL
+ FILEFLAGS      0x0L
+ FILEOS         0x40004L   // VOS_NT_WINDOWS32
+ FILETYPE       0x1L       // VFT_APP
+ FILESUBTYPE    0x0L
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904b0"   // US English, Unicode
+        BEGIN
+            VALUE "CompanyName",      "ypo-lite"
+            VALUE "FileDescription",  "y-plore"
+            VALUE "FileVersion",      "@VERSION@"
+            VALUE "InternalName",     "y-plore"
+            VALUE "LegalCopyright",   "Copyright (C) 2026"
+            VALUE "ProductName",      "y-plore"
+            VALUE "ProductVersion",   "@VERSION@"
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x409, 1200
+    END
+END
