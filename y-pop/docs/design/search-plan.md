@@ -149,7 +149,7 @@ Pure Rust, no Win32, fully unit-tested. Spec §2.6, §2.8, §2.12.
 
 - **Score bands**, so the spec's order holds whatever the lengths: prefix
   850–900 > word-start prefix 700–750 > acronym 550–600 > substring 400–450 >
-  scattered 1–300 (a shorter text wins inside a band). Table in `matcher.rs`.
+  scattered 1–300 (a shorter text wins inside a band). Table in `matcher.rs` (now `core/src/matcher.rs`, shared with y-plore's quick jump; y-pop re-exports it).
 - **Folding is one char to one char** (`ß`→`s`, `æ`→`a`, `œ`→`o`), so match
   positions in the folded text are positions in the displayed name.
 - **A query is split into words; each must match** some field (`work rem`),

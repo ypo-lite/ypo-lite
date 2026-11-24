@@ -17,7 +17,7 @@ use windows::Win32::UI::Controls::{
     NMITEMACTIVATE, NMLISTVIEW, NMLVKEYDOWN,
 };
 use windows::Win32::UI::Input::KeyboardAndMouse::{SetFocus, VK_BACK, VK_F5, VK_F6, VK_F7, VK_F9};
-use windows::Win32::UI::WindowsAndMessaging::{SetWindowTextW, WM_APP};
+use windows::Win32::UI::WindowsAndMessaging::SetWindowTextW;
 use windows::core::{PCWSTR, Result};
 
 use crate::icons::system_image_list_small;
@@ -26,8 +26,7 @@ use crate::listing::{Collation, Listing, Method, SortKey};
 use crate::metrics::{memory, trim};
 use crate::ui::{COLUMN_MODIFIED, COLUMN_SIZE, FileList, wide};
 
-/// What the lister posts to the window holding a [`Browser`].
-pub const WM_LISTED: u32 = WM_APP + 1;
+pub use crate::lister::WM_LISTED;
 
 pub struct Browser {
     pub list: FileList,
@@ -129,6 +128,7 @@ impl Browser {
                 error,
                 icon_types,
                 icon_file_lookups,
+                ..
             } => {
                 let started = Instant::now();
                 self.listing.sort(self.sort.0, self.sort.1, self.collation);
@@ -260,7 +260,9 @@ impl Browser {
             return Some(LRESULT(FileList::on_find_item(lparam, &self.listing)));
         }
         match header.code {
-            LVN_GETDISPINFOW => self.list.on_dispinfo(lparam, &self.listing),
+            LVN_GETDISPINFOW => self
+                .list
+                .on_dispinfo(lparam, &self.listing, |_, _, entry| entry.icon.max(0)),
             LVN_COLUMNCLICK => {
                 // SAFETY: the structure that goes with this code.
                 let column = unsafe { &*(lparam.0 as *const NMLISTVIEW) }.iSubItem;

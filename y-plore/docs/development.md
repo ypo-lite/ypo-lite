@@ -1,0 +1,97 @@
+# y-plore — development notes
+
+For whoever works on the code (the design is in
+[`docs/design/file-explorer.md`](../../docs/design/file-explorer.md), what is
+being built in [`design/phase-1-plan.md`](design/phase-1-plan.md), what the
+spikes found in [`spikes.md`](spikes.md)).
+
+## Running it
+
+```sh
+cargo run -p y-plore                      # the app, on your profile folder
+cargo run -p y-plore -- C:\Windows        # on a given folder
+cargo run -p y-plore -- C:\Windows --stats  # --stats: a process of its own, even if one runs
+cargo run -p y-plore --bin s8-nav         # a spike (see samples/)
+cargo test -p y-plore                     # the library's and the app's tests
+```
+
+`--stats` puts the process's memory at the end of the status line and writes
+`y-plore.log` next to the executable: the dark-mode exports found or not, the
+window shown and the first rows after the start of `main`, every listing (entries,
+time to the first rows, to read, to sort, to show everything), and the memory
+after each one. **F9** trims the working set and logs what the process holds
+then: that, not the figure at start, is what the process needs. Without the
+switch nothing of this runs.
+
+## Layout of the crate
+
+The library (`src/lib.rs`) holds what has no window and what the spikes share;
+the app (`src/main.rs` and `src/ui/`) is the window. `samples/` has the
+spikes, which will be removed (the library still re-exports its modules under
+their old short names, `y_plore::lister`, `y_plore::ui`, …, for them).
+
+| Where | What |
+| --- | --- |
+| `model/` | A tab without any window handle (`mod.rs`: location, history, up, sort, the path helpers); `tabs.rs`, the window's list of tabs and the text a tab travels to another window as; `names.rs`, what a new name may be; `gobox.rs`, the go-to box's state machine (text in, text out, no window, no disk); `complete.rs`, its helpers. Unit tested. |
+| `listing/` | `mod.rs`: one folder's entries in a compact store, natural sort, hidden filter, type-ahead, and the type-to-filter (slice 10: `set_filter` keeps the unfiltered order beside the shown one, so typing never sorts; the filter is a view of the sort, tested); `lister.rs`: reads a folder on its own thread (one per request) and posts batches; `icons.rs`: icons by extension. |
+| `controls/` | `list.rs`: the virtual list control and formatting; `dark.rs`: dark mode for controls (uxtheme). |
+| `metrics.rs` | The process's memory figures. |
+| `settings/` | The user's settings, `y-plore.xml` (see `docs/design/phase-3-plan.md`): `mod.rs` reading the file (severity split, tested); `favourites.rs` `<favourites>` (their keys, `Alt+1…9` by default) and the two edits the app makes to the file as text, one `<folder/>` line added or removed, everything else untouched (tested). A file that cannot be parsed is never edited. |
+| `state/` | The app's own state, `y-plore-state.txt` next to the `y-plore.xml` in use (phase 4, D7): `mod.rs` what it holds (the session: windows, their place and tabs, the windows closed in it, the shelf; the previous sessions), its text format and what a start opens, tested; `history.rs` how many sessions and closed windows are kept and how the menu names them, tested; `recent.rs` the recent folders (for quick jump), tested; `shelf.rs` the shelf's operations (put, take off, move, merge; one list for the process), tested; `store.rs` reading it at start and the thread that writes it (debounced, atomically). New things kept across starts (folder looks) go here. |
+| `shell/` | File operations (`fileops`), clipboard (`clipfiles`), drag and drop (`dragdrop`: the list's drop target, and `RoutedTarget`, which asks the window, for the strip), folder watcher (`watch`), the popup menu (`popmenu`), the shell menu in a helper process (`menuhost`, `shellmenu`). |
+| `places/` | What the sidebar lists (phase 4, D2): `mod.rs` the sections (Favourites; This PC: home, Desktop, Documents, Downloads, the drives; WSL; Shelf) made from what `gather` read on a worker, tested (each favourite and each shelf folder is checked to be a folder, with the drives' time limit: `probe`); `drives.rs` the drives, each read on a thread of its own with a time limit (label, file system, free and total space; one that does not answer is greyed). The Shelf section comes last, empty it is not shown. |
+| `tree/` | The sidebar's folder tree (phase 4, slice 15, D13; `docs/design/folder-tree.md`): `cache.rs` the folder cache, one per process (slots with their parent and name, no path stored; what each window holds, the sweep, the 256 KB of unused listings, tested); `mod.rs` the tree: a tab's part is `TabTree` (the folders opened by hand, the deepest only, each with its root; a folded folder of the way), on the tab's `Entry`; a window's `Tree` makes its rows of the cache, the current folder and the shown tab's part (`rebuild`, which also returns what to list: an open folder that comes to be shown), `toggle` and `failed` change the tab's part. The folders on the way to the current one are listed too; with `<sidebar tree-reveal="path">` (`tree-network` for a share, a network drive or WSL) one not opened by hand is not read and shows the way and a "… more folders" row (a ghost), as does one that could not be listed. A big folder, more subfolders than `<sidebar tree-max-folders>`, shows only the ones gone into and an "N more folders" row; the listing is `complete::subfolders_limited`, which leaves out the dot folders with `<sidebar tree-dot-folders="hide">`, the default. The sidebar tells the cache what every tab of its window refers to (`keep_tabs`, `tab_slots`). `<session tree="yes">` writes the open folders in the state file. Freshness (design §4): a folder the user opens is listed; one that comes to be shown again (`recheck`: another tab, the window activated) shows from the cache and a worker asks only its last-write time (`complete::probe`, `Ask::Check`, `after_probe`; FAT is listed instead); the list and the go-to box give the cache what they read; F5 lists what the tree shows, then verifies the rest of the cache (`to_verify`), dropping what is gone. No window, no disk, tested. The sidebar paints it and starts the listings. |
+| `look/` | A folder's own look (phase 4, D11): `mod.rs` the 24 glyphs and 8 colours by name, `Look` (an icon: the folder's, a glyph or a file's, and a tint), `Looks` (the folders that have one, kept in the state file as `look` lines), and the two texts (`icon`, `color`) a look is written and read as, in `y-plore.xml` and in the state file; no window, no disk, tested. |
+| `quickjump/` | Quick jump (phase 4, slice 9): `mod.rs` the items (a tab, a favourite, the shelf, a recent folder, a drive, something to bring back), their order and tags, the removal of a folder that is in several sources, the ranking with `y_core::matcher` (a word matches the name or the path), and the `<quick-jump>` settings (`Sources`, `QuickJump`); no window, no disk, tested. The box is the go-to box in a second mode (`ui/navbar`: `open_jump`, `take_choice`, `WM_NAV_JUMP`), its rows are `ui/popup.rs` rows with a glyph, a tag, a dimmed path and the matched letters; `ui/app/jump.rs` gathers the items (`quick_jump_items`) and acts on the choice (`on_jump_chosen`, `WM_SWITCH_TAB` for a tab of another window). |
+| `vcs/` | From the spikes: git status (phase 6, not used yet) and WSL (the sidebar lists the distributions from the registry; phase 7 for the rest). |
+| `ui/app.rs`, `ui/app/` | Owns the pieces and routes the window's messages; the events of the bar and the list come back to the model here. One `App` per window. `app.rs` holds the struct, navigation, layout, status line, painting and the router; `app/` the rest of `impl App` by feature: `tabs.rs`, `drag.rs` (outside the list), `list.rs` (the list, file operations, context menu, watcher, filter), `side.rs` (the sidebar and its menus, drive overlay, looks, shelf, favourites), `jump.rs` (quick jump). |
+| `ui/toplevel.rs` | The windows of the process: opening one (or one of the last session, where it was), the list of them (the process ends with the last), telling ours apart (the window class). The list is the session: each `App` reports what it holds (`session_changed`, called from `sync_strip`, the end of a listing, a move or resize, `WM_DESTROY`) and the state goes to the writer; it also keeps the closed windows and the previous sessions that `tabmenu.rs` (the chevron's menu) offers, and the **shelf** (one list for the process: `shelve`, `unshelve`, `reorder_shelf`; saved with the session, a previous session's shelf is merged in when it is brought back). |
+| `ui/settings_watch.rs` | `y-plore.xml` read again when it changes (phase 4, slice 6): a thread waits on its folder, parses a changed file and posts it to the most recently active window, which hands it to every window (`toplevel::settings_read`, `WM_SETTINGS_APPLY`); what is the process's (the favourites in the sidebar, their keys) is set by `apply_process_wide`. A malformed file changes nothing and is said. |
+| `ui/instance.rs` | One process (phase 4, D8): a second start finds a running y-plore of the same executable, hands it the folder as `WM_COPYDATA` and exits; where it opens (`<instance open>`, `where_to`, tested). `--stats` and `--config` keep a process of their own. |
+| `ui/sidebar/` | The docked pane with two views (Places, Folders: a header with their names), painted on the main window (no child); the Folders view paints `tree/` rows with indentation and an expander, lists folders on a worker (`WM_TREE_LISTED`) and reveals the current folder: `layout.rs` its geometry (width limits, rows, edge, scrolling by rows; tested), `mod.rs` painting, mouse, keyboard, drops (files on an entry, folders on the shelf's zone, a shelf entry dragged to reorder). The places are read once per process and shared by every window (`refresh`, `WM_PLACES`); each window keeps its small state and a back buffer one row high, reused for every row. While it has the keyboard the main window holds the focus. |
+| `ui/lookpicker.rs` | The picker of a folder's look (phase 4, slice 8): a popup with a grid of glyphs, a row of colours and a *Default look* button, painted with the GDI painter; each click is applied at once (the owner gets `WM_LOOK_CHOSEN`), Esc/Enter/deactivation closes it. The geometry is pure and tested. The registry of `toplevel.rs` answers `look_for(folder)` (a favourite's look from `y-plore.xml` first), and `WM_LOOKS` tells every window to repaint its tabs and sidebar. |
+| `ui/drivetip.rs` | The overlay of a hovered drive (phase 4, slice 13, D15): a click-through popup beside the sidebar's row with the name, the file system and kind, a bar of the space used and "120 GB free of 476 GB", shown by a timer after the pointer (or the keyboard mark) rests on a drive; the figures are those the places worker read (`Drive.free`, `.total`, `.fs`), nothing is read on hover. |
+| `ui/frame/` | The custom frame: `mod.rs` the strip (tabs, `+`, caption buttons), `WM_NCCALCSIZE`/`WM_NCHITTEST`, system menu; `layout.rs` the pure layout and hit-testing, tested; `carry.rs` a tab dragged out of the strip (the floating copy, the strip under the pointer, `WM_COPYDATA`). |
+| `ui/navbar/` | `mod.rs` the bar (buttons, breadcrumb with its middle and right clicks (slice 12; the menu is `crumb_menu` in `ui/app/side.rs`), the go-to box, quick jump as its second mode, the filter box at the right: a second edit with its own subclass, `Ctrl+F`); `crumbs.rs` the breadcrumb's layout (tested); `shortcut.rs` the window-wide keys; `worker.rs` the threads that list subfolders and check a path. |
+| `ui/popup.rs`, `ui/view.rs`, `ui/statusbar.rs`, `ui/paint.rs`, `ui/stats.rs` | The suggestions under the bar; the list of the folder; our own status bar; the GDI painter; `--stats`. |
+
+Code that another app of the suite could use (`controls/dark.rs`, `ui/paint.rs`,
+the popup menu) is noted for `y-core` but stays here until a second app needs it.
+
+## Rules this code lives by
+
+* **The UI thread never touches the disk.** Folders are read on worker threads
+  that post their results; the check that a typed path is a folder runs on one;
+  nothing on the UI thread calls `is_dir`, `metadata` or reads a directory. The
+  one exception is `ShellExecute`, when a file is opened. The configuration
+  and the state file are read once in `main`, before any window; the state
+  file is written by its own thread.
+* **State behind the window procedure**, as in the other apps: a boxed handler
+  in `GWLP_USERDATA`. A modal loop inside a handler (a menu, a drag) re-enters
+  it. A handler that starts one must do it through `y_core::window::defer`,
+  which runs the work after the handler has returned (`window::nesting()` says
+  how deep a call is).
+* **A newer request cancels an older one** by generation number; results of an
+  older generation that are still in the queue are ignored by whoever receives
+  them.
+* **Messages private to the app** are `WM_APP + n`, all of them in
+  `src/msgs.rs` with what their `wParam` and `lParam` carry: a new one takes
+  the next free number there (the module that uses it re-exports it). A
+  `Box<T>` in `lParam` goes through `y_core::window::post_box` and comes back
+  with `take_box`.
+* **Memory targets** (under ~10 MB private working set for one window and one
+  tab; first rows under 100 ms; a 100 000-entry folder in a few hundred
+  milliseconds) are checked with `--stats`, not by eye.
+
+## To do in the cleaning and optimizing phase
+
+* **OLE on the UI thread** (since drag and drop): `OleInitialize` is COM plus
+  what drag and drop and the clipboard need; check its cost with `--no-com`
+  (which now skips OLE and so the drop target) when the COM review is done.
+* **COM on the UI thread.** The app initializes COM (single-threaded apartment)
+  at start because opening a file through the shell wants it. Check what that
+  costs in memory next to the launch tools `y-pop` already has, and whether
+  the call can be made without it or from a helper. Measure with
+  `--stats` twice, with and without `--no-com`, and compare "memory at start"
+  and after the first listing (opening a file with `--no-com` is untested).
+* Dead code that only the spikes use in the library, once they are gone.

@@ -9,18 +9,25 @@
 //! 3. every later message borrows the handler back from that slot,
 //! 4. `WM_NCDESTROY` (the very last message a window receives) drops the box.
 //!
+//!
+//! A handler must not run a modal loop (menu, drag, dialog) from inside its own
+//! call: the messages the loop pumps re-enter the handler while the outer call
+//! still holds `&mut self`. Use [`defer`] to run it after the call has
+//! returned; [`nesting`] says how deep the thread is.
+//!
 //! Nothing in the applications needs `unsafe`, which is exactly the point.
 
+use std::cell::{Cell, RefCell};
 use std::ffi::c_void;
 
-use windows::Win32::Foundation::{ERROR_CLASS_ALREADY_EXISTS, HWND, LPARAM, LRESULT, WPARAM};
+use windows::Win32::Foundation::{ERROR_CLASS_ALREADY_EXISTS, HWND, LPARAM, LRESULT, RECT, WPARAM};
 use windows::Win32::Graphics::Gdi::HBRUSH;
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::WindowsAndMessaging::{
     CREATESTRUCTW, CS_HREDRAW, CS_VREDRAW, CreateWindowExW, DefWindowProcW, DispatchMessageW,
-    GWLP_USERDATA, GetMessageW, GetWindowLongPtrW, HICON, IDC_ARROW, LoadCursorW, MSG,
-    PostQuitMessage, RegisterClassExW, SetWindowLongPtrW, TranslateMessage, WINDOW_EX_STYLE,
-    WINDOW_STYLE, WM_NCCREATE, WM_NCDESTROY, WNDCLASSEXW, WS_OVERLAPPEDWINDOW,
+    GWLP_USERDATA, GetClientRect, GetMessageW, GetWindowLongPtrW, HICON, IDC_ARROW, LoadCursorW,
+    MSG, PostMessageW, PostQuitMessage, RegisterClassExW, SetWindowLongPtrW, TranslateMessage,
+    WINDOW_EX_STYLE, WINDOW_STYLE, WM_NCCREATE, WM_NCDESTROY, WNDCLASSEXW, WS_OVERLAPPEDWINDOW,
 };
 use windows::core::{Error, HRESULT, HSTRING, PCWSTR, Result};
 
@@ -203,6 +210,129 @@ pub fn quit(exit_code: i32) {
     unsafe { PostQuitMessage(exit_code) };
 }
 
+thread_local! {
+    /// How many window-procedure calls of this thread are running, counting
+    /// the ones nested inside another (see [`nesting`]).
+    static DEPTH: Cell<u32> = const { Cell::new(0) };
+    /// Work queued by [`defer`], run once the outermost call has returned.
+    static DEFERRED: RefCell<Vec<Box<dyn FnOnce()>>> = const { RefCell::new(Vec::new()) };
+}
+
+/// How deep inside window-procedure calls this thread is: 0 outside any, 1
+/// in a handler, 2 or more in a handler reached while another was running.
+///
+/// That happens in two ways. A handler can send a message to its own window
+/// (`SetFocus`, `SetWindowPos` and `ShowWindow` do, through `WM_SETFOCUS`,
+/// `WM_SIZE`, …). And a handler can start a modal loop (a menu, a drag, a
+/// message box): the loop pumps messages, and they arrive in the same handler
+/// while the outer call is still on the stack, which holds the `&mut self`.
+/// Rust does not allow two live `&mut` to one value, so a handler that
+/// starts a modal loop must not do it from inside its own call: use
+/// [`defer`].
+pub fn nesting() -> u32 {
+    DEPTH.with(Cell::get)
+}
+
+/// Runs `work` as soon as no window-procedure call of this thread is on the
+/// stack: after the current message's handler (and its nested ones) have
+/// returned, or immediately when called from outside a handler.
+///
+/// For what must not run inside the handler: a modal loop (`TrackPopupMenu`,
+/// `DoDragDrop`, a dialog). The loop then runs with no `&mut` to the handler
+/// outstanding, and the messages it pumps reach the handler as ordinary,
+/// non-nested calls. The closure usually posts a private message back with
+/// the outcome.
+pub fn defer(work: impl FnOnce() + 'static) {
+    if nesting() == 0 {
+        work();
+    } else {
+        DEFERRED.with(|queue| queue.borrow_mut().push(Box::new(work)));
+    }
+}
+
+/// Runs the queued work, in order. Work queued meanwhile runs too.
+fn run_deferred() {
+    loop {
+        let batch = DEFERRED.with(|queue| std::mem::take(&mut *queue.borrow_mut()));
+        if batch.is_empty() {
+            return;
+        }
+        for work in batch {
+            work();
+        }
+    }
+}
+
+// --- Message parameters and small window helpers -----------------------------
+
+/// The low 16 bits of a `WPARAM` or `LPARAM` value (`LOWORD`).
+pub fn loword(value: usize) -> u16 {
+    (value & 0xFFFF) as u16
+}
+
+/// Bits 16 to 31 of a `WPARAM` or `LPARAM` value (`HIWORD`). For a wheel
+/// message's delta, take it `as i16`.
+pub fn hiword(value: usize) -> u16 {
+    ((value >> 16) & 0xFFFF) as u16
+}
+
+/// The point packed in a mouse message's `lParam` (`GET_X_LPARAM`,
+/// `GET_Y_LPARAM`): each half is signed, as a point left of or above a
+/// window's origin, or on a monitor left of the primary one, is negative.
+pub fn lparam_point(lparam: LPARAM) -> (i32, i32) {
+    let value = lparam.0 as usize;
+    (loword(value) as i16 as i32, hiword(value) as i16 as i32)
+}
+
+/// The width and height of `hwnd`'s client area; `(0, 0)` if it cannot be
+/// asked (the window is gone).
+pub fn client_size(hwnd: HWND) -> (i32, i32) {
+    let mut rect = RECT::default();
+    // SAFETY: a valid out pointer; a bad window only makes the call fail.
+    let _ = unsafe { GetClientRect(hwnd, &mut rect) };
+    (rect.right, rect.bottom)
+}
+
+/// A NUL-terminated UTF-16 copy of `text`, for a `PCWSTR`. The vector must
+/// outlive the call it is handed to.
+pub fn wide(text: &str) -> Vec<u16> {
+    text.encode_utf16().chain(Some(0)).collect()
+}
+
+/// Posts `message` to `hwnd` with `value` boxed in `lParam`: how a worker
+/// hands a result to the UI thread. The window takes it back with
+/// [`take_box`], exactly once. If the message cannot be posted (the window
+/// is gone, the queue is full), `value` comes back in `Err` so the caller
+/// can try another window or drop it; nothing leaks.
+pub fn post_box<T: Send + 'static>(
+    hwnd: HWND,
+    message: u32,
+    wparam: WPARAM,
+    value: T,
+) -> std::result::Result<(), T> {
+    let boxed = Box::into_raw(Box::new(value));
+    // SAFETY: posting is safe whatever the window; the pointer is handed
+    // over only if the message is queued.
+    let posted = unsafe { PostMessageW(Some(hwnd), message, wparam, LPARAM(boxed as isize)) };
+    match posted {
+        Ok(()) => Ok(()),
+        // SAFETY: not queued, so still ours, and taken back once.
+        Err(_) => Err(*unsafe { Box::from_raw(boxed) }),
+    }
+}
+
+/// Takes back the value [`post_box`] put in `lParam`.
+///
+/// # Safety
+///
+/// `lparam` must be that of a message posted by [`post_box`] with a value of
+/// type `T`, and each message's value must be taken exactly once (a message
+/// that is never handled leaks its value).
+pub unsafe fn take_box<T>(lparam: LPARAM) -> Box<T> {
+    // SAFETY: the caller's promise: a `Box<T>` from `post_box`, taken once.
+    unsafe { Box::from_raw(lparam.0 as *mut T) }
+}
+
 unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     unsafe {
         if msg == WM_NCCREATE {
@@ -217,8 +347,17 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
         let result = if handler.is_null() {
             None
         } else {
-            (*handler).handle_message(hwnd, msg, wparam, lparam)
+            DEPTH.with(|depth| depth.set(depth.get() + 1));
+            let result = (*handler).handle_message(hwnd, msg, wparam, lparam);
+            DEPTH.with(|depth| depth.set(depth.get() - 1));
+            result
         };
+
+        // Nothing of ours is running now: the work a handler asked to run
+        // outside itself (see `defer`) can go, before the handler is dropped.
+        if nesting() == 0 {
+            run_deferred();
+        }
 
         // WM_NCDESTROY is the last message the window ever sees.
         if msg == WM_NCDESTROY && !handler.is_null() {
@@ -227,5 +366,91 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
         }
 
         result.unwrap_or_else(|| DefWindowProcW(hwnd, msg, wparam, lparam))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use windows::Win32::UI::WindowsAndMessaging::{DestroyWindow, SendMessageW, WM_APP};
+
+    thread_local! {
+        static LOG: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
+    }
+
+    fn note(text: &str) {
+        LOG.with(|log| log.borrow_mut().push(text.to_string()));
+    }
+
+    struct Probe;
+
+    impl WindowHandler for Probe {
+        fn handle_message(
+            &mut self,
+            hwnd: HWND,
+            msg: u32,
+            _: WPARAM,
+            _: LPARAM,
+        ) -> Option<LRESULT> {
+            match msg {
+                m if m == WM_APP + 1 => {
+                    note(&format!("outer at {}", nesting()));
+                    defer(|| note(&format!("deferred at {}", nesting())));
+                    // A message to our own window: handled while this call
+                    // is still running.
+                    unsafe { SendMessageW(hwnd, WM_APP + 2, None, None) };
+                    note("outer ends");
+                    Some(LRESULT(0))
+                }
+                m if m == WM_APP + 2 => {
+                    note(&format!("nested at {}", nesting()));
+                    Some(LRESULT(0))
+                }
+                _ => None,
+            }
+        }
+    }
+
+    #[test]
+    fn nested_calls_are_counted_and_deferred_work_runs_after_them() {
+        let spec = WindowSpec::hidden("YpoLite.Core.WindowTest", "test");
+        let hwnd = create(&spec, Box::new(Probe)).unwrap();
+        unsafe { SendMessageW(hwnd, WM_APP + 1, None, None) };
+        let log = LOG.with(|log| log.borrow().clone());
+        assert_eq!(
+            log,
+            ["outer at 1", "nested at 2", "outer ends", "deferred at 0"]
+        );
+        // Outside any handler, `defer` runs at once.
+        defer(|| note("immediate"));
+        assert_eq!(
+            LOG.with(|log| log.borrow().last().cloned()).as_deref(),
+            Some("immediate")
+        );
+        unsafe { DestroyWindow(hwnd).unwrap() };
+    }
+
+    #[test]
+    fn the_point_of_a_mouse_message_is_signed() {
+        // x = -5, y = 300.
+        let lparam = LPARAM(((300 << 16) | 0xFFFB) as isize);
+        assert_eq!(lparam_point(lparam), (-5, 300));
+        assert_eq!(hiword(0x0078_0000) as i16, 120);
+        assert_eq!(hiword(0xFF88_0000) as i16, -120);
+    }
+
+    #[test]
+    fn a_boxed_value_goes_through_the_queue_and_comes_back_if_it_cannot() {
+        let spec = WindowSpec::hidden("YpoLite.Core.BoxTest", "test");
+        let hwnd = create(&spec, Box::new(Probe)).unwrap();
+        post_box(hwnd, WM_APP + 9, WPARAM(0), String::from("there")).unwrap();
+        let mut msg = MSG::default();
+        let _ = unsafe { GetMessageW(&mut msg, Some(hwnd), WM_APP + 9, WM_APP + 9) };
+        assert_eq!(*unsafe { take_box::<String>(msg.lParam) }, "there");
+        unsafe { DestroyWindow(hwnd).unwrap() };
+        assert_eq!(
+            post_box(hwnd, WM_APP + 9, WPARAM(0), String::from("back")),
+            Err(String::from("back"))
+        );
     }
 }

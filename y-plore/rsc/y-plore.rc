@@ -2,7 +2,18 @@
 // Linked into every executable of the crate (the spikes included), which is
 // what gives them common controls v6 and per-monitor DPI awareness.
 //
-// No icon yet: `y_core::resources` falls back to the system one.
+// The version is not written here: `@VERSION@` ("0.2.0.0") and `@VERSION_COMMAS@`
+// ("0,2,0,0") are filled in from Cargo.toml by `y_core::build` at build time.
+
+/////////////////////////////////////////////////////////////////////////////
+// Icon
+//
+// The lowest-numbered icon resource becomes the icon Explorer shows for the
+// executable, so keep IDI_APP_ICON first.
+
+#define IDI_APP_ICON 101
+
+IDI_APP_ICON ICON "y-plore.ico"
 
 /////////////////////////////////////////////////////////////////////////////
 // Application manifest (1 = CREATEPROCESS_MANIFEST_RESOURCE_ID, 24 = RT_MANIFEST)

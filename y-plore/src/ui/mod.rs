@@ -1,0 +1,25 @@
+//! The app's window: the router (`app`), the custom frame, the navigation bar
+//! and its suggestions, the folder's list, the status bar, the GDI painter and
+//! `--stats`.
+
+pub mod app;
+pub mod contextmenu;
+pub mod drivetip;
+pub mod frame;
+pub mod filecache;
+pub mod instance;
+pub mod listimages;
+pub mod lookpicker;
+pub mod looks;
+pub mod navbar;
+pub mod paint;
+pub mod popup;
+pub mod rename;
+pub mod settings_watch;
+pub mod sidebar;
+pub mod stats;
+pub mod statusbar;
+pub mod tabmenu;
+pub mod tabtip;
+pub mod toplevel;
+pub mod view;

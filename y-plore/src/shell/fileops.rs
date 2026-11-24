@@ -18,11 +18,14 @@ use windows::Win32::System::Com::{
     IBindCtx,
 };
 use windows::Win32::UI::Shell::{
-    FOF_ALLOWUNDO, FOF_NOCONFIRMMKDIR, FileOperation, IFileOperation,
+    FOF_ALLOWUNDO, FOF_NOCONFIRMATION, FOF_NOCONFIRMMKDIR, FileOperation, IFileOperation,
     IFileOperationProgressSink, IShellItem, SHCreateItemFromParsingName,
 };
-use windows::Win32::UI::WindowsAndMessaging::PostMessageW;
+use windows::Win32::UI::WindowsAndMessaging::{
+    IDYES, MB_DEFBUTTON2, MB_ICONWARNING, MB_YESNO, MessageBoxW,
+};
 use windows::core::{HRESULT, PCWSTR};
+use y_core::window::{post_box, take_box};
 
 use crate::ui::wide;
 
@@ -31,14 +34,33 @@ use crate::ui::wide;
 const CANCELLED: HRESULT = HRESULT(0x800704C7_u32 as i32);
 
 pub enum Job {
-    Copy { items: Vec<String>, dest: String },
-    Move { items: Vec<String>, dest: String },
+    Copy {
+        items: Vec<String>,
+        dest: String,
+    },
+    Move {
+        items: Vec<String>,
+        dest: String,
+    },
     /// To the Recycle Bin (undoable).
     Recycle(Vec<String>),
     /// Permanently.
     Delete(Vec<String>),
-    Rename { item: String, name: String },
-    NewFolder { dir: String, name: String },
+    Rename {
+        item: String,
+        name: String,
+    },
+    NewFolder {
+        dir: String,
+        name: String,
+    },
+    /// A delete the shell is not to ask about, because we do (`ask`: our own
+    /// confirmation comes first, on this thread, modal to the owner window
+    /// only) or because the user turned the question off.
+    Prompt {
+        job: Box<Job>,
+        ask: bool,
+    },
 }
 
 impl Job {
@@ -50,6 +72,7 @@ impl Job {
             Job::Delete(_) => "delete",
             Job::Rename { .. } => "rename",
             Job::NewFolder { .. } => "new folder",
+            Job::Prompt { job, .. } => job.label(),
         }
     }
 
@@ -58,6 +81,7 @@ impl Job {
             Job::Copy { items, .. } | Job::Move { items, .. } => items.len(),
             Job::Recycle(items) | Job::Delete(items) => items.len(),
             Job::Rename { .. } | Job::NewFolder { .. } => 1,
+            Job::Prompt { job, .. } => job.count(),
         }
     }
 }
@@ -77,8 +101,14 @@ impl Outcome {
     pub fn describe(&self) -> String {
         let ms = self.elapsed.as_secs_f64() * 1000.0;
         match &self.result {
-            Ok(false) => format!("{} of {} item(s): done in {ms:.0} ms", self.label, self.count),
-            Ok(true) => format!("{}: cancelled or partly aborted after {ms:.0} ms", self.label),
+            Ok(false) => format!(
+                "{} of {} item(s): done in {ms:.0} ms",
+                self.label, self.count
+            ),
+            Ok(true) => format!(
+                "{}: cancelled or partly aborted after {ms:.0} ms",
+                self.label
+            ),
             Err(error) => format!("{} failed: {error} ({ms:.0} ms)", self.label),
         }
     }
@@ -100,24 +130,14 @@ impl FileOps {
             while let Ok(job) = receiver.recv() {
                 let started = Instant::now();
                 let result = run(HWND(window as _), &job).map_err(|e| e.message());
-                let outcome = Box::into_raw(Box::new(Outcome {
+                let outcome = Outcome {
                     label: job.label(),
                     count: job.count(),
                     elapsed: started.elapsed(),
                     result,
-                }));
-                // SAFETY: posting to a window; if it is gone, take the box back.
-                let posted = unsafe {
-                    PostMessageW(
-                        Some(HWND(window as _)),
-                        message,
-                        WPARAM(0),
-                        LPARAM(outcome as isize),
-                    )
                 };
-                if posted.is_err() {
-                    // SAFETY: never delivered, so still ours.
-                    drop(unsafe { Box::from_raw(outcome) });
+                // The window is gone: so is the reason to go on.
+                if post_box(HWND(window as _), message, WPARAM(0), outcome).is_err() {
                     break;
                 }
             }
@@ -137,8 +157,8 @@ impl FileOps {
 /// # Safety
 /// `lparam` must come from a message posted by [`FileOps`], taken once.
 pub unsafe fn take(lparam: LPARAM) -> Box<Outcome> {
-    // SAFETY: by the contract above.
-    unsafe { Box::from_raw(lparam.0 as *mut Outcome) }
+    // SAFETY: by the contract above; posted with `post_box`.
+    unsafe { take_box(lparam) }
 }
 
 fn item(path: &str) -> windows::core::Result<IShellItem> {
@@ -150,6 +170,17 @@ fn item(path: &str) -> windows::core::Result<IShellItem> {
 /// Runs one batch. `Ok(true)` if the user cancelled (reported by the shell
 /// as an error or as "any operation aborted").
 fn run(owner: HWND, job: &Job) -> windows::core::Result<bool> {
+    // A delete we ask about ourselves (or deliberately do not): the shell
+    // stays quiet, so our setting is the one that counts.
+    let (job, quiet) = match job {
+        Job::Prompt { job, ask } => {
+            if *ask && !confirmed(owner, job) {
+                return Ok(true);
+            }
+            (&**job, true)
+        }
+        other => (other, false),
+    };
     let none = None::<&IFileOperationProgressSink>;
     // SAFETY: COM calls on this STA thread with valid, owned interfaces.
     unsafe {
@@ -195,6 +226,10 @@ fn run(owner: HWND, job: &Job) -> windows::core::Result<bool> {
                     none,
                 )?;
             }
+            Job::Prompt { .. } => {}
+        }
+        if quiet {
+            flags |= FOF_NOCONFIRMATION;
         }
         op.SetOperationFlags(flags)?;
         match op.PerformOperations() {
@@ -203,6 +238,47 @@ fn run(owner: HWND, job: &Job) -> windows::core::Result<bool> {
             Err(error) => Err(error),
         }
     }
+}
+
+/// The words of the confirmation for deleting `items`: a name or a count,
+/// and what happens to them.
+pub fn confirmation(items: &[String], permanent: bool) -> String {
+    let what = match items {
+        [one] => format!("\"{}\"", one.rsplit('\\').next().unwrap_or(one)),
+        many => format!("these {} items", many.len()),
+    };
+    if permanent {
+        format!("Permanently delete {what}?\n\nThis cannot be undone.")
+    } else {
+        format!("Move {what} to the Recycle Bin?")
+    }
+}
+
+/// Asks the user, with a message box owned by `owner`; true on Yes. The
+/// default button is No.
+fn confirmed(owner: HWND, job: &Job) -> bool {
+    let (items, permanent) = match job {
+        Job::Recycle(items) => (items, false),
+        Job::Delete(items) => (items, true),
+        _ => return true,
+    };
+    let text = wide(&confirmation(items, permanent));
+    let title = wide(if permanent {
+        "Delete permanently"
+    } else {
+        "Delete"
+    });
+    // SAFETY: NUL-terminated texts; a modal box on this thread, which runs its
+    // own message loop for it.
+    let answer = unsafe {
+        MessageBoxW(
+            Some(owner),
+            PCWSTR(text.as_ptr()),
+            PCWSTR(title.as_ptr()),
+            MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2,
+        )
+    };
+    answer == IDYES
 }
 
 /// `New folder`, `New folder (2)`... the first name not taken in `dir`.
@@ -214,4 +290,25 @@ pub fn unused_name(dir: &str, base: &str) -> String {
         n += 1;
     }
     candidate
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_confirmation_names_one_item_and_counts_several() {
+        let one = vec![r"C:\Dev\notes.txt".to_string()];
+        assert_eq!(
+            confirmation(&one, false),
+            "Move \"notes.txt\" to the Recycle Bin?"
+        );
+        let two = vec![r"C:\a".to_string(), r"C:\b".to_string()];
+        assert_eq!(
+            confirmation(&two, false),
+            "Move these 2 items to the Recycle Bin?"
+        );
+        assert!(confirmation(&one, true).starts_with("Permanently delete \"notes.txt\"?"));
+        assert!(confirmation(&one, true).ends_with("cannot be undone."));
+    }
 }

@@ -14,7 +14,7 @@ cargo build -p y-plore --release
 ```
 
 The executables land in `target/release/`: `s1-bench.exe`, `s1-list.exe`,
-`s2-tabs.exe`, `s3-dark.exe`, `s4-fileops.exe`, `s5-shellmenu.exe`, `s6-wsl.exe`, `s7-git.exe`, `s10-popmenu.exe`, `s8-nav.exe`, `s9-columns.exe`. Each one carries the suite's manifest (common
+`s2-tabs.exe`, `s3-dark.exe`, `s4-fileops.exe`, `s5-shellmenu.exe`, `s6-wsl.exe`, `s7-git.exe`, `s10-popmenu.exe`, `s8-nav.exe`, `s9-columns.exe`, `s11-fileicons.exe`. Each one carries the suite's manifest (common
 controls v6, per-monitor DPI v2), which is why they are binaries and not
 examples.
 
@@ -813,3 +813,64 @@ focus?'", so a clear focus is the point to get right.
 
 Known spike limits: fixed column width (no resize handles), light theme
 only, hidden and system files shown, no watcher, no horizontal wheel.
+
+## S11 — a file's own icon
+
+Since step 4 of `design/icons.md`, a method `ours` runs the app's own loader
+(`listing/fileicons.rs`) on the same files. (`s11-fileicons`) — run 2026-11-27
+
+```sh
+s11-fileicons [file...]
+```
+
+No window. For `docs/design/icons.md`, §2 (where what follows from it is
+written): which call gives the icon of an `.exe`, `.ico` or `.lnk` without
+adding it to the system image list. Each way runs in a process of its own,
+after what the app has already done there (the system list, the lookups by
+extension). The files: four of Windows' programs (one without an icon), the
+app's `.ico`, six shortcuts made in a temporary folder (to a program, with an
+icon of their own, to a folder, a text file, an `.ico`, a broken one), and
+those given. Its pixels are compared with what `SHGetFileInfoW(SHGFI_ICON)`
+gives, at 16 px. **The list's count of images does not tell whether one was
+added** (it stayed at 504 through lookups that got new slots): the probe is
+the slot a program not asked about yet gets at the end.
+
+| Way | Slot after (59: none taken) | DLLs loaded | Private bytes, once | Compared with the shell's |
+| --- | --- | --- | --- | --- |
+| nothing asked | 59 | 0 | 0 KB | — |
+| `SHGetFileInfoW(SHGFI_ICON)` | 64 | 24 | +1.6 MB | the reference |
+| `SHGetFileInfoW(SHGFI_SYSICONINDEX)` | 64 | 6 | +0.6 MB | — (an index) |
+| `SHDefExtractIconW` | 59 | 0 | +0 KB | same for `.exe`, `.ico`; no `.lnk` |
+| `IShellLinkW`, then `SHDefExtractIconW` | 59 | 5 | +0.4 MB | `.lnk`: only the arrow is missing |
+| `IExtractIconW` (the shell's handler) | 59 | 14 | +1.3 MB | arrow missing; the text file's link further off |
+| `IShellItemImageFactory` at 48 px | 64 | 8 | +0.8 MB | visibly different at 16 px |
+
+An image list of our own, 1000 images (the same one, each added apart):
+
+| Size | Per image | Each replaced in place | Cut to 32 images |
+| --- | --- | --- | --- |
+| 16 px | 1.1 KB | +0 KB | −956 KB |
+| 20 px | 1.6 KB | +0 KB | −1.5 MB |
+| 24 px | 2.4 KB | +0 KB | −2.1 MB |
+| 32 px | 4.2 KB | +0 KB | −3.8 MB |
+
+One run on one machine. **Not measured**: how long a lookup takes, real
+shortcuts, files on a share or a removable drive, programs with unusual
+icons. Give files as arguments to compare them.
+
+## S12 — Windows icons for the sidebar
+
+`s12-sideicons [folder-for-pictures]`, no window. Asks only **where** each
+icon is, then reads it with `SHDefExtractIconW` (16 and 32 px).
+
+| Entry | Where Windows says it is | Result |
+|---|---|---|
+| plain folder; fixed, removable, network, CD, RAM, unknown drive | `SHGetStockIconInfo(SHGSI_ICONLOCATION)` | all extracted; the pictures looked at are right |
+| Desktop, Documents, Downloads, Pictures, Music, Videos | `IKnownFolderManager`, the definition's icon | all extracted, right |
+| Home (the profile) | the same | **no icon** in the definition; `imageres.dll,-123` looks like the plain folder |
+| WSL | `%SystemRoot%\System32\wsl.exe`, index 0 (not asked: the known place) | the penguin |
+
+No module was loaded beyond what the program had at its start, and no slot
+of the system image list was taken (a new program still got 59, S11's
+control). One run, one machine; the time was not measured, nor a
+distribution's own icon looked for.

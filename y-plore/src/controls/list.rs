@@ -14,18 +14,17 @@ use windows::Win32::UI::Controls::{
     NMLVFINDITEMW, SetWindowTheme, WC_LISTVIEW,
 };
 use windows::Win32::UI::HiDpi::SystemParametersInfoForDpi;
+
+use crate::model::civil_from_days;
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, HMENU, NONCLIENTMETRICSW, SPI_GETNONCLIENTMETRICS, SendMessageW, WM_SETFONT,
     WS_CHILD, WS_CLIPSIBLINGS, WS_EX_CLIENTEDGE, WS_TABSTOP, WS_VISIBLE,
 };
 use windows::core::{PCWSTR, PWSTR, Result, w};
 
-use crate::listing::Listing;
+use crate::listing::{Entry, Listing};
 
-/// A NUL-terminated UTF-16 copy of `text`.
-pub fn wide(text: &str) -> Vec<u16> {
-    text.encode_utf16().chain(Some(0)).collect()
-}
+pub use y_core::window::wide;
 
 /// `value` device-independent pixels at `dpi`.
 pub fn scale(value: i32, dpi: u32) -> i32 {
@@ -53,19 +52,24 @@ pub fn message_font(dpi: u32) -> HFONT {
     unsafe { CreateFontIndirectW(&metrics.lfMessageFont) }
 }
 
-/// Appends `2026-11-18 09:40` (local time) for a `FILETIME`.
-pub fn push_time(out: &mut Vec<u16>, filetime: i64) {
+/// A `FILETIME` (UTC) in local time, as minutes since 1601-01-01.
+pub fn local_minutes(filetime: i64) -> Option<i64> {
     let utc = FILETIME {
         dwLowDateTime: filetime as u32,
         dwHighDateTime: (filetime >> 32) as u32,
     };
     let mut local = FILETIME::default();
     // SAFETY: both are valid FILETIMEs.
-    if unsafe { FileTimeToLocalFileTime(&utc, &mut local) }.is_err() {
-        return;
-    }
+    unsafe { FileTimeToLocalFileTime(&utc, &mut local) }.ok()?;
     let ticks = ((local.dwHighDateTime as i64) << 32) | local.dwLowDateTime as i64;
-    let minutes = ticks / 600_000_000;
+    Some(ticks / 600_000_000)
+}
+
+/// Appends `2026-11-18 09:40` (local time) for a `FILETIME`.
+pub fn push_time(out: &mut Vec<u16>, filetime: i64) {
+    let Some(minutes) = local_minutes(filetime) else {
+        return;
+    };
     let (days, minute_of_day) = (minutes / 1440, minutes % 1440);
     let (year, month, day) = civil_from_days(days - 134_774); // 1601-01-01 → 1970-01-01
     let text = format!(
@@ -74,20 +78,6 @@ pub fn push_time(out: &mut Vec<u16>, filetime: i64) {
         minute_of_day % 60
     );
     out.extend(text.encode_utf16());
-}
-
-/// Days since 1970-01-01 to (year, month, day), proleptic Gregorian.
-fn civil_from_days(days: i64) -> (i64, i64, i64) {
-    let z = days + 719_468;
-    let era = z.div_euclid(146_097);
-    let doe = z.rem_euclid(146_097);
-    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let day = doy - (153 * mp + 2) / 5 + 1;
-    let month = if mp < 10 { mp + 3 } else { mp - 9 };
-    let year = yoe + era * 400 + i64::from(month <= 2);
-    (year, month, day)
 }
 
 /// Appends `12 KB` the way Explorer rounds (up, to the KB).
@@ -102,6 +92,39 @@ pub fn push_size(out: &mut Vec<u16>, bytes: u64) {
         grouped.push(c);
     }
     out.extend(format!("{grouped} KB").encode_utf16());
+}
+
+/// `1234567` → `1 234 567` (thin no-break spaces between the groups of three).
+pub fn group_digits(number: u64) -> String {
+    let digits = number.to_string();
+    let mut grouped = String::new();
+    for (i, c) in digits.chars().enumerate() {
+        if i > 0 && (digits.len() - i).is_multiple_of(3) {
+            grouped.push('\u{202F}');
+        }
+        grouped.push(c);
+    }
+    grouped
+}
+
+/// A size for people: `512 B`, `1.5 KB`, `12 MB`, `3.4 GB` (binary units, one
+/// decimal below 10).
+pub fn format_size(bytes: u64) -> String {
+    const UNITS: [&str; 5] = ["B", "KB", "MB", "GB", "TB"];
+    if bytes < 1024 {
+        return format!("{bytes} B");
+    }
+    let mut value = bytes as f64;
+    let mut unit = 0;
+    while value >= 1024.0 && unit < UNITS.len() - 1 {
+        value /= 1024.0;
+        unit += 1;
+    }
+    if value < 10.0 {
+        format!("{value:.1} {}", UNITS[unit])
+    } else {
+        format!("{value:.0} {}", UNITS[unit])
+    }
 }
 
 pub const COLUMN_NAME: i32 = 0;
@@ -174,6 +197,33 @@ impl FileList {
         Ok(list)
     }
 
+    /// Takes away the sunken border of the list: the app draws its own look
+    /// around it.
+    pub fn remove_edge(&self) {
+        use windows::Win32::UI::WindowsAndMessaging::{
+            GWL_EXSTYLE, GetWindowLongPtrW, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE,
+            SWP_NOSIZE, SWP_NOZORDER, SetWindowLongPtrW, SetWindowPos, WS_EX_CLIENTEDGE,
+        };
+        // SAFETY: our own child window.
+        unsafe {
+            let style = GetWindowLongPtrW(self.hwnd, GWL_EXSTYLE);
+            SetWindowLongPtrW(
+                self.hwnd,
+                GWL_EXSTYLE,
+                style & !(WS_EX_CLIENTEDGE.0 as isize),
+            );
+            let _ = SetWindowPos(
+                self.hwnd,
+                None,
+                0,
+                0,
+                0,
+                0,
+                SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE,
+            );
+        }
+    }
+
     /// Lets the list start an in-place rename (F2). The caller answers
     /// `LVN_ENDLABELEDITW`.
     pub fn enable_label_edit(&self) {
@@ -223,17 +273,25 @@ impl FileList {
 
     /// Answers `LVN_GETDISPINFOW`. The name is handed over without a copy:
     /// the arena keeps it NUL-terminated and alive until the listing changes,
-    /// and the control does not keep the pointer past the paint.
-    pub fn on_dispinfo(&mut self, lparam: LPARAM, listing: &Listing) {
+    /// and the control does not keep the pointer past the paint. `image` says
+    /// where the image of a row's entry (its row, its index) is in the list
+    /// given to [`FileList::create`].
+    pub fn on_dispinfo(
+        &mut self,
+        lparam: LPARAM,
+        listing: &Listing,
+        image: impl FnOnce(usize, usize, &Entry) -> i32,
+    ) {
         // SAFETY: the control sends a valid NMLVDISPINFOW for this code.
         let info = unsafe { &mut *(lparam.0 as *mut NMLVDISPINFOW) };
         let item = &mut info.item;
-        let Some((index, entry)) = listing.row(item.iItem as usize) else {
+        let row = item.iItem as usize;
+        let Some((index, entry)) = listing.row(row) else {
             return;
         };
 
         if item.mask.contains(LVIF_IMAGE) {
-            item.iImage = entry.icon.max(0);
+            item.iImage = image(row, index, entry);
         }
         if !item.mask.contains(LVIF_TEXT) {
             return;
@@ -302,5 +360,31 @@ impl FileList {
                 );
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn numbers_are_grouped_by_three() {
+        assert_eq!(group_digits(0), "0");
+        assert_eq!(group_digits(999), "999");
+        assert_eq!(group_digits(1_000), "1\u{202F}000");
+        assert_eq!(group_digits(1_234_567), "1\u{202F}234\u{202F}567");
+    }
+
+    #[test]
+    fn sizes_use_binary_units_with_one_decimal_below_ten() {
+        assert_eq!(format_size(0), "0 B");
+        assert_eq!(format_size(1023), "1023 B");
+        assert_eq!(format_size(1024), "1.0 KB");
+        assert_eq!(format_size(1536), "1.5 KB");
+        assert_eq!(format_size(12 * 1024 * 1024), "12 MB");
+        assert_eq!(
+            format_size(3 * 1024 * 1024 * 1024 + 400 * 1024 * 1024),
+            "3.4 GB"
+        );
     }
 }

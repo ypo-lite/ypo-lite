@@ -57,9 +57,18 @@ path = "samples/s9-columns.rs"
 name = "s10-popmenu"
 path = "samples/s10-popmenu.rs"
 
+[[bin]]
+name = "s11-fileicons"
+path = "samples/s11-fileicons.rs"
+
+[[bin]]
+name = "s12-sideicons"
+path = "samples/s12-sideicons.rs"
+
 [dependencies]
 y-core.workspace = true
 windows.workspace = true
+windows-core.workspace = true
 git2 = { version = "0.21.0", default-features = false }
 
 [build-dependencies]

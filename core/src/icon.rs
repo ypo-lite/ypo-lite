@@ -80,14 +80,15 @@ use windows::Win32::Graphics::Gdi::{
 use windows::Win32::Storage::FileSystem::{FILE_ATTRIBUTE_DIRECTORY, FILE_ATTRIBUTE_NORMAL};
 use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx};
 use windows::Win32::UI::Shell::{
-    ExtractIconExW, IShellItem, IShellItemImageFactory, SHCreateItemFromParsingName, SHFILEINFOW,
-    SHGFI_ICON, SHGFI_LARGEICON, SHGFI_SMALLICON, SHGFI_USEFILEATTRIBUTES, SHGSI_ICON,
-    SHGSI_LARGEICON, SHGSI_SMALLICON, SHGetFileInfoW, SHGetStockIconInfo, SHSTOCKICONID,
-    SHSTOCKICONINFO, SIID_APPLICATION, SIID_AUDIOFILES, SIID_DELETE, SIID_DESKTOPPC,
-    SIID_DRIVEFIXED, SIID_DRIVENET, SIID_ERROR, SIID_FIND, SIID_FOLDEROPEN, SIID_HELP,
-    SIID_IMAGEFILES, SIID_INFO, SIID_KEY, SIID_LINK, SIID_LOCK, SIID_MYNETWORK, SIID_PRINTER,
-    SIID_RECYCLER, SIID_SERVER, SIID_SETTINGS, SIID_SHARE, SIID_SHIELD, SIID_USERS,
-    SIID_VIDEOFILES, SIID_WARNING, SIID_WORLD, SIID_ZIPFILE, SIIGBF_BIGGERSIZEOK, SIIGBF_ICONONLY,
+    ExtractIconExW, IShellItem, IShellItemImageFactory, SHCreateItemFromParsingName,
+    SHDefExtractIconW, SHFILEINFOW, SHGFI_ICON, SHGFI_LARGEICON, SHGFI_SMALLICON,
+    SHGFI_USEFILEATTRIBUTES, SHGSI_ICON, SHGSI_LARGEICON, SHGSI_SMALLICON, SHGetFileInfoW,
+    SHGetStockIconInfo, SHSTOCKICONID, SHSTOCKICONINFO, SIID_APPLICATION, SIID_AUDIOFILES,
+    SIID_DELETE, SIID_DESKTOPPC, SIID_DRIVEFIXED, SIID_DRIVENET, SIID_ERROR, SIID_FIND,
+    SIID_FOLDEROPEN, SIID_HELP, SIID_IMAGEFILES, SIID_INFO, SIID_KEY, SIID_LINK, SIID_LOCK,
+    SIID_MYNETWORK, SIID_PRINTER, SIID_RECYCLER, SIID_SERVER, SIID_SETTINGS, SIID_SHARE,
+    SIID_SHIELD, SIID_USERS, SIID_VIDEOFILES, SIID_WARNING, SIID_WORLD, SIID_ZIPFILE,
+    SIIGBF_BIGGERSIZEOK, SIIGBF_ICONONLY,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     CopyIcon, CreateIconIndirect, DI_MASK, DI_NORMAL, DestroyIcon, DrawIconEx, GCLP_HICONSM,
@@ -102,6 +103,51 @@ pub struct Icon(HICON);
 impl Icon {
     pub fn handle(&self) -> HICON {
         self.0
+    }
+
+    /// The icon `index` of the file at `path` (an `.ico`, `.exe` or `.dll`),
+    /// at `size` pixels: from the file's frame nearest that size, or `None`
+    /// if the file cannot be read or has no such icon. A negative `index` is
+    /// a resource id (see the module's documentation). Reads the file: not
+    /// for a thread that must not wait.
+    pub fn extract(path: &str, index: i32, size: i32) -> Option<Icon> {
+        let mut large = HICON::default();
+        let size = size.clamp(1, 256) as u32;
+        // SAFETY: a NUL-terminated path, and one handle asked for, which is
+        // a local that receives it.
+        let result = unsafe {
+            SHDefExtractIconW(&HSTRING::from(path), index, 0, Some(&mut large), None, size)
+        };
+        // `S_FALSE` (no icon there) leaves the handle null.
+        (result.is_ok() && !large.is_invalid()).then_some(Icon(large))
+    }
+
+    /// An icon of `size`×`size` pixels drawn by the caller: `0xAARRGGBB`
+    /// words with **straight** alpha (not premultiplied), top row first.
+    /// `None` if there are not `size`×`size` of them or Windows refuses.
+    pub fn from_pixels(size: i32, pixels: &[u32]) -> Option<Icon> {
+        let side = usize::try_from(size).ok()?;
+        if side == 0 || pixels.len() != side * side {
+            return None;
+        }
+        let bytes: Vec<u8> = pixels.iter().flat_map(|p| p.to_le_bytes()).collect();
+        icon_of_bgra(size, size, &bytes)
+    }
+
+    /// The handle, given up: the caller owns it, to give it back to
+    /// [`Icon::from_raw`] (how an icon crosses to another thread, which an
+    /// `Icon` does not).
+    pub fn into_raw(self) -> isize {
+        std::mem::ManuallyDrop::new(self).0.0 as isize
+    }
+
+    /// Takes back what [`Icon::into_raw`] gave.
+    ///
+    /// # Safety
+    ///
+    /// `raw` must come from `into_raw`, and be taken back once.
+    pub unsafe fn from_raw(raw: isize) -> Icon {
+        Icon(HICON(raw as _))
     }
 
     /// A second, independently-owned handle to the same image. [`IconCache`]
@@ -178,6 +224,57 @@ impl Icon {
     /// icon's own transparent pixels would show that leftover memory
     /// through instead of coming out fully transparent.
     pub fn to_bitmap(&self, size: i32) -> Option<Bitmap> {
+        let (bitmap, bits) = self.drawn(size)?;
+        // SAFETY: the pixels of `bitmap`, which lives and is not shared.
+        let pixels = unsafe { std::slice::from_raw_parts_mut(bits, byte_count(size)) };
+        // Premultiplied as `to_bitmap`'s callers have had it.
+        for pixel in pixels.chunks_exact_mut(4) {
+            let a = pixel[3] as u32;
+            pixel[0] = ((pixel[0] as u32 * a) / 255) as u8; // B
+            pixel[1] = ((pixel[1] as u32 * a) / 255) as u8; // G
+            pixel[2] = ((pixel[2] as u32 * a) / 255) as u8; // R
+        }
+        Some(bitmap)
+    }
+
+    /// This icon drawn at `size`×`size` as `0xAARRGGBB` words with
+    /// **straight** alpha, top row first: what [`Icon::from_pixels`] takes,
+    /// to change an icon and make one again.
+    ///
+    /// `DrawIconEx` on the cleared bitmap leaves an icon that has alpha
+    /// **premultiplied** (a half-transparent `FF8040` comes out `804020`),
+    /// which is undone here. ([`Icon::to_bitmap`] multiplies once more: its
+    /// half-transparent pixels are darker than the icon's.)
+    pub fn to_straight_pixels(&self, size: i32) -> Option<Vec<u32>> {
+        // An icon with no alpha channel is told by its pixels before the
+        // mask gives them one: those are straight already.
+        let (bitmap, bits) = self.drawn(size)?;
+        // SAFETY: the pixels of `bitmap`, which outlives this view of them.
+        let pixels = unsafe { std::slice::from_raw_parts(bits, byte_count(size)) };
+        let masked = pixels.chunks_exact(4).all(|p| p[3] == 0 || p[3] == 255);
+        let row = size as usize * 4;
+        let mut straight = Vec::with_capacity(pixels.len() / 4);
+        // The bitmap is bottom-up.
+        for line in pixels.chunks_exact(row).rev() {
+            for p in line.chunks_exact(4) {
+                let alpha = u32::from(p[3]);
+                let channel = |value: u8| match alpha {
+                    0 => 0,
+                    _ if masked => u32::from(value),
+                    _ => ((u32::from(value) * 255 + alpha / 2) / alpha).min(255),
+                };
+                straight
+                    .push(alpha << 24 | channel(p[2]) << 16 | channel(p[1]) << 8 | channel(p[0]));
+            }
+        }
+        drop(bitmap);
+        Some(straight)
+    }
+
+    /// This icon drawn into a bitmap of its own, with the alpha of its mask
+    /// if it has none: the bitmap and where its pixels are ([`byte_count`]
+    /// bytes, BGRA, bottom row first), which live as long as it does.
+    fn drawn(&self, size: i32) -> Option<(Bitmap, *mut u8)> {
         let header = BITMAPINFOHEADER {
             biSize: size_of::<BITMAPINFOHEADER>() as u32,
             biWidth: size,
@@ -222,18 +319,8 @@ impl Icon {
             return None;
         }
 
-        // `DrawIconEx` leaves the DIB's alpha straight (unmultiplied) — fine
-        // for `hbmpItem` on an unthemed menu, where Windows' own bitmap
-        // blitter reads it correctly either way, but wrong input for
-        // `AlphaBlend`'s `AC_SRC_ALPHA` mode, which an owner-drawn themed
-        // menu uses to paint this icon itself (`crate::menu::handle_draw_
-        // item`) and assumes premultiplied channels — straight alpha there
-        // shows up as a bright fringe around every icon. Premultiplying once
-        // here, in place, keeps both consumers correct without either one
-        // needing to know which convention the other expects.
-        let pixels = unsafe {
-            std::slice::from_raw_parts_mut(bits.cast::<u8>(), (size as usize) * (size as usize) * 4)
-        };
+        // SAFETY: the DIB section's own pixels, drawn; the view ends here.
+        let pixels = unsafe { std::slice::from_raw_parts_mut(bits.cast::<u8>(), byte_count(size)) };
 
         // A classic icon (PuTTY's, Pageant's: 4/8-bit colour plus an AND
         // mask) has no alpha channel, so GDI draws its colours into the DIB
@@ -247,14 +334,7 @@ impl Icon {
             }
         }
 
-        for pixel in pixels.chunks_exact_mut(4) {
-            let a = pixel[3] as u32;
-            pixel[0] = ((pixel[0] as u32 * a) / 255) as u8; // B
-            pixel[1] = ((pixel[1] as u32 * a) / 255) as u8; // G
-            pixel[2] = ((pixel[2] as u32 * a) / 255) as u8; // R
-        }
-
-        Some(Bitmap(bitmap))
+        Some((Bitmap(bitmap), bits.cast()))
     }
 
     /// This icon drawn at `size`×`size` as `0xAARRGGBB` words, premultiplied
@@ -351,6 +431,11 @@ impl Icon {
         let _ = unsafe { DeleteObject(bitmap.into()) };
         mask
     }
+}
+
+/// The bytes of a `size`×`size` 32-bit bitmap.
+fn byte_count(size: i32) -> usize {
+    (size as usize) * (size as usize) * 4
 }
 
 impl Drop for Icon {
@@ -750,7 +835,12 @@ fn icon_from_image(image: HBITMAP) -> Option<Icon> {
     }
 
     unpremultiply_or_opaque(&mut pixels);
+    icon_of_bgra(width, height, &pixels)
+}
 
+/// An icon of straight-alpha BGRA bytes, top row first: `width`×`height`×4.
+fn icon_of_bgra(width: i32, height: i32, pixels: &[u8]) -> Option<Icon> {
+    // The callers give exactly the rows of the size.
     let color =
         unsafe { CreateBitmap(width, height, 1, 32, Some(pixels.as_ptr().cast::<c_void>())) };
     // The mask is ignored by a 32-bit colour bitmap with alpha, but must exist.
@@ -859,6 +949,46 @@ mod tests {
     use std::sync::Mutex;
 
     use super::*;
+
+    #[test]
+    fn an_icon_is_extracted_at_a_size_on_another_thread_and_crosses_back() {
+        let explorer = format!(r"{}\explorer.exe", std::env::var("SystemRoot").unwrap());
+        // As y-plore reads one: a bare thread (no COM), the handle handed back.
+        let raw = std::thread::spawn(move || Icon::extract(&explorer, 0, 20).map(Icon::into_raw))
+            .join()
+            .unwrap()
+            .expect("explorer.exe has an icon");
+        // SAFETY: from `into_raw`, taken back once.
+        let icon = unsafe { Icon::from_raw(raw) };
+        let pixels = icon.to_pixels(20).expect("it draws");
+        assert_eq!(pixels.len(), 400);
+        assert!(pixels.iter().any(|p| p >> 24 != 0), "something is opaque");
+    }
+
+    #[test]
+    fn an_icon_made_of_pixels_draws_them_back() {
+        // Opaque red on the left half, nothing on the right.
+        let pixels: Vec<u32> = (0..16 * 16)
+            .map(|i| if i % 16 < 8 { 0xFFFF_0000 } else { 0 })
+            .collect();
+        let icon = Icon::from_pixels(16, &pixels).expect("an icon");
+        assert_eq!(icon.to_pixels(16).expect("it draws"), pixels);
+        assert_eq!(icon.to_straight_pixels(16).expect("it draws"), pixels);
+        // Half-transparent pixels come back too.
+        let half = [0x80FF_8040; 256];
+        let icon = Icon::from_pixels(16, &half).expect("an icon");
+        let back = icon.to_straight_pixels(16).expect("it draws");
+        assert!(back.iter().all(|&p| p == 0x80FF_8040), "{:08X}", back[0]);
+        assert!(Icon::from_pixels(16, &pixels[1..]).is_none());
+        assert!(Icon::from_pixels(0, &[]).is_none());
+    }
+
+    #[test]
+    fn a_missing_file_or_index_gives_no_icon() {
+        assert!(Icon::extract(r"C:\no\such\file.ico", 0, 16).is_none());
+        let explorer = format!(r"{}\explorer.exe", std::env::var("SystemRoot").unwrap());
+        assert!(Icon::extract(&explorer, 9999, 16).is_none());
+    }
 
     /// `cargo test`'s default parallel runner gives each test its own OS
     /// thread, and the shell/COM machinery behind `SHGetFileInfoW` is not

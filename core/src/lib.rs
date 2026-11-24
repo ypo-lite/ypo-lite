@@ -51,6 +51,7 @@
 //! | [`modifier_guard`] | keeps an Alt/Win-modified mouse gesture from opening the Start or window menu on release |
 //! | [`monitor`] | monitor geometry, work areas, per-monitor DPI |
 //! | [`config`] | portable `.ini` settings next to the executable |
+//! | [`matcher`] | fuzzy matching of a typed word against a text: tiered scores, the matched positions, accents folded (y-pop search, y-plore quick jump) |
 //! | [`xml`] | a small XML reader and writer (comments kept), for settings files that are not `.ini` |
 //! | [`file_info`] | where a `.lnk` points; an executable's `FileDescription` |
 //! | [`apps_folder`] | the apps in `shell:AppsFolder`, packaged (Store) ones apart |
@@ -134,6 +135,7 @@ pub mod window;
 
 // Pure Rust, no Win32: useful to a build script and to a test on any host.
 pub mod log;
+pub mod matcher;
 pub mod xml;
 
 #[cfg(feature = "win")]

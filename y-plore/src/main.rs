@@ -1,66 +1,179 @@
-//! y-plore, the light file explorer of the suite. Phase 1, milestone M0: an
-//! empty window on a folder; the frame, the list and the navigation come in
-//! the next milestones. See `docs/design/phase-1-plan.md`.
+//! y-plore, the light file explorer of the suite. Phase 1 (see
+//! `docs/design/phase-1-plan.md`): a window with its own frame (a title-bar
+//! strip with the one tab and the caption buttons), the navigation bar (back,
+//! forward, up, the breadcrumb and the go-to box with completion), the
+//! virtual list of the folder, and our own status bar. `--stats` puts the
+//! memory in the status line and writes timings to `y-plore.log` next to the
+//! executable (see `stats.rs`); F9 then trims the working set.
 //!
 //! ```text
-//! y-plore [folder]
+//! y-plore [folder] [--stats] [--config <y-plore.xml>]
 //! ```
+//!
+//! Without a folder, the last session's windows come back (phase 4, see
+//! `y_plore::state` and `<session restore>`); with one, a window on it.
+//! Ctrl+Shift+Q (or *Exit y-plore* in the system menu) closes every window
+//! and keeps them all in the session.
+//!
+//! Keys: Ctrl+L, Alt+D or F4 open the go-to box (so does a click on the empty
+//! part of the bar, or on a breadcrumb's chevron); Alt+←, Alt+→ and Alt+↑ go
+//! back, forward and up; in the list Enter or a double-click opens, Backspace
+//! goes up, F5 reads again, Ctrl+H shows or hides the hidden files, letters
+//! jump to a name.
 
 #![windows_subsystem = "windows"]
 
-use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
+mod ui;
+
+use std::time::Instant;
+
+use windows::Win32::Foundation::{LPARAM, WPARAM};
+use windows::Win32::System::Ole::{OleInitialize, OleUninitialize};
 use windows::Win32::UI::WindowsAndMessaging::{
-    CW_USEDEFAULT, SW_SHOW, ShowWindow, WINDOW_EX_STYLE, WM_DESTROY, WS_OVERLAPPEDWINDOW,
+    DispatchMessageW, GA_ROOT, GetAncestor, GetMessageW, MSG, PostMessageW, TranslateMessage,
 };
 use windows::core::Result;
-use y_core::window::{self, WindowHandler, WindowSpec};
 use y_plore::model::Tab;
+use y_plore::model::tabs::TabSet;
+use y_plore::settings::{Loaded, Settings};
+use y_plore::state::{self, store};
 
-/// The window and what it shows. Grows, milestone by milestone, from the tab
-/// to the frame, the navigation bar, the list and the status bar.
-struct App {
-    #[allow(dead_code)] // read from M1 on
-    tab: Tab,
-}
+use crate::ui::navbar::{FAVOURITE_BASE, WM_NAV_SHORTCUT, favourite_for, shortcut_for};
+use crate::ui::stats::Stats;
+use crate::ui::{instance, settings_watch, toplevel};
 
-impl WindowHandler for App {
-    fn handle_message(
-        &mut self,
-        _hwnd: HWND,
-        msg: u32,
-        _wparam: WPARAM,
-        _lparam: LPARAM,
-    ) -> Option<LRESULT> {
-        match msg {
-            WM_DESTROY => {
-                window::quit(0);
-                Some(LRESULT(0))
-            }
-            _ => None,
+/// The folder given on the command line, if any (not a switch, nor the path
+/// after `--config`).
+fn folder_argument() -> Option<String> {
+    let mut arguments = std::env::args().skip(1);
+    while let Some(argument) = arguments.next() {
+        if argument.eq_ignore_ascii_case("--config") {
+            arguments.next();
+        } else if !argument.starts_with("--") {
+            return Some(argument);
         }
     }
+    None
 }
 
-/// The folder to open: the first argument, else the user's profile.
-fn start_folder() -> String {
-    let given = std::env::args().skip(1).find(|a| !a.starts_with("--"));
-    let folder = given
-        .or_else(|| std::env::var("USERPROFILE").ok())
-        .unwrap_or_else(|| "C:\\".into());
+/// `folder` made absolute against this process's current directory (which
+/// the running process, if it gets it, does not share).
+fn absolute(folder: String) -> String {
     std::path::absolute(&folder).map_or(folder, |p| p.display().to_string())
 }
 
+/// The folder to open: the one given, else the user's profile.
+fn start_folder(given: Option<String>) -> String {
+    absolute(
+        given
+            .or_else(|| std::env::var("USERPROFILE").ok())
+            .unwrap_or_else(|| "C:\\".into()),
+    )
+}
+
+/// Opens the start's windows: the last session's (see `state::at_start`),
+/// or one on the folder given (or the profile). The first window says what
+/// was wrong in the configuration and the state files.
+fn open_windows(stats: Option<Stats>) -> Result<()> {
+    let mut loaded = Settings::load();
+    // The favourites (sidebar, keys), and the file watched from now on.
+    settings_watch::apply_process_wide(&mut loaded);
+    settings_watch::start(y_plore::settings::path());
+    let path = store::path();
+    let (state, notice) = store::load(&path);
+    loaded.warnings.extend(notice);
+    let given = folder_argument();
+    let (session, state) = state::at_start(state, loaded.settings.restore, given.is_some());
+    toplevel::begin_session(
+        state,
+        loaded.settings.recent_keep,
+        store::Writer::start(path),
+    );
+    let settings = loaded.settings.clone();
+    let mut warnings = Some(loaded.warnings);
+    let mut next_loaded = || Loaded {
+        settings: settings.clone(),
+        warnings: warnings.take().unwrap_or_default(),
+        malformed: false,
+    };
+    let mut opened = false;
+    // The most recently active last: it comes out on top.
+    for window in session.windows {
+        if let Some(tabs) = TabSet::restored(window.tabs, window.active) {
+            opened |=
+                toplevel::open_restored(tabs, window.place, stats, next_loaded(), window.pane)
+                    .is_ok();
+        }
+    }
+    if !opened {
+        let tabs = TabSet::new(Tab::new(&start_folder(given)));
+        toplevel::open(tabs, None, stats, next_loaded(), Default::default())?;
+    }
+    Ok(())
+}
+
 fn main() -> Result<()> {
-    let tab = Tab::new(&start_folder());
-    let title = format!("{} — y-plore", tab.title());
-    let spec = WindowSpec::new("YpoLite.YPlore.Main", &title)
-        .with_style(WS_OVERLAPPEDWINDOW, WINDOW_EX_STYLE(0))
-        .with_bounds(
-            (CW_USEDEFAULT, CW_USEDEFAULT),
-            (CW_USEDEFAULT, CW_USEDEFAULT),
-        );
-    let hwnd = window::create(&spec, Box::new(App { tab }))?;
-    // SAFETY: our own window.
-    let _ = unsafe { ShowWindow(hwnd, SW_SHOW) };
-    window::run_message_loop()
+    // The shell menu's helper process is this executable (see menuhost.rs).
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.first().map(String::as_str) == Some("--host") {
+        return y_plore::menuhost::run_host(&args[1..]);
+    }
+    let started = Instant::now();
+    // One process: a y-plore already running takes the folder (see
+    // instance.rs), and this one has nothing left to do.
+    if !instance::own_process() && instance::hand_over(folder_argument().map(absolute).as_deref()) {
+        return Ok(());
+    }
+    // `--stats`: memory in the status line and a log of timings (stats.rs).
+    let stats = std::env::args()
+        .any(|a| a == "--stats")
+        .then(|| Stats::start(started));
+    // OLE (COM, single-threaded apartment, plus drag and drop and the
+    // clipboard) on the UI thread, once, before any window: opening a file
+    // through the shell wants COM, the list's drop target wants OLE.
+    // `--no-com` skips it, to measure what it costs (see docs/development.md).
+    // SAFETY: balanced by OleUninitialize at the end.
+    let com = !std::env::args().any(|a| a == "--no-com") && unsafe { OleInitialize(None) }.is_ok();
+    if let Some(stats) = &stats {
+        stats.log(format!(
+            "startup: COM on the UI thread: {}",
+            if com { "yes" } else { "no (--no-com)" }
+        ));
+    }
+    open_windows(stats)?;
+    if let Some(stats) = &stats {
+        stats.log(format!(
+            "startup: window shown {:.1} ms after main began",
+            stats.since_start().as_secs_f64() * 1000.0
+        ));
+    }
+
+    // Our own loop, so the window-wide shortcuts work whichever child has the
+    // focus (y_core's loop has no hook for that), in whichever of our
+    // windows; the loop ends with the last window (see `toplevel`).
+    let mut msg = MSG::default();
+    // SAFETY: the standard message loop.
+    unsafe {
+        while GetMessageW(&mut msg, None, 0, 0).0 > 0 {
+            // Ours first, then the favourites' keys.
+            let value = shortcut_for(&msg)
+                .map(|shortcut| shortcut as usize)
+                .or_else(|| favourite_for(&msg).map(|index| FAVOURITE_BASE + index));
+            let root = value.map(|_| GetAncestor(msg.hwnd, GA_ROOT));
+            if let (Some(value), Some(root)) = (value, root)
+                && toplevel::is_ours(root)
+            {
+                let _ = PostMessageW(Some(root), WM_NAV_SHORTCUT, WPARAM(value), LPARAM(0));
+                continue;
+            }
+            let _ = TranslateMessage(&msg);
+            DispatchMessageW(&msg);
+        }
+        // The last session is on disk before the process ends.
+        toplevel::end_session();
+        if com {
+            OleUninitialize();
+        }
+    }
+    Ok(())
 }

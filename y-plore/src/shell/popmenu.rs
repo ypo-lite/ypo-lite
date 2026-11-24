@@ -11,8 +11,8 @@
 //! 20 ms: that is where the helper process of the shell menu is started and
 //! watched while this menu is open.
 //!
-//! Spike simplifications: no tooltips on the icon buttons, no submenus, hover
-//! fills are not anti-aliased, the shadow is DWM's (Windows 11).
+//! Not done (yet): tooltips on the icon buttons, submenus, anti-aliased hover
+//! fills; the shadow is DWM's (Windows 11).
 
 use std::cell::{Cell as StdCell, RefCell};
 use std::time::{Duration, Instant};
@@ -43,7 +43,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 use windows::core::Result;
 use y_core::monitor::Monitor;
-use y_core::window::{self, WindowHandler, WindowSpec};
+use y_core::window::{self, WindowHandler, WindowSpec, lparam_point};
 
 use crate::ui::{message_font, scale, wide};
 
@@ -466,13 +466,6 @@ fn contains(rect: &RECT, x: i32, y: i32) -> bool {
     x >= rect.left && x < rect.right && y >= rect.top && y < rect.bottom
 }
 
-fn point_of(lparam: LPARAM) -> (i32, i32) {
-    (
-        (lparam.0 & 0xFFFF) as i16 as i32,
-        ((lparam.0 >> 16) & 0xFFFF) as i16 as i32,
-    )
-}
-
 fn usable(cell: &Cell) -> bool {
     cell.selectable && cell.enabled
 }
@@ -652,19 +645,19 @@ pub fn track(
                 }
             }
             WM_MOUSEMOVE if message.hwnd == popup => {
-                let (x, y) = point_of(message.lParam);
+                let (x, y) = lparam_point(message.lParam);
                 let hot = cell_at(x, y)
                     .filter(|&i| with_cells(&|cells| usable(&cells[i]).then_some(i)).is_some());
                 set_hot(hot, controller);
             }
             WM_LBUTTONUP | WM_RBUTTONUP if message.hwnd == popup => {
-                let (x, y) = point_of(message.lParam);
+                let (x, y) = lparam_point(message.lParam);
                 if let Some(chosen) = activate(cell_at(x, y)) {
                     close = Some(chosen);
                 }
             }
             WM_LBUTTONDOWN | WM_RBUTTONDOWN | WM_MBUTTONDOWN if message.hwnd == popup => {
-                let (x, y) = point_of(message.lParam);
+                let (x, y) = lparam_point(message.lParam);
                 if x < 0 || y < 0 || x >= size.0 || y >= size.1 {
                     close = Some(Close::Dismissed("click outside"));
                 }

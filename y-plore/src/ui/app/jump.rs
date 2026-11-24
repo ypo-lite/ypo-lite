@@ -1,0 +1,179 @@
+//! Quick jump (`Ctrl+P`): the items it offers, and going to the one chosen, a
+//! tab of another window included.
+
+use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
+use windows::Win32::UI::WindowsAndMessaging::{
+    IsIconic, PostMessageW, SW_RESTORE, SetForegroundWindow, ShowWindow,
+};
+use y_plore::msgs::WM_SWITCH_TAB;
+use y_plore::quickjump::{Item as JumpItem, Source as JumpSource, Target as JumpTarget};
+use y_plore::settings::favourites;
+use y_plore::state::history;
+
+use crate::ui::navbar::NavBar;
+use crate::ui::tabmenu::Picked;
+use crate::ui::{sidebar, toplevel};
+
+use super::{App, local_minutes_now, session_when};
+
+impl App {
+    /// `Ctrl+P`: quick jump opens over everything one can go to.
+    pub(super) fn open_quick_jump(&mut self, hwnd: HWND) {
+        let items = self.quick_jump_items(hwnd);
+        let settings = self.settings.quick_jump;
+        if let Some(navbar) = &mut self.navbar {
+            navbar.open_jump(items, settings);
+        }
+    }
+
+    /// What quick jump searches, from the sources the settings keep: this
+    /// window's tabs first, then the others', the favourites, the shelf, the
+    /// recent folders, the drives, what can be brought back.
+    fn quick_jump_items(&self, hwnd: HWND) -> Vec<JumpItem> {
+        let sources = self.settings.quick_jump.sources;
+        let name_of = favourites::default_name;
+        let folder = |source: JumpSource, path: &str| JumpItem {
+            source,
+            name: name_of(path),
+            folder: path.to_string(),
+            target: JumpTarget::Folder(path.to_string()),
+        };
+        let mut items = Vec::new();
+        if sources.tabs {
+            let tab = |window: HWND, index: usize, path: &str| JumpItem {
+                source: JumpSource::Tab,
+                name: name_of(path),
+                folder: path.to_string(),
+                target: JumpTarget::Tab {
+                    window: window.0 as isize,
+                    index,
+                },
+            };
+            for (index, entry) in self.tabs.entries().iter().enumerate() {
+                if !entry.tab.location().is_empty() {
+                    items.push(tab(hwnd, index, entry.tab.location()));
+                }
+            }
+            for (window, folders) in toplevel::other_tabs(hwnd) {
+                for (index, path) in folders.iter().enumerate().filter(|(_, p)| !p.is_empty()) {
+                    items.push(tab(window, index, path));
+                }
+            }
+        }
+        if sources.favourites {
+            for favourite in &self.settings.favourites {
+                items.push(JumpItem {
+                    source: JumpSource::Favourite,
+                    name: favourite.name.clone(),
+                    folder: favourite.path.clone(),
+                    target: JumpTarget::Folder(favourite.path.clone()),
+                });
+            }
+        }
+        if sources.shelf {
+            items.extend(
+                toplevel::shelf()
+                    .iter()
+                    .map(|path| folder(JumpSource::Shelf, path)),
+            );
+        }
+        if sources.recent {
+            items.extend(
+                toplevel::recent()
+                    .iter()
+                    .map(|path| folder(JumpSource::Recent, path)),
+            );
+        }
+        if sources.drives {
+            for (name, root) in sidebar::drive_places() {
+                items.push(JumpItem {
+                    source: JumpSource::Drive,
+                    name,
+                    folder: root.clone(),
+                    target: JumpTarget::Folder(root),
+                });
+            }
+        }
+        if sources.history {
+            for (nth, entry) in self.tabs.closed_tabs().enumerate() {
+                items.push(JumpItem {
+                    source: JumpSource::ClosedTab,
+                    name: entry.tab.title(),
+                    folder: entry.tab.location().to_string(),
+                    target: JumpTarget::ClosedTab(nth),
+                });
+            }
+            let (closed_windows, sessions) = toplevel::history();
+            for (nth, window) in closed_windows.iter().enumerate() {
+                let title = window
+                    .tabs
+                    .get(window.active)
+                    .map_or_else(String::new, |e| e.tab.title());
+                items.push(JumpItem {
+                    source: JumpSource::ClosedWindow,
+                    name: format!("Window: {title}"),
+                    folder: history::window_summary(window),
+                    target: JumpTarget::ClosedWindow(nth),
+                });
+            }
+            let now = local_minutes_now();
+            for (nth, session) in sessions.iter().enumerate() {
+                items.push(JumpItem {
+                    source: JumpSource::Session,
+                    name: session_when(session.ended, now),
+                    folder: history::summary(session),
+                    target: JumpTarget::Session(nth),
+                });
+            }
+        }
+        items
+    }
+
+    /// Quick jump chose a row (`WM_NAV_JUMP`): go there; with Alt a folder
+    /// opens in a new tab.
+    pub(super) fn on_jump_chosen(&mut self, hwnd: HWND) {
+        let Some((item, alt)) = self.navbar.as_mut().and_then(NavBar::take_choice) else {
+            return;
+        };
+        match item.target {
+            JumpTarget::Tab { window, index } if !alt => self.go_to_tab(hwnd, window, index),
+            JumpTarget::Tab { .. } => self.open_in_tab(hwnd, &item.folder, true),
+            JumpTarget::Folder(path) if alt => self.open_in_tab(hwnd, &path, true),
+            JumpTarget::Folder(path) => self.navigate(hwnd, &path),
+            JumpTarget::ClosedTab(nth) => self.on_list_pick(hwnd, Picked::ClosedTab(nth)),
+            JumpTarget::ClosedWindow(nth) => self.on_list_pick(hwnd, Picked::ClosedWindow(nth)),
+            JumpTarget::Session(nth) => self.on_list_pick(hwnd, Picked::Session(nth)),
+        }
+        self.focus_list();
+    }
+
+    /// Tab `index` of window `window` (a handle as a number) is shown: here,
+    /// or in that window, which is told (it may be gone, or the tab).
+    fn go_to_tab(&mut self, hwnd: HWND, window: isize, index: usize) {
+        if window == hwnd.0 as isize {
+            self.switch_to_tab(hwnd, index);
+            return;
+        }
+        let other = HWND(window as _);
+        if toplevel::windows().contains(&other) {
+            // SAFETY: posting to one of our own windows.
+            let _ = unsafe { PostMessageW(Some(other), WM_SWITCH_TAB, WPARAM(index), LPARAM(0)) };
+        }
+    }
+
+    /// Another window asked for its tab `index` (`WM_SWITCH_TAB`): it is
+    /// shown, and the window comes to the front.
+    pub(super) fn on_switch_tab(&mut self, hwnd: HWND, index: usize) {
+        if index < self.tabs.len() {
+            self.switch_to_tab(hwnd, index);
+        }
+        // SAFETY: plain window calls on our own window.
+        unsafe {
+            if IsIconic(hwnd).as_bool() {
+                let _ = ShowWindow(hwnd, SW_RESTORE);
+            }
+            let _ = SetForegroundWindow(hwnd);
+        }
+        self.focus_list();
+    }
+}

@@ -8,7 +8,7 @@
 //!   or not. Trimming the working set does not change it.
 
 use windows::Win32::System::ProcessStatus::{
-    EmptyWorkingSet, GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS, PROCESS_MEMORY_COUNTERS_EX2,
+    GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS, PROCESS_MEMORY_COUNTERS_EX2,
 };
 use windows::Win32::System::Threading::GetCurrentProcess;
 
@@ -42,11 +42,10 @@ pub fn memory() -> Memory {
     }
 }
 
-/// `EmptyWorkingSet` on this process: shows what the process needs once
-/// start-up pages are gone. Cosmetic (see `y_core::memory`), for measuring.
+/// Trims the working set (`y_core::memory`, cosmetic): shows what the process
+/// needs once start-up pages are gone. For measuring only.
 pub fn trim() {
-    // SAFETY: the pseudo-handle of the current process.
-    let _ = unsafe { EmptyWorkingSet(GetCurrentProcess()) };
+    let _ = y_core::memory::trim_working_set();
 }
 
 /// How many DLLs (and the exe) this process has loaded: what a shell menu's

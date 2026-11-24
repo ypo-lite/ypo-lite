@@ -294,8 +294,8 @@ impl WindowHandler for App {
                 if let Some(browser) = &mut self.browser {
                     browser.navigate(&start);
                 }
-                self.last = "right-click · Shift+right-click extended · F3 mode · F8 free libraries"
-                    .into();
+                self.last =
+                    "right-click · Shift+right-click extended · F3 mode · F8 free libraries".into();
                 // SAFETY: our own window.
                 unsafe { SetTimer(Some(hwnd), TIMER, 1000, None) };
                 Some(LRESULT(0))
@@ -317,7 +317,9 @@ impl WindowHandler for App {
                 Some(LRESULT(0))
             }
             WM_MENU_SHOWN => {
-                let since = self.clicked.map_or(0.0, |t| t.elapsed().as_secs_f64() * 1000.0);
+                let since = self
+                    .clicked
+                    .map_or(0.0, |t| t.elapsed().as_secs_f64() * 1000.0);
                 let m = memory();
                 y_core::log::line(format!(
                     "helper  click_to_ready_ms={since:.1} helper_build_ms={:.1} main_dlls={} main_private_ws={} main_ws={}",
@@ -444,14 +446,22 @@ fn describe(paths: &[String], extended: bool) -> String {
         [] => "background".to_string(),
         [one] => format!(
             "{}{}",
-            if std::path::Path::new(one).is_dir() { "dir" } else { "file" },
+            if std::path::Path::new(one).is_dir() {
+                "dir"
+            } else {
+                "file"
+            },
             std::path::Path::new(one)
                 .extension()
                 .map_or(String::new(), |e| format!(":{}", e.to_string_lossy()))
         ),
         many => format!("{}items", many.len()),
     };
-    if extended { format!("{what}+shift") } else { what }
+    if extended {
+        format!("{what}+shift")
+    } else {
+        what
+    }
 }
 
 /// Logs next to the executable (`s5-shellmenu.log`), appended to by the main

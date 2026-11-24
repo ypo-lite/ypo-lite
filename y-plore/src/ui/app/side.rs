@@ -1,0 +1,412 @@
+//! The sidebar and what it holds: showing it and the keyboard focus, its
+//! events and menus (the breadcrumb's menu is the same), the folder tree
+//! view, the overlay of a drive, folder looks, the shelf and the favourites.
+
+use windows::Win32::Foundation::{HWND, POINT, WPARAM};
+use windows::Win32::Graphics::Gdi::{ClientToScreen, InvalidateRect};
+use windows::Win32::UI::Input::KeyboardAndMouse::SetFocus;
+use windows::Win32::UI::Shell::{SHOP_FILEPATH, SHObjectProperties};
+use windows::Win32::UI::WindowsAndMessaging::{KillTimer, SetTimer};
+use windows::core::PCWSTR;
+use y_core::menu::PopupMenu;
+use y_core::monitor::cursor_position;
+use y_core::window::{self, post_box};
+use y_plore::look::Look;
+use y_plore::model::Tab;
+use y_plore::model::tabs::TabSet;
+use y_plore::msgs::{WM_FAVOURITE_DONE, WM_SIDEBAR_COMMAND};
+use y_plore::settings::favourites;
+use y_plore::ui::wide;
+
+use crate::ui::navbar::NavBar;
+use crate::ui::sidebar::{self, Event as SideEvent, Sidebar};
+use crate::ui::view::Event as ViewEvent;
+use crate::ui::{drivetip, lookpicker, toplevel};
+
+use super::{App, DRIVE_TIP_MS, DRIVE_TIP_TIMER};
+
+/// A menu of commands about the folder `path` at `at` (screen): `items` are
+/// (command, text), command 0 a separator. Modal, so it starts once the
+/// handler has returned; the choice comes back as `WM_SIDEBAR_COMMAND` with
+/// the command and `path`.
+fn command_menu(hwnd: HWND, path: String, at: POINT, items: &[(u32, &str)]) {
+    let window = hwnd.0 as isize;
+    let items: Vec<(u32, String)> = items
+        .iter()
+        .map(|(id, text)| (*id, text.to_string()))
+        .collect();
+    window::defer(move || {
+        let hwnd = HWND(window as _);
+        let Ok(menu) = PopupMenu::new() else { return };
+        for (command, text) in &items {
+            let _ = if *command == 0 {
+                menu.add_separator()
+            } else {
+                menu.add_item(*command, text)
+            };
+        }
+        let Some(command) = menu.track(hwnd, at) else {
+            return;
+        };
+        let _ = post_box(hwnd, WM_SIDEBAR_COMMAND, WPARAM(command as usize), path);
+    });
+}
+
+impl App {
+    /// Ctrl+B, the bar's button: the sidebar shown or hidden. Hidden while it
+    /// had the keyboard, the list gets it.
+    pub(super) fn toggle_sidebar(&mut self, hwnd: HWND) {
+        let Some(sidebar) = &mut self.sidebar else {
+            return;
+        };
+        let had_keyboard = sidebar.is_active();
+        sidebar.set_shown(!sidebar.is_shown());
+        if sidebar.is_shown() {
+            sidebar::refresh_if_stale(hwnd);
+        }
+        self.layout(hwnd);
+        // SAFETY: our own window.
+        let _ = unsafe { InvalidateRect(Some(hwnd), None, false) };
+        if had_keyboard {
+            self.focus_list();
+        }
+        self.session_changed(hwnd);
+    }
+
+    pub(super) fn focus_list(&mut self) {
+        if let Some(sidebar) = &mut self.sidebar {
+            sidebar.set_active(false);
+        }
+        if let Some(view) = &self.view {
+            // SAFETY: our own child.
+            let _ = unsafe { SetFocus(Some(view.hwnd())) };
+        }
+    }
+
+    /// The keyboard to the sidebar; the window itself holds the focus.
+    pub(super) fn focus_sidebar(&mut self, hwnd: HWND) {
+        if let Some(navbar) = &mut self.navbar {
+            navbar.close_box(false);
+        }
+        if let Some(sidebar) = &mut self.sidebar {
+            sidebar.set_active(true);
+        }
+        // SAFETY: our own window.
+        let _ = unsafe { SetFocus(Some(hwnd)) };
+        self.update_drive_tip(hwnd);
+    }
+
+    /// F6 / Shift+F6: the focus to the next part, the bar, the sidebar (if
+    /// shown) and the list, around.
+    pub(super) fn cycle_focus(&mut self, hwnd: HWND, forward: bool) {
+        let shown = self.sidebar.as_ref().is_some_and(Sidebar::is_shown);
+        let now = if self.navbar.as_ref().is_some_and(NavBar::is_open) {
+            0
+        } else if self.sidebar.as_ref().is_some_and(Sidebar::is_active) {
+            1
+        } else {
+            2
+        };
+        let parts: &[usize] = if shown { &[0, 1, 2] } else { &[0, 2] };
+        let at = parts.iter().position(|&p| p == now).unwrap_or(0);
+        let next = if forward {
+            parts[(at + 1) % parts.len()]
+        } else {
+            parts[(at + parts.len() - 1) % parts.len()]
+        };
+        match next {
+            0 => {
+                if let Some(sidebar) = &mut self.sidebar {
+                    sidebar.set_active(false);
+                }
+                if let Some(navbar) = &mut self.navbar {
+                    navbar.open_from_location();
+                }
+            }
+            1 => self.focus_sidebar(hwnd),
+            _ => {
+                if let Some(navbar) = &mut self.navbar {
+                    navbar.close_box(false);
+                }
+                self.focus_list();
+            }
+        }
+    }
+
+    pub(super) fn on_side_event(&mut self, hwnd: HWND, event: SideEvent) {
+        match event {
+            SideEvent::Open(path) => self.navigate(hwnd, &path),
+            SideEvent::OpenInTab(path) => self.open_in_tab(hwnd, &path, false),
+            SideEvent::Menu(path, at) => self.sidebar_menu(hwnd, path, at),
+            SideEvent::ToList => self.focus_list(),
+            SideEvent::ViewChanged => self.session_changed(hwnd),
+            SideEvent::Refresh => self.on_event(hwnd, ViewEvent::Refresh),
+            SideEvent::ReorderShelf(from, to) => {
+                if toplevel::reorder_shelf(from, to) {
+                    sidebar::shelf_reordered();
+                }
+            }
+            SideEvent::Resized => {
+                self.layout(hwnd);
+                self.session_changed(hwnd);
+            }
+        }
+    }
+
+    /// A place's menu (modal, so after this handler; the choice comes back
+    /// with `WM_SIDEBAR_COMMAND`).
+    fn sidebar_menu(&self, hwnd: HWND, path: String, at: POINT) {
+        let favourite = self.is_favourite(&path);
+        let shelved = toplevel::is_shelved(&path);
+        let mut items = vec![
+            (3, "Open"),
+            (1, "Open in new tab"),
+            (2, "Open in new window"),
+            (0, ""),
+            (
+                5,
+                if shelved {
+                    "Take off shelf"
+                } else {
+                    "Put on shelf"
+                },
+            ),
+            (6, "Folder look…"),
+        ];
+        // "Add to favourites" only for a shelf entry (user, slice 11: the
+        // other places are in the sidebar already, so nothing to add); a
+        // favourite can be taken out from here.
+        if favourite {
+            items.push((4, "Remove from favourites"));
+        } else if shelved {
+            items.push((4, "Add to favourites"));
+        }
+        command_menu(hwnd, path, at, &items);
+    }
+
+    /// A breadcrumb segment's menu (slice 12): the folder it stands for, in
+    /// a new tab or a new window, its path copied, on the shelf, a favourite,
+    /// its properties. The choice comes back as the sidebar's does.
+    pub(super) fn crumb_menu(&self, hwnd: HWND, path: String, at: POINT) {
+        let favourite = self.is_favourite(&path);
+        let shelved = toplevel::is_shelved(&path);
+        let items = [
+            (1, "Open in new tab"),
+            (2, "Open in new window"),
+            (0, ""),
+            (7, "Copy path"),
+            (
+                5,
+                if shelved {
+                    "Take off shelf"
+                } else {
+                    "Put on shelf"
+                },
+            ),
+            (
+                4,
+                if favourite {
+                    "Remove from favourites"
+                } else {
+                    "Add to favourites"
+                },
+            ),
+            (0, ""),
+            (8, "Properties"),
+        ];
+        command_menu(hwnd, path, at, &items);
+    }
+
+    /// *Properties*: the shell's dialog for `folder`. It runs on a thread of
+    /// the shell's own, and resolves the path there (a share that is away
+    /// does not hold this window up).
+    fn show_properties(&self, hwnd: HWND, folder: &str) {
+        let path = wide(folder);
+        // SAFETY: a NUL-terminated path that outlives the call; the shell
+        // copies it before returning.
+        let _ = unsafe {
+            SHObjectProperties(
+                Some(hwnd),
+                SHOP_FILEPATH,
+                PCWSTR(path.as_ptr()),
+                PCWSTR::null(),
+            )
+        };
+    }
+
+    pub(super) fn on_sidebar_command(&mut self, hwnd: HWND, command: usize, path: String) {
+        match command {
+            1 => self.open_in_tab(hwnd, &path, true),
+            2 => {
+                self.open_window(
+                    hwnd,
+                    TabSet::new(Tab::new(&path)),
+                    Some(toplevel::beside(hwnd)),
+                );
+            }
+            4 => self.toggle_favourite(hwnd, &path),
+            5 => self.toggle_shelf(hwnd, &path),
+            7 => {
+                self.notice = Some(if y_core::clipboard::set_text(hwnd, &path) {
+                    format!("{path} copied")
+                } else {
+                    "Cannot copy the path".to_string()
+                });
+                self.update_status(hwnd);
+            }
+            8 => self.show_properties(hwnd, &path),
+            6 => {
+                let anchor = self.sidebar.as_ref().and_then(|s| s.anchor_for(&path));
+                self.open_look_picker(hwnd, &path, anchor);
+            }
+            _ => self.navigate(hwnd, &path),
+        }
+    }
+
+    /// `Ctrl+Shift+E`: the sidebar's other view; a hidden sidebar comes back
+    /// on the Folders.
+    pub(super) fn toggle_sidebar_view(&mut self, hwnd: HWND) {
+        let Some(sidebar) = &mut self.sidebar else {
+            return;
+        };
+        if sidebar.is_shown() {
+            if sidebar.toggle_view().is_some() {
+                self.session_changed(hwnd);
+            }
+        } else {
+            let _ = sidebar.set_view(true);
+            self.toggle_sidebar(hwnd);
+        }
+    }
+
+    /// The drive the pointer rests on (or the keyboard mark, in the sidebar)
+    /// changed: the overlay of the old one goes, and the new one's comes after
+    /// a moment.
+    pub(super) fn update_drive_tip(&mut self, hwnd: HWND) {
+        let want = self.sidebar.as_ref().and_then(Sidebar::drive_in_focus);
+        if want == self.drive_tip {
+            return;
+        }
+        self.hide_drive_tip(hwnd);
+        if want.is_some() {
+            // SAFETY: our own window and timer.
+            let _ = unsafe { SetTimer(Some(hwnd), DRIVE_TIP_TIMER, DRIVE_TIP_MS, None) };
+        }
+        self.drive_tip = want;
+    }
+
+    /// The overlay goes, and no other is waited for.
+    pub(super) fn hide_drive_tip(&mut self, hwnd: HWND) {
+        drivetip::hide();
+        if self.drive_tip.take().is_some() {
+            // SAFETY: our own window and timer.
+            let _ = unsafe { KillTimer(Some(hwnd), DRIVE_TIP_TIMER) };
+        }
+    }
+
+    /// The drive has been rested on long enough: its overlay opens beside its
+    /// row, from what the places worker read.
+    pub(super) fn show_drive_tip(&mut self, hwnd: HWND) {
+        // SAFETY: our own window and timer (it fires once).
+        let _ = unsafe { KillTimer(Some(hwnd), DRIVE_TIP_TIMER) };
+        let Some(root) = self.drive_tip.clone() else {
+            return;
+        };
+        let Some((name, drive)) = sidebar::drive_info(&root) else {
+            return;
+        };
+        let Some(mut at) = self.sidebar.as_ref().and_then(|s| s.anchor_for(&root)) else {
+            return;
+        };
+        // SAFETY: converts for our own window.
+        let _ = unsafe { ClientToScreen(hwnd, &mut at) };
+        drivetip::show(hwnd, at, &name, &drive, self.frame.palette());
+    }
+
+    /// *Folder look…*: the picker opens next to the element it is about, at
+    /// `anchor` (a client point: under the tab, beside the sidebar's row), or
+    /// at the pointer if there is none.
+    pub(super) fn open_look_picker(&self, hwnd: HWND, folder: &str, anchor: Option<POINT>) {
+        let at = match anchor {
+            Some(mut at) => {
+                // SAFETY: converts for our own window.
+                let _ = unsafe { ClientToScreen(hwnd, &mut at) };
+                at
+            }
+            None => cursor_position().unwrap_or_default(),
+        };
+        lookpicker::show(
+            hwnd,
+            at,
+            folder,
+            toplevel::look_for(folder),
+            self.frame.palette(),
+        );
+    }
+
+    /// A choice in the picker: a favourite's look goes in `y-plore.xml` (a
+    /// worker edits the file, the watcher brings it back; the windows show
+    /// it at once meanwhile), any other folder's in the session.
+    pub(super) fn on_look_chosen(&mut self, hwnd: HWND, folder: &str, look: Look) {
+        if !self.is_favourite(folder) {
+            toplevel::set_look(folder, look);
+            return;
+        }
+        toplevel::set_favourite_look(folder, look.clone());
+        let (folder, window) = (folder.to_string(), hwnd.0 as isize);
+        std::thread::spawn(move || {
+            let file = y_plore::settings::path();
+            if let Err(error) = favourites::edit_look(&file, &folder, &look) {
+                let _ = post_box(HWND(window as _), WM_FAVOURITE_DONE, WPARAM(0), error);
+            }
+        });
+    }
+
+    /// Ctrl+S, the menus: `folder` put on the shelf (last), or taken off. The
+    /// shelf is the process's, so every window's sidebar follows.
+    pub(super) fn toggle_shelf(&mut self, hwnd: HWND, folder: &str) {
+        let said = if toplevel::unshelve(folder) {
+            format!("{folder} taken off the shelf")
+        } else if toplevel::shelve(folder) {
+            format!("{folder} put on the shelf")
+        } else {
+            return;
+        };
+        sidebar::shelf_changed(hwnd);
+        self.notice = Some(said);
+        self.update_status(hwnd);
+    }
+
+    pub(super) fn is_favourite(&self, folder: &str) -> bool {
+        self.settings
+            .favourites
+            .iter()
+            .any(|f| favourites::same_folder(&f.path, folder))
+    }
+
+    /// Ctrl+D, the menus: `folder` added to the favourites, or removed. The
+    /// file is changed on a worker (`WM_FAVOURITE_DONE` says how it went);
+    /// the watcher then reads it again, for every window.
+    pub(super) fn toggle_favourite(&mut self, hwnd: HWND, folder: &str) {
+        let add = !self.is_favourite(folder);
+        let folder = folder.to_string();
+        let window = hwnd.0 as isize;
+        std::thread::spawn(move || {
+            let file = y_plore::settings::path();
+            let said = match favourites::edit_file(&file, &folder, add) {
+                Ok(()) if add => format!("{folder} added to the favourites"),
+                Ok(()) => format!("{folder} removed from the favourites"),
+                Err(error) => error,
+            };
+            let _ = post_box(HWND(window as _), WM_FAVOURITE_DONE, WPARAM(0), said);
+        });
+    }
+
+    /// Alt+1…9 (or a favourite's own key): it opens in the current tab.
+    pub(super) fn open_favourite(&mut self, hwnd: HWND, index: usize) {
+        if let Some(favourite) = self.settings.favourites.get(index) {
+            let path = favourite.path.clone();
+            self.navigate(hwnd, &path);
+        }
+    }
+}

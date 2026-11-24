@@ -1,0 +1,408 @@
+//! The list and its files: the list's events, file operations and their
+//! outcome, the context menu, the watcher of the folder shown, type-to-filter.
+
+use std::path::Path;
+
+use windows::Win32::Foundation::{HWND, LPARAM, POINT, WPARAM};
+use windows::Win32::UI::Input::KeyboardAndMouse::{GetKeyState, VK_ESCAPE, VK_SHIFT};
+use windows::Win32::UI::WindowsAndMessaging::{KillTimer, PostMessageW, SetTimer};
+use y_core::monitor::cursor_position;
+use y_core::window::{self, lparam_point, post_box};
+use y_plore::fileops::{self, FileOps, Job};
+use y_plore::menuhost::{self, SpawnArgs};
+use y_plore::msgs::{WM_DRAGDONE, WM_FILEOP, WM_MENU_DONE};
+use y_plore::{clipfiles, dragdrop};
+
+use crate::ui::contextmenu::{self as menu, items as menu_items};
+use crate::ui::filecache;
+use crate::ui::navbar::NavBar;
+use crate::ui::sidebar;
+use crate::ui::toplevel;
+use crate::ui::view::Event;
+
+use super::{App, STATUS_TIMER, WATCH_TIMER, count};
+
+impl App {
+    /// Hands a job to the file-operations thread (started on first use).
+    pub(super) fn submit(&mut self, hwnd: HWND, job: Job) {
+        self.ops
+            .get_or_insert_with(|| FileOps::new(hwnd, WM_FILEOP))
+            .submit(job);
+    }
+
+    /// A job ended: say if it failed, read the folder again (the list shows
+    /// what the shell did), and select what was created or renamed.
+    pub(super) fn on_file_op(&mut self, hwnd: HWND, lparam: LPARAM) {
+        // SAFETY: posted by `FileOps` for this message, taken once.
+        let outcome = unsafe { fileops::take(lparam) };
+        match &outcome.result {
+            Ok(false) => {}
+            Ok(true) => {
+                if let Some(view) = &mut self.view {
+                    view.forget_pending();
+                }
+            }
+            Err(error) => {
+                if let Some(view) = &mut self.view {
+                    view.forget_pending();
+                }
+                self.notice = Some(format!("{} failed: {error}", outcome.label));
+            }
+        }
+        self.settled = None;
+        self.show(hwnd);
+    }
+
+    /// The changes stopped coming: read the folder again, keeping the
+    /// selection and the place in the list, unless that would disturb the
+    /// user (a name is being edited, a listing is under way): then later.
+    pub(super) fn on_watch_timer(&mut self, hwnd: HWND) {
+        let Some(view) = &mut self.view else { return };
+        let Some(since) = self.dirty else {
+            // SAFETY: our own window and timer.
+            let _ = unsafe { KillTimer(Some(hwnd), WATCH_TIMER) };
+            return;
+        };
+        if view.is_loading() || view.is_editing() {
+            return; // the timer fires again
+        }
+        // SAFETY: our own window and timer.
+        let _ = unsafe { KillTimer(Some(hwnd), WATCH_TIMER) };
+        self.dirty = None;
+        // A listing that began after the change already shows it.
+        if view.requested() > since {
+            return;
+        }
+        view.remember_selection();
+        self.show(hwnd);
+    }
+
+    /// Right-click, Shift+F10 or the menu key on the list: our own menu (the
+    /// shell's behind "More options…"). It is a modal loop, so it starts once
+    /// this handler has returned (`window::defer`) and tells us how it ended
+    /// with `WM_MENU_DONE`.
+    pub(super) fn on_context_menu(&mut self, hwnd: HWND, lparam: LPARAM) {
+        let Some(view) = &self.view else { return };
+        let keyboard = lparam.0 == -1;
+        let at = if keyboard {
+            view.focused_point()
+                .unwrap_or_else(|| cursor_position().unwrap_or_default())
+        } else {
+            POINT {
+                x: lparam_point(lparam).0,
+                y: lparam_point(lparam).1,
+            }
+        };
+        // A click on the empty part of the list is about the folder.
+        if !keyboard && view.row_at(at).is_none() {
+            view.clear_selection();
+        }
+        let paths = view.selected_paths();
+        let dir = view.dir().to_string();
+        // The folder the menu is about: the one selected, or this one.
+        let about = if paths.is_empty() {
+            Some(dir.as_str())
+        } else {
+            paths.first().map(String::as_str)
+        };
+        let favourite = about.is_some_and(|folder| self.is_favourite(folder));
+        let items = menu_items(
+            paths.len(),
+            paths.len() == 1 && view.first_selected_is_dir(),
+            clipfiles::has_files(),
+            favourite,
+            about.is_some_and(toplevel::is_shelved),
+        );
+        let dark = self.frame.is_dark();
+        // Shift with a mouse click goes straight to the shell menu; Shift+F10
+        // is only the keyboard way to the same menu as the menu key.
+        // SAFETY: reads the keyboard state of this thread.
+        let extended = !keyboard && unsafe { GetKeyState(VK_SHIFT.0 as i32) } < 0;
+        let window = hwnd.0 as isize;
+        window::defer(move || {
+            let hwnd = HWND(window as _);
+            let result = menuhost::show_menu(
+                hwnd,
+                &items,
+                dark,
+                SpawnArgs {
+                    parent: window,
+                    at,
+                    extended,
+                    dir,
+                    paths,
+                },
+            );
+            let _ = post_box(hwnd, WM_MENU_DONE, WPARAM(0), result);
+        });
+    }
+
+    /// An entry of our menu was chosen: the same as the key that does it.
+    pub(super) fn on_menu_choice(&mut self, hwnd: HWND, id: u32) {
+        let event = match id {
+            menu::ID_CUT => Event::Copy { cut: true },
+            menu::ID_COPY => Event::Copy { cut: false },
+            menu::ID_PASTE => Event::Paste,
+            menu::ID_RENAME => Event::Rename,
+            menu::ID_DELETE => Event::Delete { permanent: false },
+            menu::ID_DELETE_PERMANENT => Event::Delete { permanent: true },
+            menu::ID_COPY_PATH => Event::CopyPath,
+            menu::ID_NEW_FOLDER => Event::NewFolder,
+            menu::ID_REFRESH => Event::Refresh,
+            menu::ID_FAVOURITE => {
+                let Some(view) = &self.view else { return };
+                let folder = view
+                    .selected_folders()
+                    .into_iter()
+                    .next()
+                    .unwrap_or_else(|| view.dir().to_string());
+                self.toggle_favourite(hwnd, &folder);
+                return;
+            }
+            menu::ID_SHELF => {
+                let Some(view) = &self.view else { return };
+                let folder = view
+                    .selected_folders()
+                    .into_iter()
+                    .next()
+                    .unwrap_or_else(|| view.dir().to_string());
+                self.toggle_shelf(hwnd, &folder);
+                return;
+            }
+            menu::ID_OPEN_TAB => {
+                let Some(view) = &self.view else { return };
+                let folders = view.selected_folders();
+                self.open_folders_in_tabs(hwnd, &folders, false);
+                return;
+            }
+            menu::ID_OPEN => {
+                let Some(view) = &self.view else { return };
+                let Some(path) = view.selected_paths().into_iter().next() else {
+                    return;
+                };
+                if view.first_selected_is_dir() {
+                    self.navigate(hwnd, &path);
+                } else {
+                    y_core::shell::open(Path::new(&path));
+                }
+                return;
+            }
+            _ => return,
+        };
+        self.on_event(hwnd, event);
+    }
+
+    pub(super) fn on_event(&mut self, hwnd: HWND, event: Event) {
+        match event {
+            Event::Open(row) => {
+                let Some((path, is_dir)) = self.view.as_ref().and_then(|v| v.path_of_row(row))
+                else {
+                    return;
+                };
+                if is_dir {
+                    self.navigate(hwnd, &path);
+                } else {
+                    y_core::shell::open(Path::new(&path));
+                }
+            }
+            Event::Up => self.go_up(hwnd),
+            Event::Refresh => {
+                // Reading the same folder again: a failure stays here, with
+                // its error in the list's place (nothing to go back to).
+                self.settled = None;
+                self.notice = None;
+                // The tree is verified too, once the list has read.
+                if let Some(sidebar) = &mut self.sidebar {
+                    sidebar.start_verify();
+                }
+                if let Some(view) = &self.view {
+                    view.reload_icons();
+                }
+                self.show(hwnd);
+            }
+            Event::ToggleHidden => {
+                if let Some(view) = &mut self.view {
+                    view.toggle_hidden();
+                }
+                self.update_status(hwnd);
+            }
+            Event::ClearFilter => {
+                // The box is emptied; its change reaches the list as the
+                // typed ones do.
+                if let Some(navbar) = &mut self.navbar {
+                    navbar.set_filter_text("");
+                }
+            }
+            Event::Trim => {
+                if let Some(stats) = &self.stats {
+                    stats.log(sidebar::tree_cache_text());
+                    sidebar::trim_tree_cache();
+                    stats.log(sidebar::tree_cache_text());
+                    stats.log(filecache::stats_text());
+                    filecache::trim();
+                    stats.log(filecache::stats_text());
+                    stats.log(stats.trim_line());
+                    self.update_status(hwnd);
+                }
+            }
+            Event::Sort(key) => {
+                self.tabs.active_mut().sort_by(key);
+                if let Some(view) = &mut self.view {
+                    view.set_sort(self.tabs.active().sort());
+                }
+            }
+            Event::Selection => {
+                // SAFETY: our own window and timer.
+                let _ = unsafe { SetTimer(Some(hwnd), STATUS_TIMER, 60, None) };
+            }
+            Event::Rename => {
+                if let Some(view) = &self.view {
+                    view.begin_rename();
+                }
+            }
+            Event::NewFolder => {
+                let Some(view) = &mut self.view else { return };
+                let name = view.unused_name("New folder");
+                let dir = view.dir().to_string();
+                view.select_when_listed(&name, true);
+                self.notice = None;
+                self.submit(hwnd, Job::NewFolder { dir, name });
+            }
+            Event::Copy { cut } => {
+                let Some(view) = &self.view else { return };
+                let items = view.selected_paths();
+                if !items.is_empty() && clipfiles::put(hwnd, &items, cut) {
+                    self.notice = Some(format!(
+                        "{} on the clipboard to {}",
+                        count(items.len()),
+                        if cut { "move" } else { "copy" }
+                    ));
+                    self.update_status(hwnd);
+                }
+            }
+            Event::CopyPath => {
+                let Some(view) = &self.view else { return };
+                let mut items = view.selected_paths();
+                if items.is_empty() {
+                    items.push(view.dir().to_string());
+                }
+                if y_core::clipboard::set_text(hwnd, &items.join("\r\n")) {
+                    self.notice = Some(if items.len() == 1 {
+                        "Path copied as text".to_string()
+                    } else {
+                        format!("{} paths copied as text", items.len())
+                    });
+                    self.update_status(hwnd);
+                }
+            }
+            Event::Paste => {
+                let Some(dest) = self.view.as_ref().map(|v| v.dir().to_string()) else {
+                    return;
+                };
+                let Some((items, cut)) = clipfiles::get() else {
+                    self.notice = Some("Nothing to paste".to_string());
+                    self.update_status(hwnd);
+                    return;
+                };
+                self.notice = None;
+                if cut {
+                    // What was cut moves once: a second paste has nothing.
+                    clipfiles::clear(hwnd);
+                    self.submit(hwnd, Job::Move { items, dest });
+                } else {
+                    self.submit(hwnd, Job::Copy { items, dest });
+                }
+            }
+            Event::OpenInTabs { foreground } => {
+                let Some(view) = &self.view else { return };
+                let folders = view.selected_folders();
+                self.open_folders_in_tabs(hwnd, &folders, foreground);
+            }
+            Event::Drag => {
+                let Some(view) = &self.view else { return };
+                let items = view.selected_paths();
+                if items.is_empty() {
+                    return;
+                }
+                let dir = view.dir().to_string();
+                let window = hwnd.0 as isize;
+                // The drag is a modal loop: it starts once this handler has
+                // returned, never inside it (`window::defer`).
+                window::defer(move || {
+                    let hwnd = HWND(window as _);
+                    let effect = match dragdrop::drag_out(hwnd, &dir, &items) {
+                        Ok(effect) => effect as usize,
+                        Err(_) => usize::MAX,
+                    };
+                    // SAFETY: posting to our own window.
+                    let _ =
+                        unsafe { PostMessageW(Some(hwnd), WM_DRAGDONE, WPARAM(effect), LPARAM(0)) };
+                });
+            }
+            Event::Delete { permanent } => {
+                let Some(view) = &self.view else { return };
+                let items = view.selected_paths();
+                if items.is_empty() {
+                    return;
+                }
+                let (job, ask) = if permanent {
+                    (Job::Delete(items), self.settings.confirm_permanent_delete)
+                } else {
+                    (Job::Recycle(items), self.settings.confirm_delete)
+                };
+                self.notice = None;
+                self.submit(
+                    hwnd,
+                    Job::Prompt {
+                        job: Box::new(job),
+                        ask,
+                    },
+                );
+            }
+            Event::Renamed { row, name } => {
+                let Some(view) = &mut self.view else { return };
+                let Some((item, _)) = view.path_of_row(row) else {
+                    return;
+                };
+                view.select_when_listed(&name, false);
+                self.notice = None;
+                self.submit(hwnd, Job::Rename { item, name });
+            }
+        }
+    }
+
+    /// The filter box's text changed: the list shows the names that contain it.
+    pub(super) fn on_filter_changed(&mut self, hwnd: HWND) {
+        let Some(text) = self.navbar.as_ref().map(NavBar::filter_text) else {
+            return;
+        };
+        if self
+            .view
+            .as_mut()
+            .is_some_and(|view| view.set_filter(&text))
+        {
+            self.update_status(hwnd);
+        }
+    }
+
+    /// A key of the filter box: Esc clears the text (and, when there is none,
+    /// gives the focus back to the list); Enter, Down and Tab go to the list.
+    pub(super) fn on_filter_key(&mut self, key: u16) {
+        let Some(navbar) = &mut self.navbar else {
+            return;
+        };
+        if key == VK_ESCAPE.0 && !navbar.filter_text().is_empty() {
+            navbar.set_filter_text("");
+        } else {
+            self.focus_list();
+        }
+    }
+
+    /// The box shows the filter the list has (a tab was shown, a folder was
+    /// left).
+    pub(super) fn sync_filter_box(&mut self) {
+        if let (Some(navbar), Some(view)) = (&mut self.navbar, &self.view) {
+            navbar.set_filter_text(view.filter());
+        }
+    }
+}

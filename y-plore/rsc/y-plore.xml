@@ -1,0 +1,252 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  y-plore, the light file explorer.
+
+  Copy this file next to y-plore.exe to keep it portable, or to
+  %APPDATA%\Ypo-Lite\y-plore.xml. The one next to the executable wins.
+
+  Every setting below is written with its DEFAULT value: as shipped, this file
+  changes nothing. A setting you delete takes its default again.
+
+  The file is read again as soon as you save it, without a restart, except
+  where a setting says "read at start".
+
+  What is wrong (an unknown name, a bad value) is said in the status line and
+  the rest still loads. A file that is not valid XML is reported with its line:
+  at start the defaults are used; while running, nothing changes.
+-->
+<y-plore>
+
+  <!--
+    Ask before deleting. "yes" or "no".
+      confirm-delete            Delete: to the Recycle Bin
+      confirm-permanent-delete  Shift+Delete: for good
+  -->
+  <operations confirm-delete="yes" confirm-permanent-delete="yes"/>
+
+  <!--
+    new-tab       where Ctrl+T and the + button open:
+                    "same-folder"  the folder of the current tab
+                    "home"         your user folder
+                    a path, as "D:\Work" (%VAR% is not replaced here)
+    close-button  which tabs show one: "all", or "active" (the current tab
+                  and the one under the pointer)
+    icons         how a tab shows its folder: "windows", the Windows icon
+                  of what the folder is (as in the sidebar), or "glyphs".
+                  A folder given a look of its own shows it in both.
+  -->
+  <tabs new-tab="same-folder" close-button="all" icons="windows"/>
+
+  <!--
+    restore  what a start without a folder brings back (read at start):
+               "yes"     every window and tab
+               "pinned"  the pinned tabs only
+               "no"      nothing, a new window
+    tree     "yes": each tab's open folders of the tree come back too
+  -->
+  <session restore="yes" tree="no"/>
+
+  <!--
+    Where a folder opens when y-plore is started again while it runs:
+      "auto"    a new tab if there is one window, else a new window
+      "tab"     a new tab of the window used last
+      "window"  a new window
+  -->
+  <instance open="auto"/>
+
+  <!-- How many recent folders quick jump remembers; "0": none (read at start). -->
+  <recent keep="50"/>
+
+  <!--
+    The sidebar.
+      places-icons      the icons of Places (favourites, This PC, WSL, shelf):
+                          "windows"  the Windows icon of what the folder is:
+                                     a drive by its type, Desktop,
+                                     Documents, Downloads, Pictures, Music,
+                                     Videos, a WSL distribution; any other
+                                     folder, yours too, the plain folder
+                          "glyphs"   simple symbols
+                        A folder given a look of its own shows it in both.
+      tree-icons        the same, for the folder tree (Folders)
+      tree-reveal       how the way to the current folder shows:
+                          "list"  each level on the way shows all its folders
+                          "path"  only the way is shown, and nothing else is
+                                  read until you open it
+      tree-network      the same, for shares, network drives and WSL
+      tree-max-folders  a folder with more subfolders than this is not listed
+                        in full; "0": no limit
+      tree-dot-folders  "hide": a folder as .git shows only when you go into
+                        it; or "show"
+  -->
+  <sidebar tree-reveal="list" tree-network="list" tree-max-folders="100" tree-dot-folders="hide"
+           places-icons="windows" tree-icons="windows"/>
+
+  <!--
+    Quick jump (Ctrl+P).
+      sources  what it searches, any of:
+                 tabs favourites shelf recent drives history
+               ("history": closed tabs, closed windows, previous sessions)
+      max      how many rows it shows, 1 to 100
+      icons    "windows": a row of a folder has its Windows icon; "glyphs":
+               a symbol that says where the row comes from. A closed window
+               and a previous session keep their symbol in both.
+  -->
+  <quick-jump sources="tabs favourites shelf recent drives history" max="12"
+              icons="windows"/>
+
+  <!--
+    The folders suggested under the path bar (the go-to box: Ctrl+L).
+      icons    "windows" or "glyphs", as for <tabs>
+  -->
+  <path-bar icons="windows"/>
+
+  <!--
+    The icons of the file list.
+      icons         "windows"  the usual Windows icons
+                    "glyphs"   simple symbols for folders and files, from
+                               <icons> below: the same look everywhere. The
+                               symbol of a file comes from <file-types>.
+      folder-color  with "glyphs": the colour of the folders that have no
+                    look of their own, a name from <colors>; "": the text's
+      program-icons "yes": a program (.exe), an icon (.ico) and a shortcut
+                    (.lnk) show their own icon, in both styles; "no": the
+                    icon of their type. It is read only for the rows on
+                    screen, the usual icon showing until it is there. Not on
+                    network folders and WSL, nor for a file that is only
+                    online (it would be downloaded). With "glyphs", a
+                    shortcut to a folder or a document keeps its symbol.
+
+    In both styles, a folder given a look of its own ("Folder look...", or a
+    favourite's icon and color) shows it in the list. Tabs and the sidebar are
+    not changed by this setting.
+  -->
+  <list icons="windows" folder-color="yellow" program-icons="yes"/>
+
+  <!--
+    With icons="glyphs": which symbol a file gets, by its extension.
+
+      extensions  one or more, separated by spaces, without the dot; "*" is
+                  every file that no other line names. Only the last part of
+                  a name counts: "a.tar.gz" is "gz".
+      icon        a name from <icons> (a file icon works too, shown in its
+                  own colours); without one, a plain page
+      color       a name from <colors>; without one, the text's colour
+                  (a line needs an icon, a color or both)
+
+    THIS LIST IS THE WHOLE LIST, as <icons>: without <file-types>, the lines
+    below are used. An extension in two lines takes the first.
+  -->
+  <file-types>
+    <file-type extensions="txt md rtf pdf doc docx odt xls xlsx ods csv ppt pptx odp" icon="document" color="blue"/>
+    <file-type extensions="png jpg jpeg gif bmp webp svg ico tif tiff heic avif psd" icon="photo" color="green"/>
+    <file-type extensions="mp3 flac wav aac ogg opus m4a wma mid" icon="music" color="purple"/>
+    <file-type extensions="mp4 mkv avi mov wmv webm m4v mpg mpeg" icon="video" color="pink"/>
+    <file-type extensions="zip 7z rar tar gz bz2 xz zst cab iso" icon="package" color="red"/>
+    <file-type extensions="rs c h cpp hpp cs java kt go py rb php js jsx ts tsx html css scss xml json toml yaml yml ini sql sh ps1 psm1 bat cmd" icon="code" color="orange"/>
+    <file-type extensions="exe com scr msi msix appx lnk" icon="app" color="teal"/>
+    <file-type extensions="*" icon="document"/>
+  </file-types>
+
+  <!--
+    Favourite folders, in the order of the sidebar. Ctrl+D adds or removes the
+    current folder: the app then adds or removes ONE LINE here and leaves the
+    rest of the file as it is. Keep each <folder/> alone on its line.
+
+      path   the folder (needed)
+      name   the name shown; by default the folder's
+      key    its shortcut, as "Ctrl+Alt+D"; without one, the first nine get
+             Alt+1 to Alt+9
+      icon   a name from <icons> below
+      color  a name from <colors> below (only a glyph takes a colour)
+
+    Examples (move them into the list and change the paths):
+
+      <folder path="C:\Dev" name="Dev" icon="code" color="blue"/>
+      <folder path="D:\Photos" icon="photo" color="orange" key="Ctrl+Alt+P"/>
+      <folder path="D:\Music" color="purple"/>
+
+    The last one has a colour and no icon: the folder glyph in that colour.
+  -->
+  <favourites>
+  </favourites>
+
+  <!--
+    The icons a folder can be given, in the order the picker shows them. The
+    picker: right-click a tab, or a folder in the sidebar, "Folder look…".
+    A folder that is a favourite keeps its look in <favourites> above; any
+    other folder's is kept by the app next to this file, by the same names.
+
+    THIS LIST IS THE WHOLE LIST: remove what you do not want, add your own.
+    Without <icons>, the 25 glyphs below are used. Renaming or removing an
+    entry does not change the folders using it: they show the plain folder
+    until the name is back.
+
+    A name is needed (not "folder" nor "-"; case does not matter), then ONE of:
+
+      glyph="E734"   a character of the Windows icon font (Segoe Fluent Icons,
+                     or Segoe MDL2 Assets on Windows 10), by its code. It
+                     takes a colour. Microsoft's pages for those two fonts
+                     list the codes.
+
+      file="…"       the icon of a .ico, .exe or .dll, shown in its own
+                     colours. %VAR% is replaced, and a relative path starts
+                     from the folder of this file. index="…" picks an icon in
+                     an .exe or .dll: 0 is the first; a negative number is a
+                     resource id.
+
+    Examples of file icons (move them into the list; the first needs a file
+    of yours):
+
+      <icon name="rust"     file="icons\rust.ico"/>
+      <icon name="explorer" file="%SystemRoot%\explorer.exe"/>
+      <icon name="system"   file="%SystemRoot%\System32\imageres.dll" index="3"/>
+  -->
+  <icons>
+    <icon name="star"     glyph="E734"/>
+    <icon name="heart"    glyph="E006"/>
+    <icon name="home"     glyph="E80F"/>
+    <icon name="work"     glyph="E821"/>
+    <icon name="code"     glyph="E943"/>
+    <icon name="music"    glyph="E8D6"/>
+    <icon name="photo"    glyph="E91B"/>
+    <icon name="video"    glyph="E714"/>
+    <icon name="game"     glyph="E7FC"/>
+    <icon name="book"     glyph="E8F1"/>
+    <icon name="mail"     glyph="E715"/>
+    <icon name="calendar" glyph="E787"/>
+    <icon name="camera"   glyph="E722"/>
+    <icon name="cloud"    glyph="E753"/>
+    <icon name="globe"    glyph="E774"/>
+    <icon name="lock"     glyph="E72E"/>
+    <icon name="shop"     glyph="E719"/>
+    <icon name="settings" glyph="E713"/>
+    <icon name="flag"     glyph="E7C1"/>
+    <icon name="tag"      glyph="E8EC"/>
+    <icon name="package"  glyph="E7B8"/>
+    <icon name="download" glyph="E896"/>
+    <icon name="document" glyph="E8A5"/>
+    <icon name="history"  glyph="E81C"/>
+    <icon name="app"      glyph="ECAA"/>
+  </icons>
+
+  <!--
+    The colours a glyph can be given, in the order the picker shows them. As
+    for <icons>, THIS LIST IS THE WHOLE LIST; without <colors>, these 8.
+
+    A name (not "-"), then either one colour for both themes:
+      <color name="amber" value="#E3A21A"/>
+    or one for the light theme and one for the dark theme, both needed:
+      <color name="red" light="#C42B1C" dark="#FF7B72"/>
+  -->
+  <colors>
+    <color name="red"    light="#C42B1C" dark="#FF7B72"/>
+    <color name="orange" light="#C75B12" dark="#FFA657"/>
+    <color name="yellow" light="#9A6700" dark="#E3B341"/>
+    <color name="green"  light="#107C10" dark="#6CCB5F"/>
+    <color name="teal"   light="#00727A" dark="#4DD0D6"/>
+    <color name="blue"   light="#0F6CBD" dark="#60CDFF"/>
+    <color name="purple" light="#6B4FBB" dark="#B4A0FF"/>
+    <color name="pink"   light="#BF2F7A" dark="#FF8CC6"/>
+  </colors>
+
+</y-plore>

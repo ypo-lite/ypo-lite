@@ -6,8 +6,11 @@
 //! Paths are plain `String`s in the form the address bar shows: `C:\dir`, a
 //! drive root `C:\`, a share `\\server\share\dir`, `\\wsl.localhost\…`. No
 //! trailing separator except on a drive root.
+pub mod complete;
+pub mod gobox;
+pub mod names;
+pub mod tabs;
 
-use crate::complete;
 use crate::listing::SortKey;
 
 /// A folder path in its canonical form: `/` turned into `\`, no trailing
@@ -41,6 +44,21 @@ pub fn join(folder: &str, name: &str) -> String {
     path
 }
 
+/// Days since 1970-01-01 to (year, month, day), proleptic Gregorian (the
+/// list's dates, the menu's previous sessions).
+pub fn civil_from_days(days: i64) -> (i64, i64, i64) {
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z.rem_euclid(146_097);
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let day = doy - (153 * mp + 2) / 5 + 1;
+    let month = if mp < 10 { mp + 3 } else { mp - 9 };
+    let year = yoe + era * 400 + i64::from(month <= 2);
+    (year, month, day)
+}
+
 /// The last component, for a tab's title: `C:\Dev\ypo-lite` → `ypo-lite`, a
 /// drive root keeps its drive, `C:\`.
 pub fn title(path: &str) -> String {
@@ -51,8 +69,46 @@ pub fn title(path: &str) -> String {
     }
 }
 
+/// A breadcrumb segment: what it shows and the folder it stands for.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Segment {
+    pub label: String,
+    /// The folder, in the canonical form of [`normalize`]: no trailing `\`
+    /// except on a drive root.
+    pub path: String,
+}
+
+/// The breadcrumb of `dir`: the root (`C:`, or `\\server\share` as one
+/// segment), then one segment per folder.
+pub fn segments(dir: &str) -> Vec<Segment> {
+    let mut out = Vec::new();
+    let (root, rest) = if let Some(unc) = dir.strip_prefix("\\\\") {
+        let mut parts = unc.splitn(3, '\\');
+        let server = parts.next().unwrap_or("");
+        let share = parts.next().unwrap_or("");
+        (format!("\\\\{server}\\{share}"), parts.next().unwrap_or(""))
+    } else {
+        let cut = dir.find('\\').unwrap_or(dir.len());
+        (dir[..cut].to_string(), dir.get(cut + 1..).unwrap_or(""))
+    };
+    let mut path = format!("{root}\\");
+    out.push(Segment {
+        label: root,
+        path: path.clone(),
+    });
+    for part in rest.split('\\').filter(|p| !p.is_empty()) {
+        path.push_str(part);
+        out.push(Segment {
+            label: part.to_string(),
+            path: path.clone(),
+        });
+        path.push('\\');
+    }
+    out
+}
+
 /// One tab: a location, its history, its sort.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Tab {
     location: String,
     back: Vec<String>,
@@ -68,6 +124,32 @@ impl Tab {
             forward: Vec::new(),
             sort: (SortKey::Name, false),
         }
+    }
+
+    /// A tab put back together from its parts (a tab carried to another
+    /// window, see `tabs::encode`).
+    pub fn with_history(
+        location: &str,
+        back: Vec<String>,
+        forward: Vec<String>,
+        sort: (SortKey, bool),
+    ) -> Self {
+        Self {
+            location: normalize(location),
+            back,
+            forward,
+            sort,
+        }
+    }
+
+    /// The back steps, the oldest first.
+    pub fn back_steps(&self) -> &[String] {
+        &self.back
+    }
+
+    /// The forward steps, the farthest first (the next one is the last).
+    pub fn forward_steps(&self) -> &[String] {
+        &self.forward
     }
 
     pub fn location(&self) -> &str {
@@ -183,6 +265,24 @@ mod tests {
         assert_eq!(title("C:\\Dev\\ypo-lite"), "ypo-lite");
         assert_eq!(title("C:\\"), "C:\\");
         assert_eq!(title("\\\\srv\\share"), "share");
+    }
+
+    #[test]
+    fn the_breadcrumb_has_a_segment_per_folder() {
+        let labels = |dir: &str| {
+            segments(dir)
+                .into_iter()
+                .map(|s| s.label)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(labels("C:\\Dev\\ypo-lite"), ["C:", "Dev", "ypo-lite"]);
+        assert_eq!(labels("C:\\"), ["C:"]);
+        // A share is one segment, not two.
+        assert_eq!(labels("\\\\srv\\share\\a\\b"), ["\\\\srv\\share", "a", "b"]);
+        let last = segments("C:\\Dev\\ypo-lite").pop().unwrap();
+        assert_eq!(last.path, "C:\\Dev\\ypo-lite");
+        assert_eq!(segments("C:\\Dev")[0].path, "C:\\");
+        assert_eq!(segments("\\\\srv\\share\\a")[0].path, "\\\\srv\\share\\");
     }
 
     #[test]

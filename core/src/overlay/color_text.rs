@@ -397,14 +397,28 @@ mod tests {
         canvas.pixels_mut().to_vec()
     }
 
-    fn start_empty() {
+    /// [`release`] when the test ends, a failed assertion included: factories
+    /// still alive when the test's thread ends can hang the test process.
+    struct ReleaseAtEnd;
+
+    impl Drop for ReleaseAtEnd {
+        fn drop(&mut self) {
+            release();
+        }
+    }
+
+    /// For every test that may load Direct2D: keep what it returns until the
+    /// test ends.
+    #[must_use]
+    fn start_empty() -> ReleaseAtEnd {
         forget();
         release();
+        ReleaseAtEnd
     }
 
     #[test]
     fn a_repeated_draw_never_touches_direct2d() {
-        start_empty();
+        let _release = start_empty();
 
         let first = drawn("Ab", RED);
         assert!(release(), "the first draw has to render");
@@ -416,7 +430,7 @@ mod tests {
 
     #[test]
     fn a_different_colour_is_rendered_again() {
-        start_empty();
+        let _release = start_empty();
 
         let red = drawn("Ab", RED);
         release();
@@ -428,7 +442,7 @@ mod tests {
 
     #[test]
     fn a_kept_text_lands_where_a_direct_render_does() {
-        start_empty();
+        let _release = start_empty();
 
         let mut direct = Canvas::new(SIZE).unwrap();
         direct
@@ -440,7 +454,7 @@ mod tests {
 
     #[test]
     fn the_rectangle_position_only_moves_the_text() {
-        start_empty();
+        let _release = start_empty();
 
         let mut moved = Canvas::new((SIZE.0 + 10, SIZE.1 + 5)).unwrap();
         let rect = RECT {
@@ -465,7 +479,7 @@ mod tests {
 
     #[test]
     fn only_the_covered_pixels_are_kept() {
-        start_empty();
+        let _release = start_empty();
 
         drawn("Ab", RED);
 
@@ -496,7 +510,7 @@ mod tests {
 
     #[test]
     fn a_blank_text_or_an_empty_rectangle_draws_nothing() {
-        start_empty();
+        let _release = start_empty();
 
         assert!(drawn(" ", RED).iter().all(|pixel| *pixel == 0));
 
@@ -515,7 +529,7 @@ mod tests {
 
     #[test]
     fn forgetting_renders_again() {
-        start_empty();
+        let _release = start_empty();
 
         drawn("Ab", RED);
         release();
@@ -527,7 +541,7 @@ mod tests {
 
     #[test]
     fn an_emoji_keeps_its_colours() {
-        start_empty();
+        let _release = start_empty();
 
         let coloured = drawn("\u{1F600}", Color::WHITE)
             .iter()

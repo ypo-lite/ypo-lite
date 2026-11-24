@@ -25,7 +25,7 @@ use windows::Win32::System::Ole::{
     OleUninitialize, RegisterDragDrop, RevokeDragDrop,
 };
 use windows::Win32::UI::Controls::{
-    LVN_BEGINDRAG, LVN_BEGINLABELEDITW, LVN_ENDLABELEDITW, LVN_KEYDOWN, LVM_EDITLABELW, NMHDR,
+    LVM_EDITLABELW, LVN_BEGINDRAG, LVN_BEGINLABELEDITW, LVN_ENDLABELEDITW, LVN_KEYDOWN, NMHDR,
     NMLVDISPINFOW, NMLVKEYDOWN, SB_SETTEXTW, SBARS_SIZEGRIP, STATUSCLASSNAMEW,
 };
 use windows::Win32::UI::HiDpi::GetDpiForWindow;
@@ -34,8 +34,8 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
 };
 use windows::Win32::UI::Shell::Common::ITEMIDLIST;
 use windows::Win32::UI::Shell::{
-    BHID_SFUIObject, ILFindLastID, SHCreateDataObject, SHCreateItemFromParsingName, SHDoDragDrop,
-    SHParseDisplayName, IShellItem,
+    BHID_SFUIObject, ILFindLastID, IShellItem, SHCreateDataObject, SHCreateItemFromParsingName,
+    SHDoDragDrop, SHParseDisplayName,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     CW_USEDEFAULT, CreateWindowExW, GetWindowRect, KillTimer, MoveWindow, SW_SHOW, SWP_NOACTIVATE,
@@ -362,11 +362,10 @@ impl WindowHandler for App {
             WM_CREATE => {
                 // SAFETY: our own window.
                 let dpi = unsafe { GetDpiForWindow(hwnd) };
-                let browser =
-                    match Browser::new(hwnd, LIST_ID, dpi, false, Method::HandleInfo) {
-                        Ok(browser) => browser,
-                        Err(_) => return Some(LRESULT(-1)),
-                    };
+                let browser = match Browser::new(hwnd, LIST_ID, dpi, false, Method::HandleInfo) {
+                    Ok(browser) => browser,
+                    Err(_) => return Some(LRESULT(-1)),
+                };
                 browser.list.enable_label_edit();
                 // SAFETY: plain child creation.
                 self.status = unsafe {

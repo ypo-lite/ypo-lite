@@ -5,9 +5,16 @@
 
 use std::cmp::Ordering;
 
-use windows::core::Result;
+use windows::Win32::Foundation::{ERROR_FILE_NOT_FOUND, ERROR_PATH_NOT_FOUND};
+use windows::Win32::Storage::FileSystem::{
+    GetFileAttributesExW, GetFileExInfoStandard, WIN32_FILE_ATTRIBUTE_DATA,
+};
+use windows::core::{PCWSTR, Result};
 
 use crate::listing::{self, Method, natural_cmp};
+
+const DIRECTORY: u32 = 0x10;
+const HIDDEN: u32 = 0x2;
 
 /// What the box holds, split at its last separator.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -134,18 +141,21 @@ pub struct Folder {
     pub hidden: bool,
 }
 
-/// The subfolders of `dir`, in natural order.
-pub fn subfolders(dir: &str) -> Result<Vec<Folder>> {
-    const DIRECTORY: u32 = 0x10;
-    const HIDDEN: u32 = 0x2;
+/// `dir` as it is listed.
+fn listed_path(dir: &str) -> Vec<u16> {
     let path: Vec<u16> = dir.trim_end_matches('\\').encode_utf16().collect();
     // A drive root keeps its separator: `C:` alone means "current
     // directory of C:".
-    let path = if path.len() == 2 {
+    if path.len() == 2 {
         dir.encode_utf16().collect()
     } else {
         path
-    };
+    }
+}
+
+/// The subfolders of `dir`, in natural order.
+pub fn subfolders(dir: &str) -> Result<Vec<Folder>> {
+    let path = listed_path(dir);
     let mut names: Vec<(Vec<u16>, bool)> = Vec::new();
     listing::enumerate(&path, Method::HandleInfo, &mut |name, attributes, _, _| {
         if attributes & DIRECTORY != 0 {
@@ -161,6 +171,159 @@ pub fn subfolders(dir: &str) -> Result<Vec<Folder>> {
             hidden,
         })
         .collect())
+}
+
+/// What [`subfolders_limited`] found: the folders' names, or only how many
+/// there are when there are more than it was allowed to keep.
+#[derive(Clone, Debug, Default)]
+pub struct Subfolders {
+    /// The names one after another, each ended by a NUL, in the order they
+    /// were read; empty for a big folder.
+    names: Vec<u16>,
+    /// How many folders there are.
+    pub count: usize,
+    /// More than the limit: no name is kept.
+    pub big: bool,
+    /// The folder's last-write time, read before the listing (so a change
+    /// made during it is seen later); 0 if unknown.
+    pub written: i64,
+}
+
+impl Subfolders {
+    /// One more folder: kept while there are no more than `max` (0: no
+    /// limit); the one after that frees every name, and the rest are only
+    /// counted.
+    pub fn push(&mut self, name: &[u16], max: usize) {
+        self.count += 1;
+        if self.big {
+            return;
+        }
+        if max > 0 && self.count > max {
+            self.big = true;
+            self.names = Vec::new();
+        } else {
+            self.names.extend_from_slice(name);
+            self.names.push(0);
+        }
+    }
+
+    /// An entry of a folder that was read: counted if the tree shows it (a
+    /// folder, not hidden, and with `hide_dots` not a dot folder).
+    pub fn entry(&mut self, name: &[u16], attributes: u32, max: usize, hide_dots: bool) {
+        if attributes & (DIRECTORY | HIDDEN) == DIRECTORY && !(hide_dots && is_dot_name(name)) {
+            self.push(name, max);
+        }
+    }
+
+    /// What the tree takes of the go-to box's listing; its last-write time
+    /// is unknown.
+    pub fn of(folders: &[Folder], max: usize, hide_dots: bool) -> Self {
+        let mut found = Self::default();
+        for folder in folders {
+            let hidden = if folder.hidden { HIDDEN } else { 0 };
+            let name: Vec<u16> = folder.name.encode_utf16().collect();
+            found.entry(&name, DIRECTORY | hidden, max, hide_dots);
+        }
+        found
+    }
+
+    /// The names kept (none for a big folder).
+    pub fn names(&self) -> impl Iterator<Item = &[u16]> {
+        self.names
+            .split(|&c| c == 0)
+            .filter(|name| !name.is_empty())
+    }
+}
+
+/// Whether `name` is a dot folder's (`.git`).
+pub fn is_dot_name(name: &[u16]) -> bool {
+    name.first() == Some(&u16::from(b'.'))
+}
+
+/// The folder tree's listing (`docs/design/folder-tree.md`, §2.1): the
+/// subfolders of `dir`, hidden ones left out, and the dot folders too with
+/// `hide_dots` (they are not counted either). The folder is read to its end,
+/// but no more than `max` names are ever held (0: no limit).
+pub fn subfolders_limited(dir: &str, max: usize, hide_dots: bool) -> Result<Subfolders> {
+    let path = listed_path(dir);
+    let mut found = Subfolders {
+        written: last_write(&path),
+        ..Default::default()
+    };
+    listing::enumerate(&path, Method::HandleInfo, &mut |name, attributes, _, _| {
+        found.entry(name, attributes, max, hide_dots);
+        true
+    })?;
+    Ok(found)
+}
+
+/// What the disk says of a folder, without reading it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Probe {
+    /// It is there, last written then (0: the filesystem does not say).
+    Written(i64),
+    /// There is no such folder.
+    Gone,
+    /// It cannot be told (no access, a drive not ready, a share away).
+    Unreadable,
+}
+
+/// One call, no listing: the last-write time of the folder `dir`, which
+/// changes when an entry is created, deleted or renamed in it (NTFS, ReFS;
+/// not FAT).
+pub fn probe(dir: &str) -> Probe {
+    probe_wide(&listed_path(dir))
+}
+
+/// The last-write time of the folder `dir`; 0 if it cannot be read.
+pub fn last_write(dir: &[u16]) -> i64 {
+    match probe_wide(dir) {
+        Probe::Written(written) => written,
+        Probe::Gone | Probe::Unreadable => 0,
+    }
+}
+
+/// Whether the extended path `path` is a drive's root or a share's.
+fn needs_separator(path: &[u16]) -> bool {
+    let text = String::from_utf16_lossy(path);
+    match text.strip_prefix(r"\\?\UNC\") {
+        Some(share) => share.matches('\\').count() == 1,
+        None => text.ends_with(':'),
+    }
+}
+
+fn probe_wide(dir: &[u16]) -> Probe {
+    let mut path = listing::extended_path(dir);
+    // A drive's root and a share's need their separator.
+    if needs_separator(&path) {
+        path.push(u16::from(b'\\'));
+    }
+    path.push(0);
+    let mut data = WIN32_FILE_ATTRIBUTE_DATA::default();
+    // SAFETY: `path` is NUL-terminated, `data` is a valid out-buffer of the
+    // type `GetFileExInfoStandard` asks for.
+    let read = unsafe {
+        GetFileAttributesExW(
+            PCWSTR(path.as_ptr()),
+            GetFileExInfoStandard,
+            std::ptr::from_mut(&mut data).cast(),
+        )
+    };
+    match read {
+        // A file by that name now: the folder is not there.
+        Ok(()) if data.dwFileAttributes & DIRECTORY == 0 => Probe::Gone,
+        Ok(()) => Probe::Written(
+            (i64::from(data.ftLastWriteTime.dwHighDateTime) << 32)
+                | i64::from(data.ftLastWriteTime.dwLowDateTime),
+        ),
+        Err(error)
+            if error.code() == ERROR_FILE_NOT_FOUND.to_hresult()
+                || error.code() == ERROR_PATH_NOT_FOUND.to_hresult() =>
+        {
+            Probe::Gone
+        }
+        Err(_) => Probe::Unreadable,
+    }
 }
 
 /// The suggestions for `fragment`, as indices into `folders`: names that
@@ -192,6 +355,23 @@ pub fn rank(folders: &[Folder], fragment: &str) -> Vec<usize> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_probe_tells_a_folder_from_what_is_not_there() {
+        let here = env!("CARGO_MANIFEST_DIR").replace('/', "\\");
+        assert!(matches!(probe(&here), Probe::Written(t) if t > 0));
+        assert_eq!(probe(&format!(r"{here}\Cargo.toml")), Probe::Gone, "a file");
+        assert_eq!(probe(&format!(r"{here}\no-such-folder")), Probe::Gone);
+        assert_eq!(
+            probe(&format!(r"{here}\no-such-folder\deeper")),
+            Probe::Gone
+        );
+        let wide = |text: &str| text.encode_utf16().collect::<Vec<u16>>();
+        assert!(needs_separator(&wide(r"\\?\C:")));
+        assert!(needs_separator(&wide(r"\\?\UNC\server\share")));
+        assert!(!needs_separator(&wide(r"\\?\UNC\server\share\a")));
+        assert!(!needs_separator(&wide(r"\\?\C:\a")));
+    }
 
     #[test]
     fn tab_completes_what_all_matches_share() {
@@ -270,6 +450,65 @@ mod tests {
         assert_eq!(expand("%YPLORE_TEST_DIR%\\x"), "C:\\Temp\\x");
         assert_eq!(expand("100%"), "100%");
         assert_eq!(expand("%NO_SUCH_VARIABLE_HERE%"), "%NO_SUCH_VARIABLE_HERE%");
+    }
+
+    #[test]
+    fn a_big_folder_is_counted_and_keeps_no_name() {
+        let push = |found: &mut Subfolders, names: &[&str], max| {
+            for name in names {
+                found.push(&name.encode_utf16().collect::<Vec<_>>(), max);
+            }
+        };
+        let kept = |found: &Subfolders| -> Vec<String> {
+            found.names().map(String::from_utf16_lossy).collect()
+        };
+        let mut found = Subfolders::default();
+        push(&mut found, &["b", "a"], 2);
+        assert_eq!((found.count, found.big), (2, false), "at the limit");
+        assert_eq!(kept(&found), ["b", "a"], "as read");
+        push(&mut found, &["c", "d"], 2);
+        assert_eq!((found.count, found.big), (4, true));
+        assert!(
+            kept(&found).is_empty() && found.names.capacity() == 0,
+            "freed"
+        );
+        let mut unlimited = Subfolders::default();
+        push(&mut unlimited, &["a", "b", "c"], 0);
+        assert_eq!((kept(&unlimited).len(), unlimited.big), (3, false));
+    }
+
+    #[test]
+    fn a_listing_reads_the_folders_and_the_last_write_time() {
+        let source = concat!(env!("CARGO_MANIFEST_DIR"), r"\src");
+        let found = subfolders_limited(source, 0, false).unwrap();
+        assert!(
+            found
+                .names()
+                .any(|n| String::from_utf16_lossy(n) == "model")
+        );
+        assert_eq!(found.names().count(), found.count);
+        assert!(found.written > 0);
+        let big = subfolders_limited(source, 1, false).unwrap();
+        assert!(big.big && big.count == found.count);
+    }
+
+    #[test]
+    fn the_trees_listing_leaves_the_dot_folders_out_if_asked() {
+        let dir = std::env::temp_dir().join(format!("yplore-dots-{}", std::process::id()));
+        for name in [".git", "src", "a.b"] {
+            std::fs::create_dir_all(dir.join(name)).unwrap();
+        }
+        let list = |hide| {
+            let found = subfolders_limited(dir.to_str().unwrap(), 0, hide).unwrap();
+            let mut names: Vec<String> = found.names().map(String::from_utf16_lossy).collect();
+            names.sort();
+            (names, found.count)
+        };
+        let hidden = list(true);
+        let shown = list(false);
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(hidden, (vec!["a.b".to_string(), "src".to_string()], 2));
+        assert_eq!(shown.1, 3);
     }
 
     #[test]

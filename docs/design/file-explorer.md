@@ -654,7 +654,7 @@ spike did not settle.
 | # | Decision | Evidence | Open |
 | --- | --- | --- | --- |
 | S1 | Enumerate with `GetFileInformationByHandleEx` (default); compact store; **our own natural sort**; icons by extension through the system image list, **per-file icons lazy** (visible rows, worker, bounded cache) | 100 000 entries read in 34–43 ms, held in 6.2 MB (65 bytes each); sort 11 ms against 159 ms for `StrCmpLogicalW`, same order as Explorer on System32; private WS 8–9 MB with listing and icons; eager per-file icons took 20 s for 12 000 `.exe`/`.lnk` | Scroll smoothness of the window part not written down |
-| S2 | **GDI renderer** for the title-bar tabs, corners and hover fills blended by hand; **Mica given up**; Windows' own caption buttons hidden by removing `WS_SYSMENU` (we show the system menu ourselves) | GDI clearly faster and lighter than the CPU buffer and Direct2D; the CPU renderer is slower and its smaller blue title bar leaves a black strip; the doubled min/max/close buttons are fixed by the setting | Tab drag between windows, Snap Layouts: no explicit confirmation yet |
+| S2 | **GDI renderer** for the title-bar tabs, corners and hover fills blended by hand; **Mica given up**, so there is no extended frame and nothing to hide: the frame keeps Windows' borders and `WS_SYSMENU`, `WM_NCCALCSIZE` removes the caption, and we draw the strip and track the system menu ourselves. (Removing `WS_SYSMENU` was only the cure for Windows' own caption buttons showing through a Mica frame, which the CPU and Direct2D renderers needed.) | GDI clearly faster and lighter than the CPU buffer and Direct2D; the CPU renderer is slower and its smaller blue title bar leaves a black strip; the doubled min/max/close buttons appeared only with Mica, and the setting fixed them | Tab drag between windows, Snap Layouts: no explicit confirmation yet |
 | S3 | **Themed common controls** (`DarkMode_Explorer`/`ItemsView`) are acceptable in dark mode, with the **header text fix on** (the header keeps black text otherwise) | Live run: render OK | Remaining table rows (tree, edit, menus) not written down |
 | S4 | **`IFileOperation` on an STA worker**; clipboard as `CF_HDROP` + `Preferred DropEffect`; drag out by `SHDoDragDrop` with a data object (parent folder + child ids); drop in through the folder's own `IDropTarget`; a change watcher re-lists | Copy, cut, paste, recycle and permanent delete, rename, new folder, copy path, drag in and out, watcher: all work | Conflict dialog, a big copy, undo, long paths and UNC |
 | S5 | **The shell context menu never lives in the explorer**: it is built in a short-lived helper process | In-process: +73 DLLs and +5.5 MB private WS on the first menu, `CoFreeUnusedLibraries` gives back ~16 DLLs; helper: 300–700 ms per menu (≈15–40 ms of it process start), explorer unchanged | |
@@ -683,6 +683,8 @@ type-ahead; a GDI renderer is enough for anti-aliased-looking tabs.
    drop, through `IFileOperation`; our own context menu.
 4. **Sidebar and config**: favourites (`y-plore.xml`), session pins, recent
    folders, drives, known folders; quick jump; type-to-filter; session restore.
+   Planned in
+   [`y-plore/docs/design/phase-4-plan.md`](../../y-plore/docs/design/phase-4-plan.md).
 5. **Shell menu on demand, properties, open with**; per-file icons for
    `.exe`/`.lnk`/`.ico`; hidden/system files toggle; columns and sort
    persistence.

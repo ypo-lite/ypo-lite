@@ -14,6 +14,9 @@
 //! NUL-terminated, so a name can be handed to a Win32 call or to a list
 //! control without a copy) and a fixed 32-byte [`Entry`] per item. Sorting
 //! and filtering only permute [`Listing::order`]; names never move.
+pub mod fileicons;
+pub mod icons;
+pub mod lister;
 
 use std::cmp::Ordering;
 use std::ffi::c_void;
@@ -80,13 +83,77 @@ pub enum SortKey {
 /// Whether `name` begins with `prefix`, ignoring case (one UTF-16 unit at a
 /// time: right for every BMP letter, which is what file names type-ahead on).
 pub fn starts_with_ignore_case(name: &[u16], prefix: &[u16]) -> bool {
-    fn fold(unit: u16) -> u16 {
-        char::from_u32(u32::from(unit))
-            .and_then(|c| c.to_lowercase().next())
-            .and_then(|c| u16::try_from(u32::from(c)).ok())
-            .unwrap_or(unit)
+    name.len() >= prefix.len()
+        && name
+            .iter()
+            .zip(prefix)
+            .all(|(&a, &b)| fold_unit(a) == fold_unit(b))
+}
+
+/// One UTF-16 unit in lower case (itself if it has no one-unit lower case).
+pub fn fold_unit(unit: u16) -> u16 {
+    char::from_u32(u32::from(unit))
+        .and_then(|c| c.to_lowercase().next())
+        .and_then(|c| u16::try_from(u32::from(c)).ok())
+        .unwrap_or(unit)
+}
+
+/// Whether `name` has `needle` in it, ignoring case. `needle` is already
+/// folded unit by unit ([`fold_unit`]); an empty one is in every name.
+pub fn contains_folded(name: &[u16], needle: &[u16]) -> bool {
+    if needle.len() > name.len() {
+        return false;
     }
-    name.len() >= prefix.len() && name.iter().zip(prefix).all(|(&a, &b)| fold(a) == fold(b))
+    (0..=name.len() - needle.len()).any(|start| {
+        name[start..]
+            .iter()
+            .zip(needle)
+            .all(|(&a, &b)| fold_unit(a) == b)
+    })
+}
+
+const STAR: u16 = b'*' as u16;
+const QUESTION: u16 = b'?' as u16;
+
+/// Whether the whole of `name` is what the glob `pattern` describes, ignoring
+/// case: `*` is any run of characters (none too), `?` any one. `pattern` is
+/// already folded ([`fold_unit`]). A character is a UTF-16 unit, so `?` takes
+/// half of an emoji; file names are rarely those.
+pub fn glob_folded(name: &[u16], pattern: &[u16]) -> bool {
+    let (mut n, mut p) = (0, 0);
+    // Where the last `*` is in the pattern and how much of the name it took.
+    let (mut star, mut taken) = (None, 0);
+    while n < name.len() {
+        if p < pattern.len() && pattern[p] == STAR {
+            star = Some(p);
+            taken = n;
+            p += 1;
+        } else if p < pattern.len() && (pattern[p] == QUESTION || pattern[p] == fold_unit(name[n]))
+        {
+            n += 1;
+            p += 1;
+        } else if let Some(at) = star {
+            // The last `*` takes one more character, and we try again.
+            p = at + 1;
+            taken += 1;
+            n = taken;
+        } else {
+            return false;
+        }
+    }
+    pattern[p..].iter().all(|&unit| unit == STAR)
+}
+
+/// What the type-to-filter shows (D9): a text with a `*` or a `?` is a glob
+/// the whole name must match (`*.md` is the names that end with `.md`), any
+/// other text is a piece the name must contain (`.md` is the names that have
+/// it anywhere). `needle` is folded.
+pub fn filter_matches(name: &[u16], needle: &[u16]) -> bool {
+    if needle.iter().any(|&unit| unit == STAR || unit == QUESTION) {
+        glob_folded(name, needle)
+    } else {
+        contains_folded(name, needle)
+    }
 }
 
 /// How names compare.
@@ -98,6 +165,20 @@ pub enum Collation {
     /// [`natural_cmp`]: digit runs by value, simple case folding, in Rust.
     /// Can differ from Explorer on accents and punctuation.
     Fast,
+}
+
+/// Whether two UTF-16 names are the same letters, case ignored.
+fn eq_ignore_case(a: &[u16], b: &[u16]) -> bool {
+    if a.len() == b.len() && a.iter().zip(b).all(|(x, y)| x == y) {
+        return true;
+    }
+    let fold = |s: &[u16]| -> Vec<char> {
+        char::decode_utf16(s.iter().copied())
+            .map(|c| c.unwrap_or(char::REPLACEMENT_CHARACTER))
+            .flat_map(char::to_lowercase)
+            .collect()
+    };
+    fold(a) == fold(b)
 }
 
 /// Natural order on UTF-16 names, close to Explorer's (`StrCmpLogicalW`):
@@ -130,7 +211,17 @@ pub fn natural_cmp(a: &[u16], b: &[u16]) -> Ordering {
         }
     };
 
-    let (mut i, mut j) = (0, 0);
+    // Fast path: names in a folder often share a long prefix
+    // (`amd64_microsoft-windows-...`). Skip what is identical code unit for
+    // code unit; the walk below would only reach the same position, having
+    // ranked every character on the way. Identical text leaves `zeros_tie`
+    // unchanged and skips the same ignored characters on both sides. Back up
+    // to the start of a digit run, so a run is always compared whole.
+    let mut common = a.iter().zip(b).take_while(|(x, y)| x == y).count();
+    while common > 0 && digit(a[common - 1]) {
+        common -= 1;
+    }
+    let (mut i, mut j) = (common, common);
     let mut zeros_tie = Ordering::Equal;
     loop {
         while i < a.len() && ignored(a[i]) {
@@ -182,18 +273,102 @@ pub fn natural_cmp(a: &[u16], b: &[u16]) -> Ordering {
         .then_with(|| a.cmp(b))
 }
 
+/// Whether entry `index`'s name has the folded `needle` in it.
+fn name_in(names: &[u16], entries: &[Entry], index: u32, needle: &[u16]) -> bool {
+    let entry = &entries[index as usize];
+    let start = entry.name_start as usize;
+    filter_matches(&names[start..start + usize::from(entry.name_len)], needle)
+}
+
 /// One folder's entries.
 #[derive(Default)]
 pub struct Listing {
     names: Vec<u16>,
     entries: Vec<Entry>,
-    /// Display order: indices into the entries.
+    /// Display order: indices into the entries, those shown only.
     pub order: Vec<u32>,
+    /// Hidden and system entries are kept but not shown (not in `order`).
+    hide_hidden: bool,
+    /// The type-to-filter text (D9), folded: only the names that contain it
+    /// are in `order`. Empty: no filter.
+    filter: Vec<u16>,
+    /// While a filter is on: the display order without it, so that typing
+    /// (or clearing) never sorts again.
+    unfiltered: Option<Vec<u32>>,
 }
 
+const HIDDEN_OR_SYSTEM: u32 = 0x2 | 0x4;
+
 impl Listing {
+    /// How many entries were read, shown or not. What a list view shows is
+    /// [`rows`](Self::rows).
     pub fn len(&self) -> usize {
         self.entries.len()
+    }
+
+    /// How many rows are shown: the entries, less the hidden ones when they
+    /// are hidden.
+    pub fn rows(&self) -> usize {
+        self.order.len()
+    }
+
+    /// How many rows there would be without the filter (the same as
+    /// [`rows`](Self::rows) when none is on).
+    pub fn total_rows(&self) -> usize {
+        self.unfiltered.as_ref().map_or(self.order.len(), Vec::len)
+    }
+
+    /// Shows only the names that contain `text`, case ignored (plain, not
+    /// fuzzy); empty shows them all again. The order is the one the list
+    /// has, nothing is sorted. True if what is shown may have changed.
+    pub fn set_filter(&mut self, text: &str) -> bool {
+        let folded: Vec<u16> = text.encode_utf16().map(fold_unit).collect();
+        if folded == self.filter {
+            return false;
+        }
+        self.filter = folded;
+        if self.filter.is_empty() {
+            if let Some(all) = self.unfiltered.take() {
+                self.order = all;
+            }
+            return true;
+        }
+        let all = self
+            .unfiltered
+            .get_or_insert_with(|| std::mem::take(&mut self.order));
+        let (names, entries, needle) = (&self.names, &self.entries, &self.filter);
+        self.order = all
+            .iter()
+            .copied()
+            .filter(|&index| name_in(names, entries, index, needle))
+            .collect();
+        true
+    }
+
+    /// The text being filtered on, folded; empty when there is no filter.
+    pub fn filter(&self) -> &[u16] {
+        &self.filter
+    }
+
+    /// Entry `index` is shown unless the filter leaves it out: in the order
+    /// it was pushed (a sort puts it right).
+    fn admit(&mut self, index: u32) {
+        if let Some(all) = &mut self.unfiltered {
+            all.push(index);
+        }
+        if self.filter.is_empty() || name_in(&self.names, &self.entries, index, &self.filter) {
+            self.order.push(index);
+        }
+    }
+
+    /// Hides (or shows) the hidden and system entries from the next
+    /// [`sort`](Self::sort) on, and from what is pushed or appended now.
+    pub fn set_hide_hidden(&mut self, hide: bool) {
+        self.hide_hidden = hide;
+    }
+
+    fn shown(&self, entry: &Entry) -> bool {
+        !(self.hide_hidden && entry.attributes & HIDDEN_OR_SYSTEM != 0)
     }
 
     pub fn is_empty(&self) -> bool {
@@ -221,12 +396,24 @@ impl Listing {
         &self.names[start..start + entry.name_len as usize]
     }
 
+    /// The entry (hidden ones too) called `name`, case ignored: what decides
+    /// whether a new name is taken.
+    pub fn find_name(&self, name: &str) -> Option<usize> {
+        let wanted: Vec<u16> = name.encode_utf16().collect();
+        (0..self.entries.len()).find(|&index| eq_ignore_case(self.name(index), &wanted))
+    }
+
+    /// The display row showing entry `index`, if it is shown.
+    pub fn row_of(&self, index: usize) -> Option<usize> {
+        self.order.iter().position(|&i| i as usize == index)
+    }
+
     /// Type-ahead: the first display row, from `start` on and wrapping
     /// around, whose name begins with `prefix` (case ignored). What a list
     /// view asks for (`LVN_ODFINDITEM`) when the user types in an owner-data
     /// list, which cannot search by itself.
     pub fn find_prefix(&self, start: usize, prefix: &[u16]) -> Option<usize> {
-        let count = self.len();
+        let count = self.rows();
         if count == 0 || prefix.is_empty() {
             return None;
         }
@@ -246,34 +433,57 @@ impl Listing {
         let name_start = self.names.len() as u32;
         self.names.extend_from_slice(name);
         self.names.push(0);
-        self.order.push(self.entries.len() as u32);
-        self.entries.push(Entry {
+        let entry = Entry {
             modified,
             size,
             name_start,
             attributes,
             icon: -1,
             name_len: name.len() as u16,
-        });
+        };
+        let visible = self.shown(&entry);
+        let index = self.entries.len() as u32;
+        self.entries.push(entry);
+        if visible {
+            self.admit(index);
+        }
     }
 
-    /// Moves every entry of `other` to the end of this listing, in its order.
+    /// Moves every entry of `other` to the end of this listing, in its order
+    /// (leaving out the hidden ones, if they are hidden here).
     pub fn append(&mut self, other: Listing) {
         let offset = self.names.len() as u32;
         let base = self.entries.len() as u32;
+        let shown: Vec<u32> = other
+            .order
+            .iter()
+            .copied()
+            .filter(|&index| self.shown(&other.entries[index as usize]))
+            .map(|index| index + base)
+            .collect();
         self.names.extend_from_slice(&other.names);
         self.entries
             .extend(other.entries.into_iter().map(|mut entry| {
                 entry.name_start += offset;
                 entry
             }));
-        self.order
-            .extend(other.order.into_iter().map(|index| index + base));
+        for index in shown {
+            self.admit(index);
+        }
     }
 
     /// Folders first, then by `key`, names in natural order (`file2` before
-    /// `file10`, case-insensitive) as `collation` defines it.
+    /// `file10`, case-insensitive) as `collation` defines it. The order is
+    /// rebuilt from all the entries, so a changed hidden-files setting takes
+    /// effect here.
     pub fn sort(&mut self, key: SortKey, descending: bool, collation: Collation) {
+        let hide = self.hide_hidden;
+        let all = &self.entries;
+        self.order.clear();
+        self.order
+            .extend((0..all.len() as u32).filter(|&index| {
+                !(hide && all[index as usize].attributes & HIDDEN_OR_SYSTEM != 0)
+            }));
         let entries = &self.entries;
         let names = &self.names;
         let name_of =
@@ -305,6 +515,16 @@ impl Listing {
                 ordering
             }
         });
+        // The filter is a view of the order just made.
+        if self.filter.is_empty() {
+            self.unfiltered = None;
+        } else {
+            let (names, entries, needle) = (&self.names, &self.entries, &self.filter);
+            let all = self.order.clone();
+            self.order
+                .retain(|&index| name_in(names, entries, index, needle));
+            self.unfiltered = Some(all);
+        }
     }
 
     /// The baseline [`sort`](Self::sort) is measured against: folders first,
@@ -330,6 +550,9 @@ impl Listing {
         self.names.shrink_to_fit();
         self.entries.shrink_to_fit();
         self.order.shrink_to_fit();
+        if let Some(all) = &mut self.unfiltered {
+            all.shrink_to_fit();
+        }
     }
 
     /// Heap bytes held: the arena, the records and the order.
@@ -337,6 +560,7 @@ impl Listing {
         self.names.capacity() * 2
             + self.entries.capacity() * size_of::<Entry>()
             + self.order.capacity() * 4
+            + self.unfiltered.as_ref().map_or(0, |all| all.capacity() * 4)
     }
 }
 
@@ -530,6 +754,46 @@ mod tests {
     }
 
     #[test]
+    fn a_name_is_found_ignoring_case_and_its_row_is_known() {
+        let mut listing = Listing::default();
+        for name in ["Zed", "alpha", "Beta"] {
+            let name: Vec<u16> = name.encode_utf16().collect();
+            listing.push(&name, 0, 0, 0);
+        }
+        listing.sort(SortKey::Name, false, Collation::Fast);
+        let index = listing.find_name("ALPHA").unwrap();
+        assert_eq!(
+            listing.name(index),
+            "alpha".encode_utf16().collect::<Vec<_>>()
+        );
+        assert_eq!(listing.row_of(index), Some(0));
+        assert_eq!(listing.find_name("gamma"), None);
+    }
+
+    #[test]
+    fn a_long_shared_prefix_does_not_change_the_order() {
+        let p = "amd64_microsoft-windows-shell_31bf3856ad364e35_";
+        let names = [
+            format!("{p}10.0.1"),
+            format!("{p}10.0.10"),
+            format!("{p}10.0.2"),
+            format!("{p}010.0.2"),
+            format!("{p}Zeta"),
+            format!("{p}alpha"),
+            p.to_string(),
+        ];
+        let refs: Vec<&str> = names.iter().map(String::as_str).collect();
+        let got = sorted(&refs);
+        assert_eq!(got[0], p);
+        assert_eq!(got[1], format!("{p}10.0.1"));
+        assert_eq!(got[2], format!("{p}010.0.2"));
+        assert_eq!(got[3], format!("{p}10.0.2"));
+        assert_eq!(got[4], format!("{p}10.0.10"));
+        assert_eq!(got[5], format!("{p}alpha"));
+        assert_eq!(got[6], format!("{p}Zeta"));
+    }
+
+    #[test]
     fn digit_runs_compare_by_value() {
         assert_eq!(
             sorted(&["file10", "file2", "file1"]),
@@ -560,12 +824,248 @@ mod tests {
             let text: Vec<u16> = text.encode_utf16().collect();
             listing.find_prefix(start, &text)
         };
-        assert_eq!(find(0, "b"), Some(1), "case ignored, first match from row 0");
+        assert_eq!(
+            find(0, "b"),
+            Some(1),
+            "case ignored, first match from row 0"
+        );
         assert_eq!(find(2, "b"), Some(2), "a match on the start row itself");
         assert_eq!(find(3, "b"), Some(1), "wraps around to the top");
         assert_eq!(find(0, "br"), Some(2));
         assert_eq!(find(0, "x"), None);
         assert_eq!(find(0, ""), None);
+    }
+
+    fn names_of(listing: &Listing) -> Vec<String> {
+        (0..listing.rows())
+            .map(|row| String::from_utf16_lossy(listing.name(listing.row(row).unwrap().0)))
+            .collect()
+    }
+
+    fn filled(names: &[&str]) -> Listing {
+        let mut listing = Listing::default();
+        for name in names {
+            listing.push(&name.encode_utf16().collect::<Vec<_>>(), 0, 0, 0);
+        }
+        listing.sort(SortKey::Name, false, Collation::Fast);
+        listing
+    }
+
+    #[test]
+    fn a_filter_keeps_the_names_that_contain_it_in_the_lists_order() {
+        let mut listing = filled(&[
+            "Report.txt",
+            "notes.md",
+            "REPORT final.doc",
+            "Résumé.pdf",
+            "x.rs",
+        ]);
+        assert_eq!((listing.rows(), listing.total_rows()), (5, 5));
+        assert!(listing.set_filter("rep"));
+        assert_eq!(
+            names_of(&listing),
+            ["REPORT final.doc", "Report.txt"],
+            "case ignored, order kept"
+        );
+        assert_eq!((listing.rows(), listing.total_rows()), (2, 5));
+        assert!(
+            !listing.set_filter("REP"),
+            "the same filter: nothing changes"
+        );
+        assert!(listing.set_filter(".md"));
+        assert_eq!(
+            names_of(&listing),
+            ["notes.md"],
+            "anywhere in the name, not only the start"
+        );
+        assert!(listing.set_filter("é"));
+        assert_eq!(names_of(&listing), ["Résumé.pdf"]);
+        assert!(listing.set_filter("zzz"));
+        assert_eq!((listing.rows(), listing.total_rows()), (0, 5));
+        assert!(listing.set_filter(""));
+        assert_eq!(
+            listing.rows(),
+            5,
+            "all of them again, nothing sorted or read"
+        );
+        assert!(listing.filter().is_empty());
+    }
+
+    #[test]
+    fn a_filter_widens_again_when_the_text_is_shortened() {
+        let mut listing = filled(&["abc", "abd", "xbc"]);
+        listing.set_filter("abc");
+        assert_eq!(listing.rows(), 1);
+        listing.set_filter("ab");
+        assert_eq!(names_of(&listing), ["abc", "abd"]);
+        listing.set_filter("b");
+        assert_eq!(listing.rows(), 3);
+    }
+
+    #[test]
+    fn a_sort_or_new_entries_go_through_the_filter() {
+        let mut listing = filled(&["b1", "a1", "a2", "c"]);
+        listing.set_filter("1");
+        assert_eq!(names_of(&listing), ["a1", "b1"]);
+        // Sorted the other way: the filter is a view of the new order.
+        listing.sort(SortKey::Name, true, Collation::Fast);
+        assert_eq!(names_of(&listing), ["b1", "a1"]);
+        assert_eq!(listing.total_rows(), 4);
+        // A batch arriving while filtered: only what matches is shown, all are
+        // there when the filter goes.
+        let mut batch = Listing::default();
+        batch.push(&"z1".encode_utf16().collect::<Vec<_>>(), 0, 0, 0);
+        batch.push(&"z9".encode_utf16().collect::<Vec<_>>(), 0, 0, 0);
+        listing.append(batch);
+        listing.push(&"q1".encode_utf16().collect::<Vec<_>>(), 0, 0, 0);
+        assert_eq!(
+            (listing.rows(), listing.total_rows()),
+            (4, 7),
+            "z9 does not match"
+        );
+        listing.sort(SortKey::Name, false, Collation::Fast);
+        assert_eq!(names_of(&listing), ["a1", "b1", "q1", "z1"]);
+        listing.set_filter("");
+        assert_eq!(listing.rows(), 7);
+    }
+
+    #[test]
+    fn a_filter_never_shows_what_is_hidden() {
+        const HIDDEN: u32 = 0x2;
+        let name = |s: &str| s.encode_utf16().collect::<Vec<_>>();
+        let mut listing = Listing::default();
+        listing.set_hide_hidden(true);
+        listing.push(&name("keep.txt"), 0, 0, 0);
+        listing.push(&name(".keep-secret"), HIDDEN, 0, 0);
+        listing.set_filter("keep");
+        assert_eq!(listing.rows(), 1);
+        assert_eq!(
+            listing.total_rows(),
+            1,
+            "the hidden one is not among the rows"
+        );
+        listing.set_hide_hidden(false);
+        listing.sort(SortKey::Name, false, Collation::Fast);
+        assert_eq!(listing.rows(), 2, "shown, and it matches");
+    }
+
+    #[test]
+    fn a_star_or_a_question_mark_makes_the_filter_a_pattern_for_the_whole_name() {
+        let mut listing = filled(&[
+            "notes.md",
+            "Notes.MD.bak",
+            "readme.md",
+            "report 2026.txt",
+            "report-final 2026",
+            "a.mdx",
+            "md",
+            "x",
+        ]);
+        // Without a star: contained, anywhere.
+        listing.set_filter(".md");
+        assert_eq!(
+            names_of(&listing),
+            ["a.mdx", "notes.md", "Notes.MD.bak", "readme.md"]
+        );
+        // With one: the whole name, so `*.md` ends with `.md`.
+        listing.set_filter("*.md");
+        assert_eq!(names_of(&listing), ["notes.md", "readme.md"]);
+        listing.set_filter("*.MD*");
+        assert_eq!(
+            names_of(&listing),
+            ["a.mdx", "notes.md", "Notes.MD.bak", "readme.md"],
+            "a star on each side contains"
+        );
+        listing.set_filter("report*2026*");
+        assert_eq!(names_of(&listing), ["report 2026.txt", "report-final 2026"]);
+        listing.set_filter("report*2026");
+        assert_eq!(
+            names_of(&listing),
+            ["report-final 2026"],
+            "it must end there"
+        );
+        listing.set_filter("n*");
+        assert_eq!(
+            names_of(&listing),
+            ["notes.md", "Notes.MD.bak"],
+            "starts with"
+        );
+        listing.set_filter("?");
+        assert_eq!(
+            names_of(&listing),
+            ["x"],
+            "any one character, the whole name"
+        );
+        listing.set_filter("m?");
+        assert_eq!(names_of(&listing), ["md"]);
+        listing.set_filter("*");
+        assert_eq!(listing.rows(), 8, "everything");
+        listing.set_filter("");
+        assert_eq!(listing.rows(), 8);
+    }
+
+    #[test]
+    fn a_glob_is_matched_whole_with_backtracking_and_case_ignored() {
+        let name = |s: &str| s.encode_utf16().collect::<Vec<_>>();
+        let folded = |s: &str| s.encode_utf16().map(fold_unit).collect::<Vec<_>>();
+        let matches = |text: &str, pattern: &str| glob_folded(&name(text), &folded(pattern));
+        assert!(matches("aXbXc", "a*c"));
+        assert!(
+            matches("abcabc", "*abc"),
+            "the first star must give back what it took"
+        );
+        assert!(matches("mississippi", "m*iss*pi"));
+        assert!(!matches("mississippi", "m*iss*pp"));
+        assert!(matches("", "*"));
+        assert!(matches("", "**"));
+        assert!(!matches("", "?"));
+        assert!(matches("ÉTÉ", "été"), "case, accents as given");
+        assert!(!matches("abc", "ab"), "whole name");
+        assert!(!matches("ab", "abc*d"));
+        assert!(
+            filter_matches(&name("notes.md"), &folded(".md")),
+            "no wildcard: contains"
+        );
+        assert!(!filter_matches(&name("notes.md"), &folded(".m?x")));
+    }
+
+    #[test]
+    fn the_filter_costs_no_memory_when_it_is_off() {
+        let mut listing = filled(&["a", "b"]);
+        let before = listing.heap_bytes();
+        listing.set_filter("a");
+        assert!(
+            listing.heap_bytes() > before - 1,
+            "the unfiltered order is held while it is on"
+        );
+        listing.set_filter("");
+        listing.shrink();
+        assert!(listing.heap_bytes() <= before, "and given back");
+    }
+
+    #[test]
+    fn hidden_and_system_entries_are_kept_but_not_shown_when_hidden() {
+        const HIDDEN: u32 = 0x2;
+        const SYSTEM: u32 = 0x4;
+        let name = |s: &str| s.encode_utf16().collect::<Vec<_>>();
+        let mut listing = Listing::default();
+        listing.set_hide_hidden(true);
+        listing.push(&name("a"), 0, 0, 0);
+        listing.push(&name(".git"), HIDDEN, 0, 0);
+        let mut batch = Listing::default();
+        batch.push(&name("b"), 0, 0, 0);
+        batch.push(&name("pagefile.sys"), HIDDEN | SYSTEM, 0, 0);
+        listing.append(batch);
+        assert_eq!((listing.len(), listing.rows()), (4, 2), "kept, not shown");
+
+        listing.sort(SortKey::Name, false, Collation::Fast);
+        assert_eq!(listing.rows(), 2);
+        assert_eq!(listing.name(listing.row(1).unwrap().0), name("b"));
+
+        listing.set_hide_hidden(false);
+        listing.sort(SortKey::Name, false, Collation::Fast);
+        assert_eq!(listing.rows(), 4, "shown again, nothing re-read");
+        assert_eq!(listing.find_prefix(0, &name(".g")), Some(0));
     }
 
     #[test]
