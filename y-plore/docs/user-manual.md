@@ -1,0 +1,224 @@
+# y-plore — user manual
+
+> **This manual covers git only, for now.** The rest of y-plore is not written
+> up here yet.
+>
+> Git support is new: not all of what follows has been checked in the running
+> app yet.
+
+All the settings named here are in
+[`configuration.md`](configuration.md).
+
+## Git
+
+y-plore shows the state of a git repository: which files changed, in the list
+and in a panel. **It only reads**: it does not stage, commit or restore, and it
+writes nothing into your repositories.
+
+### What you need
+
+* **Git 2.38 or later**, found in your `PATH` (or named by `program`). A
+  build made with the `libgit2` feature can read a status without Git: see
+  [Without Git](#without-git).
+* A repository on a **local drive**. Network shares, mapped drives and WSL
+  folders show no git.
+
+### Switching it on
+
+Git is off until you switch it on, in `y-plore.xml`:
+
+```xml
+<git enabled="yes"/>
+```
+
+If your file already has a `<git>` element, change that one: keep what is
+inside it. The change applies as soon as you save.
+
+`y-plore.xml` is the one given with `--config`, else the one next to the
+program, else `%APPDATA%\Ypo-Lite\y-plore.xml`.
+
+### Trusting a repository
+
+**Why:** reading a git status can run programs that the repository's own
+configuration names. A folder unpacked from an archive can carry such a
+configuration. So y-plore reads **no** repository until you say you trust it.
+
+In a repository that is not trusted, the status bar says
+`git repository · Ctrl+G`.
+
+1. Press **`Ctrl+G`**, or right-click the empty part of the list and choose
+   **Git: trust this repository…**.
+2. y-plore looks at the repository's configuration (this runs nothing) and
+   tells you what it found.
+3. Choose **This repository only** or, when it is offered, a parent folder
+   **and all its subfolders**.
+4. **Show Git here by default** is ticked: untick it to see git there only
+   when you ask.
+5. Click **Trust**. **Cancel** is the default button, so `Enter` never trusts.
+
+What the dialog may say:
+
+| It says | What it means |
+| --- | --- |
+| Nothing that needs your confirmation was found | **This does not prove the repository is safe** |
+| Git can run this program when the status is read | **Trusting accepts that the program runs**, and whatever it does later: y-plore does not notice a change inside a script it names |
+| Git reads this, outside the repository | Usual for a linked worktree, or a submodule opened by itself |
+| Also set, for other Git commands | Programs your own `git` may run for other commands. y-plore does not run them |
+| This cannot be checked, so it cannot be accepted | The repository cannot be trusted as it is |
+
+**Trust** is also not offered when there are too many items to show, or one is
+too long to show whole: nobody should accept what they were not shown.
+
+Trusting a parent folder is offered only when nothing needs your
+confirmation. It never accepts anything on behalf of the repositories under it:
+each one that asks for something is asked about on its own.
+
+**If a trusted repository's configuration later asks for something new**, git
+stops there: the status bar says it is blocked. Press `Ctrl+G` to see what, and
+decide again.
+
+**What the check does not cover:** your own global and system git
+configuration (it is yours), hook scripts in `.git\hooks`, and anything git may
+do that the check does not know of. Trust only what you would run `git status`
+in yourself.
+
+To take trust away: right-click the empty part of the list, **Git: remove
+trust**.
+
+### Showing and hiding
+
+| To | Do |
+| --- | --- |
+| Show or hide git in this repository | `Ctrl+G`, or **Git: show** / **Git: hide** in the menu. It lasts until y-plore closes, in every window |
+| Change what happens next time | **Git: show by default here** / **hide by default here** |
+
+The menu is the one of the list's empty part.
+
+### In the file list
+
+Git shows only inside a trusted repository that is shown. A folder that merely
+*holds* repositories shows nothing about them.
+
+**Badges** on the icons, and a **Git column** with the same symbols:
+
+| Symbol | Colour | Meaning |
+| --- | --- | --- |
+| Triangle | red | Conflict |
+| Minus | red | Deleted |
+| Dot | orange | Modified |
+| Ring | blue | Renamed |
+| Check mark | green | Staged (changed or new) |
+| Question mark | teal | Untracked: git does not know it yet |
+| Ring | grey | Ignored (only with `ignored="yes"`) |
+
+* The **column** has two places: **left, staged; right, not staged**. A file
+  staged and then changed again has both.
+* The **badge** shows one state: the most urgent.
+* A **folder** shows the most urgent state of what is inside it.
+* Click the column's title to **sort** by it: the most urgent first. Outside a
+  repository the tab is sorted by name, and takes this sort back when you
+  return.
+* The tip of a **renamed** file says what it was called.
+
+Shapes, colours, icons and words in place of symbols are
+[settings](configuration.md#how-the-states-look).
+
+**The status bar** shows the branch, how far it is ahead (`↑`) and behind (`↓`)
+its upstream, and counts: `main ↑1 · 2 staged · 3 modified · 2 untracked`, or
+`main · clean`.
+
+### Deleted files and folders
+
+What git says was deleted, and is no longer in the folder, still has a row:
+its name struck through and dimmed, with no size or date. The status bar counts
+these apart.
+
+* **It is not on disk.** Opening, copying, cutting, renaming, deleting and
+  dragging leave it out, also when you select it with real files.
+* You can copy its **path as text** (`Ctrl+Shift+C`, or **Copy as path** in its
+  menu).
+* You cannot go into a deleted folder; the panel lists the files deleted in it.
+
+### The git panel
+
+**`Ctrl+Shift+G`** opens and closes a panel at the right. It lists the changes
+of the **whole repository**, whatever folder you are in, in four sections:
+**Conflicts**, **Staged**, **Changes** (not staged) and **Untracked**. A file
+staged and changed again is in two of them.
+
+| To | Do |
+| --- | --- |
+| Fold or unfold a section | Click its title; or `Enter`, `←`, `→` on it |
+| Go from a file to its section's title | `←` |
+| Go to a file's folder and select it | `Enter` or double-click. For a deleted file, the nearest folder that is still there |
+| Copy a file's full path | `Ctrl+C`, or right-click, **Copy path** |
+| Read the status again | `F5`, or the arrow button |
+| Go back to the file list | `Esc` |
+| Move between the parts of the window | `F6`, `Shift+F6` |
+| Change its width | Drag its left edge |
+| Close it | `Ctrl+Shift+G`, or its cross |
+
+Each window remembers whether its panel is open, and how wide. The panel hides
+when the window is too narrow for it. Which sections are folded is not
+remembered once y-plore closes.
+
+### When it refreshes
+
+While git is shown, y-plore **watches the whole repository**: edits deep down
+in it, and what you do with git in a terminal, show by themselves.
+
+* It waits for changes to pause (half a second), or at most 5 seconds when they
+  never do. A repository that is slow to read is read less often while it keeps
+  changing, up to about a minute apart.
+* Coming back to the window reads again what is more than 2 seconds old.
+* `F5` reads again now.
+* Your **global** git configuration, and files outside the repository, are not
+  watched.
+
+If git takes too long (10 seconds, see `timeout`), y-plore stops it and says
+so. It then reads that repository only when you press `F5` or move between its
+folders, until a read succeeds.
+
+### Without Git
+
+Only in a y-plore **built with the `libgit2` feature** (the normal build has
+none: [how to build it](development.md#the-libgit2-feature)). It then reads a
+status itself when no Git is found, and the status bar ends with
+`read by libgit2`. It asks for the same trust, and runs no program.
+
+It does **not** do all that Git does:
+
+* a file kept through an external filter, such as **Git LFS**, may show as
+  modified when it is not;
+* some repositories are **much slower** to read than with Git;
+* some newer kinds of repository may not be readable;
+* it cannot be stopped when it takes too long: y-plore stops waiting for it;
+* without any Git installed there is none of Git's system settings, so line
+  endings may make files look modified (not tried).
+
+A Git that is installed but fails, or a wrong `program`, shows its error: the
+fallback does not take its place.
+
+### Troubleshooting
+
+| You see | What to do |
+| --- | --- |
+| Nothing of git anywhere | Is `enabled="yes"`? Is the folder on a local drive? |
+| `git repository · Ctrl+G` | The repository is not trusted, or git is hidden there: press `Ctrl+G` |
+| `git blocked: its configuration needs your confirmation` | Press `Ctrl+G` to see what it asks for |
+| `git: git.exe was not found in the PATH` | Install Git, or set `program` to its full path |
+| `git: … is not there (<git program>)` | Correct `program`, or remove it |
+| `git: git … is too old` | Install Git 2.38 or later |
+| `git: git took more than … s` | Raise `timeout`, then press `F5` |
+| `git: libgit2 is not built into this y-plore` | Remove `engine="libgit2"`, or build with the feature |
+| A message from git about *dubious ownership* | Git's own protection for folders owned by another user. The status bar shows the first line only: run `git status` there in a terminal to read what Git proposes |
+| The app does not save your trust, and says to change it in the file | Keep each `<folder>` alone on its own lines in `y-plore.xml` |
+| No panel with `Ctrl+Shift+G` | The status bar says why: git is off, `view="list"`, or the window is too narrow |
+
+### Not there yet
+
+* Staging, unstaging, committing, restoring.
+* Seeing what changed in a file, or what a deleted file held.
+* Columns about each file's last commit.
+* Git in WSL, and on network drives.
+* A folder's counts in a tip; a mark for unchanged files.

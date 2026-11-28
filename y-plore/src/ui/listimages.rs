@@ -9,7 +9,10 @@
 //! * **the looks'**, a folder's own or, in glyph style, a file type's: a
 //!   glyph of the catalog drawn here, or a file's icon ([`looks::image`]);
 //! * **the files' own**, which the cache of them adds and frees
-//!   (`filecache`).
+//!   (`filecache`);
+//! * **git's badges**, the list's overlays: fourteen slots, taken when a
+//!   badge is first shown, and drawn again in place when what they are made
+//!   from changes.
 //!
 //! The size is the system list's, so the list looks as it did with that one.
 //! As then, it does not follow a window on a monitor of another DPI.
@@ -36,14 +39,17 @@ use windows::Win32::Graphics::Gdi::{
 use windows::Win32::UI::Controls::{
     HIMAGELIST, ILC_COLOR32, ILC_MASK, ILD_TRANSPARENT, ImageList_Create, ImageList_GetIcon,
     ImageList_GetIconSize, ImageList_ReplaceIcon, ImageList_SetImageCount,
+    ImageList_SetOverlayImage,
 };
 use windows::core::PCWSTR;
 use y_core::icon::Icon;
 use y_plore::icons::system_image_list_small;
 use y_plore::look::{ListIcons, Look, Source};
+use y_plore::vcs::badge::{self, BadgeLook};
+use y_plore::vcs::status::State;
 
-use crate::ui::looks;
 use crate::ui::paint::{Rgba, icon_face};
+use crate::ui::{gitcolumn, gitstyle, looks};
 
 /// The glyphs of a folder and of a file that nothing else is said of.
 const FOLDER_SHAPE: char = '\u{E8B7}';
@@ -60,6 +66,8 @@ enum Key {
     Glyph(char, u32),
     /// A file's icon, as the catalog writes the file.
     File(String, i32),
+    /// Another slot's image, let through: a deleted row's.
+    Faded(i32),
 }
 
 struct Images {
@@ -71,6 +79,12 @@ struct Images {
     free: BTreeSet<i32>,
     /// The catalog's ([`looks::generation`]) the slots were made with.
     generation: u64,
+    /// The overlays' slots, in the order of [`badge::all`]; none before the
+    /// first badge. They are never freed.
+    overlays: Vec<i32>,
+    /// What the overlays are drawn from now: with the catalog's generation,
+    /// the git style's, and how many files' icons have arrived.
+    drawn: Option<(Badges, u64, u64, u64)>,
 }
 
 impl Images {
@@ -93,6 +107,8 @@ impl Images {
             count: 0,
             free: BTreeSet::new(),
             generation: looks::generation(),
+            overlays: Vec::new(),
+            drawn: None,
         }
     }
 
@@ -140,6 +156,68 @@ impl Images {
         }
     }
 
+    /// Draws the overlays for `badges`, unless they are so already. False if
+    /// one could not be made.
+    fn draw_badges(&mut self, badges: Badges) -> bool {
+        let wanted = (
+            badges,
+            self.generation,
+            gitstyle::generation(),
+            looks::arrivals(),
+        );
+        if self.drawn == Some(wanted) {
+            return true;
+        }
+        self.drawn = None;
+        let catalog = looks::catalog();
+        let Badges {
+            look,
+            theme,
+            window,
+        } = badges;
+        for (at, (state, folder)) in badge::all().enumerate() {
+            let side = badge::symbol_side(&look, self.size, folder);
+            let mut pixels = gitcolumn::picture(state, side, theme.dark, theme.text, &catalog)
+                .map_or_else(
+                    || vec![0; (self.size * self.size) as usize],
+                    |symbol| badge::image(symbol, folder, &look, self.size, window.packed()),
+                );
+            // An icon with no alpha anywhere would show as a black square:
+            // one pixel, not seen, keeps an empty one empty.
+            if pixels.iter().all(|pixel| pixel >> 24 == 0)
+                && let Some(first) = pixels.first_mut()
+            {
+                *first = 0x0100_0000;
+            }
+            let Some(icon) = Icon::from_pixels(self.size, &pixels) else {
+                return false;
+            };
+            match self.overlays.get(at) {
+                // SAFETY: a slot of our own list, kept for this badge.
+                Some(&slot) => {
+                    if unsafe { ImageList_ReplaceIcon(self.list, slot, icon.handle()) } < 0 {
+                        return false;
+                    }
+                }
+                None => {
+                    let Some(slot) = self.add(&icon) else {
+                        return false;
+                    };
+                    let number = badge::overlay_number(state, folder) as i32;
+                    // SAFETY: an image of our own list, just added.
+                    let set = unsafe { ImageList_SetOverlayImage(self.list, slot, number) };
+                    if !set.as_bool() {
+                        self.release(slot);
+                        return false;
+                    }
+                    self.overlays.push(slot);
+                }
+            }
+        }
+        self.drawn = Some(wanted);
+        true
+    }
+
     /// The slot of `key`, which `make` gives the icon of the first time (the
     /// list copies it).
     fn slot(&mut self, key: Key, make: impl FnOnce(i32) -> Option<Rc<Icon>>) -> Option<i32> {
@@ -184,6 +262,36 @@ pub fn size() -> i32 {
     with(|images| images.size)
 }
 
+/// How much of a faded image shows, in hundredths.
+const FADED: u32 = 45;
+
+/// Where the faded copy of the image in `slot` is (`slot` itself if it cannot
+/// be made). Not for a file's own icon, whose slot is freed on its own.
+pub fn faded(slot: i32) -> i32 {
+    with(|images| {
+        let list = images.list;
+        images
+            .slot(Key::Faded(slot), |size| {
+                // SAFETY: our own list; the icon made is ours to destroy.
+                let icon = unsafe {
+                    let icon = ImageList_GetIcon(list, slot, ILD_TRANSPARENT);
+                    (!icon.is_invalid()).then(|| Icon::from_raw(icon.0 as isize))
+                }?;
+                let mut pixels = icon.to_straight_pixels(size)?;
+                fade(&mut pixels);
+                Icon::from_pixels(size, &pixels).map(Rc::new)
+            })
+            .unwrap_or(slot)
+    })
+}
+
+/// Lets what is under show through `pixels` (straight alpha).
+fn fade(pixels: &mut [u32]) {
+    for pixel in pixels {
+        *pixel = ((*pixel >> 24) * FADED / 100) << 24 | *pixel & 0x00FF_FFFF;
+    }
+}
+
 /// A file's own icon put in the list; its slot, to [`release`].
 pub fn add(icon: &Icon) -> Option<i32> {
     with(|images| images.add(icon))
@@ -218,10 +326,31 @@ fn copy_of_system(index: i32) -> Option<Icon> {
 
 /// How a glyph is drawn: the theme, and the colour of one that has none
 /// (the list's text).
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq)]
 pub struct Theme {
     pub dark: bool,
     pub text: Rgba,
+}
+
+/// What git's badges are drawn from.
+#[derive(Clone, Copy, PartialEq)]
+pub struct Badges {
+    pub look: BadgeLook,
+    pub theme: Theme,
+    /// The list's background.
+    pub window: Rgba,
+}
+
+/// The overlay's number for a row in `state`, its images drawn as `badges`
+/// says; 0, no overlay, if they cannot be.
+pub fn overlay(badges: Badges, state: State, folder: bool) -> u32 {
+    with(|images| {
+        if images.draw_badges(badges) {
+            badge::overlay_number(state, folder)
+        } else {
+            0
+        }
+    })
 }
 
 /// The image of a row called `name`: `own` is the look of its folder, if it
@@ -293,6 +422,18 @@ fn of_glyph(shape: char, color: Rgba) -> Option<i32> {
             Icon::from_pixels(size, &tinted(&coverage(shape, size)?, rgb)).map(Rc::new)
         })
     })
+}
+
+/// How much of each pixel of a `size`×`size` picture the glyph covers, 0 to
+/// 255.
+pub fn glyph_alpha(glyph: char, size: i32) -> Option<Vec<u8>> {
+    // `coverage` is white on black: any channel says how much.
+    Some(
+        coverage(glyph, size)?
+            .iter()
+            .map(|p| (p >> 8) as u8)
+            .collect(),
+    )
 }
 
 /// How much of each pixel `shape` covers, drawn `size` high in the icon font:
@@ -389,6 +530,13 @@ mod tests {
         free.extend([0, 2]);
         assert_eq!(without_free_tail(3, &mut free), 0);
         assert!(free.is_empty());
+    }
+
+    #[test]
+    fn fading_lowers_the_alpha_and_keeps_the_colour() {
+        let mut pixels = [0xFF12_3456, 0x0000_0000];
+        fade(&mut pixels);
+        assert_eq!(pixels, [0x7212_3456, 0]);
     }
 
     #[test]

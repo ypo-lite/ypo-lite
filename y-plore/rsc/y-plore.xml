@@ -249,4 +249,88 @@
     <color name="pink"   light="#BF2F7A" dark="#FF8CC6"/>
   </colors>
 
+  <!--
+    Git: the branch and what changed in the status bar, a badge on the icons
+    and a status column. Ctrl+G in a repository asks to trust it, then shows or
+    hides git. Local folders only.
+
+    enabled   "yes" or "no". "no": nothing of git is done.
+    program   the full path of git.exe, when it is not the one of the PATH.
+              Git 2.38 or later is needed.
+    engine    what reads a status: "auto" (git when it is found, else
+              libgit2), "git", "libgit2". libgit2 is there only in a y-plore
+              built with it (the libgit2 feature; not by default). The status
+              bar says when it is libgit2. It trusts the same folders, runs no
+              program, and does not do all git does: a file kept through an external filter (Git
+              LFS) may look modified, some newer repositories cannot be read,
+              and some large ones are much slower. A git that is found and
+              fails, or a wrong program, shows its error: libgit2 does not take
+              its place.
+    show-deleted  "yes" or "no": a row, dimmed and struck through, for each
+              file or folder git says was deleted. It is not on disk: only its
+              path can be copied.
+    deleted-fade  that row's icon: "windows" (as a cut file's), "own", "none".
+    shape     one shape for every state, so that colour alone tells them apart:
+              dot, square, ring, triangle, plus, minus, check, question,
+              diamond, dotted, none. Empty: each state's own.
+    priority  which state shows where only one can, the most urgent first:
+              "conflict deleted modified renamed staged untracked ignored".
+              Those left out follow in that order.
+    name-color    "yes": the name takes its state's colour ("no").
+    column        "no": no status column.
+    status-text   "symbols" (default) or "words" in the column.
+    folders       "no": a folder does not show what changed under it, only
+                  what is its own (a new, untracked folder). A deleted
+                  folder's row keeps its mark ("yes").
+    ignored       "yes": ignored files are asked for and marked ("no").
+    timeout       seconds git may take before it is ended: 1 to 600 (10).
+
+    One <state> changes one state, and leaves the others as they are:
+
+      <state name="modified" color="purple" shape="diamond"/>
+      <state name="untracked" icon="star"/>
+      <state name="ignored" show="no"/>
+
+      name    conflict, deleted, modified, renamed, staged, untracked, ignored
+      shape   one of those above
+      icon    a name from <icons> below: a glyph takes the colour; a file's
+              icon shows as it is. It wins over shape.
+      color   a name from <colors> below
+      show    "no": the list marks nothing for this state; the panel and the
+              status bar still count it
+
+    view      where git shows: "both" (default), "list" (the file list's column
+              and badges, no panel) or "panel" (the panel only). Ctrl+Shift+G
+              opens and closes the panel, at the right: the changes of the
+              whole repository.
+    overlay   "yes" or "no": a badge on the icon of a changed file or folder,
+              for its most urgent state.
+    badge-size    5 to 14: the badge's size on a 16 px icon (8). It grows with
+                  the icons on a scaled display.
+    badge-edge    around the badge: "window" (a ring in the list's background
+                  colour), "white", "black", "disc" (a white disc), "none".
+    folder-badge  a folder's badge: "smaller", "same", "hollow".
+
+    Git runs NOWHERE unless a <folder> says so, because reading a status can
+    run programs that a repository's own configuration names. Inside <git>:
+
+      <folder path="C:\Dev" trust="yes" subfolders="yes" show="yes"/>
+      <folder path="C:\Dev\downloads" trust="no" subfolders="yes"/>
+      <folder path="C:\Dev\tool" trust="yes">
+        <allow in=".git/config" key="core.fsmonitor" value="watch.sh"/>
+      </folder>
+
+      path        a full path
+      trust       "yes" or "no"; left out: as the folder above says
+      subfolders  "yes": trust and show hold for the folders under it too
+      show        whether git is shown here by default ("no" if never said)
+      <allow>     something a repository's configuration asks for that you
+                  accept, for the repository at that very folder only. The
+                  app writes these when you accept them.
+
+    The closest <folder> wins. A <folder> with anything wrong in it is read
+    as NOT trusted.
+  -->
+  <git enabled="no" program=""/>
+
 </y-plore>

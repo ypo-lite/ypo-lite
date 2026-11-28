@@ -71,7 +71,8 @@ pub fn apply_process_wide(loaded: &mut Loaded) {
     if style && !loaded.settings.list.program_icons {
         crate::ui::filecache::clear();
     }
-    if catalog || style || folder_style {
+    let git_style = crate::ui::gitstyle::set(&loaded.settings.git.style);
+    if catalog || style || folder_style || git_style {
         crate::ui::toplevel::looks_changed();
     }
     let warnings = set_favourite_keys(&loaded.settings.favourites);

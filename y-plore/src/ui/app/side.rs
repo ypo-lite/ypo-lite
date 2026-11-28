@@ -29,7 +29,7 @@ use super::{App, DRIVE_TIP_MS, DRIVE_TIP_TIMER};
 /// (command, text), command 0 a separator. Modal, so it starts once the
 /// handler has returned; the choice comes back as `WM_SIDEBAR_COMMAND` with
 /// the command and `path`.
-fn command_menu(hwnd: HWND, path: String, at: POINT, items: &[(u32, &str)]) {
+pub(super) fn command_menu(hwnd: HWND, path: String, at: POINT, items: &[(u32, &str)]) {
     let window = hwnd.0 as isize;
     let items: Vec<(u32, String)> = items
         .iter()
@@ -100,14 +100,20 @@ impl App {
     /// shown) and the list, around.
     pub(super) fn cycle_focus(&mut self, hwnd: HWND, forward: bool) {
         let shown = self.sidebar.as_ref().is_some_and(Sidebar::is_shown);
+        let panel = self.git_panel_visible(hwnd);
         let now = if self.navbar.as_ref().is_some_and(NavBar::is_open) {
             0
         } else if self.sidebar.as_ref().is_some_and(Sidebar::is_active) {
             1
+        } else if self.git_panel_has_focus() {
+            3
         } else {
             2
         };
-        let parts: &[usize] = if shown { &[0, 1, 2] } else { &[0, 2] };
+        let parts: Vec<usize> = [(0, true), (1, shown), (2, true), (3, panel)]
+            .into_iter()
+            .filter_map(|(part, there)| there.then_some(part))
+            .collect();
         let at = parts.iter().position(|&p| p == now).unwrap_or(0);
         let next = if forward {
             parts[(at + 1) % parts.len()]
@@ -124,6 +130,15 @@ impl App {
                 }
             }
             1 => self.focus_sidebar(hwnd),
+            3 => {
+                if let Some(navbar) = &mut self.navbar {
+                    navbar.close_box(false);
+                }
+                if let Some(sidebar) = &mut self.sidebar {
+                    sidebar.set_active(false);
+                }
+                self.focus_git_panel();
+            }
             _ => {
                 if let Some(navbar) = &mut self.navbar {
                     navbar.close_box(false);

@@ -498,6 +498,14 @@ pinned tabs are always restored.
 
 ## Git integration (later)
 
+Planned in
+[`y-plore/docs/design/git-plan.md`](../../y-plore/docs/design/git-plan.md)
+(trust, indicators, panel; **read only** at first). **Decided 2026-11-28:**
+the git command line, as below, with libgit2 only as a later fallback when
+git is not found. WSL comes after that plan. New in it: git runs only in
+trusted folders, since a status can run programs a repository's
+configuration names.
+
 Shared design with `y-term`'s context providers
 ([`y-term-exploration.md`](../../y-term/docs/plans/y-term-exploration.md),
 "Context by folder, and git"):

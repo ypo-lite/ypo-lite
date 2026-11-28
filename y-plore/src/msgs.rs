@@ -4,7 +4,7 @@
 //! The module that sends or handles a message re-exports it, so it is still
 //! reached as `navbar::WM_NAV_KEY` and the like.
 //!
-//! Free: 2 to 9. Next after the last: 47.
+//! Free: 2 to 9. Next after the last: 55.
 //!
 //! A `Box<T>` in `lParam` is put there by `y_core::window::post_box` and
 //! taken back, once, by `y_core::window::take_box` (or the sending module's
@@ -127,6 +127,28 @@ pub const WM_ICON_LOADED: u32 = WM_APP + 45;
 /// The worker read a file's own icon for the list: `lParam` = a
 /// `Box<filecache::Arrived>`, to the window that receives the settings.
 pub const WM_FILE_ICON: u32 = WM_APP + 46;
+
+// --- Git (`ui/app/git.rs`) -------------------------------------------------------
+
+/// A look at git ended: `lParam` = a `Box<Answered>`.
+pub const WM_GIT_LOOKED: u32 = WM_APP + 47;
+/// git started to read: `lParam` = a `Box<(String, String)>`, the folder
+/// looked at and the repository's root.
+pub const WM_GIT_READING: u32 = WM_APP + 48;
+/// A repository was looked at, to be asked about: `lParam` = a
+/// `Box<Proposal>`.
+pub const WM_GIT_PROPOSAL: u32 = WM_APP + 49;
+/// The trust dialog closed: `lParam` = a `Box<Chosen>`.
+pub const WM_GIT_ANSWER: u32 = WM_APP + 50;
+/// git was shown or hidden somewhere: every window looks again.
+pub const WM_GIT_CHOICES: u32 = WM_APP + 51;
+/// Something changed in the repository shown, posted by its watcher.
+pub const WM_GIT_CHANGED: u32 = WM_APP + 52;
+/// The git panel's: `lParam` = a `Box<gitpanel::Event>`.
+pub const WM_GIT_PANEL: u32 = WM_APP + 53;
+/// Where a line of the git panel leads: `lParam` = a
+/// `Box<(String, Option<String>)>`, the folder and the name to select in it.
+pub const WM_GIT_LOCATED: u32 = WM_APP + 54;
 
 // --- Quick jump, the filter, the folder tree -----------------------------------
 

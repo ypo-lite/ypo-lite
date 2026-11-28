@@ -9,7 +9,7 @@
 //! | `imagecache` | Which images of files are wanted, there, or to drop (no window, no disk) |
 //! | `controls` | The virtual list control; dark mode for controls |
 //! | `shell` | File operations, clipboard, watcher, popup and shell menus (later phases) |
-//! | `vcs` | Git status, WSL (later phases) |
+//! | `vcs` | Git: finding and running it, a repository's status; WSL (later) |
 //! | `metrics` | The process's memory figures |
 //! | `msgs` | Every private window message (`WM_APP + n`), the library's and the app's |
 //! | `look` | A folder's own look: glyph and colour, or an icon of a file (no window, no disk) |
@@ -41,5 +41,5 @@ pub mod vcs;
 pub use controls::{dark, list as ui};
 pub use listing::{fileicons, icons, lister};
 pub use model::{complete, gobox};
-pub use shell::{clipfiles, dragdrop, fileops, menuhost, popmenu, shellmenu, watch};
+pub use shell::{clipfiles, dragdrop, fileops, menuhost, popmenu, shellmenu, treewatch, watch};
 pub use vcs::{gitstatus, wsl};

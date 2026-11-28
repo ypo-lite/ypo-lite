@@ -205,7 +205,7 @@ pub fn edit_file(file: &std::path::Path, folder: &str, add_it: bool) -> Result<(
         .map_err(|error| format!("Cannot write {}: {error}", file.display()))
 }
 
-fn escape(value: &str) -> String {
+pub(super) fn escape(value: &str) -> String {
     value
         .replace('&', "&amp;")
         .replace('"', "&quot;")
@@ -222,23 +222,23 @@ fn folder_line(indent: &str, path: &str, name: &str) -> String {
     line
 }
 
-fn indent_of(line: &str) -> &str {
+pub(super) fn indent_of(line: &str) -> &str {
     &line[..line.len() - line.trim_start().len()]
 }
 
 /// The file's text as lines, and its line ending.
-fn lines(text: &str) -> (Vec<&str>, &'static str) {
+pub(super) fn lines(text: &str) -> (Vec<&str>, &'static str) {
     let newline = if text.contains("\r\n") { "\r\n" } else { "\n" };
     (text.lines().collect(), newline)
 }
 
-fn join(lines: &[String], newline: &str) -> String {
+pub(super) fn join(lines: &[String], newline: &str) -> String {
     let mut text = lines.join(newline);
     text.push_str(newline);
     text
 }
 
-fn parsed(text: &str) -> Result<Document, String> {
+pub(super) fn parsed(text: &str) -> Result<Document, String> {
     Document::parse(text).map_err(|e| {
         format!(
             "{FILE_NAME} is not valid (line {}): {}; it is not changed",

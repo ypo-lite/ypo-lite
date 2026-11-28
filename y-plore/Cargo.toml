@@ -40,10 +40,12 @@ path = "samples/s5-shellmenu.rs"
 [[bin]]
 name = "s6-wsl"
 path = "samples/s6-wsl.rs"
+required-features = ["libgit2"]
 
 [[bin]]
 name = "s7-git"
 path = "samples/s7-git.rs"
+required-features = ["libgit2"]
 
 [[bin]]
 name = "s8-nav"
@@ -65,11 +67,28 @@ path = "samples/s11-fileicons.rs"
 name = "s12-sideicons"
 path = "samples/s12-sideicons.rs"
 
+[[bin]]
+name = "s13-gitwhy"
+path = "samples/s13-gitwhy.rs"
+required-features = ["libgit2"]
+
+[[bin]]
+name = "s14-badges"
+path = "samples/s14-badges.rs"
+
 [dependencies]
 y-core.workspace = true
 windows.workspace = true
 windows-core.workspace = true
-git2 = { version = "0.21.0", default-features = false }
+git2 = { version = "0.21.0", default-features = false, optional = true }
+# For s13-gitwhy only (a raw call git2 does not offer); the version git2 uses.
+libgit2-sys = { version = "0.18.8", default-features = false, optional = true }
+
+[features]
+# The libgit2 fallback: a git status without git installed
+# (docs/design/git-plan.md, G14). Left out unless asked for: it doubles the
+# program's size. Build with `--features libgit2`.
+libgit2 = ["dep:git2", "dep:libgit2-sys"]
 
 [build-dependencies]
 y-core = { path = "../core", default-features = false, features = ["build"] }

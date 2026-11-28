@@ -5,8 +5,12 @@
 pub mod app;
 pub mod contextmenu;
 pub mod drivetip;
-pub mod frame;
 pub mod filecache;
+pub mod frame;
+pub mod gitcolumn;
+pub mod gitdialog;
+pub mod gitpanel;
+pub mod gitstyle;
 pub mod instance;
 pub mod listimages;
 pub mod lookpicker;

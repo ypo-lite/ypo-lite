@@ -3,7 +3,10 @@
 For whoever works on the code (the design is in
 [`docs/design/file-explorer.md`](../../docs/design/file-explorer.md), what is
 being built in [`design/phase-1-plan.md`](design/phase-1-plan.md), what the
-spikes found in [`spikes.md`](spikes.md)).
+spikes found in [`spikes.md`](spikes.md)). For users:
+the [user manual](user-manual.md) and the
+[configuration reference](configuration.md), which cover git only so far. A
+change of what a user sees goes into them with the code.
 
 ## Running it
 
@@ -23,6 +26,31 @@ after each one. **F9** trims the working set and logs what the process holds
 then: that, not the figure at start, is what the process needs. Without the
 switch nothing of this runs.
 
+## The `libgit2` feature
+
+The fallback that reads a git status when git is not installed
+(`design/git-plan.md`, G14) is **left out unless asked for**: it makes the
+release program about twice as large and asks for two more DLLs at start.
+
+```sh
+cargo run -p y-plore --features libgit2
+cargo build -p y-plore --release --features libgit2
+```
+
+Without it, `<git engine="libgit2">` says in the status bar that this y-plore
+has none, and `auto` reports a missing git. The spikes that use the library
+(`s6-wsl`, `s7-git`, `s13-gitwhy`) need it too.
+
+**Check both builds** after a change in `vcs/`: the usual commands compile and
+test neither the fallback nor its comparison with git.
+
+```sh
+cargo clippy --workspace --all-targets
+cargo clippy -p y-plore --all-targets --features libgit2
+cargo test -p y-plore
+cargo test -p y-plore --features libgit2
+```
+
 ## Layout of the crate
 
 The library (`src/lib.rs`) holds what has no window and what the spikes share;
@@ -38,12 +66,12 @@ their old short names, `y_plore::lister`, `y_plore::ui`, …, for them).
 | `metrics.rs` | The process's memory figures. |
 | `settings/` | The user's settings, `y-plore.xml` (see `docs/design/phase-3-plan.md`): `mod.rs` reading the file (severity split, tested); `favourites.rs` `<favourites>` (their keys, `Alt+1…9` by default) and the two edits the app makes to the file as text, one `<folder/>` line added or removed, everything else untouched (tested). A file that cannot be parsed is never edited. |
 | `state/` | The app's own state, `y-plore-state.txt` next to the `y-plore.xml` in use (phase 4, D7): `mod.rs` what it holds (the session: windows, their place and tabs, the windows closed in it, the shelf; the previous sessions), its text format and what a start opens, tested; `history.rs` how many sessions and closed windows are kept and how the menu names them, tested; `recent.rs` the recent folders (for quick jump), tested; `shelf.rs` the shelf's operations (put, take off, move, merge; one list for the process), tested; `store.rs` reading it at start and the thread that writes it (debounced, atomically). New things kept across starts (folder looks) go here. |
-| `shell/` | File operations (`fileops`), clipboard (`clipfiles`), drag and drop (`dragdrop`: the list's drop target, and `RoutedTarget`, which asks the window, for the strip), folder watcher (`watch`), the popup menu (`popmenu`), the shell menu in a helper process (`menuhost`, `shellmenu`). |
+| `shell/` | The watcher of a folder and all under it, with the names that changed (`treewatch`, for git); file operations (`fileops`), clipboard (`clipfiles`), drag and drop (`dragdrop`: the list's drop target, and `RoutedTarget`, which asks the window, for the strip), folder watcher (`watch`), the popup menu (`popmenu`), the shell menu in a helper process (`menuhost`, `shellmenu`). |
 | `places/` | What the sidebar lists (phase 4, D2): `mod.rs` the sections (Favourites; This PC: home, Desktop, Documents, Downloads, the drives; WSL; Shelf) made from what `gather` read on a worker, tested (each favourite and each shelf folder is checked to be a folder, with the drives' time limit: `probe`); `drives.rs` the drives, each read on a thread of its own with a time limit (label, file system, free and total space; one that does not answer is greyed). The Shelf section comes last, empty it is not shown. |
 | `tree/` | The sidebar's folder tree (phase 4, slice 15, D13; `docs/design/folder-tree.md`): `cache.rs` the folder cache, one per process (slots with their parent and name, no path stored; what each window holds, the sweep, the 256 KB of unused listings, tested); `mod.rs` the tree: a tab's part is `TabTree` (the folders opened by hand, the deepest only, each with its root; a folded folder of the way), on the tab's `Entry`; a window's `Tree` makes its rows of the cache, the current folder and the shown tab's part (`rebuild`, which also returns what to list: an open folder that comes to be shown), `toggle` and `failed` change the tab's part. The folders on the way to the current one are listed too; with `<sidebar tree-reveal="path">` (`tree-network` for a share, a network drive or WSL) one not opened by hand is not read and shows the way and a "… more folders" row (a ghost), as does one that could not be listed. A big folder, more subfolders than `<sidebar tree-max-folders>`, shows only the ones gone into and an "N more folders" row; the listing is `complete::subfolders_limited`, which leaves out the dot folders with `<sidebar tree-dot-folders="hide">`, the default. The sidebar tells the cache what every tab of its window refers to (`keep_tabs`, `tab_slots`). `<session tree="yes">` writes the open folders in the state file. Freshness (design §4): a folder the user opens is listed; one that comes to be shown again (`recheck`: another tab, the window activated) shows from the cache and a worker asks only its last-write time (`complete::probe`, `Ask::Check`, `after_probe`; FAT is listed instead); the list and the go-to box give the cache what they read; F5 lists what the tree shows, then verifies the rest of the cache (`to_verify`), dropping what is gone. No window, no disk, tested. The sidebar paints it and starts the listings. |
 | `look/` | A folder's own look (phase 4, D11): `mod.rs` the 24 glyphs and 8 colours by name, `Look` (an icon: the folder's, a glyph or a file's, and a tint), `Looks` (the folders that have one, kept in the state file as `look` lines), and the two texts (`icon`, `color`) a look is written and read as, in `y-plore.xml` and in the state file; no window, no disk, tested. |
 | `quickjump/` | Quick jump (phase 4, slice 9): `mod.rs` the items (a tab, a favourite, the shelf, a recent folder, a drive, something to bring back), their order and tags, the removal of a folder that is in several sources, the ranking with `y_core::matcher` (a word matches the name or the path), and the `<quick-jump>` settings (`Sources`, `QuickJump`); no window, no disk, tested. The box is the go-to box in a second mode (`ui/navbar`: `open_jump`, `take_choice`, `WM_NAV_JUMP`), its rows are `ui/popup.rs` rows with a glyph, a tag, a dimmed path and the matched letters; `ui/app/jump.rs` gathers the items (`quick_jump_items`) and acts on the choice (`on_jump_chosen`, `WM_SWITCH_TAB` for a tab of another window). |
-| `vcs/` | From the spikes: git status (phase 6, not used yet) and WSL (the sidebar lists the distributions from the registry; phase 7 for the rest). |
+| `vcs/` | Git, without any window (see [Git](#git)); and `wsl.rs`, from the spikes (the sidebar lists the distributions from the registry; phase 7 for the rest). `gitstatus.rs` is the spikes' own. |
 | `ui/app.rs`, `ui/app/` | Owns the pieces and routes the window's messages; the events of the bar and the list come back to the model here. One `App` per window. `app.rs` holds the struct, navigation, layout, status line, painting and the router; `app/` the rest of `impl App` by feature: `tabs.rs`, `drag.rs` (outside the list), `list.rs` (the list, file operations, context menu, watcher, filter), `side.rs` (the sidebar and its menus, drive overlay, looks, shelf, favourites), `jump.rs` (quick jump). |
 | `ui/toplevel.rs` | The windows of the process: opening one (or one of the last session, where it was), the list of them (the process ends with the last), telling ours apart (the window class). The list is the session: each `App` reports what it holds (`session_changed`, called from `sync_strip`, the end of a listing, a move or resize, `WM_DESTROY`) and the state goes to the writer; it also keeps the closed windows and the previous sessions that `tabmenu.rs` (the chevron's menu) offers, and the **shelf** (one list for the process: `shelve`, `unshelve`, `reorder_shelf`; saved with the session, a previous session's shelf is merged in when it is brought back). |
 | `ui/settings_watch.rs` | `y-plore.xml` read again when it changes (phase 4, slice 6): a thread waits on its folder, parses a changed file and posts it to the most recently active window, which hands it to every window (`toplevel::settings_read`, `WM_SETTINGS_APPLY`); what is the process's (the favourites in the sidebar, their keys) is set by `apply_process_wide`. A malformed file changes nothing and is said. |
@@ -57,6 +85,77 @@ their old short names, `y_plore::lister`, `y_plore::ui`, …, for them).
 
 Code that another app of the suite could use (`controls/dark.rs`, `ui/paint.rs`,
 the popup menu) is noted for `y-core` but stays here until a second app needs it.
+
+## Git
+
+The design and every decision are in
+[`design/git-plan.md`](design/git-plan.md) ("Built" says what each slice made
+and where it differs). This is the map.
+
+### From a folder to what shows
+
+```text
+App::git_look (ui/app/git.rs, UI thread)
+  └ worker: session::look
+      find_root            the first folder above holding .git
+      trust list, choice   untrusted or hidden: stop, nothing is read
+      trust::check         analysis::analyse, then the accepted findings
+        └ Approved         only trust.rs can make one
+      engine               git::read_status, or libgit::read_status
+        └ RepoStatus
+  └ posted back: Seen ──▶ the list (RowStates), the panel (panel::Model),
+                          the status bar, the watcher
+```
+
+| Module | What |
+| --- | --- |
+| `vcs/trust.rs`, `analysis.rs`, `gitconfig.rs`, `index.rs` | Where git may run; our own reading of a repository's configuration and of its index (for the submodules). Runs nothing |
+| `vcs/git.rs` | Finding `git.exe`, the status command, ending it with its processes on timeout |
+| `vcs/libgit.rs` | The fallback ([feature](#the-libgit2-feature)) |
+| `vcs/status.rs` | `RepoStatus`: both sides of each path, folder totals added up once, the order of urgency |
+| `vcs/session.rs` | What a window knows (`Seen`), the look a worker makes, `Ctrl+G`'s choices |
+| `vcs/ask.rs` | The trust dialog's words, and the settings changes of each answer |
+| `vcs/marks.rs`, `badge.rs`, `style.rs` | The states of a folder's rows; shapes and badges as pixels; what `<git>` says they look like |
+| `vcs/panel.rs`, `refresh.rs` | The panel's lines; which changes ask for a new read, and how soon |
+| `settings/git.rs` | `<git>`, and the edits the app makes to the file |
+| `ui/app/git.rs` | The wiring: looks, watching, the dialog, the menu, the panel |
+| `ui/gitcolumn.rs`, `gitstyle.rs` | A state's picture, the column's cell; the process's style |
+| `ui/listimages.rs` | The list's images, and **git's 14 overlays** (an image list has 15: one more kind of badge does not fit) |
+| `ui/gitpanel.rs`, `gitdialog.rs` | The panel's window; the task dialog |
+
+### What must stay true
+
+* **No engine runs before trust and analysis allow it.** Both `read_status`
+  take an `Approved` and nothing else. Do not add another way in.
+* **The analysis is not proved complete.** A new thing that makes git run a
+  program or read elsewhere belongs in `analysis.rs`. Before y-plore runs any
+  other git command, review what blocks (G18, G19), hooks included.
+* **Nothing is written into a repository** (`--no-optional-locks`; libgit2 is
+  never asked to update the index).
+* **A deleted row is not a file.** Anything that acts on files takes its paths
+  through `View::path_of_row` (`Listing::disk_row`); `selected_path_texts` is
+  for copying text only.
+* **The list knows its selection by row.** Whatever moves, adds or removes
+  rows goes through `View::keeping_items`, or `Delete` may take other files.
+  Only batches added at the end are exempt.
+* **Never hand `DrawTextW` an empty text.** An empty `Vec` points nowhere, and
+  asking for an ellipsis reads there: it crashed the app. `Gdi::text`, the
+  popup menu and the column's words check.
+
+### Testing
+
+* The model, trust, analysis and settings are tested without git or a window.
+  Tests that need git run the installed one on small repositories in the
+  temporary folder, without the user's configuration; without git they say so
+  and pass.
+* **A window must be painted in a test to be tested.** `ui/view/tests.rs` and
+  `ui/gitpanel.rs` make the real controls in windows never shown, and have
+  them paint into a bitmap. A panel that passed every test of what it says
+  still crashed the app as it was first painted.
+* Those tests run without the app's manifest (older common controls) and
+  nobody sees the picture: looks and behaviour still need a person.
+* The configuration examples of these documents are parsed by a test
+  (`settings/git.rs`): a wrong one fails it.
 
 ## Rules this code lives by
 

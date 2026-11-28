@@ -13,6 +13,7 @@
 //! | `list.rs` | The list: its events, file operations, context menu, watcher, type-to-filter |
 //! | `side.rs` | The sidebar: focus, events, folder menus, tree view, drive overlay, looks, shelf, favourites |
 //! | `jump.rs` | Quick jump (`Ctrl+P`) |
+//! | `git.rs` | Git: the look at the folder shown, `Ctrl+G`, the trust dialog |
 
 use std::sync::{Arc, Mutex};
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
@@ -50,9 +51,10 @@ use y_plore::menuhost::MenuResult;
 use y_plore::model::Tab;
 use y_plore::model::tabs::{self as tabs_model, TabSet};
 use y_plore::msgs::{
-    WM_CHANGED, WM_DRAGDONE, WM_DROPPED, WM_FAVOURITE_DONE, WM_FILEOP, WM_INSTANCE_OPEN,
-    WM_MENU_DONE, WM_SHELF_DROP, WM_SHELF_TAB, WM_SIDEBAR_COMMAND, WM_STRIP_DRAG, WM_STRIP_OPEN,
-    WM_SWITCH_TAB, WM_TAB_COMMAND, WM_TAB_PICKED,
+    WM_CHANGED, WM_DRAGDONE, WM_DROPPED, WM_FAVOURITE_DONE, WM_FILEOP, WM_GIT_ANSWER,
+    WM_GIT_CHANGED, WM_GIT_CHOICES, WM_GIT_LOCATED, WM_GIT_LOOKED, WM_GIT_PANEL, WM_GIT_PROPOSAL,
+    WM_GIT_READING, WM_INSTANCE_OPEN, WM_MENU_DONE, WM_SHELF_DROP, WM_SHELF_TAB,
+    WM_SIDEBAR_COMMAND, WM_STRIP_DRAG, WM_STRIP_OPEN, WM_SWITCH_TAB, WM_TAB_COMMAND, WM_TAB_PICKED,
 };
 use y_plore::settings::{Loaded, Settings};
 use y_plore::state::{Pane, WindowState, history};
@@ -81,6 +83,7 @@ use crate::ui::toplevel;
 use crate::ui::view::{View, WM_LIST_MIDDLE};
 
 mod drag;
+mod git;
 mod jump;
 mod list;
 mod side;
@@ -100,6 +103,8 @@ const WATCH_TIMER: usize = 4;
 const SWITCH_TIMER: usize = 6;
 /// The pointer (or the keyboard mark) has rested on a drive: its overlay shows.
 const DRIVE_TIP_TIMER: usize = 7;
+/// The read of a repository its changes ask for.
+const GIT_TIMER: usize = 8;
 const DRIVE_TIP_MS: u32 = 400;
 const SWITCH_MS: u32 = 500;
 /// `WM_DEVICECHANGE`'s volume arrival and removal (`DBT_*`).
@@ -196,6 +201,7 @@ pub struct App {
     /// The drive (its root) the overlay is about or about to be (slice 13).
     drive_tip: Option<String>,
     pane: Pane,
+    git: git::GitPane,
 }
 
 /// "1 item", "3 items".
@@ -241,6 +247,7 @@ impl App {
             sidebar: None,
             drive_tip: None,
             pane,
+            git: git::GitPane::new(pane),
         }
     }
 
@@ -268,6 +275,7 @@ impl App {
         }
         let place = toplevel::place(hwnd, &mut self.normal_rect);
         let pane = self.sidebar.as_ref().map_or(self.pane, Sidebar::pane);
+        let pane = self.git.kept(pane);
         toplevel::changed(
             hwnd,
             WindowState {
@@ -297,8 +305,9 @@ impl App {
             sidebar.place(top, body, width, scale);
             side = sidebar.width_for(width, scale);
         }
+        let panel = self.place_git_panel(hwnd, top, body);
         if let Some(view) = &self.view {
-            view.place(side, top, (width - side).max(0), body);
+            view.place(side, top, (width - side - panel).max(0), body);
         }
     }
 
@@ -319,6 +328,11 @@ impl App {
 
     /// Reads the tab's folder again (or for the first time) and says so.
     fn show(&mut self, hwnd: HWND) {
+        self.show_folder(hwnd, false);
+    }
+
+    /// [`App::show`]. `changed`: because the folder changed on disk.
+    fn show_folder(&mut self, hwnd: HWND, changed: bool) {
         let Some(view) = &mut self.view else { return };
         view.show(self.tabs.active().location(), self.tabs.active().sort());
         if let Ok(mut dest) = self.drop_dest.lock() {
@@ -334,6 +348,11 @@ impl App {
         self.sync_strip(hwnd);
         self.sync_bar();
         self.sync_filter_box();
+        // A watched repository sees the change itself, and paces its reads: a
+        // build writing here must not start one each time.
+        if !(changed && self.git.watching()) {
+            self.git_look(hwnd);
+        }
         self.update_status(hwnd);
         // While it reads, the status line counts the seconds.
         // SAFETY: our own window and timer.
@@ -417,6 +436,9 @@ impl App {
             Some(notice) if !view.is_loading() => format!("{notice}  ·  {}", view.status()),
             _ => view.status(),
         };
+        if let Some(git) = self.git_text() {
+            text += &format!("   ·   {git}");
+        }
         if let Some(stats) = &self.stats {
             text += &format!("   ·   {}", stats.memory_text());
         }
@@ -455,6 +477,7 @@ impl App {
         if let Some(tip) = &self.tip {
             tip.apply_theme(&self.ux, dark);
         }
+        self.git_panel_theme();
         // SAFETY: repaint our window and every child, frames included.
         let _ = unsafe {
             RedrawWindow(
@@ -522,13 +545,23 @@ impl App {
             self.notice = Some(loaded.warnings.join("  ·  "));
         }
         if !loaded.malformed {
+            let git_changed = !self.settings.git.runs_as(&loaded.settings.git);
             self.settings = loaded.settings;
+            if git_changed {
+                // Where git may run may have changed: nothing of before holds.
+                self.git_forget(hwnd);
+            } else {
+                // The badges' look may have.
+                self.git_rows(hwnd);
+            }
             self.frame.set_close_button(self.settings.close_button);
             let options = tree_options(&self.settings);
             if let Some(sidebar) = &mut self.sidebar {
                 sidebar.set_tree_options(options);
             }
             self.sync_strip(hwnd);
+            // `<git view>` may have taken the panel, or given it back.
+            self.layout(hwnd);
         }
         self.update_status(hwnd);
     }
@@ -544,6 +577,8 @@ impl App {
                 self.toggle_favourite(hwnd, &folder);
             }
             Some(Shortcut::QuickJump) => self.open_quick_jump(hwnd),
+            Some(Shortcut::Git) => self.git_toggle(hwnd),
+            Some(Shortcut::GitPanel) => self.git_panel_toggle(hwnd),
             Some(Shortcut::SidebarView) => self.toggle_sidebar_view(hwnd),
             Some(Shortcut::Filter) => {
                 if let Some(navbar) = &mut self.navbar {
@@ -652,6 +687,7 @@ impl WindowHandler for App {
             if let Some(view) = &mut self.view {
                 view.set_dpi(dpi);
             }
+            self.git_panel_dpi(dpi);
             if let Some(navbar) = &mut self.navbar {
                 navbar.set_dpi(dpi);
             }
@@ -734,6 +770,9 @@ impl WindowHandler for App {
                 if wparam.0 != SIZE_MINIMIZED as usize && maximized != self.maximized {
                     self.maximized = maximized;
                     self.session_changed(hwnd);
+                }
+                if wparam.0 != SIZE_MINIMIZED as usize {
+                    self.git_schedule(hwnd);
                 }
                 None
             }
@@ -853,6 +892,7 @@ impl WindowHandler for App {
                 Some(LRESULT(0))
             }
             toplevel::WM_LOOKS => {
+                self.git_panel_repaint();
                 // A folder's look changed: the tabs, the sidebar and the
                 // list show it.
                 self.sync_strip(hwnd);
@@ -1261,6 +1301,43 @@ impl WindowHandler for App {
                 }
                 Some(result)
             }
+            WM_GIT_PANEL => {
+                self.on_git_panel(hwnd, lparam);
+                Some(LRESULT(0))
+            }
+            WM_GIT_LOCATED => {
+                self.on_git_located(hwnd, lparam);
+                Some(LRESULT(0))
+            }
+            WM_GIT_CHANGED => {
+                self.on_git_changed(hwnd);
+                Some(LRESULT(0))
+            }
+            WM_TIMER if wparam.0 == GIT_TIMER => {
+                self.on_git_timer(hwnd);
+                Some(LRESULT(0))
+            }
+            WM_GIT_READING => {
+                self.on_git_reading(hwnd, lparam);
+                Some(LRESULT(0))
+            }
+            WM_GIT_LOOKED => {
+                self.on_git_looked(hwnd, lparam);
+                Some(LRESULT(0))
+            }
+            WM_GIT_PROPOSAL => {
+                self.on_git_proposal(hwnd, lparam);
+                Some(LRESULT(0))
+            }
+            WM_GIT_ANSWER => {
+                self.on_git_answer(hwnd, lparam);
+                Some(LRESULT(0))
+            }
+            WM_GIT_CHOICES => {
+                self.git_look(hwnd);
+                self.update_status(hwnd);
+                Some(LRESULT(0))
+            }
             WM_LISTED => {
                 if let Some(view) = &mut self.view
                     && view.on_listed(wparam, lparam)
@@ -1333,6 +1410,7 @@ impl WindowHandler for App {
                     if let Some(sidebar) = &mut self.sidebar {
                         sidebar.recheck();
                     }
+                    self.git_activated(hwnd);
                 }
                 None
             }

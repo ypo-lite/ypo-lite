@@ -8,4 +8,5 @@ pub mod fileops;
 pub mod menuhost;
 pub mod popmenu;
 pub mod shellmenu;
+pub mod treewatch;
 pub mod watch;

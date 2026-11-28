@@ -88,6 +88,9 @@ pub struct Pane {
     pub width: u16,
     /// The Folders view (the folder tree) is the one shown, not the Places.
     pub folders: bool,
+    /// The git panel, at the right: whether it is open, and its width.
+    pub git_shown: bool,
+    pub git_width: u16,
 }
 
 impl Default for Pane {
@@ -96,6 +99,8 @@ impl Default for Pane {
             shown: true,
             width: 220,
             folders: false,
+            git_shown: false,
+            git_width: 300,
         }
     }
 }
@@ -296,6 +301,15 @@ fn write_window(out: &mut String, name: &str, window: &WindowState) {
         if pane.shown { "shown" } else { "hidden" },
         if pane.folders { " folders" } else { "" }
     ));
+    // Only once it is not as it starts.
+    let unused = Pane::default();
+    if (pane.git_shown, pane.git_width) != (unused.git_shown, unused.git_width) {
+        out.push_str(&format!(
+            "gitpanel {} {}\n",
+            pane.git_width,
+            if pane.git_shown { "shown" } else { "hidden" }
+        ));
+    }
     for entry in &window.tabs {
         write_entry(out, entry);
     }
@@ -402,7 +416,15 @@ pub fn decode(text: &str) -> Result<State, String> {
                         shown: words.next() != Some("hidden"),
                         width: width.parse().unwrap_or(Pane::default().width),
                         folders: words.any(|word| word == "folders"),
+                        ..window.pane
                     };
+                }
+            }
+            "gitpanel" => {
+                if let Some(window) = window {
+                    let (width, rest) = value.split_once(' ').unwrap_or((value, "hidden"));
+                    window.pane.git_shown = rest == "shown";
+                    window.pane.git_width = width.parse().unwrap_or(Pane::default().git_width);
                 }
             }
             _ => {
@@ -464,6 +486,7 @@ mod tests {
                 shown: false,
                 width: 300,
                 folders: true,
+                ..Pane::default()
             },
         }
     }
@@ -597,6 +620,7 @@ mod tests {
                 shown: false,
                 width: 260,
                 folders: false,
+                ..Pane::default()
             }
         );
         assert_eq!(
@@ -618,7 +642,8 @@ mod tests {
             Pane {
                 shown: true,
                 width: 240,
-                folders: true
+                folders: true,
+                ..Pane::default()
             },
             "the Folders view"
         );
@@ -627,7 +652,8 @@ mod tests {
             Pane {
                 shown: false,
                 width: 240,
-                folders: true
+                folders: true,
+                ..Pane::default()
             },
             "hidden, still on it"
         );
@@ -636,10 +662,26 @@ mod tests {
             Pane {
                 shown: true,
                 width: 240,
-                folders: false
+                folders: false,
+                ..Pane::default()
             },
             "the Places, as before"
         );
+    }
+
+    #[test]
+    fn the_git_panel_is_kept_for_each_window() {
+        let text = "y-plore state 1\nsession\nwindow\nsidebar 240 hidden\ngitpanel 420 shown\n\
+                    tab\nat C:\\a\nwindow\ngitpanel 200 hidden\nsidebar 240 shown\ntab\nat C:\\b\n";
+        let state = decode(text).unwrap();
+        let panes: Vec<(bool, u16, bool)> = state
+            .session
+            .windows
+            .iter()
+            .map(|w| (w.pane.git_shown, w.pane.git_width, w.pane.shown))
+            .collect();
+        assert_eq!(panes, [(true, 420, false), (false, 200, true)]);
+        assert_eq!(decode(&encode(&state)).unwrap(), state);
     }
 
     #[test]

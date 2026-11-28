@@ -282,3 +282,25 @@ The analysis should say:
   show its tab's.
 * How the session keeps the pairs, and what `restore="pinned"` does with a
   tab hidden in a pinned one.
+
+## 6. Config tool: folders that no longer exist
+
+Noted by the user on 2026-11-28 (`git-plan.md`, G20). The configuration holds
+folder paths (git trust entries, favourites and others) that may stop
+existing. The future config tool should **list the ones that no longer
+exist**, to help clean them up.
+
+What is known:
+
+* As for the stored preferences of (2): a drive taken out, or a share or WSL
+  distribution that does not answer, is **not** known to be gone. The tool
+  should tell "gone" from "not reachable now" and let the user decide.
+* y-plore itself removes no entry on its own.
+* A git trust entry left behind **still grants trust** to whatever is later
+  put at that path, which is one more reason to list it.
+
+Before building:
+
+* Which paths are covered (settings, and what the state file keeps).
+* Whether y-plore should treat a trust entry whose folder was gone and came
+  back differently.

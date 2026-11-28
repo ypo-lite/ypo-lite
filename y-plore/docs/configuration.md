@@ -1,0 +1,146 @@
+# y-plore — configuration reference
+
+> **This reference covers `<git>` only, for now.** The other elements of
+> `y-plore.xml` are described by the comments of
+> [`rsc/y-plore.xml`](../rsc/y-plore.xml).
+
+How to use git is in the [user manual](user-manual.md).
+
+## Where the file is
+
+The one given with `--config <path>`; else `y-plore.xml` next to the program;
+else `%APPDATA%\Ypo-Lite\y-plore.xml`. It is read again whenever it changes. A
+file that cannot be read as XML changes nothing while y-plore runs; at start,
+the defaults apply, so **nothing is trusted**.
+
+A value that is not understood is reported and ignored: the default stays
+(`program` and `<folder>` have rules of their own, below).
+
+## `<git>`
+
+```xml
+<git enabled="yes">
+  <folder path="C:\Dev" trust="yes" subfolders="yes" show="yes"/>
+</git>
+```
+
+### Running
+
+| Attribute | Values | Default | What it does |
+| --- | --- | --- | --- |
+| `enabled` | `yes`, `no` | `no` | `no`: nothing of git is done |
+| `program` | a full path | empty: the `git.exe` of the `PATH` | The `git.exe` to run, 2.38 or later. A path that is not full, or not there, is an error: no other git is taken in its place |
+| `engine` | `auto`, `git`, `libgit2` | `auto` | What reads a status. `auto`: git; libgit2 only when no `program` is set and the `PATH` has no git. `libgit2` needs a [build with the feature](development.md#the-libgit2-feature) |
+| `timeout` | 1 to 600 | `10` | Seconds a read may take |
+| `ignored` | `yes`, `no` | `no` | Ask for ignored files too, and mark them |
+
+### Where git shows
+
+| Attribute | Values | Default | What it does |
+| --- | --- | --- | --- |
+| `view` | `both`, `list`, `panel` | `both` | `list`: no panel. `panel`: the file list stays as without git |
+| `overlay` | `yes`, `no` | `yes` | Badges on the icons |
+| `column` | `yes`, `no` | `yes` | The Git column |
+| `status-text` | `symbols`, `words` | `symbols` | What the column holds. `words`: `Staged · modified`, `Untracked`… |
+| `name-color` | `yes`, `no` | `no` | The name takes its state's colour |
+| `folders` | `yes`, `no` | `yes` | `no`: a folder does not show what changed inside it, only what is its own (a new, untracked folder). A deleted folder's row keeps its mark |
+| `show-deleted` | `yes`, `no` | `yes` | Rows for deleted files and folders |
+| `deleted-fade` | `windows`, `own`, `none` | `windows` | How their icons are faded: as Windows shows a cut file; y-plore's own fading; not at all |
+
+### The badges
+
+| Attribute | Values | Default | What it does |
+| --- | --- | --- | --- |
+| `badge-size` | 5 to 14 | `8` | The badge's side on a 16 px icon; it grows with the icons on a scaled display |
+| `badge-edge` | `window`, `white`, `black`, `disc`, `none` | `window` | Around the badge: a ring in the list's background colour, a white or black ring, a white disc, nothing |
+| `folder-badge` | `smaller`, `same`, `hollow` | `smaller` | A folder's badge: three quarters of the size, the same, or its outline only |
+
+## How the states look
+
+The states, their symbol and their colour:
+
+| State | Meaning | Symbol | Colour |
+| --- | --- | --- | --- |
+| `conflict` | unmerged | `triangle` | `red` |
+| `deleted` | deleted | `minus` | `red` |
+| `modified` | changed, not staged | `dot` | `orange` |
+| `renamed` | renamed or copied | `ring` | `blue` |
+| `staged` | changed or added in the index | `check` | `green` |
+| `untracked` | not known to git | `question` | `teal` |
+| `ignored` | ignored (with `ignored="yes"`) | `ring` | grey |
+
+These apply to the badges, the column and the panel's symbols.
+
+| Attribute of `<git>` | Values | Default | What it does |
+| --- | --- | --- | --- |
+| `shape` | a shape, or empty | empty | **One shape for every state**: colour alone tells them apart |
+| `priority` | state names, separated by spaces | `conflict deleted modified renamed staged untracked ignored` | Which state shows where only one can, the most urgent first. Those left out follow in the default order. A wrong name keeps the default |
+
+The shapes: `dot`, `square`, `ring`, `triangle`, `plus`, `minus`, `check`,
+`question`, `diamond`, `dotted` (a ring of dots), `none` (nothing drawn).
+
+### `<state>`
+
+One `<state>` changes one state, and leaves the others as they are.
+
+| Attribute | Values | What it does |
+| --- | --- | --- |
+| `name` | a state | Required: with another name the whole element is ignored |
+| `shape` | a shape | Wins over `<git shape>` |
+| `icon` | a name of `<icons>` | A glyph takes the state's colour; a file's icon shows as it is. With `shape` too, the icon is used, and it is reported |
+| `color` | a name of `<colors>` | The symbol's colour, and the name's with `name-color` |
+| `show` | `yes`, `no` | `no`: the list marks nothing for this state, and the next in `priority` takes its place. **The panel and the status bar still count it** |
+
+A name that `<icons>` or `<colors>` does not have is **not reported**: the
+state keeps its own shape, or takes the list's text colour.
+
+```xml
+<git enabled="yes" name-color="yes" priority="conflict modified deleted">
+  <state name="modified" color="purple" shape="diamond"/>
+  <state name="untracked" icon="star"/>
+  <state name="ignored" show="no"/>
+</git>
+```
+
+One shape, and colour alone:
+
+```xml
+<git enabled="yes" shape="dot" folders="no" status-text="symbols"/>
+```
+
+## `<folder>` — where git may run
+
+**Git runs nowhere unless a `<folder>` says so.** y-plore writes these entries
+when you answer its dialog; you can write them too.
+
+```xml
+<git enabled="yes">
+  <folder path="C:\Dev" trust="yes" subfolders="yes" show="yes"/>
+  <folder path="C:\Dev\downloads" trust="no" subfolders="yes"/>
+  <folder path="C:\Dev\tool" trust="yes">
+    <allow in=".git/config" key="core.fsmonitor" value="watch.sh"/>
+  </folder>
+</git>
+```
+
+| Attribute | Values | What it does |
+| --- | --- | --- |
+| `path` | a full path, without `..` | The folder |
+| `trust` | `yes`, `no` | Left out: as the folder above says |
+| `subfolders` | `yes`, `no` | `yes`: `trust` and `show` hold for the folders under it too |
+| `show` | `yes`, `no` | Whether git shows there by default. Never said: `no` |
+
+* **The closest `<folder>` wins**, for `trust` and for `show`.
+* `<allow>` is something a repository's configuration asks for that you accept:
+  the file that says it (`in`), the setting (`key`) and its **exact** `value`.
+  It counts for the repository **at that very folder**, never for those under
+  it. A new value asks again. Let the dialog write these.
+* A `<folder>` with an unknown attribute, a value that is not yes or no, or a
+  wrong `<allow>` is read as **not trusted**. So is a folder written twice.
+* **A `<folder>` whose `path` is not a full path is ignored altogether**
+  (and reported). Check the path of an entry that is there to **exclude** a
+  folder: if it is wrong, a trusted parent applies.
+* A repository reached through a link or junction needs the folder it really is
+  in to be trusted too.
+* For y-plore to change the entries itself, keep each `<folder>` alone on its
+  own lines.

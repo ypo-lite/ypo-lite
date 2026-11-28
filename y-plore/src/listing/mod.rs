@@ -64,6 +64,9 @@ pub struct Entry {
     pub icon: i32,
     /// Length of the name, without its NUL. A path component is at most 255.
     name_len: u16,
+    /// **Not on disk**: a row shown for something deleted (git's, G13). No
+    /// action on files may take it: see [`Listing::disk_row`].
+    pub ghost: bool,
 }
 
 impl Entry {
@@ -78,6 +81,9 @@ pub enum SortKey {
     Name,
     Modified,
     Size,
+    /// The git status column: by the ranks given ([`Listing::set_ranks`]),
+    /// then by name.
+    Git,
 }
 
 /// Whether `name` begins with `prefix`, ignoring case (one UTF-16 unit at a
@@ -295,6 +301,9 @@ pub struct Listing {
     /// While a filter is on: the display order without it, so that typing
     /// (or clearing) never sorts again.
     unfiltered: Option<Vec<u32>>,
+    /// What [`SortKey::Git`] sorts by, for each entry: the lowest first.
+    /// Empty when no sort asked for it; an entry without one comes last.
+    ranks: Vec<u8>,
 }
 
 const HIDDEN_OR_SYSTEM: u32 = 0x2 | 0x4;
@@ -396,11 +405,78 @@ impl Listing {
         &self.names[start..start + entry.name_len as usize]
     }
 
-    /// The entry (hidden ones too) called `name`, case ignored: what decides
-    /// whether a new name is taken.
+    /// The entry **on disk** (hidden ones too) called `name`, case ignored:
+    /// what decides whether a new name is taken.
     pub fn find_name(&self, name: &str) -> Option<usize> {
         let wanted: Vec<u16> = name.encode_utf16().collect();
+        (0..self.entries.len())
+            .find(|&index| !self.entries[index].ghost && eq_ignore_case(self.name(index), &wanted))
+    }
+
+    /// The entry called `name`, case ignored, one on disk before a deleted
+    /// one: what to select.
+    pub fn find_shown_name(&self, name: &str) -> Option<usize> {
+        let wanted: Vec<u16> = name.encode_utf16().collect();
+        // The deleted ones come after those on disk.
         (0..self.entries.len()).find(|&index| eq_ignore_case(self.name(index), &wanted))
+    }
+
+    /// The entry at display position `row` **if it is on disk**: what any
+    /// action on a file must ask, rather than [`row`](Self::row).
+    pub fn disk_row(&self, row: usize) -> Option<(usize, &Entry)> {
+        self.row(row).filter(|(_, entry)| !entry.ghost)
+    }
+
+    /// The deleted entries: their names, and whether each is a folder.
+    pub fn ghosts(&self) -> impl Iterator<Item = (String, bool)> + '_ {
+        (0..self.entries.len())
+            .filter(|&index| self.entries[index].ghost)
+            .map(|index| {
+                let name = String::from_utf16_lossy(self.name(index));
+                (name, self.entries[index].is_dir())
+            })
+    }
+
+    /// How many rows are of deleted entries, shown and without the filter.
+    pub fn ghost_rows(&self) -> (usize, usize) {
+        let count = |order: &[u32]| {
+            order
+                .iter()
+                .filter(|&&index| self.entries[index as usize].ghost)
+                .count()
+        };
+        let shown = count(&self.order);
+        (shown, self.unfiltered.as_deref().map_or(shown, count))
+    }
+
+    /// Takes the deleted entries away and adds `ghosts` (name, whether a
+    /// folder, icon) in their place, after those on disk, whose places do not
+    /// change. **The order must be sorted again after.** Only once the folder
+    /// is read: nothing may be appended after them.
+    pub fn set_ghosts(&mut self, ghosts: &[(String, bool, i32)]) {
+        if let Some(first) = self.entries.iter().position(|entry| entry.ghost) {
+            self.names.truncate(self.entries[first].name_start as usize);
+            self.entries.truncate(first);
+            let kept = |&index: &u32| (index as usize) < first;
+            self.order.retain(kept);
+            if let Some(all) = &mut self.unfiltered {
+                all.retain(kept);
+            }
+            self.ranks.truncate(first);
+        }
+        for (name, is_dir, icon) in ghosts {
+            let name: Vec<u16> = name.encode_utf16().collect();
+            let attributes = if *is_dir {
+                FILE_ATTRIBUTE_DIRECTORY.0
+            } else {
+                0
+            };
+            self.push(&name, attributes, 0, 0);
+            if let Some(entry) = self.entries.last_mut() {
+                entry.ghost = true;
+                entry.icon = *icon;
+            }
+        }
     }
 
     /// The display row showing entry `index`, if it is shown.
@@ -440,6 +516,7 @@ impl Listing {
             attributes,
             icon: -1,
             name_len: name.len() as u16,
+            ghost: false,
         };
         let visible = self.shown(&entry);
         let index = self.entries.len() as u32;
@@ -472,6 +549,17 @@ impl Listing {
         }
     }
 
+    /// Gives every entry the rank [`SortKey::Git`] sorts by, from its name.
+    /// `rank` is told each name, and whether it is a folder **on disk**.
+    pub fn set_ranks(&mut self, mut rank: impl FnMut(&[u16], bool) -> u8) {
+        self.ranks = (0..self.entries.len())
+            .map(|index| {
+                let entry = &self.entries[index];
+                rank(self.name(index), entry.is_dir() && !entry.ghost)
+            })
+            .collect();
+    }
+
     /// Folders first, then by `key`, names in natural order (`file2` before
     /// `file10`, case-insensitive) as `collation` defines it. The order is
     /// rebuilt from all the entries, so a changed hidden-files setting takes
@@ -486,6 +574,8 @@ impl Listing {
             }));
         let entries = &self.entries;
         let names = &self.names;
+        let ranks = &self.ranks;
+        let rank_of = |index: u32| ranks.get(index as usize).copied().unwrap_or(u8::MAX);
         let name_of =
             |index: u32| PCWSTR(names[entries[index as usize].name_start as usize..].as_ptr());
         let slice_of = |index: u32| {
@@ -508,6 +598,7 @@ impl Listing {
                 SortKey::Name => by_name(a, b),
                 SortKey::Modified => ea.modified.cmp(&eb.modified).then_with(|| by_name(a, b)),
                 SortKey::Size => ea.size.cmp(&eb.size).then_with(|| by_name(a, b)),
+                SortKey::Git => rank_of(a).cmp(&rank_of(b)).then_with(|| by_name(a, b)),
             };
             if descending {
                 ordering.reverse()
@@ -560,6 +651,7 @@ impl Listing {
         self.names.capacity() * 2
             + self.entries.capacity() * size_of::<Entry>()
             + self.order.capacity() * 4
+            + self.ranks.capacity()
             + self.unfiltered.as_ref().map_or(0, |all| all.capacity() * 4)
     }
 }
@@ -770,6 +862,63 @@ mod tests {
         assert_eq!(listing.find_name("gamma"), None);
     }
 
+    fn ghost(name: &str, is_dir: bool) -> (String, bool, i32) {
+        (name.to_string(), is_dir, 0)
+    }
+
+    #[test]
+    fn a_deleted_row_is_shown_and_never_given_to_an_action() {
+        let mut listing = filled(&["b", "d"]);
+        listing.set_ghosts(&[ghost("c", false), ghost("a", false)]);
+        listing.sort(SortKey::Name, false, Collation::Fast);
+        assert_eq!(names_of(&listing), ["a", "b", "c", "d"], "among the others");
+        let on_disk: Vec<bool> = (0..4).map(|row| listing.disk_row(row).is_some()).collect();
+        assert_eq!(on_disk, [false, true, false, true]);
+        assert_eq!(listing.ghost_rows(), (2, 2));
+        // Its name is free; it can still be selected by it.
+        assert_eq!(listing.find_name("A"), None);
+        assert!(listing.find_shown_name("A").is_some());
+        let prefix: Vec<u16> = "c".encode_utf16().collect();
+        assert_eq!(listing.find_prefix(0, &prefix), Some(2), "found by typing");
+    }
+
+    #[test]
+    fn a_name_on_disk_comes_before_the_deleted_one() {
+        let mut listing = filled(&["Same"]);
+        listing.set_ghosts(&[ghost("same", false)]);
+        assert_eq!(listing.find_shown_name("same"), listing.find_name("same"));
+    }
+
+    #[test]
+    fn deleted_rows_are_replaced_and_the_others_keep_their_places() {
+        let mut listing = filled(&["b", "d"]);
+        let before = (listing.find_name("b"), listing.find_name("d"));
+        listing.set_filter("a");
+        listing.set_ghosts(&[ghost("a1", false), ghost("zz", true)]);
+        listing.sort(SortKey::Name, false, Collation::Fast);
+        assert_eq!(names_of(&listing), ["a1"], "through the filter");
+        assert_eq!(listing.ghost_rows(), (1, 2));
+        listing.set_ghosts(&[ghost("c", false)]);
+        listing.sort(SortKey::Name, false, Collation::Fast);
+        listing.set_filter("");
+        assert_eq!(names_of(&listing), ["b", "c", "d"]);
+        assert_eq!((listing.find_name("b"), listing.find_name("d")), before);
+        listing.set_ghosts(&[]);
+        listing.sort(SortKey::Name, false, Collation::Fast);
+        assert_eq!((listing.len(), listing.rows()), (2, 2));
+        assert_eq!(listing.ghosts().count(), 0);
+    }
+
+    #[test]
+    fn a_deleted_folder_sorts_with_the_folders() {
+        let mut listing = filled(&["a.txt"]);
+        listing.set_ghosts(&[ghost("zed", true), ghost("old.txt", false)]);
+        listing.sort(SortKey::Name, false, Collation::Fast);
+        assert_eq!(names_of(&listing), ["zed", "a.txt", "old.txt"]);
+        let ghosts: Vec<(String, bool)> = listing.ghosts().collect();
+        assert_eq!(ghosts, [("zed".into(), true), ("old.txt".into(), false)]);
+    }
+
     #[test]
     fn a_long_shared_prefix_does_not_change_the_order() {
         let p = "amd64_microsoft-windows-shell_31bf3856ad364e35_";
@@ -927,6 +1076,24 @@ mod tests {
         assert_eq!(names_of(&listing), ["a1", "b1", "q1", "z1"]);
         listing.set_filter("");
         assert_eq!(listing.rows(), 7);
+    }
+
+    #[test]
+    fn the_git_sort_follows_the_ranks_given_then_the_names() {
+        let mut listing = filled(&["d", "c", "b", "a"]);
+        listing.set_ranks(|name, _| match char::from_u32(u32::from(name[0])) {
+            Some('c' | 'd') => 0,
+            Some('b') => 1,
+            _ => 7,
+        });
+        listing.sort(SortKey::Git, false, Collation::Fast);
+        assert_eq!(names_of(&listing), ["c", "d", "b", "a"]);
+        listing.sort(SortKey::Git, true, Collation::Fast);
+        assert_eq!(names_of(&listing), ["a", "b", "d", "c"]);
+        // What came after the ranks has none: last.
+        listing.push(&"0".encode_utf16().collect::<Vec<_>>(), 0, 0, 0);
+        listing.sort(SortKey::Git, false, Collation::Fast);
+        assert_eq!(names_of(&listing), ["c", "d", "b", "a", "0"]);
     }
 
     #[test]

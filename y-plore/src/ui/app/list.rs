@@ -74,7 +74,7 @@ impl App {
             return;
         }
         view.remember_selection();
-        self.show(hwnd);
+        self.show_folder(hwnd, true);
     }
 
     /// Right-click, Shift+F10 or the menu key on the list: our own menu (the
@@ -106,18 +106,25 @@ impl App {
             paths.first().map(String::as_str)
         };
         let favourite = about.is_some_and(|folder| self.is_favourite(folder));
-        let items = menu_items(
-            paths.len(),
-            paths.len() == 1 && view.first_selected_is_dir(),
-            clipfiles::has_files(),
-            favourite,
-            about.is_some_and(toplevel::is_shelved),
-        );
+        // Deleted rows alone are not on disk: no folder's menu, no shell's.
+        let deleted = view.only_deleted_selected();
+        let items = if deleted {
+            menu::deleted_items()
+        } else {
+            menu_items(
+                paths.len(),
+                paths.len() == 1 && view.first_selected_is_dir(),
+                clipfiles::has_files(),
+                favourite,
+                about.is_some_and(toplevel::is_shelved),
+                self.git_menu(),
+            )
+        };
         let dark = self.frame.is_dark();
         // Shift with a mouse click goes straight to the shell menu; Shift+F10
         // is only the keyboard way to the same menu as the menu key.
         // SAFETY: reads the keyboard state of this thread.
-        let extended = !keyboard && unsafe { GetKeyState(VK_SHIFT.0 as i32) } < 0;
+        let extended = !deleted && !keyboard && unsafe { GetKeyState(VK_SHIFT.0 as i32) } < 0;
         let window = hwnd.0 as isize;
         window::defer(move || {
             let hwnd = HWND(window as _);
@@ -169,6 +176,18 @@ impl App {
                 self.toggle_shelf(hwnd, &folder);
                 return;
             }
+            menu::ID_GIT_TRUST | menu::ID_GIT_TOGGLE => {
+                self.git_toggle(hwnd);
+                return;
+            }
+            menu::ID_GIT_DEFAULT => {
+                self.git_toggle_default(hwnd);
+                return;
+            }
+            menu::ID_GIT_UNTRUST => {
+                self.git_untrust(hwnd);
+                return;
+            }
             menu::ID_OPEN_TAB => {
                 let Some(view) = &self.view else { return };
                 let folders = view.selected_folders();
@@ -192,7 +211,29 @@ impl App {
         self.on_event(hwnd, event);
     }
 
+    /// Whether `event` is about what is selected (or the row it names) and
+    /// that is deleted: there is nothing on disk to act on, which is said.
+    fn refused_as_deleted(&mut self, hwnd: HWND, event: &Event) -> bool {
+        let Some(view) = &self.view else { return false };
+        let refused = match event {
+            Event::Open(row) => view.is_deleted_row(*row),
+            Event::Copy { .. }
+            | Event::Delete { .. }
+            | Event::Rename
+            | Event::OpenInTabs { .. } => view.only_deleted_selected(),
+            _ => false,
+        };
+        if refused {
+            self.notice = Some("Deleted: it is not on disk".to_string());
+            self.update_status(hwnd);
+        }
+        refused
+    }
+
     pub(super) fn on_event(&mut self, hwnd: HWND, event: Event) {
+        if self.refused_as_deleted(hwnd, &event) {
+            return;
+        }
         match event {
             Event::Open(row) => {
                 let Some((path, is_dir)) = self.view.as_ref().and_then(|v| v.path_of_row(row))
@@ -282,7 +323,8 @@ impl App {
             }
             Event::CopyPath => {
                 let Some(view) = &self.view else { return };
-                let mut items = view.selected_paths();
+                // Text only, so a deleted row's path can be among them.
+                let mut items = view.selected_path_texts();
                 if items.is_empty() {
                     items.push(view.dir().to_string());
                 }

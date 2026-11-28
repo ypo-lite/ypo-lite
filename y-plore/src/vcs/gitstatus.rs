@@ -85,6 +85,7 @@ pub fn wsl_git_status(distribution: &str, linux_path: &str, untracked: bool) -> 
     command
 }
 
+#[cfg(feature = "libgit2")]
 /// One `status` by libgit2 (`git2`), in-process: the alternative to running
 /// `git.exe`, compared in spikes S6 and S7.
 pub struct Git2Run {
@@ -95,6 +96,7 @@ pub struct Git2Run {
     pub summary: Summary,
 }
 
+#[cfg(feature = "libgit2")]
 fn git2_options(untracked: bool) -> git2::StatusOptions {
     let mut options = git2::StatusOptions::new();
     // What `git status` does by default: untracked folders shown as one entry,
@@ -108,6 +110,7 @@ fn git2_options(untracked: bool) -> git2::StatusOptions {
     options
 }
 
+#[cfg(feature = "libgit2")]
 /// Opens `repo` (a repository root) and runs one status on it. `trust`
 /// switches libgit2's owner check off for the process (the same check as git's
 /// `safe.directory`, which refuses a distribution's files).
@@ -118,6 +121,7 @@ pub fn git2_status(repo: &str, untracked: bool, trust: bool) -> Result<Git2Run, 
     Ok(run)
 }
 
+#[cfg(feature = "libgit2")]
 /// [`git2_status`] when the handle is kept: returns the repository and the
 /// time `open` took, for reuse with [`git2_status_on`].
 pub fn git2_open(repo: &str, trust: bool) -> Result<(Duration, git2::Repository), String> {
@@ -130,6 +134,7 @@ pub fn git2_open(repo: &str, trust: bool) -> Result<(Duration, git2::Repository)
     Ok((started.elapsed(), opened))
 }
 
+#[cfg(feature = "libgit2")]
 pub fn git2_status_on(repository: &git2::Repository, untracked: bool) -> Result<Git2Run, String> {
     let started = Instant::now();
     let statuses = repository

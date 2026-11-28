@@ -26,12 +26,12 @@ use windows::Win32::UI::WindowsAndMessaging::PostMessageW;
 use y_core::window::{post_box, take_box};
 
 use y_plore::complete::{self, Folder, Probe, Subfolders};
+use y_plore::look::{ListIcons, Look};
 use y_plore::places::{
     self, Found, Kind, Listed, Place, Section,
     drives::{Drive, DriveKind},
     winicons,
 };
-use y_plore::look::{ListIcons, Look};
 use y_plore::settings::favourites::{self, Favourite};
 use y_plore::state::Pane;
 use y_plore::tree::cache::UNUSED_BUDGET;
@@ -704,6 +704,7 @@ impl Sidebar {
         self.refresh_tree();
     }
 
+    /// Its part of what the window keeps of its panes.
     pub fn pane(&self) -> Pane {
         self.pane
     }

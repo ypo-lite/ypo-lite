@@ -220,13 +220,13 @@ impl Tab {
     }
 
     /// A click on a column: the same column reverses the order; another one
-    /// starts ascending for the name and descending for the others (newest and
-    /// biggest first).
+    /// starts ascending for the name and the git status (the most urgent
+    /// first), descending for the others (newest and biggest first).
     pub fn sort_by(&mut self, key: SortKey) {
         let descending = if self.sort.0 == key {
             !self.sort.1
         } else {
-            key != SortKey::Name
+            !matches!(key, SortKey::Name | SortKey::Git)
         };
         self.sort = (key, descending);
     }

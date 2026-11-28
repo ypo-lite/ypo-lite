@@ -23,6 +23,7 @@
 //!   <icons>…</icons>  <colors>…</colors>     (see `catalog.rs`)
 //!   <list icons="windows" folder-color="yellow" program-icons="yes"/>
 //!   <file-types>…</file-types>                (see `list.rs`)
+//!   <git enabled="no">…</git>                 (see `git.rs`)
 //! </y-plore>
 //! ```
 //!
@@ -31,6 +32,7 @@
 
 mod catalog;
 pub mod favourites;
+pub mod git;
 mod list;
 
 use std::path::PathBuf;
@@ -42,6 +44,7 @@ use crate::quickjump::{QuickJump, Sources};
 use crate::tree::Reveal;
 
 pub use favourites::{Favourite, Keys};
+pub use git::GitSettings;
 
 pub const FILE_NAME: &str = "y-plore.xml";
 
@@ -140,6 +143,8 @@ pub struct Settings {
     pub catalog: Catalog,
     /// `<list>` and `<file-types>`: how the file list draws its icons.
     pub list: ListStyle,
+    /// `<git>`: whether git is on, and where it may run.
+    pub git: GitSettings,
 }
 
 impl Default for Settings {
@@ -166,6 +171,7 @@ impl Default for Settings {
             favourites: Vec::new(),
             catalog: Catalog::default(),
             list: ListStyle::default(),
+            git: GitSettings::default(),
         }
     }
 }
@@ -450,6 +456,9 @@ impl Settings {
         }
         if let Some(element) = types_element {
             list::read_file_types(element, &mut loaded);
+        }
+        if let Some(element) = root.child("git") {
+            git::read(element, &mut loaded);
         }
         catalog::check_favourites(&mut loaded);
         list::check_names(&mut loaded, folder_color, types);

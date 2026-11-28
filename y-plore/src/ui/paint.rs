@@ -31,6 +31,11 @@ impl Rgba {
         Rgba((value >> 16) as u8, (value >> 8) as u8, value as u8, 255)
     }
 
+    /// `0x00RRGGBB`, the alpha left out.
+    pub const fn packed(self) -> u32 {
+        u32::from_be_bytes([0, self.0, self.1, self.2])
+    }
+
     pub const fn with_alpha(self, alpha: u8) -> Rgba {
         Rgba(self.0, self.1, self.2, alpha)
     }
@@ -408,6 +413,11 @@ impl Gdi {
         color: Rgba,
         align: Align,
     ) {
+        // Not only nothing to draw: an empty `Vec` points nowhere, and
+        // `DrawTextW` reads there to add its ellipsis, which crashes.
+        if text.is_empty() {
+            return;
+        }
         let font = self.font(font, size);
         let mut wide: Vec<u16> = text.encode_utf16().collect();
         let mut area = RECT {
@@ -485,5 +495,27 @@ impl Drop for Gdi {
             // SAFETY: fonts created by us, no longer selected.
             let _ = unsafe { DeleteObject(font.into()) };
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// An empty `Vec` points nowhere (address 2, for `u16`), and `DrawTextW`
+    /// reads there when it is to add an ellipsis: this crashed the app, with
+    /// the git panel's second line empty.
+    #[test]
+    fn an_empty_text_draws_nothing_and_crashes_nothing() {
+        let mut painter = Gdi::new();
+        let area = Rect::new(0.0, 0.0, 200.0, 30.0);
+        let white = Rgba::rgb(0xFF_FFFF);
+        painter.begin(200, 30, Rgba::rgb(0));
+        for align in [Align::Left, Align::Center] {
+            painter.text(area, "", Font::Ui, 12.0, white, align);
+        }
+        // No room at all, too.
+        let none = Rect::new(0.0, 0.0, 0.0, 30.0);
+        painter.text(none, "text", Font::Ui, 12.0, white, Align::Left);
     }
 }

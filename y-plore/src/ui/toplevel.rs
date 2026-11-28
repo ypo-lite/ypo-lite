@@ -26,9 +26,11 @@ use windows::core::Result;
 use y_core::window::{self, WindowSpec, post_box};
 use y_plore::look::{Look, Looks};
 use y_plore::model::tabs::TabSet;
+use y_plore::msgs::WM_GIT_CHOICES;
 use y_plore::settings::{Favourite, Loaded};
 use y_plore::state::store::Writer;
 use y_plore::state::{Pane, Place, Session, State, WindowState, history, recent, shelf};
+use y_plore::vcs::session::Choices;
 
 use crate::ui::app::App;
 use crate::ui::settings_watch::{self, WM_SETTINGS_APPLY};
@@ -58,6 +60,9 @@ struct Registry {
     looks: Looks,
     favourite_looks: Vec<(String, Look)>,
     writer: Option<Writer>,
+    /// git shown or hidden by `Ctrl+G` and the menu, for as long as the
+    /// program runs.
+    git_choices: Choices,
     /// `<session tree="yes">`: the state file has what each tab had open in
     /// the folder tree.
     keep_trees: bool,
@@ -78,6 +83,7 @@ thread_local! {
             looks: Looks { list: Vec::new() },
             favourite_looks: Vec::new(),
             writer: None,
+            git_choices: Choices::new(),
             keep_trees: false,
             exiting: false,
         })
@@ -482,6 +488,21 @@ pub fn windows() -> Vec<HWND> {
             .filter(|h| !h.is_invalid())
             .collect()
     })
+}
+
+/// What was chosen of showing git.
+pub fn git_choices() -> Choices {
+    REGISTRY.with_borrow(|r| r.git_choices.clone())
+}
+
+/// git shown or hidden for the repository at `root` (`None`: as the settings
+/// say again), in every window.
+pub fn set_git_choice(root: &str, shown: Option<bool>) {
+    REGISTRY.with_borrow_mut(|r| r.git_choices.set(root, shown));
+    for hwnd in windows() {
+        // SAFETY: posting to our own window.
+        let _ = unsafe { PostMessageW(Some(hwnd), WM_GIT_CHOICES, WPARAM(0), LPARAM(0)) };
+    }
 }
 
 /// How many windows are open.

@@ -874,3 +874,184 @@ No module was loaded beyond what the program had at its start, and no slot
 of the system image list was taken (a new program still got 59, S11's
 control). One run, one machine; the time was not measured, nor a
 distribution's own icon looked for.
+
+## S13 — why a libgit2 status is slow (`s13-gitwhy`) — run
+
+For [`design/git-plan.md`](design/git-plan.md). It started from a third S7
+run (user, 2026-11-28) on a large repository (Citron), nothing changed:
+
+| | `git.exe` | libgit2 |
+| --- | --- | --- |
+| `status` | 419 ms median (first 1 048) | 3.3 s, handle kept or not; **first call 61.7 s** |
+| `status -uno` | 412 ms | 3.3 s (one run of the five: 32.6 ms) |
+
+Memory in our process: private working set 0.6 → 1.9 MB. libgit2 is about
+8 times slower than `git.exe` here, and untracked files are not the cost.
+`s7-git` runs git first, with `--no-optional-locks`, then libgit2: **both read
+the same index.** git coped with it.
+
+**What was suspected:** libgit2 compares each tracked file's details with
+those in the index and, where they differ, **reads the file** to compare
+contents (`diff_generate.c`, `maybe_modified`).
+
+```sh
+cargo run -p y-plore --release --bin s13-gitwhy -- <repository root>
+```
+
+Read-only. It prints the tracked entries, the submodules and the settings that
+bear on this, then times five variants of the status, **each run apart**, with
+libgit2's own counts of stat calls and **files read**: full; without untracked
+files; without submodules; commit against index; index against files.
+
+`--update-index` adds a run that lets libgit2 update the index, then
+read-only runs again. **It writes `.git/index`**: only on a copy of the
+repository.
+
+First S13 run (user, 2026-11-28, same repository, later than the S7 run):
+3 674 tracked entries, 22 of them submodules, `core.autocrlf = true`.
+Every variant: 0 entries, **0 files read**.
+
+| Variant | Time after the first run | Stat calls |
+| --- | --- | --- |
+| A. full | 33–34 ms (first 41) | 4 029 |
+| B. without untracked | 33–36 ms | 4 029 |
+| C. without submodules | 22 ms | 4 029 |
+| D. commit against index | 1.4–1.9 ms (first 7) | 0 |
+| E. index against files | 33–39 ms | 4 029 |
+
+So libgit2 is not slow on this repository in this state: about 100 times
+faster than in the S7 run; the submodules cost about 11 ms. The index had
+been written again in between (user).
+
+Further runs (user, 2026-11-28):
+
+* The original folder again, its index written since: `s7-git` gives
+  `git.exe` 42–58 ms and libgit2 33–46 ms.
+* **A fresh copy:** every libgit2 status reads **3 652 files**, 51.4 s the
+  very first time, then 3.1–3.5 s. The commit-against-index part stays under
+  2 ms. Why the first reading is that slow is not measured.
+* `--update-index` on the copy: that run 3.5 s, then **36–57 ms, 0 files
+  read**.
+* `s7-git` on the copy afterwards, on the index libgit2 wrote: `git.exe`
+  48–51 ms, libgit2 35–50 ms. git was not run on the copy before the update.
+  A copy changes creation times, which both tools compare: it is not
+  necessarily the same case as the original folder.
+
+**Why git and libgit2 differ** (read in the sources, not proven for this
+repository): this build of libgit2 compares file times **with their fractions
+of a second** (`GIT_USE_NSEC`, set by `libgit2-sys`'s build script); git
+compares them only with `core.useNanosec`, off by default (`statinfo.c`,
+`environment.c`; the installed git and its setting were not checked). On
+Windows both take the creation time as `ctime` and zero as file id, user and
+group. Which detail made libgit2 read the files here is not known, nor why git
+took 0.42 s in the first run against 45 ms later.
+
+**libgit2's own index update is not safe to use** (read in the 1.9.7 sources,
+not reproduced):
+
+* It reads the index when a status starts and writes it at the end. The lock
+  is taken for the write only, and nothing checks that the file is still the
+  one read: **an index change made meanwhile (`git add`, a commit, a
+  checkout) would be overwritten.**
+* If the index is locked at that moment, the write fails and **the whole
+  status fails**.
+* It writes entries, `TREE`, `NAME` and `REUC` only: other optional
+  extensions (untracked cache, fsmonitor) are dropped.
+* Apart from writing: a mandatory extension it does not know (split index,
+  sparse index) makes the index unreadable for it.
+
+**Decision** (user, 2026-11-28): the **git command line** is the engine, with
+libgit2 as a later fallback when git is not found.
+
+## S14 — git badges on icons (`s14-badges`, the git plan's GS1) — run
+
+```text
+cargo run -p y-plore --release --bin s14-badges -- [icon-file...]
+```
+
+The app's list control with made-up rows; nothing on disk is listed or changed,
+and git is not run. Rows: each state on a folder and on a `.rs` file, then on
+other types and on shortcuts, ghost rows, and 2000 mostly clean rows to
+scroll. Rows 3, 6, 14 and 17 start selected. Icon files given (`.ico`, `.exe`,
+`.dll`) add a set of badges made of each.
+
+It opens on method A, the plan's shapes, 8 px, no edge. The status bar says
+what is shown. Keys (`Shift` reverses `S`, `H`, `F`, `G`, `I`):
+
+| Key | Changes |
+| --- | --- |
+| `0` `1` `2` `3` | No badge; **A** composed images; **B** image list overlays; **C** drawn after the row |
+| `S` | The plan's shapes; a check for staged; all dots; all squares; two sets of catalog glyphs; the files given |
+| `+` `-` | The badge's size (5 to 14 px on a 16 px icon, scaled with the icons) |
+| `H` | Edge: none; ring in the window's colour, white, black; white disc |
+| `F` | A folder's badge: as a file's, smaller, hollow |
+| `G` | A ghost's icon: faded by the list (`LVIS_CUT`), by us, not faded |
+| `I` | Icons: the system's size, 16, 20, 24, 32 px |
+| `T` | Light, dark |
+| `C` | The git column's symbols: shown, not |
+| `P` | Times 200 repaints of the visible rows with each method, in a box (`Ctrl+C` copies it) |
+
+Limits: icons larger than the system's small ones are scaled from its large
+ones, so they may look rougher than at that display scaling; `I` shows the
+badge's size there, not the exact icon. The git column keeps the display's
+scaling. The header's text stays dark in the dark theme. The glyphs need
+Segoe Fluent Icons (Windows 11).
+
+### What to look at
+
+1. **Method** (`1`, `2`, `3`): do the three look the same? Look at edges (dark
+   or jagged outlines), selected and hovered rows, the window unfocused,
+   scrolling, and a shortcut's arrow. Then press `P`.
+2. **Readability** (`S`, `+` `-`): which badges can be told apart **without
+   reading the names**? At which size? Are catalog glyphs usable?
+3. **Edge** (`H`): can an orange or green badge be seen on the yellow folder?
+4. **Folders** (`F`): should a folder's badge differ from a file's?
+5. **Ghosts** (`G`): which fading, with the name struck through?
+6. **Themes and sizes** (`T`, `I`): does the choice hold in both themes and at
+   the icon sizes you use?
+
+### To report
+
+The method, shape set, size, edge, folder variant and fading you choose; what
+looked wrong; the text of `P`'s box (with the display scaling).
+
+### Results
+
+Run by the user on 2026-11-28. One repaint of the visible rows, average of
+200, 16 px icons (display scaling not reported):
+
+| Method | ms | Images in the list |
+| --- | --- | --- |
+| no badge | 7.69 | 8 |
+| A, composed images | 6.94 | 35 |
+| B, overlays | 7.02 | 22 |
+| C, drawn after the row | 7.79 | 8 |
+
+**Speed does not separate the methods.** A and B came out faster than no badge
+at all, which badges cannot cause: differences of this size (under 1 ms) are
+noise or the order of the runs (no badge ran first). One run only. A's count
+is of the icon and state pairs painted so far; it grows with them.
+
+The settings in that run's box were **not** a choice.
+
+A second run, with a look the user liked:
+
+| Method | ms | Images in the list |
+| --- | --- | --- |
+| no badge | 4.64 | 3 |
+| A, composed images | 4.25 | 19 |
+| B, overlays | 4.33 | 17 |
+| C, drawn after the row | 4.82 | 3 |
+
+What the user said:
+
+* **No difference seen between A, B and C.**
+* The black ring is "fine". Readability "depends on the mode" (which one the
+  word means was not said).
+* Several display scalings were tried.
+* Liked: the plan's shapes **with a check for staged**, a badge of 16 px on
+  32 px icons (that is **8 on a 16 px icon**), a **ring in the window's
+  colour**, a **smaller** badge on folders, ghosts faded by the list
+  (**`LVIS_CUT`**). "It should be something configurable in the app!"
+
+**Result: B** (G2).

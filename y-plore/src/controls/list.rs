@@ -5,13 +5,16 @@ use windows::Win32::Foundation::{FILETIME, HWND, LPARAM, WPARAM};
 use windows::Win32::Graphics::Gdi::{CreateFontIndirectW, HFONT};
 use windows::Win32::Storage::FileSystem::FileTimeToLocalFileTime;
 use windows::Win32::UI::Controls::{
-    HDF_SORTDOWN, HDF_SORTUP, HDI_FORMAT, HDITEMW, HDM_GETITEMW, HDM_SETITEMW, HIMAGELIST,
-    LVCF_FMT, LVCF_TEXT, LVCF_WIDTH, LVCFMT_LEFT, LVCFMT_RIGHT, LVCOLUMNW, LVFI_STRING, LVIF_IMAGE,
-    LVIF_TEXT, LVM_GETHEADER, LVM_INSERTCOLUMNW, LVM_SETCOLUMNWIDTH, LVM_SETEXTENDEDLISTVIEWSTYLE,
-    LVM_SETIMAGELIST, LVM_SETITEMCOUNT, LVS_EDITLABELS, LVS_EX_DOUBLEBUFFER, LVS_EX_FULLROWSELECT,
-    LVS_EX_HEADERDRAGDROP, LVS_EX_INFOTIP, LVS_OWNERDATA, LVS_REPORT, LVS_SHAREIMAGELISTS,
-    LVS_SHOWSELALWAYS, LVSICF_NOINVALIDATEALL, LVSICF_NOSCROLL, LVSIL_SMALL, NMLVDISPINFOW,
-    NMLVFINDITEMW, SetWindowTheme, WC_LISTVIEW,
+    HDF_SORTDOWN, HDF_SORTUP, HDI_FORMAT, HDITEMW, HDM_GETITEMCOUNT, HDM_GETITEMW, HDM_SETITEMW,
+    HIMAGELIST, LIST_VIEW_ITEM_STATE_FLAGS, LVCF_FMT, LVCF_SUBITEM, LVCF_TEXT, LVCF_WIDTH,
+    LVCFMT_CENTER, LVCFMT_LEFT, LVCFMT_RIGHT, LVCOLUMNW, LVFI_STRING, LVIF_IMAGE, LVIF_STATE,
+    LVIF_TEXT, LVIS_CUT, LVIS_OVERLAYMASK, LVM_DELETECOLUMN, LVM_GETCOLUMNORDERARRAY,
+    LVM_GETHEADER, LVM_INSERTCOLUMNW, LVM_SETCALLBACKMASK, LVM_SETCOLUMNORDERARRAY,
+    LVM_SETCOLUMNWIDTH, LVM_SETEXTENDEDLISTVIEWSTYLE, LVM_SETIMAGELIST, LVM_SETITEMCOUNT,
+    LVS_EDITLABELS, LVS_EX_DOUBLEBUFFER, LVS_EX_FULLROWSELECT, LVS_EX_HEADERDRAGDROP,
+    LVS_EX_INFOTIP, LVS_OWNERDATA, LVS_REPORT, LVS_SHAREIMAGELISTS, LVS_SHOWSELALWAYS,
+    LVSICF_NOINVALIDATEALL, LVSICF_NOSCROLL, LVSIL_SMALL, NMLVDISPINFOW, NMLVFINDITEMW,
+    SetWindowTheme, WC_LISTVIEW,
 };
 use windows::Win32::UI::HiDpi::SystemParametersInfoForDpi;
 
@@ -130,6 +133,21 @@ pub fn format_size(bytes: u64) -> String {
 pub const COLUMN_NAME: i32 = 0;
 pub const COLUMN_MODIFIED: i32 = 1;
 pub const COLUMN_SIZE: i32 = 2;
+/// The git status column, there only in a repository. It is the **last**
+/// column, so that the others keep their numbers, and is **shown** after the
+/// name.
+pub const COLUMN_GIT: i32 = 3;
+
+const GIT_WIDTH: i32 = 52;
+
+/// `order` (column numbers, as shown) with [`COLUMN_GIT`] right after the
+/// name; the others stay as they are.
+fn after_the_name(order: &[i32]) -> Vec<i32> {
+    let mut order: Vec<i32> = order.iter().copied().filter(|&c| c != COLUMN_GIT).collect();
+    let name = order.iter().position(|&c| c == COLUMN_NAME);
+    order.insert(name.map_or(order.len(), |at| at + 1), COLUMN_GIT);
+    order
+}
 
 /// A report-mode, owner-data list view: it stores nothing per row and asks
 /// for the text and icon of the rows it paints.
@@ -255,8 +273,59 @@ impl FileList {
     }
 
     pub fn set_dpi(&self, dpi: u32) {
-        for (column, width) in [(0, 320), (1, 140), (2, 90)] {
+        // A width for a column that is not there does nothing.
+        for (column, width) in [(0, 320), (1, 140), (2, 90), (3, GIT_WIDTH)] {
             self.send(LVM_SETCOLUMNWIDTH, column, scale(width, dpi) as isize);
+        }
+    }
+
+    fn columns(&self) -> usize {
+        let header = HWND(self.send(LVM_GETHEADER, 0, 0) as _);
+        // SAFETY: a query to the list's own header.
+        let count = unsafe { SendMessageW(header, HDM_GETITEMCOUNT, None, None) };
+        usize::try_from(count.0).unwrap_or(0)
+    }
+
+    /// Whether the git column is there.
+    pub fn has_git_column(&self) -> bool {
+        self.columns() > COLUMN_GIT as usize
+    }
+
+    /// The git column's width, in device-independent pixels, when it holds
+    /// more than its two symbols.
+    pub fn set_git_width(&self, width: i32, dpi: u32) {
+        let width = scale(width, dpi) as isize;
+        self.send(LVM_SETCOLUMNWIDTH, COLUMN_GIT as usize, width);
+    }
+
+    /// Adds or takes away the git column.
+    pub fn set_git_column(&self, show: bool, dpi: u32) {
+        if show == self.has_git_column() {
+            return;
+        }
+        if !show {
+            self.send(LVM_DELETECOLUMN, COLUMN_GIT as usize, 0);
+            return;
+        }
+        let mut title = wide("Git");
+        let info = LVCOLUMNW {
+            mask: LVCF_TEXT | LVCF_WIDTH | LVCF_FMT | LVCF_SUBITEM,
+            fmt: LVCFMT_CENTER,
+            cx: scale(GIT_WIDTH, dpi),
+            pszText: PWSTR(title.as_mut_ptr()),
+            iSubItem: COLUMN_GIT,
+            ..Default::default()
+        };
+        self.send(
+            LVM_INSERTCOLUMNW,
+            COLUMN_GIT as usize,
+            &info as *const _ as isize,
+        );
+        let mut order = [0i32; COLUMN_GIT as usize + 1];
+        let count = order.len();
+        if self.send(LVM_GETCOLUMNORDERARRAY, count, order.as_mut_ptr() as isize) != 0 {
+            let order = after_the_name(&order);
+            self.send(LVM_SETCOLUMNORDERARRAY, count, order.as_ptr() as isize);
         }
     }
 
@@ -300,7 +369,9 @@ impl FileList {
             COLUMN_NAME => item.pszText = PWSTR(listing.name_ptr(index).0 as *mut u16),
             COLUMN_MODIFIED | COLUMN_SIZE => {
                 self.text.clear();
-                if item.iSubItem == COLUMN_MODIFIED {
+                // What is deleted has neither.
+                if entry.ghost {
+                } else if item.iSubItem == COLUMN_MODIFIED {
                     push_time(&mut self.text, entry.modified);
                 } else if !entry.is_dir() {
                     push_size(&mut self.text, entry.size);
@@ -308,8 +379,43 @@ impl FileList {
                 self.text.push(0);
                 item.pszText = PWSTR(self.text.as_mut_ptr());
             }
-            _ => {}
+            // The git column's symbols are drawn over an empty cell.
+            _ => {
+                self.text.clear();
+                self.text.push(0);
+                item.pszText = PWSTR(self.text.as_mut_ptr());
+            }
         }
+    }
+
+    /// Has the control ask for each row's overlay, and whether it is faded as
+    /// a cut file, in `LVN_GETDISPINFOW`.
+    pub fn ask_for_overlays(&self) {
+        let mask = LVIS_OVERLAYMASK.0 | LVIS_CUT.0;
+        self.send(LVM_SETCALLBACKMASK, mask as usize, 0);
+    }
+
+    /// The part of `LVN_GETDISPINFOW` that asks for the overlay and the fade:
+    /// `overlay` says a row's entry's number in the image list, 0 for none,
+    /// and whether it is faded.
+    pub fn on_dispinfo_overlay(
+        lparam: LPARAM,
+        listing: &Listing,
+        overlay: impl FnOnce(usize, &Entry) -> (u32, bool),
+    ) {
+        // SAFETY: the control sends a valid NMLVDISPINFOW for this code.
+        let info = unsafe { &mut *(lparam.0 as *mut NMLVDISPINFOW) };
+        let item = &mut info.item;
+        if !item.mask.contains(LVIF_STATE) {
+            return;
+        }
+        let (number, faded) = listing
+            .row(item.iItem as usize)
+            .map_or((0, false), |(index, entry)| overlay(index, entry));
+        let cut = if faded { LVIS_CUT.0 } else { 0 };
+        // `INDEXTOOVERLAYMASK`: the number is in bits 8 to 11.
+        item.state = LIST_VIEW_ITEM_STATE_FLAGS((number << 8) & LVIS_OVERLAYMASK.0 | cut);
+        item.stateMask = LIST_VIEW_ITEM_STATE_FLAGS(LVIS_OVERLAYMASK.0 | LVIS_CUT.0);
     }
 
     /// Answers `LVN_ODFINDITEMW`, what an owner-data list asks when the user
@@ -331,7 +437,7 @@ impl FileList {
     /// Shows the sort arrow on `column` and clears it on the others.
     pub fn set_sort_arrow(&self, column: i32, descending: bool) {
         let header = HWND(self.send(LVM_GETHEADER, 0, 0) as _);
-        for index in 0..3 {
+        for index in 0..self.columns() {
             let mut item = HDITEMW {
                 mask: HDI_FORMAT,
                 ..Default::default()
@@ -366,6 +472,12 @@ impl FileList {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_git_column_is_shown_after_the_name_wherever_that_is() {
+        assert_eq!(after_the_name(&[0, 1, 2, 3]), [0, 3, 1, 2]);
+        assert_eq!(after_the_name(&[2, 0, 1, 3]), [2, 0, 3, 1]);
+    }
 
     #[test]
     fn numbers_are_grouped_by_three() {

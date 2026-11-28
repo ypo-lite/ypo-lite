@@ -55,9 +55,13 @@ pub enum Shortcut {
     Filter,
     /// Ctrl+Shift+E: the sidebar shows its other view (Places, Folders).
     SidebarView,
+    /// Ctrl+G: git shown or hidden here, or its trust asked.
+    Git,
+    /// `Ctrl+Shift+G`: the git panel.
+    GitPanel,
 }
 
-const ALL: [Shortcut; 29] = [
+const ALL: [Shortcut; 31] = [
     Shortcut::GoBox,
     Shortcut::Back,
     Shortcut::Forward,
@@ -87,6 +91,8 @@ const ALL: [Shortcut; 29] = [
     Shortcut::QuickJump,
     Shortcut::Filter,
     Shortcut::SidebarView,
+    Shortcut::Git,
+    Shortcut::GitPanel,
 ];
 
 /// `WM_NAV_SHORTCUT` values from here on are favourites: this plus its
@@ -135,6 +141,8 @@ fn decide(ctrl: bool, alt: bool, shift: bool, dragging: bool, key: u16) -> Optio
         (true, false, false) if letter(b'P') => Some(Shortcut::QuickJump),
         (true, false, false) if letter(b'F') => Some(Shortcut::Filter),
         (true, false, true) if letter(b'E') => Some(Shortcut::SidebarView),
+        (true, false, false) if letter(b'G') => Some(Shortcut::Git),
+        (true, false, true) if letter(b'G') => Some(Shortcut::GitPanel),
         (false, false, false) if key == VK_F6.0 => Some(Shortcut::NextPane),
         (false, false, true) if key == VK_F6.0 => Some(Shortcut::PrevPane),
         (true, false, false) if key == VK_TAB.0 || key == VK_NEXT.0 => Some(Shortcut::NextTab),

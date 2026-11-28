@@ -54,6 +54,8 @@ struct State {
     /// Goes up when the images are forgotten: what a thread read for an
     /// older one is dropped.
     generation: u64,
+    /// Goes up with each file's icon that arrives.
+    arrivals: u64,
 }
 
 thread_local! {
@@ -154,6 +156,11 @@ pub fn generation() -> u64 {
     STATE.with_borrow(|s| s.generation)
 }
 
+/// Goes up with each icon read: what was drawn without it can be drawn again.
+pub fn arrivals() -> u64 {
+    STATE.with_borrow(|s| s.arrivals)
+}
+
 /// A file's icon at `size` pixels, if it has been read; the first call for
 /// it starts reading it.
 pub fn image(path: &str, index: i32, size: i32) -> Option<Rc<Icon>> {
@@ -218,6 +225,7 @@ pub fn received(mut loaded: Loaded) -> Option<String> {
         let failed = icon.is_none();
         let image = icon.map_or(Image::Failed, |icon| Image::Ready(Rc::new(icon)));
         s.images.insert(loaded.key.clone(), image);
+        s.arrivals += 1;
         failed.then(|| format!("Cannot read the icon of {}", loaded.file.display()))
     })
 }

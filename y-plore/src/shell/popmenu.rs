@@ -288,6 +288,11 @@ fn draw_text(
     rect: &mut RECT,
     flags: windows::Win32::Graphics::Gdi::DRAW_TEXT_FORMAT,
 ) {
+    // An empty `Vec` points nowhere, where `DrawTextW` would read to add an
+    // ellipsis.
+    if text.is_empty() {
+        return;
+    }
     let mut text: Vec<u16> = text.encode_utf16().collect();
     // SAFETY: a valid DC and a UTF-16 buffer.
     unsafe {

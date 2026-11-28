@@ -522,6 +522,7 @@ fn sort_name(key: SortKey) -> &'static str {
         SortKey::Name => "name",
         SortKey::Modified => "modified",
         SortKey::Size => "size",
+        SortKey::Git => "git",
     }
 }
 
@@ -530,6 +531,7 @@ fn sort_key(name: &str) -> Option<SortKey> {
         "name" => Some(SortKey::Name),
         "modified" => Some(SortKey::Modified),
         "size" => Some(SortKey::Size),
+        "git" => Some(SortKey::Git),
         _ => None,
     }
 }
