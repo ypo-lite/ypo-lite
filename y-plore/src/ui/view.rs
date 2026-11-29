@@ -1,77 +1,57 @@
-//! The list of the folder shown (phase 1, milestone M2): a virtual
-//! `ListView` fed by the lister, sorted by what the model says, with the
-//! hidden and system entries kept out of sight unless asked for. It turns the
-//! control's notifications into [`Event`]s for the app, which owns the model.
+//! The list of the folder shown (phase 1, milestone M2): the listing fed by
+//! the lister, sorted by what the model says, with the hidden and system
+//! entries kept out of sight unless asked for. It turns what its list tells it
+//! into [`Event`]s for the app, which owns the model.
+//!
+//! The list itself is behind [`ListControl`] (`control.rs`); today's is
+//! Windows' virtual `ListView` (`native.rs`). What the rows show is in
+//! [`Rows`] (`rows.rs`), which the view and the list share.
 
+pub mod control;
+mod native;
+pub mod rows;
+
+use std::cell::{Ref, RefCell};
 use std::collections::{HashMap, HashSet};
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::rc::Rc;
 use std::time::{Duration, Instant};
 
-use windows::Win32::Foundation::{COLORREF, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
+use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, WPARAM};
 use windows::Win32::Graphics::Gdi::{
-    COLOR_WINDOW, COLOR_WINDOWTEXT, ClientToScreen, CreateFontIndirectW, DeleteObject, GetObjectW,
-    GetSysColor, HFONT, InvalidateRect, LOGFONTW, ScreenToClient, SelectObject, SetTextColor,
+    ClientToScreen, CreateFontIndirectW, DeleteObject, GetObjectW, HFONT, LOGFONTW, ScreenToClient,
 };
 use windows::Win32::Storage::FileSystem::{FILE_ATTRIBUTE_DIRECTORY, FILE_ATTRIBUTE_NORMAL};
-use windows::Win32::UI::Controls::{
-    CDDS_ITEMPOSTPAINT, CDDS_ITEMPREPAINT, CDDS_PREPAINT, CDDS_SUBITEM, CDRF_DODEFAULT,
-    CDRF_NEWFONT, CDRF_NOTIFYITEMDRAW, CDRF_NOTIFYPOSTPAINT, CDRF_NOTIFYSUBITEMDRAW,
-    LIST_VIEW_ITEM_STATE_FLAGS, LVHITTESTINFO, LVIF_STATE, LVIR_BOUNDS, LVIR_LABEL, LVIS_FOCUSED,
-    LVIS_SELECTED, LVITEMW, LVM_CANCELEDITLABEL, LVM_EDITLABELW, LVM_ENSUREVISIBLE,
-    LVM_GETCOUNTPERPAGE, LVM_GETEDITCONTROL, LVM_GETHEADER, LVM_GETITEMRECT, LVM_GETNEXTITEM,
-    LVM_GETSELECTEDCOUNT, LVM_GETSELECTIONMARK, LVM_GETSUBITEMRECT, LVM_GETTOOLTIPS,
-    LVM_GETTOPINDEX, LVM_HITTEST, LVM_SETBKCOLOR, LVM_SETITEMSTATE, LVM_SETSELECTIONMARK,
-    LVM_SETTEXTBKCOLOR, LVM_SETTEXTCOLOR, LVN_BEGINDRAG, LVN_BEGINLABELEDITW, LVN_COLUMNCLICK,
-    LVN_ENDLABELEDITW, LVN_GETDISPINFOW, LVN_GETINFOTIPW, LVN_ITEMACTIVATE, LVN_ITEMCHANGED,
-    LVN_KEYDOWN, LVN_ODFINDITEMW, LVN_ODSTATECHANGED, LVNI_FOCUSED, LVNI_SELECTED, NM_CUSTOMDRAW,
-    NMCUSTOMDRAW, NMHDR, NMITEMACTIVATE, NMLISTVIEW, NMLVCUSTOMDRAW, NMLVDISPINFOW,
-    NMLVGETINFOTIPW, NMLVKEYDOWN, SetWindowTheme,
-};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     GetFocus, GetKeyState, SetFocus, VK_BACK, VK_CONTROL, VK_DELETE, VK_ESCAPE, VK_F2, VK_F5,
     VK_F9, VK_RETURN, VK_SHIFT,
 };
-use windows::Win32::UI::Shell::{DefSubclassProc, SetWindowSubclass};
-use windows::Win32::UI::WindowsAndMessaging::{
-    GetParent, MoveWindow, PostMessageW, SendMessageW, WM_MBUTTONUP, WM_NOTIFY, WM_THEMECHANGED,
-};
-use windows::core::{PCWSTR, Result};
-use y_core::window::lparam_point;
+use windows::Win32::UI::WindowsAndMessaging::{IsWindow, MoveWindow};
+use windows::core::Result;
 use y_plore::complete::Subfolders;
 use y_plore::dark::UxDark;
 use y_plore::fileicons;
 use y_plore::icons::IconIndex;
-use y_plore::imagecache::Stamp;
 use y_plore::lister::WM_LISTED;
 use y_plore::lister::{Lister, Update, take};
-use y_plore::listing::{Collation, Entry, Listing, Method, SortKey};
-use y_plore::look::{ListIcons, Look};
+use y_plore::listing::{Collation, Listing, Method, SortKey};
 use y_plore::model;
 use y_plore::model::names::{self, NameError};
 use y_plore::model::tabs::ViewMemory;
-use y_plore::ui::{
-    COLUMN_GIT, COLUMN_MODIFIED, COLUMN_NAME, COLUMN_SIZE, FileList, format_size, group_digits,
-    message_font, wide,
-};
+use y_plore::ui::{format_size, group_digits, message_font};
 use y_plore::vcs::badge::{BadgeLook, DeletedFade};
 use y_plore::vcs::marks::RowStates;
-use y_plore::vcs::style::Symbol;
 
 use crate::ui::filecache;
-use crate::ui::gitcolumn;
 use crate::ui::gitstyle;
-use crate::ui::listimages;
-use crate::ui::looks;
-use crate::ui::paint::Rgba;
 use crate::ui::rename;
 use crate::ui::toplevel;
 
-pub use y_plore::msgs::WM_LIST_MIDDLE;
+use crate::ui::ownlist::OwnList;
+use control::{ListControl, Notice};
+use native::NativeList;
+use rows::{Rows, SharedRows, colors, rgba};
 
-/// The text colour the list's subclass gives the column headers (a
-/// `COLORREF`), or `u32::MAX` to leave them alone. A static because a
-/// subclass procedure has no other easy way to reach the view's state.
-static HEADER_TEXT: AtomicU32 = AtomicU32::new(u32::MAX);
+pub use y_plore::msgs::WM_LIST_MIDDLE;
 
 /// Selections above this many rows are counted but not summed.
 const SUM_LIMIT: usize = 2000;
@@ -143,36 +123,18 @@ enum State {
 }
 
 pub struct View {
-    list: FileList,
+    list: Box<dyn ListControl>,
+    /// What the rows show, which the list reads too. **Never borrowed mutably
+    /// across a call to the list or to Windows** (see `rows.rs`).
+    model: SharedRows,
     lister: Lister,
-    listing: Listing,
     generation: u64,
-    dir: String,
-    /// The subfolders of `dir` that have a look of their own, by name in
-    /// ASCII lower case.
-    folder_looks: HashMap<String, Look>,
-    /// Whether files' own icons are read in `dir`: not on the network.
-    local: bool,
-    /// How a look's glyph is drawn: the theme, and the list's text colour
-    /// for one without a colour.
-    dark: bool,
-    text_color: Rgba,
     /// The sort the tab asks for; [`View::effective_sort`] is what applies.
     sort: (SortKey, bool),
-    /// The git states of this folder's rows, in a repository that shows git:
-    /// the git column is there with them.
-    git: Option<RowStates>,
-    /// The badges the icons take, in a list with git states.
-    badges: Option<BadgeLook>,
     /// The git column there is: none, or whether it is in words.
     column: Option<bool>,
-    /// The rows of what was deleted, in a list with git states: how they are
-    /// faded, or none.
-    deleted: Option<DeletedFade>,
     /// The icons of their types, asked by name: no file is read.
     deleted_icons: IconIndex,
-    /// The list's font, struck through, for their names.
-    struck: HFONT,
     dpi: u32,
     hide_hidden: bool,
     /// The type-to-filter text (D9) the list shows, and the one a tab being
@@ -186,7 +148,6 @@ pub struct View {
     read: Duration,
     /// The numbers of the listing that just ended, until taken.
     report: Option<Report>,
-    font: HFONT,
     parent: HWND,
     /// The row being renamed and its edit box.
     editing: Option<(usize, HWND)>,
@@ -216,134 +177,49 @@ pub struct Report {
     pub error: Option<String>,
 }
 
-fn colors(dark: bool) -> (COLORREF, COLORREF) {
-    if dark {
-        (COLORREF(0x0020_2020), COLORREF(0x00F0_F0F0))
-    } else {
-        // SAFETY: plain system colour queries.
-        unsafe {
-            (
-                COLORREF(GetSysColor(COLOR_WINDOW)),
-                COLORREF(GetSysColor(COLOR_WINDOWTEXT)),
-            )
-        }
-    }
-}
-
-/// The list's subclass: gives the header's text our colour. The header
-/// notifies its parent, the list, not our window; its dark theme keeps the
-/// text black otherwise (spike S3).
-unsafe extern "system" fn list_subclass(
-    hwnd: HWND,
-    msg: u32,
-    wparam: WPARAM,
-    lparam: LPARAM,
-    _: usize,
-    _: usize,
-) -> LRESULT {
-    if msg == WM_MBUTTONUP {
-        // A middle click on a row: the window decides (a folder opens in a
-        // background tab). The list tells it, it has no notification for this.
-        let mut hit = LVHITTESTINFO {
-            pt: POINT {
-                x: lparam_point(lparam).0,
-                y: lparam_point(lparam).1,
-            },
-            ..Default::default()
-        };
-        // SAFETY: a hit test on this very list, a post to its parent.
-        unsafe {
-            let row = SendMessageW(
-                hwnd,
-                LVM_HITTEST,
-                None,
-                Some(LPARAM(&mut hit as *mut _ as isize)),
-            );
-            if row.0 >= 0 {
-                let _ = PostMessageW(
-                    GetParent(hwnd).ok(),
-                    WM_LIST_MIDDLE,
-                    WPARAM(row.0 as usize),
-                    LPARAM(0),
-                );
-            }
-        }
-        return LRESULT(0);
-    }
-    if msg == WM_NOTIFY {
-        // SAFETY: WM_NOTIFY carries an NMHDR.
-        let header = unsafe { &*(lparam.0 as *const NMHDR) };
-        let color = HEADER_TEXT.load(Ordering::Relaxed);
-        if header.code == NM_CUSTOMDRAW && color != u32::MAX {
-            // SAFETY: NM_CUSTOMDRAW carries an NMCUSTOMDRAW.
-            let draw = unsafe { &*(lparam.0 as *const NMCUSTOMDRAW) };
-            if draw.dwDrawStage == CDDS_PREPAINT {
-                return LRESULT(CDRF_NOTIFYITEMDRAW as isize);
-            }
-            if draw.dwDrawStage == CDDS_ITEMPREPAINT {
-                // SAFETY: the DC the header paints with.
-                unsafe { SetTextColor(draw.hdc, COLORREF(color)) };
-                return LRESULT(CDRF_DODEFAULT as isize);
-            }
-        }
-    }
-    // SAFETY: the default for everything else.
-    unsafe { DefSubclassProc(hwnd, msg, wparam, lparam) }
-}
-
-fn theme(hwnd: HWND, name: &str) {
-    let name = wide(name);
-    // SAFETY: our own control; a NUL-terminated name.
-    unsafe {
-        let _ = SetWindowTheme(hwnd, PCWSTR(name.as_ptr()), PCWSTR::null());
-        SendMessageW(hwnd, WM_THEMECHANGED, None, None);
-    }
-}
-
-/// A `COLORREF` as the painter's colour.
-fn rgba(color: COLORREF) -> Rgba {
-    let [red, green, blue, _] = color.0.to_le_bytes();
-    Rgba(red, green, blue, 255)
-}
-
-fn column_of(key: SortKey) -> i32 {
-    match key {
-        SortKey::Name => COLUMN_NAME,
-        SortKey::Modified => COLUMN_MODIFIED,
-        SortKey::Size => COLUMN_SIZE,
-        SortKey::Git => COLUMN_GIT,
-    }
-}
-
 impl View {
     /// Creates the list as a child of `parent`; results of the lister are
     /// posted to `parent` as [`WM_LISTED`].
     pub fn new(parent: HWND, id: i32, dpi: u32, hide_hidden: bool) -> Result<Self> {
-        let list = FileList::create(parent, id, dpi, listimages::handle())?;
-        list.remove_edge();
-        list.enable_label_edit();
-        list.ask_for_overlays();
-        // SAFETY: our own child window and a procedure that outlives it.
-        let _ = unsafe { SetWindowSubclass(list.hwnd, Some(list_subclass), 1, 0) };
+        Self::with_list(parent, id, dpi, hide_hidden, own_list())
+    }
+
+    /// As [`View::new`], with the list of our own if `own`.
+    pub fn with_list(
+        parent: HWND,
+        id: i32,
+        dpi: u32,
+        hide_hidden: bool,
+        own: bool,
+    ) -> Result<Self> {
         let font = message_font(dpi);
-        list.set_font(font);
-        Ok(Self {
-            list,
-            lister: Lister::new(parent, WM_LISTED, false),
+        let model = Rc::new(RefCell::new(Rows {
             listing: Listing::default(),
-            generation: 0,
             dir: String::new(),
             folder_looks: HashMap::new(),
             local: false,
             dark: false,
             text_color: rgba(colors(false).1),
-            sort: (SortKey::Name, false),
             git: None,
             badges: None,
-            column: None,
             deleted: None,
-            deleted_icons: IconIndex::new(false),
+            font,
             struck: struck_through(font),
+            dpi,
+        }));
+        let list: Box<dyn ListControl> = if own {
+            Box::new(OwnList::create(parent, dpi, font, model.clone())?)
+        } else {
+            Box::new(NativeList::create(parent, id, dpi, font, model.clone())?)
+        };
+        Ok(Self {
+            list,
+            model,
+            lister: Lister::new(parent, WM_LISTED, false),
+            generation: 0,
+            sort: (SortKey::Name, false),
+            column: None,
+            deleted_icons: IconIndex::new(false),
             dpi,
             hide_hidden,
             filter: String::new(),
@@ -353,7 +229,6 @@ impl View {
             first_rows: None,
             read: Duration::ZERO,
             report: None,
-            font,
             parent,
             editing: None,
             pending: None,
@@ -362,25 +237,27 @@ impl View {
     }
 
     pub fn hwnd(&self) -> HWND {
-        self.list.hwnd
+        self.list.hwnd()
     }
 
     pub fn place(&self, x: i32, y: i32, width: i32, height: i32) {
         // SAFETY: our own child window.
-        let _ = unsafe { MoveWindow(self.list.hwnd, x, y, width, height, true) };
+        let _ = unsafe { MoveWindow(self.hwnd(), x, y, width, height, true) };
     }
 
     /// The font and the columns follow the DPI.
     pub fn set_dpi(&mut self, dpi: u32) {
-        let old = self.font;
         self.dpi = dpi;
-        self.font = message_font(dpi);
-        let old_struck = std::mem::replace(&mut self.struck, struck_through(self.font));
-        self.list.set_font(self.font);
-        self.list.set_dpi(dpi);
-        if self.column == Some(true) {
-            self.list.set_git_width(WORDS_WIDTH, dpi);
-        }
+        let font = message_font(dpi);
+        let (old, old_struck) = {
+            let mut rows = self.model.borrow_mut();
+            rows.dpi = dpi;
+            (
+                std::mem::replace(&mut rows.font, font),
+                std::mem::replace(&mut rows.struck, struck_through(font)),
+            )
+        };
+        self.list.set_dpi(dpi, font, self.column);
         // SAFETY: the old fonts are no longer selected anywhere.
         unsafe {
             let _ = DeleteObject(old.into());
@@ -388,51 +265,14 @@ impl View {
         }
     }
 
-    /// The dark or light look of the list, its header and its tooltips (the
-    /// recipe spike S3 settled on).
+    /// The dark or light look of the list.
     pub fn apply_theme(&mut self, ux: &UxDark, dark: bool) {
-        let (window, text) = colors(dark);
-        self.dark = dark;
-        self.text_color = rgba(text);
-        let list = self.list.hwnd;
-        ux.allow_for_window(list, dark);
-        theme(
-            list,
-            if dark {
-                "DarkMode_Explorer"
-            } else {
-                "Explorer"
-            },
-        );
-        let header = HWND(self.list.send(LVM_GETHEADER, 0, 0) as _);
-        ux.allow_for_window(header, dark);
-        theme(
-            header,
-            if dark {
-                "DarkMode_ItemsView"
-            } else {
-                "ItemsView"
-            },
-        );
-        let tooltips = HWND(self.list.send(LVM_GETTOOLTIPS, 0, 0) as _);
-        if !tooltips.is_invalid() {
-            ux.allow_for_window(tooltips, dark);
-            theme(
-                tooltips,
-                if dark {
-                    "DarkMode_Explorer"
-                } else {
-                    "Explorer"
-                },
-            );
+        {
+            let mut rows = self.model.borrow_mut();
+            rows.dark = dark;
+            rows.text_color = rgba(colors(dark).1);
         }
-        self.list.send(LVM_SETBKCOLOR, 0, window.0 as isize);
-        self.list.send(LVM_SETTEXTBKCOLOR, 0, window.0 as isize);
-        self.list.send(LVM_SETTEXTCOLOR, 0, text.0 as isize);
-        // The header's text stays black in its dark theme: our colour.
-        HEADER_TEXT.store(text.0, Ordering::Relaxed);
-        // SAFETY: repaint our own child.
-        let _ = unsafe { InvalidateRect(Some(list), None, true) };
+        self.list.apply_theme(ux, dark);
     }
 
     /// Lists `dir` (on the lister's thread; a newer call cancels an older
@@ -443,17 +283,26 @@ impl View {
         // folder drops it.
         let filter = match self.pending_filter.take() {
             Some(filter) => filter,
-            None if self.dir.eq_ignore_ascii_case(dir) => std::mem::take(&mut self.filter),
+            None if self.dir().eq_ignore_ascii_case(dir) => std::mem::take(&mut self.filter),
             None => String::new(),
         };
-        self.dir = dir.to_string();
-        self.folder_looks = toplevel::looks_in(dir);
-        self.local = !fileicons::is_remote(dir);
-        filecache::show(self.list.hwnd, self.local.then_some(dir));
+        // Another folder: a name being edited is not of it.
+        if self.editing.take().is_some() {
+            self.list.cancel_edit();
+        }
+        let looks = toplevel::looks_in(dir);
+        let local = !fileicons::is_remote(dir);
+        {
+            let mut rows = self.model.borrow_mut();
+            rows.dir = dir.to_string();
+            rows.folder_looks = looks;
+            rows.local = local;
+            rows.listing = Listing::default();
+            rows.listing.set_hide_hidden(self.hide_hidden);
+            rows.listing.set_filter(&filter);
+        }
+        filecache::show(self.hwnd(), local.then_some(dir));
         self.sort = sort;
-        self.listing = Listing::default();
-        self.listing.set_hide_hidden(self.hide_hidden);
-        self.listing.set_filter(&filter);
         self.filter = filter;
         self.list.set_count(0, false);
         self.show_sort_arrow();
@@ -467,15 +316,15 @@ impl View {
 
     /// A folder's look, or what one draws, may have changed: the rows show it.
     pub fn looks_changed(&mut self) {
-        self.folder_looks = toplevel::looks_in(&self.dir);
+        let looks = toplevel::looks_in(&self.dir());
+        self.model.borrow_mut().folder_looks = looks;
         self.restyle();
-        // SAFETY: repaint our own child.
-        let _ = unsafe { InvalidateRect(Some(self.list.hwnd), None, false) };
+        self.list.repaint();
     }
 
     /// F5: the files' own icons are read again too.
     pub fn reload_icons(&self) {
-        filecache::reload(self.list.hwnd);
+        filecache::reload(self.hwnd());
     }
 
     /// Sorts what is there, now and at the end of the current listing.
@@ -504,17 +353,12 @@ impl View {
     /// settings ask.
     fn sync_column(&mut self) {
         let style = gitstyle::current();
-        let wanted = (self.git.is_some() && style.column).then_some(style.words);
+        let has_git = self.model.borrow().git.is_some();
+        let wanted = (has_git && style.column).then_some(style.words);
         if self.column == wanted {
             return;
         }
-        self.list.set_git_column(false, self.dpi);
-        if let Some(words) = wanted {
-            self.list.set_git_column(true, self.dpi);
-            if words {
-                self.list.set_git_width(WORDS_WIDTH, self.dpi);
-            }
-        }
+        self.list.set_git_column(wanted, self.dpi);
         self.column = wanted;
     }
 
@@ -528,40 +372,41 @@ impl View {
         }
     }
 
-    fn show_sort_arrow(&self) {
+    fn show_sort_arrow(&mut self) {
         let (key, descending) = self.effective_sort();
-        self.list.set_sort_arrow(column_of(key), descending);
+        self.list.set_sort_arrow(key, descending);
     }
 
     /// Sorts the entries as [`View::effective_sort`] says.
     fn sort_rows(&mut self) {
         let (key, descending) = self.effective_sort();
+        let rows = &mut *self.model.borrow_mut();
         if key == SortKey::Git
-            && let Some(git) = &self.git
+            && let Some(git) = &rows.git
         {
             let style = gitstyle::current();
             let priority = style.priority();
-            self.listing.set_ranks(|name, is_dir| {
+            rows.listing.set_ranks(|name, is_dir| {
                 let name = String::from_utf16_lossy(name);
                 RowStates::rank(git.totals(&name, is_dir, style.folders), &priority)
             });
         }
-        self.listing.sort(key, descending, Collation::Fast);
+        rows.listing.sort(key, descending, Collation::Fast);
     }
 
     /// The badges to put on the icons of rows that have a git state, or none.
     pub fn set_badges(&mut self, badges: Option<BadgeLook>) {
-        if std::mem::replace(&mut self.badges, badges) != badges {
-            // SAFETY: repaint our own child.
-            let _ = unsafe { InvalidateRect(Some(self.list.hwnd), None, false) };
+        let old = std::mem::replace(&mut self.model.borrow_mut().badges, badges);
+        if old != badges {
+            self.list.repaint();
         }
     }
 
     /// The rows of deleted files and folders to add, faded so; or none.
     pub fn set_deleted(&mut self, deleted: Option<DeletedFade>) {
-        if std::mem::replace(&mut self.deleted, deleted) != deleted {
-            // SAFETY: repaint our own child.
-            let _ = unsafe { InvalidateRect(Some(self.list.hwnd), None, false) };
+        let old = std::mem::replace(&mut self.model.borrow_mut().deleted, deleted);
+        if old != deleted {
+            self.list.repaint();
         }
     }
 
@@ -569,11 +414,11 @@ impl View {
     /// with them, a list sorted on it follows them, and so do the rows of
     /// what was deleted.
     pub fn set_git(&mut self, git: Option<RowStates>) {
-        let changed = self.git != git;
+        let changed = self.model.borrow().git != git;
         let mut sorted_by_git = false;
         if changed {
             let before = self.effective_sort();
-            self.git = git;
+            self.model.borrow_mut().git = git;
             self.sync_column();
             self.show_sort_arrow();
             sorted_by_git = [before, self.effective_sort()]
@@ -583,15 +428,14 @@ impl View {
         // A listing under way gets its deleted rows and is sorted when it
         // ends. A name being edited is known by its row, which must not move:
         // asked again later (every look at git asks).
-        let may_move = !self.is_loading() && self.editing.is_none();
+        let may_move = self.may_move();
         let deleted = may_move.then(|| self.deleted_to_change()).flatten();
         let moved = deleted.is_some() || (may_move && sorted_by_git);
         if moved {
             self.rearrange(deleted);
         }
         if changed || moved {
-            // SAFETY: repaint our own child.
-            let _ = unsafe { InvalidateRect(Some(self.list.hwnd), None, false) };
+            self.list.repaint();
         }
     }
 
@@ -599,7 +443,8 @@ impl View {
     /// was deleted in the folder and its listing does not have. None while it
     /// is read, or if it could not be.
     fn deleted_wanted(&self) -> Vec<(String, bool)> {
-        let (Some(git), Some(_)) = (&self.git, self.deleted) else {
+        let rows = self.model.borrow();
+        let (Some(git), Some(_)) = (&rows.git, rows.deleted) else {
             return Vec::new();
         };
         if !matches!(self.state, State::Done) {
@@ -607,9 +452,9 @@ impl View {
         }
         let mut wanted = git.deleted();
         if !wanted.is_empty() {
-            let on_disk: HashSet<String> = (0..self.listing.len())
-                .filter(|&index| !self.listing.entry(index).ghost)
-                .map(|index| String::from_utf16_lossy(self.listing.name(index)).to_lowercase())
+            let on_disk: HashSet<String> = (0..rows.listing.len())
+                .filter(|&index| !rows.listing.entry(index).ghost)
+                .map(|index| rows.name(index).to_lowercase())
                 .collect();
             wanted.retain(|(name, _)| !on_disk.contains(&name.to_lowercase()));
         }
@@ -620,7 +465,13 @@ impl View {
     /// they are not the ones there.
     fn deleted_to_change(&mut self) -> Option<Vec<(String, bool, i32)>> {
         let wanted = self.deleted_wanted();
-        if self.listing.ghosts().eq(wanted.iter().cloned()) {
+        if self
+            .model
+            .borrow()
+            .listing
+            .ghosts()
+            .eq(wanted.iter().cloned())
+        {
             return None;
         }
         Some(
@@ -642,11 +493,11 @@ impl View {
 
     /// What names a row's entry through a change of the rows: its place among
     /// those on disk, which does not change, or a deleted one's name.
-    fn held(&self, row: isize) -> Option<Held> {
-        let row = usize::try_from(row).ok()?;
-        let (index, entry) = self.listing.row(row)?;
+    fn held(&self, row: usize) -> Option<Held> {
+        let rows = self.model.borrow();
+        let (index, entry) = rows.listing.row(row)?;
         Some(if entry.ghost {
-            Held::Deleted(String::from_utf16_lossy(self.listing.name(index)))
+            Held::Deleted(rows.name(index))
         } else {
             Held::OnDisk(index)
         })
@@ -654,12 +505,8 @@ impl View {
 
     /// The selected rows.
     fn selected_rows(&self) -> impl Iterator<Item = usize> + '_ {
-        let mut row = -1isize;
-        std::iter::from_fn(move || {
-            row = self
-                .list
-                .send(LVM_GETNEXTITEM, row as usize, LVNI_SELECTED as isize);
-            usize::try_from(row).ok()
+        std::iter::successors(self.list.next_selected(None), |&row| {
+            self.list.next_selected(Some(row))
         })
     }
 
@@ -667,7 +514,7 @@ impl View {
     fn rearrange(&mut self, deleted: Option<Vec<(String, bool, i32)>>) {
         self.keeping_items(|view| {
             if let Some(deleted) = &deleted {
-                view.listing.set_ghosts(deleted);
+                view.model.borrow_mut().listing.set_ghosts(deleted);
             }
             view.sort_rows();
         });
@@ -675,215 +522,65 @@ impl View {
 
     /// Runs `change`, which may move, add or take away rows, and **keeps the
     /// selection, the focus and the start of a Shift+click on the same
-    /// items**: the control knows them by row, so what was selected would
+    /// items**: the list knows them by row, so what was selected would
     /// otherwise be other files, for `Delete` to take. An item no longer shown
     /// leaves the selection. **Every change of the rows goes through here**,
     /// but for those that only add at the end.
     fn keeping_items(&mut self, change: impl FnOnce(&mut Self)) {
         let selected: Vec<Held> = self
             .selected_rows()
-            .filter_map(|row| self.held(row as isize))
+            .filter_map(|row| self.held(row))
             .collect();
-        let focused = self.held(
-            self.list
-                .send(LVM_GETNEXTITEM, usize::MAX, LVNI_FOCUSED as isize),
-        );
-        let mark = self.held(self.list.send(LVM_GETSELECTIONMARK, 0, 0));
+        let focused = self.list.focused().and_then(|row| self.held(row));
+        let anchor = self.list.anchor().and_then(|row| self.held(row));
         let edited = self
             .editing
-            .and_then(|(row, _)| Some((row, self.held(row as isize)?)));
-        let before = self.listing.order.clone();
-        let deleted: Vec<(String, bool)> = self.listing.ghosts().collect();
-        change(self);
-        if self.listing.order == before && self.listing.ghosts().eq(deleted) {
-            return;
-        }
-        // Where each entry is now.
-        let mut rows = vec![None; self.listing.len()];
-        for (row, &index) in self.listing.order.iter().enumerate() {
-            rows[index as usize] = Some(row);
-        }
-        // **Never a row that is not there**: to the control, -1 is every row.
-        let row_of = |held: &Held| {
-            let index = match held {
-                Held::OnDisk(index) => Some(*index),
-                Held::Deleted(name) => self
-                    .listing
-                    .find_shown_name(name)
-                    .filter(|&index| self.listing.entry(index).ghost),
-            };
-            index.and_then(|index| rows.get(index).copied().flatten())
+            .and_then(|(row, _)| Some((row, self.held(row)?)));
+        let (order, ghosts) = {
+            let rows = self.model.borrow();
+            let ghosts: Vec<(String, bool)> = rows.listing.ghosts().collect();
+            (rows.listing.order.clone(), ghosts)
         };
-        let selected: Vec<usize> = selected.iter().filter_map(row_of).collect();
-        let focused = focused.as_ref().and_then(row_of);
-        let mark = mark.as_ref().and_then(row_of);
-        // A name being edited is known by its row too: if another item is to
-        // be there, the edit ends first, and nothing is renamed.
-        let moved = edited.is_some_and(|(row, held)| row_of(&held) != Some(row));
+        change(self);
+        // The borrow ends before the list is told: it reads the rows.
+        let (count, selected, focused, anchor, moved) = {
+            let rows = self.model.borrow();
+            let listing = &rows.listing;
+            if listing.order == order && listing.ghosts().eq(ghosts) {
+                return;
+            }
+            // Where each entry is now.
+            let mut places = vec![None; listing.len()];
+            for (row, &index) in listing.order.iter().enumerate() {
+                places[index as usize] = Some(row);
+            }
+            // **Never a row that is not there.**
+            let row_of = |held: &Held| {
+                let index = match held {
+                    Held::OnDisk(index) => Some(*index),
+                    Held::Deleted(name) => listing
+                        .find_shown_name(name)
+                        .filter(|&index| listing.entry(index).ghost),
+                };
+                index.and_then(|index| places.get(index).copied().flatten())
+            };
+            // A name being edited is known by its row too: if another item is
+            // to be there, the edit ends first, and nothing is renamed.
+            let moved = edited.is_some_and(|(row, held)| row_of(&held) != Some(row));
+            let selected: Vec<usize> = selected.iter().filter_map(row_of).collect();
+            (
+                listing.rows(),
+                selected,
+                focused.as_ref().and_then(row_of),
+                anchor.as_ref().and_then(row_of),
+                moved,
+            )
+        };
         if moved {
             self.editing = None;
-            self.list.send(LVM_CANCELEDITLABEL, 0, 0);
+            self.list.cancel_edit();
         }
-        let both = LIST_VIEW_ITEM_STATE_FLAGS(LVIS_SELECTED.0 | LVIS_FOCUSED.0);
-        let clear = LVITEMW {
-            stateMask: both,
-            ..Default::default()
-        };
-        self.list
-            .send(LVM_SETITEMSTATE, usize::MAX, &clear as *const _ as isize);
-        self.list.set_count(self.listing.rows(), true);
-        let select = LVITEMW {
-            mask: LVIF_STATE,
-            state: LVIS_SELECTED,
-            stateMask: LVIS_SELECTED,
-            ..Default::default()
-        };
-        // All of them at once when it is all: a message for each of 100 000
-        // rows would be long.
-        let all = !selected.is_empty() && selected.len() == self.listing.rows();
-        let each = if all { vec![usize::MAX] } else { selected };
-        for row in each {
-            self.list
-                .send(LVM_SETITEMSTATE, row, &select as *const _ as isize);
-        }
-        if let Some(row) = focused {
-            let focus = LVITEMW {
-                mask: LVIF_STATE,
-                state: LVIS_FOCUSED,
-                stateMask: LVIS_FOCUSED,
-                ..Default::default()
-            };
-            self.list
-                .send(LVM_SETITEMSTATE, row, &focus as *const _ as isize);
-        }
-        // -1: no start, rather than the row of another item.
-        let mark = mark.map_or(-1, |row| row as isize);
-        self.list.send(LVM_SETSELECTIONMARK, 0, mark);
-        // SAFETY: repaint our own child.
-        let _ = unsafe { InvalidateRect(Some(self.list.hwnd), None, false) };
-    }
-
-    /// The list's custom drawing: only the git column's cells get ours, over
-    /// what the control draws (background, selection).
-    fn on_custom_draw(&self, lparam: LPARAM) -> LRESULT {
-        // SAFETY: a list view sends an NMLVCUSTOMDRAW with this code.
-        let draw = unsafe { &mut *(lparam.0 as *mut NMLVCUSTOMDRAW) };
-        let stage = draw.nmcd.dwDrawStage;
-        let git_cell = draw.iSubItem == COLUMN_GIT;
-        let answer = match &self.git {
-            None => CDRF_DODEFAULT,
-            Some(_) if stage == CDDS_PREPAINT => CDRF_NOTIFYITEMDRAW,
-            Some(_) if stage == CDDS_ITEMPREPAINT => CDRF_NOTIFYSUBITEMDRAW,
-            Some(_) if stage.0 == CDDS_ITEMPREPAINT.0 | CDDS_SUBITEM.0 => {
-                let mut answer = if git_cell {
-                    CDRF_NOTIFYPOSTPAINT
-                } else {
-                    CDRF_DODEFAULT
-                };
-                let style = gitstyle::current();
-                if style.name_color || self.listing.ghosts().next().is_some() {
-                    // Said for every cell: the DC keeps what was said last.
-                    let row = self.listing.row(draw.nmcd.dwItemSpec);
-                    let ghost = row.is_some_and(|(_, entry)| entry.ghost);
-                    let name_cell = draw.iSubItem == COLUMN_NAME;
-                    let named =
-                        row.filter(|_| style.name_color && name_cell)
-                            .and_then(|(index, entry)| {
-                                let git = self.git.as_ref()?;
-                                let name = String::from_utf16_lossy(self.listing.name(index));
-                                let state = git
-                                    .totals(&name, folder_on_disk(entry), style.folders)?
-                                    .badge(&style.priority())?;
-                                let text = self.text_color.packed();
-                                let catalog = looks::catalog();
-                                Some(Rgba::rgb(style.rgb(state, &catalog, self.dark, text)))
-                            });
-                    let struck = ghost && name_cell;
-                    let font = if struck { self.struck } else { self.font };
-                    // SAFETY: the DC the control draws with, our own fonts.
-                    unsafe { SelectObject(draw.nmcd.hdc, font.into()) };
-                    draw.clrText = if ghost {
-                        COLORREF(if self.dark { DIMMED_DARK } else { DIMMED_LIGHT })
-                    } else {
-                        let Rgba(red, green, blue, _) = named.unwrap_or(self.text_color);
-                        COLORREF(u32::from_le_bytes([red, green, blue, 0]))
-                    };
-                    answer |= CDRF_NEWFONT;
-                }
-                answer
-            }
-            Some(git) if stage.0 == CDDS_ITEMPOSTPAINT.0 | CDDS_SUBITEM.0 && git_cell => {
-                let row = draw.nmcd.dwItemSpec;
-                let mut cell = RECT {
-                    left: LVIR_BOUNDS as i32,
-                    top: COLUMN_GIT,
-                    ..Default::default()
-                };
-                let found = self
-                    .list
-                    .send(LVM_GETSUBITEMRECT, row, &mut cell as *mut _ as isize);
-                if found != 0
-                    && let Some((index, entry)) = self.listing.row(row)
-                {
-                    let name = String::from_utf16_lossy(self.listing.name(index));
-                    let style = gitstyle::current();
-                    let totals = git.totals(&name, folder_on_disk(entry), style.folders);
-                    let states = RowStates::column(totals, &style.priority());
-                    if style.words {
-                        gitcolumn::draw_words(
-                            draw.nmcd.hdc,
-                            cell,
-                            states,
-                            self.font,
-                            self.text_color,
-                            self.dpi,
-                        );
-                    } else {
-                        let look = gitcolumn::Look {
-                            dpi: self.dpi,
-                            dark: self.dark,
-                            text: self.text_color,
-                        };
-                        gitcolumn::draw(draw.nmcd.hdc, cell, states, look);
-                    }
-                }
-                CDRF_DODEFAULT
-            }
-            Some(_) => CDRF_DODEFAULT,
-        };
-        LRESULT(answer as isize)
-    }
-
-    /// The tip of a renamed row says what it was; a long name's own text, if
-    /// the control put it there, stays.
-    fn on_info_tip(&self, lparam: LPARAM) {
-        // SAFETY: the control sends a valid NMLVGETINFOTIPW for this code.
-        let tip = unsafe { &mut *(lparam.0 as *mut NMLVGETINFOTIPW) };
-        let Some(git) = &self.git else { return };
-        let room = usize::try_from(tip.cchTextMax).unwrap_or(0);
-        let Some((index, _)) = usize::try_from(tip.iItem)
-            .ok()
-            .and_then(|row| self.listing.row(row))
-        else {
-            return;
-        };
-        let name = String::from_utf16_lossy(self.listing.name(index));
-        let Some(original) = git.original(&name) else {
-            return;
-        };
-        if room == 0 || tip.pszText.is_null() {
-            return;
-        }
-        // SAFETY: the control's text, NUL-terminated.
-        let mut text = unsafe { tip.pszText.to_string() }.unwrap_or_default();
-        if !text.is_empty() {
-            text.push('\n');
-        }
-        text += &format!("Renamed from {}", original.replace('/', "\\"));
-        let mut units: Vec<u16> = text.encode_utf16().take(room - 1).collect();
-        units.push(0);
-        // SAFETY: the buffer holds `cchTextMax` units, and no more are copied.
-        unsafe { std::ptr::copy_nonoverlapping(units.as_ptr(), tip.pszText.0, units.len()) };
+        self.list.reset(count, &selected, focused, anchor);
     }
 
     /// The text the list is filtered on (empty: no filter).
@@ -900,7 +597,7 @@ impl View {
         self.filter = text.to_string();
         self.clear_selection();
         self.keeping_items(|view| {
-            view.listing.set_filter(text);
+            view.model.borrow_mut().listing.set_filter(text);
         });
         true
     }
@@ -909,7 +606,8 @@ impl View {
     pub fn toggle_hidden(&mut self) {
         self.hide_hidden = !self.hide_hidden;
         self.keeping_items(|view| {
-            view.listing.set_hide_hidden(view.hide_hidden);
+            let hide = view.hide_hidden;
+            view.model.borrow_mut().listing.set_hide_hidden(hide);
             view.sort_rows();
         });
     }
@@ -926,8 +624,12 @@ impl View {
                 if self.first_rows.is_none() {
                     self.first_rows = Some(self.requested.elapsed());
                 }
-                self.listing.append(batch);
-                self.list.set_count(self.listing.rows(), true);
+                let count = {
+                    let mut rows = self.model.borrow_mut();
+                    rows.listing.append(batch);
+                    rows.listing.rows()
+                };
+                self.list.set_count(count, true);
                 true
             }
             Update::Done {
@@ -948,18 +650,18 @@ impl View {
                 // What was picked while it was read stays picked.
                 self.rearrange(deleted);
                 let sort = sorting.elapsed();
-                self.listing.shrink();
-                // SAFETY: repaint our own child.
-                let _ = unsafe { InvalidateRect(Some(self.list.hwnd), None, false) };
+                self.model.borrow_mut().listing.shrink();
+                self.list.repaint();
+                let rows = self.model.borrow();
                 self.report = Some(Report {
-                    dir: self.dir.clone(),
-                    entries: self.listing.len(),
-                    rows: self.listing.rows(),
+                    dir: rows.dir.clone(),
+                    entries: rows.listing.len(),
+                    rows: rows.listing.rows(),
                     first_rows: self.first_rows,
                     read: elapsed,
                     sort,
                     shown: self.requested.elapsed(),
-                    store_bytes: self.listing.heap_bytes(),
+                    store_bytes: rows.listing.heap_bytes(),
                     error: error.clone(),
                 });
                 true
@@ -968,8 +670,8 @@ impl View {
     }
 
     /// The folder shown.
-    pub fn dir(&self) -> &str {
-        &self.dir
+    pub fn dir(&self) -> Ref<'_, str> {
+        Ref::map(self.model.borrow(), |rows| rows.dir.as_str())
     }
 
     /// Once for each listing that ended: the folder and what the folder tree
@@ -983,25 +685,27 @@ impl View {
         let found = self.ended.take()?.map(|written| {
             let mut found = Subfolders::default();
             found.written = written;
-            for index in 0..self.listing.len() {
-                let entry = self.listing.entry(index);
+            let listing = &self.model.borrow().listing;
+            for index in 0..listing.len() {
+                let entry = listing.entry(index);
                 if !entry.ghost {
-                    found.entry(self.listing.name(index), entry.attributes, max, hide_dots);
+                    found.entry(listing.name(index), entry.attributes, max, hide_dots);
                 }
             }
             found
         });
-        Some((self.dir.clone(), found))
+        Some((self.dir().to_string(), found))
     }
 
     /// Whether another item of the folder than `except_row`'s is called
     /// `name` (case ignored; hidden items count). Asked of the entries read,
     /// never of the disk.
     fn name_taken(&self, name: &str, except_row: Option<usize>) -> bool {
+        let listing = &self.model.borrow().listing;
         let own = except_row
-            .and_then(|row| self.listing.row(row))
+            .and_then(|row| listing.row(row))
             .map(|(index, _)| index);
-        self.listing
+        listing
             .find_name(name)
             .is_some_and(|index| Some(index) != own)
     }
@@ -1025,12 +729,13 @@ impl View {
     /// What is selected and where the list is scrolled to, to be put back
     /// later (a quiet refresh, or coming back to a tab).
     pub fn capture(&self) -> ViewMemory {
+        let rows = self.model.borrow();
         let selected = self
             .selected_rows()
-            .filter_map(|row| self.listing.row(row))
-            .map(|(index, _)| String::from_utf16_lossy(self.listing.name(index)))
+            .filter_map(|row| rows.listing.row(row))
+            .map(|(index, _)| rows.name(index))
             .collect();
-        let top = usize::try_from(self.list.send(LVM_GETTOPINDEX, 0, 0)).ok();
+        let top = Some(self.list.top_row());
         ViewMemory {
             selected,
             top,
@@ -1072,13 +777,17 @@ impl View {
     pub fn remember_selection(&mut self) {
         let memory = self.capture();
         // SAFETY: asks which window has the focus.
-        let focus = unsafe { GetFocus() } == self.list.hwnd;
+        let focus = unsafe { GetFocus() } == self.hwnd();
         self.restore(&memory, focus);
     }
 
     /// Whether a name is being edited.
     pub fn is_editing(&self) -> bool {
-        self.editing.is_some()
+        // A box a list took away itself (its row scrolled out of sight) is no
+        // edit: the window says it is gone, whatever was told.
+        self.editing
+            // SAFETY: a plain query about a window that may be gone.
+            .is_some_and(|(_, edit)| unsafe { IsWindow(Some(edit)) }.as_bool())
     }
 
     /// When the folder shown was last asked for.
@@ -1098,71 +807,60 @@ impl View {
         let Some(pending) = self.pending.take() else {
             return;
         };
-        let rows: Vec<usize> = pending
-            .names
-            .iter()
-            .filter_map(|name| self.listing.find_shown_name(name))
-            .filter_map(|index| self.listing.row_of(index))
-            .collect();
-        let Some(&first) = rows.first() else {
+        let (found, count) = {
+            let listing = &self.model.borrow().listing;
+            let found: Vec<usize> = pending
+                .names
+                .iter()
+                .filter_map(|name| listing.find_shown_name(name))
+                .filter_map(|index| listing.row_of(index))
+                .collect();
+            (found, listing.rows())
+        };
+        let Some(&first) = found.first() else {
             // Hidden, or gone: nothing to select.
             return;
         };
-        let clear = LVITEMW {
-            stateMask: LVIS_SELECTED,
-            ..Default::default()
-        };
-        self.list
-            .send(LVM_SETITEMSTATE, usize::MAX, &clear as *const _ as isize);
-        let selected = LVITEMW {
-            mask: LVIF_STATE,
-            state: LVIS_SELECTED,
-            stateMask: LVIS_SELECTED,
-            ..Default::default()
-        };
-        for &row in &rows {
-            self.list
-                .send(LVM_SETITEMSTATE, row, &selected as *const _ as isize);
+        self.list.clear_selection();
+        for &row in &found {
+            self.list.select(row);
         }
-        let both = LIST_VIEW_ITEM_STATE_FLAGS(LVIS_SELECTED.0 | LVIS_FOCUSED.0);
-        let focused = LVITEMW {
-            mask: LVIF_STATE,
-            state: both,
-            stateMask: both,
-            ..Default::default()
-        };
-        self.list
-            .send(LVM_SETITEMSTATE, first, &focused as *const _ as isize);
+        self.list.focus_row(first);
         match pending.top {
-            Some(top) => {
-                // The row that was at the top goes back to the top.
-                let page = self.list.send(LVM_GETCOUNTPERPAGE, 0, 0).max(1) as usize;
-                let last = self.listing.rows().saturating_sub(1);
-                self.list
-                    .send(LVM_ENSUREVISIBLE, (top + page - 1).min(last), 0);
-                self.list.send(LVM_ENSUREVISIBLE, top.min(last), 0);
-            }
-            None => {
-                self.list.send(LVM_ENSUREVISIBLE, first, 0);
-            }
+            // The row that was at the top goes back to the top.
+            Some(top) => self.list.scroll_to_top(top, count),
+            None => self.list.ensure_visible(first),
         }
         if pending.focus {
             // SAFETY: our own child.
-            let _ = unsafe { SetFocus(Some(self.list.hwnd)) };
+            let _ = unsafe { SetFocus(Some(self.hwnd())) };
         }
-        if pending.rename && rows.len() == 1 {
-            self.list.send(LVM_EDITLABELW, first, 0);
+        if pending.rename && found.len() == 1 {
+            self.start_edit(first);
         }
     }
 
     /// F2: edit the name of the focused item.
-    pub fn begin_rename(&self) {
-        let row = self
-            .list
-            .send(LVM_GETNEXTITEM, usize::MAX, LVNI_FOCUSED as isize);
-        if row >= 0 && !self.is_deleted_row(row as usize) {
-            self.list.send(LVM_EDITLABELW, row as usize, 0);
+    pub fn begin_rename(&mut self) {
+        if let Some(row) = self.list.focused()
+            && !self.is_deleted_row(row)
+        {
+            self.start_edit(row);
         }
+    }
+
+    /// Opens `row`'s name for editing. A list that gives the box back is
+    /// followed from here; today's tells by a notice.
+    fn start_edit(&mut self, row: usize) {
+        if let Some(edit) = self.list.edit_name(row) {
+            self.edit_started(row, edit);
+        }
+    }
+
+    /// A box is open on `row`: the app checks what is typed in it.
+    fn edit_started(&mut self, row: usize, edit: HWND) {
+        rename::install(edit, self.parent);
+        self.editing = Some((row, edit));
     }
 
     /// A key typed in the rename box ([`rename::WM_RENAME_KEY`]); whether to
@@ -1207,120 +905,85 @@ impl View {
     /// The paths of all the selected rows, deleted ones included: **to be
     /// copied as text, and for nothing else.**
     pub fn selected_path_texts(&self) -> Vec<String> {
+        let rows = self.model.borrow();
         self.selected_rows()
-            .filter_map(|row| self.listing.row(row))
-            .map(|(index, _)| {
-                let name = String::from_utf16_lossy(self.listing.name(index));
-                model::join(&self.dir, &name)
-            })
+            .filter_map(|row| rows.listing.row(row))
+            .map(|(index, _)| model::join(&rows.dir, &rows.name(index)))
             .collect()
     }
 
     /// Whether the selection is of deleted rows only.
     pub fn only_deleted_selected(&self) -> bool {
-        let mut rows = self.selected_rows().peekable();
-        rows.peek().is_some() && rows.all(|row| self.listing.disk_row(row).is_none())
+        let rows = self.model.borrow();
+        let mut selected = self.selected_rows().peekable();
+        selected.peek().is_some() && selected.all(|row| rows.listing.disk_row(row).is_none())
     }
 
     /// Whether `row` is of something deleted.
     pub fn is_deleted_row(&self, row: usize) -> bool {
-        self.listing.row(row).is_some_and(|(_, entry)| entry.ghost)
+        self.model.borrow().is_deleted_row(row)
     }
 
     /// The row under a screen point, if there is an item there.
     pub fn row_at(&self, screen: POINT) -> Option<usize> {
         let mut client = screen;
         // SAFETY: converts for our own list window.
-        let _ = unsafe { ScreenToClient(self.list.hwnd, &mut client) };
-        let mut hit = LVHITTESTINFO {
-            pt: client,
-            ..Default::default()
-        };
-        let row = self.list.send(LVM_HITTEST, 0, &mut hit as *mut _ as isize);
-        usize::try_from(row).ok()
+        let _ = unsafe { ScreenToClient(self.hwnd(), &mut client) };
+        self.list.row_at(client)
     }
 
     /// Nothing selected (a right-click on the empty part of the list).
-    pub fn clear_selection(&self) {
-        let clear = LVITEMW {
-            stateMask: LVIS_SELECTED,
-            ..Default::default()
-        };
-        self.list
-            .send(LVM_SETITEMSTATE, usize::MAX, &clear as *const _ as isize);
+    pub fn clear_selection(&mut self) {
+        self.list.clear_selection();
     }
 
     /// Whether the first selected item **on disk** is a folder: the one the
     /// first of [`selected_paths`](Self::selected_paths) is.
     pub fn first_selected_is_dir(&self) -> bool {
+        let rows = self.model.borrow();
         self.selected_rows()
-            .find_map(|row| self.listing.disk_row(row))
+            .find_map(|row| rows.listing.disk_row(row))
             .is_some_and(|(_, entry)| entry.is_dir())
     }
 
     /// Where a menu opened from the keyboard goes: under the focused item,
     /// in screen coordinates.
     pub fn focused_point(&self) -> Option<POINT> {
-        let row = self
-            .list
-            .send(LVM_GETNEXTITEM, usize::MAX, LVNI_FOCUSED as isize);
-        let row = usize::try_from(row).ok()?;
-        let mut rect = RECT {
-            left: LVIR_LABEL as i32,
-            ..Default::default()
-        };
-        if self
-            .list
-            .send(LVM_GETITEMRECT, row, &mut rect as *mut _ as isize)
-            == 0
-        {
-            return None;
-        }
+        let rect = self.list.name_rect(self.list.focused()?)?;
         let mut point = POINT {
             x: rect.left,
             y: rect.bottom,
         };
         // SAFETY: converts for our own list window.
-        let _ = unsafe { ClientToScreen(self.list.hwnd, &mut point) };
+        let _ = unsafe { ClientToScreen(self.hwnd(), &mut point) };
         Some(point)
     }
 
     /// The paths of the selected folders (what opens in tabs).
     pub fn selected_folders(&self) -> Vec<String> {
-        let mut folders = Vec::new();
-        let mut row = -1isize;
-        loop {
-            row = self
-                .list
-                .send(LVM_GETNEXTITEM, row as usize, LVNI_SELECTED as isize);
-            if row < 0 {
-                break;
-            }
-            if let Some((path, true)) = self.path_of_row(row as usize) {
-                folders.push(path);
-            }
-        }
-        folders
+        self.selected_rows()
+            .filter_map(|row| self.path_of_row(row))
+            .filter_map(|(path, is_dir)| is_dir.then_some(path))
+            .collect()
     }
 
     /// The path of a row **on disk** and whether it is a folder; `None` for a
     /// deleted one. Every action on a file gets its paths here.
     pub fn path_of_row(&self, row: usize) -> Option<(String, bool)> {
-        let (index, entry) = self.listing.disk_row(row)?;
-        let name = String::from_utf16_lossy(self.listing.name(index));
-        Some((model::join(&self.dir, &name), entry.is_dir()))
+        self.model.borrow().path_of_row(row)
     }
 
     /// How many rows are selected, and their size when there are not too many
     /// to add up.
     fn selection(&self) -> (usize, Option<u64>) {
-        let count = self.list.send(LVM_GETSELECTEDCOUNT, 0, 0).max(0) as usize;
+        let count = self.list.selected_count();
         if count == 0 || count > SUM_LIMIT {
             return (count, None);
         }
         let (mut on_disk, mut total) = (0, 0u64);
+        let rows = self.model.borrow();
         for row in self.selected_rows() {
-            if let Some((_, entry)) = self.listing.disk_row(row) {
+            if let Some((_, entry)) = rows.listing.disk_row(row) {
                 on_disk += 1;
                 if !entry.is_dir() {
                     total += entry.size;
@@ -1337,7 +1000,7 @@ impl View {
 
     /// How many rows are shown now.
     pub fn rows(&self) -> usize {
-        self.listing.rows()
+        self.model.borrow().listing.rows()
     }
 
     /// Whether the folder is still being read.
@@ -1365,12 +1028,13 @@ impl View {
                 } else {
                     String::new()
                 };
-                return if self.listing.rows() == 0 {
+                let count = self.rows();
+                return if count == 0 {
                     format!("Reading the folder…{waiting}")
                 } else {
                     format!(
                         "Reading… {} items so far{waiting}",
-                        group_digits(self.listing.rows() as u64)
+                        group_digits(count as u64)
                     )
                 };
             }
@@ -1378,9 +1042,16 @@ impl View {
             State::Done => {}
         }
         // What is deleted is counted apart.
-        let (ghosts, all_ghosts) = self.listing.ghost_rows();
-        let rows = self.listing.rows() - ghosts;
-        let total = self.listing.total_rows() - all_ghosts;
+        let (ghosts, rows, total, hidden) = {
+            let listing = &self.model.borrow().listing;
+            let (ghosts, all_ghosts) = listing.ghost_rows();
+            (
+                ghosts,
+                listing.rows() - ghosts,
+                listing.total_rows() - all_ghosts,
+                listing.len() - listing.total_rows(),
+            )
+        };
         let mut line = if self.filter.is_empty() {
             match rows {
                 1 => "1 item".to_string(),
@@ -1393,7 +1064,6 @@ impl View {
                 group_digits(total as u64)
             )
         };
-        let hidden = self.listing.len() - self.listing.total_rows();
         if ghosts > 0 {
             line += &format!(" · {} deleted", group_digits(ghosts as u64));
         }
@@ -1415,192 +1085,76 @@ impl View {
         line
     }
 
-    /// What the control tells its parent; `None` for what is not ours. The
+    /// A `WM_NOTIFY` of the window: `None` if it is not the list's. The
     /// `LRESULT` is the answer to give back.
     pub fn on_notify(&mut self, lparam: LPARAM) -> Option<(LRESULT, Option<Event>)> {
-        // SAFETY: WM_NOTIFY always carries an NMHDR.
-        let header = unsafe { &*(lparam.0 as *const NMHDR) };
-        if header.hwndFrom != self.list.hwnd {
-            return None;
+        let (answer, notice) = self.list.on_notify(lparam)?;
+        Some((answer, notice.and_then(|notice| self.on_list(notice))))
+    }
+
+    /// What the list tells, as the app is to hear it.
+    fn on_list(&mut self, notice: Notice) -> Option<Event> {
+        // SAFETY: reads the keyboard state of this thread.
+        let held = |key: u16| unsafe { GetKeyState(i32::from(key)) } < 0;
+        match notice {
+            // Ctrl+Enter opens tabs instead (see `Event::OpenInTabs`).
+            Notice::Activated(row) => (!held(VK_CONTROL.0)).then_some(Event::Open(row)),
+            Notice::Key(key) => self.on_key(key, held(VK_CONTROL.0), held(VK_SHIFT.0)),
+            Notice::HeaderClicked(key) => Some(Event::Sort(key)),
+            Notice::SelectionChanged => Some(Event::Selection),
+            Notice::DragStarted => Some(Event::Drag),
+            Notice::EditStarted { row, edit } => {
+                self.edit_started(row, edit);
+                None
+            }
+            Notice::EditEnded(typed) => self.on_edit_ended(typed),
         }
-        let none = LRESULT(0);
-        match header.code {
-            NM_CUSTOMDRAW => Some((self.on_custom_draw(lparam), None)),
-            LVN_GETDISPINFOW => {
-                let listing = &self.listing;
-                let (looks, dark, text) = (&self.folder_looks, self.dark, self.text_color);
-                let theme = listimages::Theme { dark, text };
-                let badged = self
-                    .git
-                    .as_ref()
-                    .zip(self.badges.map(|look| listimages::Badges {
-                        look,
-                        theme,
-                        window: rgba(colors(dark).0),
-                    }));
-                // Always answered, "none" included: a row may have just lost its
-                // badge.
-                let fade = self.deleted;
-                let git_style = gitstyle::current();
-                let priority = git_style.priority();
-                FileList::on_dispinfo_overlay(lparam, listing, |index, entry| {
-                    let cut = entry.ghost && fade == Some(DeletedFade::Windows);
-                    let Some((git, badges)) = badged else {
-                        return (0, cut);
-                    };
-                    let name = String::from_utf16_lossy(listing.name(index));
-                    let overlay = git
-                        .totals(&name, folder_on_disk(entry), git_style.folders)
-                        .and_then(|totals| totals.badge(&priority))
-                        // `shape="none"`: no badge at all.
-                        .filter(|&state| git_style.symbol(state) != Symbol::Nothing)
-                        .map_or(0, |state| {
-                            listimages::overlay(badges, state, entry.is_dir())
-                        });
-                    (overlay, cut)
-                });
-                let style = looks::list_style();
-                let (window, dir) = (self.list.hwnd, &self.dir);
-                let own_icons = self.local && style.program_icons;
-                let glyphs = style.icons == ListIcons::Glyphs;
-                self.list.on_dispinfo(lparam, listing, |row, index, entry| {
-                    let folder = entry.is_dir();
-                    let name = String::from_utf16_lossy(listing.name(index));
-                    // A deleted file has no icon of its own to read.
-                    if entry.ghost {
-                        let image =
-                            listimages::of_row(&name, folder, None, entry.icon.max(0), theme);
-                        return if fade == Some(DeletedFade::Own) {
-                            listimages::faded(image)
-                        } else {
-                            image
-                        };
-                    }
-                    if own_icons
-                        && !folder
-                        && fileicons::may_have_own_icon(&name)
-                        && fileicons::is_here(entry.attributes)
-                    {
-                        let stamp = Stamp {
-                            modified: entry.modified,
-                            size: entry.size,
-                        };
-                        let path = || model::join(dir, &name);
-                        // In glyph style, a type's Windows icon is not taken.
-                        if let Some(picture) = filecache::ask(window, row, &name, stamp, path)
-                            .filter(|picture| !(glyphs && picture.of_type))
-                        {
-                            return picture.slot;
-                        }
-                    }
-                    let own = (folder && !looks.is_empty())
-                        .then(|| looks.get(&name.to_ascii_lowercase()))
-                        .flatten();
-                    listimages::of_row(&name, folder, own, entry.icon.max(0), theme)
-                });
-                Some((none, None))
-            }
-            LVN_GETINFOTIPW => {
-                self.on_info_tip(lparam);
-                Some((none, None))
-            }
-            LVN_ODFINDITEMW => Some((LRESULT(FileList::on_find_item(lparam, &self.listing)), None)),
-            LVN_COLUMNCLICK => {
-                // SAFETY: the structure that goes with this code.
-                let column = unsafe { &*(lparam.0 as *const NMLISTVIEW) }.iSubItem;
-                let key = match column {
-                    COLUMN_MODIFIED => SortKey::Modified,
-                    COLUMN_SIZE => SortKey::Size,
-                    COLUMN_GIT => SortKey::Git,
-                    _ => SortKey::Name,
-                };
-                Some((none, Some(Event::Sort(key))))
-            }
-            LVN_ITEMACTIVATE => {
-                // Ctrl+Enter opens tabs instead (see `Event::OpenInTabs`).
-                if unsafe { GetKeyState(VK_CONTROL.0 as i32) } < 0 {
-                    return Some((none, None));
-                }
-                // SAFETY: the structure that goes with this code.
-                let row = unsafe { &*(lparam.0 as *const NMITEMACTIVATE) }.iItem;
-                Some((none, usize::try_from(row).ok().map(Event::Open)))
-            }
-            LVN_KEYDOWN => {
-                // SAFETY: the structure that goes with this code.
-                let key = unsafe { &*(lparam.0 as *const NMLVKEYDOWN) }.wVKey;
-                // SAFETY: reads the keyboard state of this thread.
-                let ctrl = unsafe { GetKeyState(VK_CONTROL.0 as i32) } < 0;
-                // SAFETY: reads the keyboard state of this thread.
-                let shift = unsafe { GetKeyState(VK_SHIFT.0 as i32) } < 0;
-                let event = match key {
-                    k if k == VK_BACK.0 => Some(Event::Up),
-                    k if k == VK_F5.0 => Some(Event::Refresh),
-                    k if ctrl && k == VK_RETURN.0 => Some(Event::OpenInTabs { foreground: shift }),
-                    k if k == VK_F2.0 => Some(Event::Rename),
-                    k if ctrl && shift && k == u16::from(b'C') => Some(Event::CopyPath),
-                    k if ctrl && !shift && k == u16::from(b'C') => Some(Event::Copy { cut: false }),
-                    k if ctrl && !shift && k == u16::from(b'X') => Some(Event::Copy { cut: true }),
-                    k if ctrl && !shift && k == u16::from(b'V') => Some(Event::Paste),
-                    k if k == VK_DELETE.0 => Some(Event::Delete { permanent: shift }),
-                    k if ctrl && shift && k == u16::from(b'N') => Some(Event::NewFolder),
-                    k if k == VK_F9.0 => Some(Event::Trim),
-                    k if ctrl && k == u16::from(b'H') => Some(Event::ToggleHidden),
-                    k if k == VK_ESCAPE.0 && !self.filter.is_empty() => Some(Event::ClearFilter),
-                    _ => None,
-                };
-                Some((none, event))
-            }
-            LVN_BEGINDRAG => Some((none, Some(Event::Drag))),
-            LVN_BEGINLABELEDITW => {
-                // SAFETY: the structure that goes with this code.
-                let row = unsafe { &*(lparam.0 as *const NMLVDISPINFOW) }.item.iItem;
-                // A deleted row has no name to change, however it was asked.
-                if usize::try_from(row).is_ok_and(|row| self.is_deleted_row(row)) {
-                    return Some((LRESULT(1), None));
-                }
-                let edit = HWND(self.list.send(LVM_GETEDITCONTROL, 0, 0) as _);
-                if let Ok(row) = usize::try_from(row)
-                    && !edit.is_invalid()
-                {
-                    rename::install(edit, self.parent);
-                    self.editing = Some((row, edit));
-                }
-                Some((none, None)) // allowed
-            }
-            LVN_ENDLABELEDITW => {
-                let editing = self.editing.take();
-                // SAFETY: the structure that goes with this code.
-                let info = unsafe { &*(lparam.0 as *const NMLVDISPINFOW) };
-                // Null text: the user cancelled.
-                let event = match (editing, info.item.pszText.is_null()) {
-                    (Some((row, _)), false) => {
-                        // SAFETY: the NUL-terminated text of the edit box.
-                        let typed = unsafe { info.item.pszText.to_string() }.unwrap_or_default();
-                        let own = self.listing.row(row).map(|(index, _)| index);
-                        let unchanged = own.is_some_and(|index| {
-                            String::from_utf16_lossy(self.listing.name(index)) == typed
-                        });
-                        match names::clean_name(&typed, &|n| self.name_taken(n, Some(row))) {
-                            Ok(name) if !unchanged => Some(Event::Renamed { row, name }),
-                            _ => None,
-                        }
-                    }
-                    _ => None,
-                };
-                // Answer 0: the list shows our names, not the edited text.
-                Some((none, event))
-            }
-            LVN_ITEMCHANGED | LVN_ODSTATECHANGED => Some((none, Some(Event::Selection))),
+    }
+
+    fn on_key(&self, key: u16, ctrl: bool, shift: bool) -> Option<Event> {
+        match key {
+            k if k == VK_BACK.0 => Some(Event::Up),
+            k if k == VK_F5.0 => Some(Event::Refresh),
+            k if ctrl && k == VK_RETURN.0 => Some(Event::OpenInTabs { foreground: shift }),
+            k if k == VK_F2.0 => Some(Event::Rename),
+            k if ctrl && shift && k == u16::from(b'C') => Some(Event::CopyPath),
+            k if ctrl && !shift && k == u16::from(b'C') => Some(Event::Copy { cut: false }),
+            k if ctrl && !shift && k == u16::from(b'X') => Some(Event::Copy { cut: true }),
+            k if ctrl && !shift && k == u16::from(b'V') => Some(Event::Paste),
+            k if k == VK_DELETE.0 => Some(Event::Delete { permanent: shift }),
+            k if ctrl && shift && k == u16::from(b'N') => Some(Event::NewFolder),
+            k if k == VK_F9.0 => Some(Event::Trim),
+            k if ctrl && k == u16::from(b'H') => Some(Event::ToggleHidden),
+            k if k == VK_ESCAPE.0 && !self.filter.is_empty() => Some(Event::ClearFilter),
+            _ => None,
+        }
+    }
+
+    /// The edit ended with `typed` (`None`: cancelled): the rename to do, if
+    /// the name is valid and new.
+    fn on_edit_ended(&mut self, typed: Option<String>) -> Option<Event> {
+        let (row, _) = self.editing.take()?;
+        let typed = typed?;
+        let unchanged = {
+            let rows = self.model.borrow();
+            rows.listing
+                .row(row)
+                .is_some_and(|(index, _)| rows.name(index) == typed)
+        };
+        match names::clean_name(&typed, &|n| self.name_taken(n, Some(row))) {
+            Ok(name) if !unchanged => Some(Event::Renamed { row, name }),
             _ => None,
         }
     }
 }
 
-/// Whether `<git folders="no">` is about this row: a folder **that is
-/// there**. A deleted one has only what was under it to say so, and keeps its
-/// mark.
-fn folder_on_disk(entry: &Entry) -> bool {
-    entry.is_dir() && !entry.ghost
+/// Whether this process shows the list of our own: the default since it took
+/// over (step 9 of `docs/design/own-list-plan.md`); `--legacy-list` asks for
+/// today's `ListView` instead, for as long as it is kept.
+pub fn own_list() -> bool {
+    !std::env::args()
+        .skip(1)
+        .any(|argument| argument.eq_ignore_ascii_case("--legacy-list"))
 }
 
 /// Names the entry of a row through a change of the rows.
@@ -1609,13 +1163,6 @@ enum Held {
     OnDisk(usize),
     Deleted(String),
 }
-
-/// The git column's width in words, in device-independent pixels.
-const WORDS_WIDTH: i32 = 150;
-
-/// A deleted row's text, in a dark and a light theme.
-const DIMMED_DARK: u32 = 0x0080_8080;
-const DIMMED_LIGHT: u32 = 0x008A_8A8A;
 
 /// `font`, struck through.
 fn struck_through(font: HFONT) -> HFONT {
@@ -1637,11 +1184,12 @@ mod tests;
 
 impl Drop for View {
     fn drop(&mut self) {
-        filecache::show(self.list.hwnd, None);
+        filecache::show(self.hwnd(), None);
+        let rows = self.model.borrow();
         // SAFETY: the fonts are ours; the list is destroyed with its parent.
         unsafe {
-            let _ = DeleteObject(self.font.into());
-            let _ = DeleteObject(self.struck.into());
+            let _ = DeleteObject(rows.font.into());
+            let _ = DeleteObject(rows.struck.into());
         }
     }
 }

@@ -7,7 +7,7 @@
 //! executable (see `stats.rs`); F9 then trims the working set.
 //!
 //! ```text
-//! y-plore [folder] [--stats] [--config <y-plore.xml>]
+//! y-plore [folder] [--stats] [--legacy-list] [--config <y-plore.xml>]
 //! ```
 //!
 //! Without a folder, the last session's windows come back (phase 4, see

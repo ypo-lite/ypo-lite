@@ -17,12 +17,12 @@ use std::time::{Duration, Instant};
 
 use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
 use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx, CoUninitialize};
-use windows::Win32::UI::Controls::{LVM_GETCOUNTPERPAGE, LVM_GETTOPINDEX, LVM_REDRAWITEMS};
 use windows::Win32::UI::WindowsAndMessaging::{KillTimer, SendMessageW, SetTimer};
 use y_core::icon::Icon;
 use y_core::window::post_box;
 use y_plore::fileicons;
 use y_plore::imagecache::{ImageCache, Load, Stamp, folder_key};
+use y_plore::msgs::{WM_LIST_ROW_REDRAW, WM_LIST_ROW_SHOWN};
 
 use crate::ui::listimages;
 use crate::ui::settings_watch;
@@ -249,18 +249,19 @@ pub fn received(mut arrived: Arrived) {
     });
     prune();
     for (window, row) in rows {
-        send(window, LVM_REDRAWITEMS, row, row as isize);
+        send(window, WM_LIST_ROW_REDRAW, row);
     }
 }
 
-fn send(window: isize, message: u32, wparam: usize, lparam: isize) -> isize {
+/// Sends a file list one of the messages every list answers.
+fn send(window: isize, message: u32, wparam: usize) -> isize {
     // SAFETY: a list of ours, on this thread; a window gone answers 0.
     unsafe {
         SendMessageW(
             HWND(window as _),
             message,
             Some(WPARAM(wparam)),
-            Some(LPARAM(lparam)),
+            Some(LPARAM(0)),
         )
     }
     .0
@@ -268,10 +269,7 @@ fn send(window: isize, message: u32, wparam: usize, lparam: isize) -> isize {
 
 /// Whether `row` of the list is on the screen.
 fn on_screen((window, row): Row) -> bool {
-    let top = send(window, LVM_GETTOPINDEX, 0, 0).max(0) as usize;
-    let page = send(window, LVM_GETCOUNTPERPAGE, 0, 0).max(0) as usize;
-    // One more than a page: the row cut at the bottom.
-    (top..=top + page).contains(&row)
+    send(window, WM_LIST_ROW_SHOWN, row) == 1
 }
 
 /// Drops the queued requests whose rows are not on the screen: a fast scroll

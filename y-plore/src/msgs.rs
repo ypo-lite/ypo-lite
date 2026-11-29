@@ -4,7 +4,7 @@
 //! The module that sends or handles a message re-exports it, so it is still
 //! reached as `navbar::WM_NAV_KEY` and the like.
 //!
-//! Free: 2 to 9. Next after the last: 55.
+//! Free: 2 to 9. Next after the last: 57.
 //!
 //! A `Box<T>` in `lParam` is put there by `y_core::window::post_box` and
 //! taken back, once, by `y_core::window::take_box` (or the sending module's
@@ -22,6 +22,14 @@ use windows::Win32::UI::WindowsAndMessaging::WM_APP;
 /// What the lister posts to the window that asked for a listing (`listing::
 /// lister`): `wParam` = the generation, `lParam` = a `Box<Update>`.
 pub const WM_LISTED: u32 = WM_APP + 1;
+
+// --- What every file list answers (`ui/view/control.rs`) ------------------------
+
+/// Sent to a file list: is the row `wParam` on the screen? The answer 1 means
+/// yes (a window that is gone answers 0).
+pub const WM_LIST_ROW_SHOWN: u32 = WM_APP + 55;
+/// Sent to a file list: paint the row `wParam` again.
+pub const WM_LIST_ROW_REDRAW: u32 = WM_APP + 56;
 
 // --- The navigation bar, its popup, the rename box (`ui/navbar`, `ui/popup`,
 // `ui/rename`) ------------------------------------------------------------------

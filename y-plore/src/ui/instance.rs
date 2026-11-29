@@ -6,8 +6,9 @@
 //! `<instance open>` says ([`where_to`]); the window that gets it comes to
 //! the front.
 //!
-//! `--stats` and `--config` keep a process of their own: the first measures
-//! its own process, the second asks for another configuration. If the
+//! `--stats`, `--config` and `--legacy-list` keep a process of their own: the
+//! first measures its own process, the second asks for another configuration,
+//! the third for the list view of before the list of our own. If the
 //! running process does not answer (hung, or of a higher integrity level,
 //! which blocks the message), the second start runs on its own.
 
@@ -54,9 +55,11 @@ pub fn where_to(open: InstanceOpen, windows: usize, folder_given: bool) -> Where
 
 /// Whether this start keeps a process of its own whatever runs already.
 pub fn own_process() -> bool {
-    std::env::args()
-        .skip(1)
-        .any(|a| a.eq_ignore_ascii_case("--stats") || a.eq_ignore_ascii_case("--config"))
+    std::env::args().skip(1).any(|a| {
+        ["--stats", "--config", "--legacy-list"]
+            .iter()
+            .any(|own| a.eq_ignore_ascii_case(own))
+    })
 }
 
 /// The file a process runs, `None` if it cannot be asked.

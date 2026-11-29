@@ -82,7 +82,7 @@ impl App {
     /// this handler has returned (`window::defer`) and tells us how it ended
     /// with `WM_MENU_DONE`.
     pub(super) fn on_context_menu(&mut self, hwnd: HWND, lparam: LPARAM) {
-        let Some(view) = &self.view else { return };
+        let Some(view) = &mut self.view else { return };
         let keyboard = lparam.0 == -1;
         let at = if keyboard {
             view.focused_point()
@@ -97,6 +97,7 @@ impl App {
         if !keyboard && view.row_at(at).is_none() {
             view.clear_selection();
         }
+        let Some(view) = &self.view else { return };
         let paths = view.selected_paths();
         let dir = view.dir().to_string();
         // The folder the menu is about: the one selected, or this one.
@@ -297,7 +298,7 @@ impl App {
                 let _ = unsafe { SetTimer(Some(hwnd), STATUS_TIMER, 60, None) };
             }
             Event::Rename => {
-                if let Some(view) = &self.view {
+                if let Some(view) = &mut self.view {
                     view.begin_rename();
                 }
             }

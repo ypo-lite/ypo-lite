@@ -176,7 +176,7 @@ impl App {
         view.set_deleted(self.settings.git.deleted_rows());
         let rows = match &self.git.seen {
             Seen::Ready { root, status } if self.settings.git.marks_the_list() => {
-                RowStates::new(root, view.dir(), status.clone())
+                RowStates::new(root, &view.dir(), status.clone())
             }
             _ => None,
         };

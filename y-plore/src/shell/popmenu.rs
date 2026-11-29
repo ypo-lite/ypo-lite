@@ -26,8 +26,8 @@ use windows::Win32::Graphics::Gdi::{
     CreateFontIndirectW, CreatePen, CreateSolidBrush, DEFAULT_CHARSET, DT_CENTER, DT_END_ELLIPSIS,
     DT_LEFT, DT_NOPREFIX, DT_RIGHT, DT_SINGLELINE, DT_VCENTER, DeleteDC, DeleteObject, DrawTextW,
     EndPaint, FillRect, GetStockObject, HDC, HFONT, InvalidateRect, LOGFONTW, LineTo, MoveToEx,
-    NULL_PEN, PAINTSTRUCT, PS_SOLID, RoundRect, SRCCOPY, SelectObject, SetBkMode, SetTextColor,
-    TRANSPARENT, UpdateWindow,
+    NULL_PEN, PAINTSTRUCT, PS_SOLID, RoundRect, SRCCOPY, ScreenToClient, SelectObject, SetBkMode,
+    SetTextColor, TRANSPARENT, UpdateWindow,
 };
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     ReleaseCapture, SetCapture, VK_DOWN, VK_END, VK_ESCAPE, VK_HOME, VK_LEFT, VK_RETURN, VK_RIGHT,
@@ -35,11 +35,11 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     DestroyWindow, DispatchMessageW, GA_ROOT, GetAncestor, GetForegroundWindow, GetMessageW,
-    KillTimer, MSG, PostQuitMessage, SW_SHOWNOACTIVATE, SetTimer, ShowWindow, WINDOW_EX_STYLE,
-    WM_CAPTURECHANGED, WM_CHAR, WM_ERASEBKGND, WM_KEYDOWN, WM_KEYUP, WM_LBUTTONDOWN, WM_LBUTTONUP,
-    WM_MBUTTONDOWN, WM_MOUSEACTIVATE, WM_MOUSEMOVE, WM_PAINT, WM_QUIT, WM_RBUTTONDOWN,
-    WM_RBUTTONUP, WM_SYSCHAR, WM_SYSKEYDOWN, WM_SYSKEYUP, WM_TIMER, WS_EX_NOACTIVATE,
-    WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP,
+    KillTimer, MSG, PostMessageW, PostQuitMessage, SW_SHOWNOACTIVATE, SetTimer, ShowWindow,
+    WINDOW_EX_STYLE, WM_CAPTURECHANGED, WM_CHAR, WM_ERASEBKGND, WM_KEYDOWN, WM_KEYUP,
+    WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MBUTTONDOWN, WM_MOUSEACTIVATE, WM_MOUSEMOVE, WM_PAINT,
+    WM_QUIT, WM_RBUTTONDOWN, WM_RBUTTONUP, WM_SYSCHAR, WM_SYSKEYDOWN, WM_SYSKEYUP, WM_TIMER,
+    WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP, WindowFromPoint,
 };
 use windows::core::Result;
 use y_core::monitor::Monitor;
@@ -623,6 +623,9 @@ pub fn track(
     };
 
     let mut close = None;
+    // Where a right click outside the menu was, to be done again once the
+    // menu is gone.
+    let mut replay: Option<POINT> = None;
     let mut message = MSG::default();
     while close.is_none() {
         // SAFETY: the thread's own message loop.
@@ -665,6 +668,11 @@ pub fn track(
                 let (x, y) = lparam_point(message.lParam);
                 if x < 0 || y < 0 || x >= size.0 || y >= size.1 {
                     close = Some(Close::Dismissed("click outside"));
+                    // As Explorer's menus do, a right click elsewhere is not
+                    // lost: it closes this menu and acts where it was.
+                    if message.message == WM_RBUTTONDOWN {
+                        replay = Some(message.pt);
+                    }
                 }
             }
             WM_CAPTURECHANGED if message.hwnd == popup => {
@@ -746,12 +754,40 @@ pub fn track(
         let _ = ReleaseCapture();
         let _ = DestroyWindow(popup);
     }
+    if let Some(point) = replay {
+        replay_right_click(point);
+    }
     let _ = wide; // keeps the shared helper import used in every build
     Ok(Outcome {
         close: close.unwrap_or(Close::Dismissed("closed")),
         first_paint,
         origin: position,
     })
+}
+
+/// Does again a right click that closed the menu, on the window under it: as
+/// if the menu had not been there. The window gets the press and the release,
+/// so that it makes its own context menu.
+fn replay_right_click(screen: POINT) {
+    // SAFETY: plain queries on windows of this thread or process.
+    let target = unsafe { WindowFromPoint(screen) };
+    if target.is_invalid() {
+        return;
+    }
+    let mut client = screen;
+    // SAFETY: a point that lives over the call.
+    let _ = unsafe { ScreenToClient(target, &mut client) };
+    // `MAKELPARAM`: two signed 16-bit halves.
+    let at = LPARAM(
+        ((u32::from(client.y as i16 as u16) << 16) | u32::from(client.x as i16 as u16)) as i32
+            as isize,
+    );
+    const MK_RBUTTON: usize = 0x2;
+    // SAFETY: posts to a window; no pointer is passed.
+    unsafe {
+        let _ = PostMessageW(Some(target), WM_RBUTTONDOWN, WPARAM(MK_RBUTTON), at);
+        let _ = PostMessageW(Some(target), WM_RBUTTONUP, WPARAM(0), at);
+    }
 }
 
 fn chevron_at(hot: Option<usize>) -> bool {

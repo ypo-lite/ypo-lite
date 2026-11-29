@@ -814,6 +814,10 @@ focus?'", so a clear focus is the point to get right.
 Known spike limits: fixed column width (no resize handles), light theme
 only, hidden and system files shown, no watcher, no horizontal wheel.
 
+**Result** (user, 2026-11-29): good. The checks above were not recorded one by
+one. What it takes to have it in the app:
+[`design/display-modes.md`](design/display-modes.md), "Column view".
+
 ## S11 — a file's own icon
 
 Since step 4 of `design/icons.md`, a method `ours` runs the app's own loader
@@ -1055,3 +1059,568 @@ What the user said:
   (**`LVIS_CUT`**). "It should be something configurable in the app!"
 
 **Result: B** (G2).
+
+## S15 — one list, every view (`s15-views`) — to run
+
+For [`design/display-modes.md`](design/display-modes.md): can the common list
+control do the new layouts, **grouping** included? With S18 (a list of our
+own, not written yet) it decides which control y-plore uses.
+
+```sh
+cargo run -p y-plore --release --bin s15-views -- <a folder>
+cargo run -p y-plore --release --bin s15-views -- --rows 100000
+cargo test -p y-plore --bin s15-views -- --ignored --nocapture   # no window
+```
+
+A folder is **only read**. A rename opens the box and **throws the name away**.
+There is no drag, no menu on files and nothing is opened.
+
+Every command is in the menu. The keys all hold `Ctrl`, so that plain letters
+stay for type-ahead.
+
+| Keys | Does |
+| --- | --- |
+| `Ctrl+1` … `Ctrl+5` | Details, content, list, grid, tiles |
+| `Ctrl` `+` / `-` | The size (each layout keeps its own) |
+| `Ctrl+D` | Compact (at start) or normal |
+| `Ctrl+N` | Grid: names on one or two lines |
+| `Ctrl+T` / `Ctrl+B` | Light or dark; made-up git badges and faded rows |
+| `Ctrl+G` | Grouping: none, name, type, modified, size |
+| `Ctrl+W` | The way to group: **A**, **B**, **C** (below) |
+| `Ctrl+K` | Folds or unfolds the focused item's section |
+| `Ctrl+A`, `F2` | Select all; the rename box |
+| `Ctrl+I` | Report: selection, what is on screen, memory (`Ctrl+C` copies it) |
+
+| Way | What |
+| --- | --- |
+| **A** | The control's groups on our virtual list, through the **undocumented** `IOwnerDataCallback` (`samples/s15-views/owner_groups.rs` has the sources) |
+| **B** | A list that stores its items, with the control's groups as documented |
+| **C** | Headings as rows of our own in the virtual list |
+
+Limits: pictures above the small size are **scaled from the system's large
+icons**, so big ones are rough (sharpness is S16, not to be judged here);
+content rows have no hover look; way C's headings can be selected with the
+mouse; a menu bar that stays light; the folder is read on the UI thread and
+not sorted as the app sorts; weeks start on Monday.
+
+### Asked of the control without a window
+
+Run by Claude on 2026-11-29: the `--ignored` test above, a **debug** build, made-up
+rows, a window never shown, one machine, one run reported (a second gave
+nearly the same). **Nobody saw a picture**: "painted" means that painting into
+a bitmap ran and more than one colour came out. It says nothing of looks,
+keyboard or mouse.
+
+| Question | Answer |
+| --- | --- |
+| Tile view with owner data | **Accepted**, and it asks for each tile's lines. Whether they show well: to see |
+| All five layouts, changed on the live control | Accepted and painted, with badges and faded rows on |
+| Top index and count per page | Right in details, content and list. In grid **and tiles**: 0 and the total (600) |
+| What is on screen, by rectangles and binary search | The same as asking every item, in all five layouts; under 4 ms at 100 000 |
+| Row height, live | Follows the images **up and down**. 16 → 19 px compact, 25 with 8 px of padding; 20 → 21, 24 → 25, 32 → 33 |
+| **Way A** | **Works here**: 11 groups, room for headings in details, content, grid and tiles; folding hides the items |
+| Way B | Works, with the same placing as A |
+| **List layout, grouped** | **No headings** with A or B, as documented. (C puts a heading in a row's place) |
+| Way A, content right after details | **Wrong rectangles** at the top: only 18 of the items 0..39 on screen. Right after scrolling, and right with B. Cause not established (both layouts are the control's details view, so it may not lay its groups out again) |
+
+At 100 000 rows (times include the spike's own grouping, about 0.2 s of a debug
+build for A and C):
+
+| | A, by name | C, by name | B, by name |
+| --- | --- | --- | --- |
+| Making the grouped list | 0.2 s | 0.2 s | **7 s** |
+| Changing to grid | 16 ms | 14 ms | **35 s** |
+| Back to details | 17 ms | 13 ms | **7 s** |
+| Select all | 1 ms | 1 ms | 0.3 s |
+| Private working set, added | about 3.5 MB (ungrouped adds as much) | about 3.5 MB | **about 38 MB** |
+
+One figure stands out: with A grouped **by modified date**, the first jump to
+the middle took **0.64–0.67 s** in both runs (6–9 ms by name). Not explained.
+
+**So far:** B is out at 100 000 rows. A is worth trying by hand. List layout
+has no headings with the control's groups.
+
+### First live feedback (user, 2026-11-29)
+
+The checks below were not recorded one by one.
+
+* **Content rows: not liked.** Explorer's *content* view is preferred: it has
+  columns without headers, so the information **is aligned** from row to row.
+* **Grouping: it works, but the feel is not wanted.** Explorer shows groups
+  more like a **tree**. Way C is closer, but neither its look nor its
+  behaviour is the same.
+
+Explorer's own screens are the reference; what five screenshots show is in
+[`design/display-modes.md`](design/display-modes.md), "The reference:
+Explorer's screens".
+
+### To check by hand
+
+Try a real folder, then 100 000 rows. Each grouping check is for **way A**
+unless it says otherwise.
+
+| Check | Result |
+| --- | --- |
+| Details, content, list, grid, tiles: which look right, which do not? | |
+| Switching layouts: do the selection, the focus and the first item shown stay? | |
+| Grid: arrows in two directions, `Shift`, `Ctrl`+click, rubber band, type-ahead (type a name) | |
+| The same in tiles and list | |
+| Grid: long names on two lines and on one (`Ctrl+N`); the focused item's full name; tips | |
+| Resizing the window: do grid and tiles rearrange well? | |
+| `F2` in each layout: is the box on the name? In content rows, also while typing | |
+| Content rows: readable? Selection, focus, window not active, light and dark | |
+| Tiles: the two lines | |
+| Compact against **Explorer's compact view**, side by side: is our compact as tight? Is normal roomy enough? | |
+| Badges and faded rows (`Ctrl+B`) at 16, 48, 96 and 256 | |
+| Dark theme: every layout, and **the group headings** | |
+| Grouped: headings in details, content, grid, tiles | |
+| Grouped: arrows, page keys and `Shift` across headings; in grid, down from a short last line | |
+| Grouped: a click on a heading; its fold arrow and `Ctrl+K`; keyboard while a section is folded | |
+| Grouped: `Ctrl+A` with a section folded, then `Ctrl+I`: are folded items counted as selected? | |
+| Grouped: type-ahead to a name in a folded section | |
+| Grouped: after changing size, layout or density, and from details to content: anything misplaced? | |
+| 100 000 rows grouped (A): scrolling by wheel, scroll bar, `End`, by each grouping | |
+| Way C, to compare: how bad are its headings in grid, tiles and list? | |
+| Another display scaling | |
+
+### To report
+
+The table, the text of `Ctrl+I` where something looks wrong, and any crash or
+hang, with what was done just before: **way A is undocumented**.
+
+## S18 — a list of our own (`s18-owngrid`) — run, approved
+
+For [`design/display-modes.md`](design/display-modes.md): can a list **of our
+own** give the look and the behaviour wanted ("The reference: Explorer's
+screens"), and at what cost? **Stage 1:** details and content, with groups.
+**Stage 2:** grid and list. All four come from **one layout code**
+(`place.rs`).
+
+```sh
+cargo run -p y-plore --release --bin s18-owngrid -- <a folder>
+cargo run -p y-plore --release --bin s18-owngrid -- --rows 100000
+cargo test -p y-plore --bin s18-owngrid -- --ignored --nocapture   # no window shown
+```
+
+A folder is **only read**. A rename opens the box and **throws the name away**.
+It starts as the screenshots do: dark, details, grouped by date, newest first.
+
+| Keys | Does |
+| --- | --- |
+| Up, down, page, `Home`, `End` | Move; headings take the focus |
+| Left, right, on a heading | Fold, unfold |
+| `Shift`, `Ctrl` with them; `Ctrl+Space` | Extend; move without selecting; turn on or off |
+| Letters | Type-ahead |
+| `Ctrl+1` … `Ctrl+4` | Details, content, grid, list |
+| `Ctrl` `+` / `-`, `Ctrl+D`, `Ctrl+T` | Size; compact or normal; light or dark |
+| `Ctrl+G` | Grouping: none, name, type, modified, size |
+| `Ctrl+O` | Where folders go: first, follow the sort, among the files |
+| `Ctrl+A`, `F2`, `Ctrl+I` | Select all; rename box; report |
+| Mouse | A heading selects its group; its chevron or a double-click folds; `Ctrl`, `Shift`; wheel; a rubber band **from empty space** |
+
+Sorting: the column headers in details (Windows' own header control), or the
+*Sort* menu.
+
+**What follows the user's decisions, and what Claude proposed:** headings
+take the focus, select their group, and left and right fold them (user). A
+folded heading selects nothing, a click selects a group, chevron or
+double-click folds, folders first by default (Claude's proposals, taken for
+this trial).
+
+**Stage 2, as agreed with the user** (2026-11-30):
+
+| Where | What |
+| --- | --- |
+| Grid, up and down | Row by row, headings on the way; from a heading, down goes to the group's first file; a shorter row gives its last file |
+| Grid, left and right | On a file: the one before or after, through the rows of the group. On a heading: fold, unfold |
+| List | Groups do **not** fold, and show no chevron. A group taller than the window goes on in more columns under its heading |
+| List, folded elsewhere | All files show; leaving the list, the group is folded again (and its files unselected) |
+| List, left and right | On a heading: the heading before or after |
+
+Claude's choices where nothing was said: in the list, up and down go through
+the lines in order, and left and right on a file go a column over (into the
+next group at its edge); coming **up** into a grid from a heading goes to the
+column last used.
+
+Limits: no drag of files, no context menu, nothing opens; details does not
+scroll sideways; **every column of the list is as wide** (Explorer's seem to
+fit their names); a selected name in the grid does not open beyond two lines,
+and names break between words first; no badges, no tips; pictures above the
+small size are scaled from large icons; groups keep their order when the sort
+is turned over (by date,
+newest first); names are not in natural order; headings do not stay at the top;
+the rubber band cannot start on a row; **no accessibility** (a screen reader
+sees an empty window); the folder is read on the UI thread.
+
+### Without a visible window
+
+Run by Claude on 2026-11-29: tests of the model with no window (lines,
+geometry, sort, selection, with 5 000 random steps showing that **no folded
+item is ever selected**), then the `--ignored` check: a **debug** build, a
+window never shown, one machine, one run, display at 100 % as far as the
+pictures show.
+
+* Keys and clicks sent as messages did what is expected: heading focus and
+  selection, fold and unfold, a click and the chevron, type-ahead, the rubber
+  band, the rename box opening and closing. **Not** tried this way: `Shift` and
+  `Ctrl` from the keyboard (tested in the model), double-click, wheel, scroll
+  bar, header clicks and resizing.
+* The control painted itself and its header into pictures. Claude compared
+  details (dark, light), content (dark) and compact content with a folded
+  heading with the screenshots: headings, indent, highlight, aligned right
+  column and separators are as in them. That is a still picture: no hover, no
+  scroll bar, nothing moving.
+
+At 100 000 made-up rows, grouped by name or date:
+
+| What | Time |
+| --- | --- |
+| Making the control | 0.36 s |
+| Sorting and grouping | 0.19–0.21 s (0.08 s not grouped) |
+| One paint | 3–6 ms |
+| One arrow down | about 0.2 ms |
+| Select all | under 0.5 ms |
+| Folding and unfolding every section | 2 ms |
+
+Memory: the private working set went from 12.4 MB (the made-up rows) to
+26 MB. **Not to be compared** with S15 or the app's targets: the spike keeps
+a second copy of every name in lower case for sorting.
+
+Size of stage 1: about 3 800 lines of Rust in `samples/s18-owngrid/`, tests
+and checks included (not counted apart), plus S15's rows, groups and images,
+reused.
+
+**Stage 2, without a visible window** (Claude, 2026-11-30, same conditions;
+the grid's and list's arrows are also tested without a window):
+
+* Sent as messages, as expected: the grid's arrows; no folding in the list,
+  its heading-to-heading and column-to-column moves; a group folded in the grid
+  shown in the list and folded again after, nothing hidden selected; a click
+  and the rename box in both.
+* Pictures of the grid and the list match the screenshots in how groups sit.
+* **Seen in a picture:** scrolled sideways, a list group whose first column
+  has left the window **shows no heading**: the title is at the group's left
+  end.
+* At 100 000 rows grouped by date: changing to any of the four layouts and
+  painting 4–6 ms; a paint at the end 4–8 ms; one arrow about 0.2 ms. Memory
+  as in stage 1 (26 MB at the end).
+
+### First live feedback (user, 2026-11-30)
+
+**"The feeling is good!"** The checks below were not recorded one by one.
+
+### To check by hand
+
+| Check | Result |
+| --- | --- |
+| Details, next to Explorer: headings, indent, highlight, spacing | |
+| Content, next to Explorer; a narrow window | |
+| Compact and normal | |
+| Hover, selection, focus outline; window not active; light and dark | |
+| Up and down through headings: is the group's selection clear? | |
+| Left and right on headings; where the focus and the view go | |
+| `Shift` and `Ctrl`, keys and mouse, across headings | |
+| Folded groups: `Ctrl+A`, then `Ctrl+I` | |
+| Click, chevron, double-click on a heading | |
+| Rubber band, with scrolling past an edge, with `Ctrl` | |
+| Wheel (and touchpad), scroll bar, thumb at 100 000 rows | |
+| Header: sort, resize | |
+| Type-ahead; the rename box in both layouts | |
+| Where folders go (`Ctrl+O`) | |
+| Resizing, flicker; another display scaling | |
+
+Grid and list:
+
+| Check | Result |
+| --- | --- |
+| Grid next to Explorer: cells, spacing, names; each size, up to 256 | |
+| Grid arrows, `Shift` and `Ctrl` across headings; rubber band | |
+| Grid resized: cells rearrange, the place is kept | |
+| List next to Explorer: columns, headings, their width | |
+| List scrolled sideways: scroll bar, wheel, touchpad, band past an edge | |
+| List: a group's heading gone off to the left: does it bother? | |
+| List: arrows; window made shorter and taller | |
+| A group folded, then the list, then back | |
+| Changing layout: selection, focus and place | |
+
+### Live feedback on stage 2 (user, 2026-11-30)
+
+**"Globally good"**, with renaming to improve: in the grid the box was one
+line, held to the cell's width, where Explorer's covers the whole name on as
+many lines as it needs; and in general the box's text **did not sit on the
+name**.
+
+**Reworked the same day.** Painting and the box now get the name's place from
+one function (`control/names.rs`); the box is a multiline edit control in
+every layout, because only that one lets its text's place be set, and the 2
+pixels it adds around that place are read back and taken off. In the hidden
+window: the box's first letter is **at the name's top in all four layouts, and
+at its left edge in details, content and list**; in the grid the box has the
+name's width, showed a long name on 7 lines and grew with typing. Pictures
+looked right for grid and content.
+
+**Tried again and approved** (user, 2026-12-01): the fix solves the rename
+problem.
+
+### Still to report
+
+What accessibility asks for (a UI Automation provider for a virtual, grouped
+list, in four layouts); the cost of drag and drop, tips and badges.
+
+## S19 — memory of a light list (`s19-light`) — run
+
+For [`design/display-modes.md`](design/display-modes.md), "A light display".
+**Question:** can a list of **our own** be as light on memory as today's? It
+decides **V26** (one list for every display, or two). **The bar** (user,
+2026-12-01): no more than **1 MB** above today's list in an ordinary folder;
+100 000 entries judged apart. Compact details first.
+
+| Mode | What |
+| --- | --- |
+| `--none` | No list: what the window and the listing cost alone |
+| `--today` | The app's `FileList` (the common control, owner data, double-buffered) |
+| `--light` | Our own: compact details, **a painting buffer one row high**, one bit an item for the selection |
+| `--light-window` | The same with a buffer of the window's size, as S18 paints |
+
+One program, one mode a process, and for all the same `Listing`, the system's
+shared small icons, font, columns and window (880 by 900 at 100 %, or
+maximized). So it compares **the lists**, not the app: what the app adds (its
+own image list, looks, files' own icons, git) is in none of them.
+
+```sh
+powershell -ExecutionPolicy Bypass -File y-plore\samples\s19-light\run.ps1 -Folder <a folder>
+```
+
+It builds in release, then runs 48 times (4 modes, the folder and 100 000
+made-up rows, two window sizes, 3 repeats): about 10 minutes (an estimate,
+not timed). A window opens, scrolls by itself and closes each time. **Do not
+touch the mouse or the keyboard** meanwhile. The folder is only read. At the
+end it prints, for each set, the middle of the three runs.
+
+Each run notes the memory at: the first paint; after scrolling to the end page
+by page (each page painted and **timed**); with everything selected; after a
+trim (`F9`); and after painting the whole window again. The last two are close
+to nothing in every mode if little is touched again: **"first" and "scrolled"
+are what compares.** The results file also has private bytes, the working set
+and its peak.
+
+**What these figures may miss:** a bitmap made with `CreateCompatibleBitmap`,
+the buffer of both modes of ours, may be kept by Windows **outside** the
+process's private memory. So `--light` and `--light-window` showing the same
+would not prove that the buffer's size costs nothing. Windows' own surface for
+the window (compositing) is not counted either, in any mode.
+
+By hand, to judge "nice" and the drawing:
+
+```sh
+cargo run -p y-plore --release --bin s19-light -- --today <a folder>
+cargo run -p y-plore --release --bin s19-light -- --light <a folder>
+```
+
+| Check, `--light` next to `--today` | Result |
+| --- | --- |
+| Still nice? Rows, hover, selection, header | |
+| Wheel and touchpad: smooth, no flicker or torn rows | |
+| Dragging the scroll thumb, at `--rows 100000` | |
+| Resizing the window and a column | |
+| Arrows, page keys, `Shift`, `Ctrl`, `Ctrl+A`, typing a name | |
+
+**Limits:** light theme only; no sort, rename, drag, menu, tips, rubber band,
+sideways scrolling or accessibility in `--light` (today's list has most of
+these for free); one display scaling a run; **rows differ by about a pixel**
+(below), so today's shows slightly more. Not tried: freeing what a richer
+display made, on coming back to light.
+
+### Without a visible window
+
+Run by Claude on 2026-12-01, debug build, windows never shown, 2 000 made-up
+rows, 100 %: the three lists scroll to the end and select all; rows a page:
+**42 today, 40 light**; the light list's keys and type-ahead do what is
+expected and a row paints into a bitmap; a whole measured run ends and writes
+its lines, and `run.ps1 -Summary` reads them. A release build compiles. **No
+memory or time figure from this means anything** (nothing is painted on
+screen), and `run.ps1`'s runs themselves were **not** started.
+
+### Measured (user, 2026-12-01)
+
+Release build, 96 DPI, 3 runs each (the middle one below), no problem
+reported. A folder of 244 entries and 100 000 made-up ones; the list at 847 by
+838 pixels, then maximized, 1903 by 1106. **Private working set, MB, after
+scrolling to the end:**
+
+| Data, window | No list | Today | Light | Light, window buffer |
+| --- | --- | --- | --- | --- |
+| 244, normal | 2.09 | 2.61 | 2.61 | 2.59 |
+| 244, maximized | 2.09 | 2.61 | 2.60 | 2.59 |
+| 100 000, normal | 9.71 | 10.20 | 10.25 | 10.31 |
+| 100 000, maximized | 9.69 | 10.19 | 10.23 | 10.22 |
+
+**Result: the light list meets the bar.** In the folder it is within 0.01 MB
+of today's, at the first paint too; at 100 000 entries within 0.1 MB at both
+points, which is no more than the runs differ among themselves. Private bytes
+agree as well, and our list's working set (with shared pages) is about 0.3 MB
+**under** today's. Once scrolled, either list adds about 0.5 MB to no list.
+What grows with the count is the **listing**, the same for all: about 7.6 MB
+more at 100 000 entries.
+
+**The buffer's size is not seen at all.** At 1903 by 1106 a window's buffer is
+about 8 MB (arithmetic), and the window mode shows no more than the row mode
+in any counter of the process, the peak working set included. So these
+counters do not see such a bitmap: its cost is **not measured**, neither shown
+nor ruled out.
+
+**One page, scroll and paint, ms (mean, middle of the runs):**
+
+| Data, window | Today | Light | Light, window buffer |
+| --- | --- | --- | --- |
+| 244, normal | 28.5 | 11.7 | 12.5 |
+| 244, maximized | 63.6 | 18.1 | 20.5 |
+| 100 000, normal | 7.3 | 3.0 | 3.5 |
+| 100 000, maximized | 10.2 | 5.1 | 6.9 |
+
+Ours is **not slower**. Not a measure of the controls alone: a page of
+today's has 2 rows more (about 5 %), ours does less (no theme parts, none of
+what it lacks), the folder gives only 4 to 6 pages, and what is seen on screen
+afterwards is not timed. The two modes of ours also scroll differently (the
+row one moves what stays on screen), so their gap is not the buffer's alone.
+
+### By hand (user, 2026-12-01)
+
+"Light look and feel good, it feel faster than 'today' during the 100,000
+entries test." An overall judgement: the checks above were **not recorded one
+by one**.
+
+## S20 — screen readers and our list (`s19-light`, `--light-uia`) — run
+
+For [`design/display-modes.md`](design/display-modes.md): one list was decided
+(V26), and today's gives screen readers its content for free. **Questions:**
+can ours give **the same**, what does it **cost in memory**, and does
+**Narrator** read it well? Only the compact details list; **no groups**, no
+other layout.
+
+It is a mode of S19's program: `--light-uia` is `--light` plus a **UI
+Automation provider** (`samples/s19-light/uia/provider.rs`). `uia/client.rs`
+reads a list through the same interface a screen reader uses, only that
+window.
+
+**What today's list says**, and ours was written after (the client, windows
+never shown, a French Windows):
+
+| Element | Patterns | Ours |
+| --- | --- | --- |
+| List (no name) | Selection, Scroll, Grid, Table | The same; named "Files" |
+| Row: list item | SelectionItem, ScrollItem | The same; **also** says "n of N" |
+| Cell: text, three a row | GridItem, TableItem (its column's name) | The same, but not "focusable" |
+
+Grid size, column names, a cell's column, the selection, and walking through
+all rows gave the same answers. **Announcements** from under the list, after a
+Down key: both say the new row is selected; today's also says "selection
+changed" when a row was selected before, ours does not. With the client inside
+the list's **own** process ours was heard twice, though raised once (traced);
+from a process of its own, as a screen reader is, once.
+
+**Nothing is kept for a row:** a provider is made when asked and freed when
+the client lets go.
+
+### To measure
+
+```sh
+powershell -ExecutionPolicy Bypass -File y-plore\samples\s19-light\run-uia.ps1 -Folder <a folder>
+```
+
+**Screen readers off.** 18 runs (today, light without a provider, light with
+it; the folder and 100 000 made-up rows; 3 repeats). **Not timed**: the long
+part is walking 100 000 rows, in 6 of the runs (today's and ours with the
+provider); each walk is given up after 3 minutes. A window opens and closes
+each time; do not touch it. A second process reads the list: its own memory is **not** counted.
+Noted for the list's process: alone; once the first rows are read; the most
+while every row is walked, and after; once the client is gone. The results
+file holds a few of the folder's file names.
+
+`light` has no provider: it shows what the S19 list gives (next to nothing)
+and what answering costs.
+
+**Not measured:** selecting **all** 100 000 rows then asking for the
+selection, which makes a provider for each in ours.
+
+### With Narrator
+
+```sh
+cargo run -p y-plore --release --bin s19-light -- --today <a folder>
+cargo run -p y-plore --release --bin s19-light -- --light-uia <a folder>
+```
+
+Narrator is turned on and off with `Win+Ctrl+Enter`. Do the same in both, and
+note where ours says **less, more or differently**.
+
+| Check | Today | Ours |
+| --- | --- | --- |
+| Opening the window: the list, its focused row | | |
+| Up, down, page, `Home`, `End`: each row read once; position in the list | | |
+| `Shift` + arrows, `Ctrl+Space`, `Ctrl+A`: what is said of the selection | | |
+| Typing the start of a name | | |
+| Reading columns (`Ctrl+Alt` + arrows): column names and values | | |
+| Scan mode (`Caps Lock+Space`) down the list, past what is on screen | | |
+| Leaving the window and coming back | | |
+| The mouse over rows | | |
+| `--rows 100000`: does it stay quick? | | |
+
+**Limits:** a provider names a **row number**: right here, where the listing
+never changes; the app will have to name the item and tell of changes. No
+`ItemContainer` or `VirtualizedItem` (today's has neither). Magnifier,
+other screen readers, high contrast and groups are not tried. The system-wide
+**focus** announcement, which Narrator follows, is raised but was **not** seen
+by any check (listening for it would watch every program): Narrator is its
+test.
+
+### Without a visible window
+
+Run by Claude on 2026-12-01, debug build, windows never shown, 2 000 made-up
+rows: the comparison above; a whole measured run for today's and ours with the
+client in a process of its own, to the end, and `run-uia.ps1 -Summary` reading
+it. A release build compiles. **Its memory figures mean nothing** (nothing
+painted, both lists in one process), the visible runs were **not** started,
+and **Narrator was not tried**.
+
+### Measured (user, 2026-12-01)
+
+Release build, visible windows, 3 runs each; no failure, no walk given up.
+**Private working set of the list's process, MB** (middle of the runs):
+
+| Data, stage | Today | Light, no provider | Light with provider | Against today |
+| --- | --- | --- | --- | --- |
+| 244, no client yet | 2.27 | 2.26 | 2.28 | +0.01 |
+| 244, first rows read | 2.61 | 2.58 | 2.67 | +0.06 |
+| 244, all walked | 2.65 | 2.59 | 2.68 | +0.03 |
+| 100 000, no client yet | 9.81 | 9.82 | 9.82 | +0.01 |
+| 100 000, first rows read | 10.16 | 10.17 | 10.26 | +0.09 |
+| 100 000, all walked | 10.15 | 10.17 | 10.34 | +0.19 |
+
+* **Within the bar** (today + 1 MB) at every stage.
+* The provider costs nothing until a client asks. With one, in the folder ours
+  and today's differ by less than the runs do among themselves. At 100 000,
+  all walked, the 0.19 MB is more than that spread (today 10.15 to 10.21, ours
+  10.29 to 10.34); private bytes agree: today 12.57 to 12.63, ours 12.67 to
+  12.86.
+* Walking adds under 0.1 MB after the first read: **nothing grows with the
+  rows walked** to speak of. Neither list gives memory back in the 3 seconds
+  after the client left.
+
+**What the client got:** the same from both lists with a provider: 244 and
+100 000 rows, three columns and their names, the new row announced once after
+Down, and as many children in a walk (246 and 100 002). The light list without
+a provider gives its scroll bar and no row. **A walk of 100 000 rows** took
+25.5 to 25.9 s on today's and 13.9 to 14.0 s on ours (the two figures each
+printed); at 244, 0.1 s or less.
+
+### Narrator (user, 2026-12-01)
+
+"Two are giving the same result with the Narrator": today's list and ours with
+the provider. An overall judgement: the checks in the table above were **not
+recorded one by one**.
+
+**Result:** for the compact details list, ours can give a screen reader what
+today's gives, within the memory bar.
+
+**Not tried:** selecting all of 100 000 rows then asking for the selection,
+groups, the other layouts.

@@ -76,6 +76,18 @@ required-features = ["libgit2"]
 name = "s14-badges"
 path = "samples/s14-badges.rs"
 
+[[bin]]
+name = "s15-views"
+path = "samples/s15-views/main.rs"
+
+[[bin]]
+name = "s18-owngrid"
+path = "samples/s18-owngrid/main.rs"
+
+[[bin]]
+name = "s19-light"
+path = "samples/s19-light/main.rs"
+
 [dependencies]
 y-core.workspace = true
 windows.workspace = true
