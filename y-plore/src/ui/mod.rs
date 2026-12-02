@@ -3,6 +3,7 @@
 //! `--stats`.
 
 pub mod app;
+pub mod clipmarks;
 pub mod contextmenu;
 pub mod drivetip;
 pub mod filecache;

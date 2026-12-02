@@ -427,6 +427,54 @@ fn the_paths_given_to_the_actions_are_those_of_the_rows_shown_selected(kind: Kin
     assert!(fixture.view.selected_folders().is_empty());
 }
 
+/// Files dragged over the list go into the folder row under the pointer;
+/// over a file, a deleted folder or below the rows, into the folder shown
+/// (`folder_at` says `None`). The row is shown as the drop's while asked.
+fn a_drop_goes_into_the_folder_row_under_the_pointer(kind: Kind) {
+    const DIRECTORY: u32 = 0x10;
+    let mut fixture = Fixture::new(kind);
+    fixture.arrive(&[("a.txt", 0), ("sub", DIRECTORY)]);
+    fixture.finish();
+    let status = Arc::new(RepoStatus::parse(b"1 .D N... 1 1 1 a b gone/x "));
+    fixture.view.set_deleted(Some(DeletedFade::Windows));
+    fixture.view.set_git(RowStates::new(DIR, DIR, status));
+    fixture.view.place(0, 0, WIDE, HIGH);
+    let rows = fixture.rows();
+    let row_of = |name: &str| rows.iter().position(|r| r == name).expect(name);
+    let on_screen = |client: (i32, i32)| {
+        let mut point = POINT {
+            x: client.0,
+            y: client.1,
+        };
+        // SAFETY: converts for our own list window.
+        let _ = unsafe { ClientToScreen(fixture.view.hwnd(), &mut point) };
+        point
+    };
+    let over = |name: &str| on_screen(middle_of(&fixture, row_of(name)));
+
+    let sub = row_of("sub");
+    assert_eq!(
+        fixture.view.folder_at(over("sub")),
+        Some((sub, path("sub")))
+    );
+    assert_eq!(fixture.view.folder_at(over("a.txt")), None, "a file");
+    assert_eq!(
+        fixture.view.folder_at(over("gone")),
+        None,
+        "a deleted folder"
+    );
+    assert_eq!(
+        fixture.view.folder_at(on_screen((20, HIGH - 4))),
+        None,
+        "below the rows"
+    );
+
+    fixture.view.set_drop_row(Some(sub));
+    assert_eq!(fixture.view.drop_row(), Some(sub));
+    fixture.view.set_drop_row(None);
+    assert_eq!(fixture.view.drop_row(), None);
+}
+
 /// Runs each of the tests above once with each list.
 macro_rules! on_both_lists {
     ($($name:ident),* $(,)?) => {
@@ -458,6 +506,7 @@ on_both_lists!(
     the_column_follows_the_settings_and_a_sort_by_it_keeps_the_selection,
     deleted_rows_alone_are_given_to_no_action,
     the_paths_given_to_the_actions_are_those_of_the_rows_shown_selected,
+    a_drop_goes_into_the_folder_row_under_the_pointer,
 );
 
 // ------------------------------------------------------------------ painting
@@ -652,6 +701,113 @@ fn attach(fixture: &mut Fixture) {
 fn let_go(fixture: &Fixture) {
     // SAFETY: our own subclass, taken off before the view goes.
     let _ = unsafe { RemoveWindowSubclass(fixture.parent, Some(to_the_view), 7) };
+}
+
+/// The mark of a file cut or copied: a bar at the row's left edge, dashed for
+/// a cut; nothing else of the row changes (its picture is not faded).
+#[test]
+fn a_file_cut_or_copied_has_a_bar_at_its_left_edge() {
+    let fixture = own_list_with(&["alpha", "beta", "gamma"]);
+    let list = fixture.view.hwnd();
+    let plain = painted(list);
+    let row = fixture.view.list.name_rect(1).expect("beta's row");
+    let changed = |pixels: &[u32]| -> Vec<(i32, i32)> {
+        (0..WIDE * HIGH)
+            .filter(|&at| pixels[at as usize] != plain[at as usize])
+            .map(|at| (at % WIDE, at / WIDE))
+            .collect()
+    };
+
+    crate::ui::clipmarks::set_for_test(&[path("beta")], false);
+    let copied = painted(list);
+    let whole = changed(&copied);
+    assert!(!whole.is_empty(), "the bar is drawn");
+    for &(x, y) in &whole {
+        assert!(x < 4, "only the bar, at the left edge: {x}, {y}");
+        assert!(row.top <= y && y < row.bottom, "only beta's row: {y}");
+    }
+
+    crate::ui::clipmarks::set_for_test(&[path("beta")], true);
+    let dashed = changed(&painted(list));
+    assert!(
+        !dashed.is_empty() && dashed.len() < whole.len(),
+        "a cut's is dashed"
+    );
+    assert!(dashed.iter().all(|point| whole.contains(point)));
+
+    crate::ui::clipmarks::set_for_test(&[], false);
+    assert_eq!(painted(list), plain, "gone with the clipboard");
+}
+
+/// `<marks>` changes how a mark looks: a fill over the whole row, the name's
+/// colour, the picture faded, or nothing; each kind keeps its own.
+#[test]
+fn the_marks_look_as_the_settings_say() {
+    use crate::ui::clipmarks;
+    use y_plore::settings::{MarkStyles, Settings};
+    let fixture = own_list_with(&["alpha", "beta", "gamma"]);
+    let list = fixture.view.hwnd();
+    let plain = painted(list);
+    let row = fixture.view.list.name_rect(1).expect("beta's row");
+    let changed = |pixels: &[u32]| -> Vec<(i32, i32)> {
+        (0..WIDE * HIGH)
+            .filter(|&at| pixels[at as usize] != plain[at as usize])
+            .map(|at| (at % WIDE, at / WIDE))
+            .collect()
+    };
+    let with = |marks: &str| {
+        let loaded = Settings::parse(&format!("<y-plore><marks>{marks}</marks></y-plore>"));
+        assert!(loaded.warnings.is_empty(), "{:?}", loaded.warnings);
+        clipmarks::set_style(&loaded.settings.marks);
+        changed(&painted(list))
+    };
+    let in_row =
+        |points: &[(i32, i32)]| points.iter().all(|&(_, y)| row.top <= y && y < row.bottom);
+    clipmarks::set_for_test(&[path("beta")], true);
+
+    let tint = with(r#"<mark kind="cut" style="tint"/>"#);
+    assert!(in_row(&tint), "only beta's row");
+    assert!(tint.iter().any(|&(x, _)| x > 300), "across the row");
+
+    let text = with(r#"<mark kind="cut" style="text"/>"#);
+    assert!(!text.is_empty() && in_row(&text));
+    assert!(
+        text.iter().all(|&(x, _)| x >= row.left),
+        "the name only: {text:?}"
+    );
+
+    let explorer = with(r#"<mark kind="cut" style="explorer"/>"#);
+    assert!(!explorer.is_empty() && in_row(&explorer));
+    assert!(
+        explorer.iter().all(|&(x, _)| 4 <= x && x < row.left),
+        "the picture only"
+    );
+
+    assert!(with(r#"<mark kind="cut" style="none"/>"#).is_empty());
+    // The copy's mark is its own: a copy still has its bar.
+    clipmarks::set_for_test(&[path("beta")], false);
+    let bar = with(r#"<mark kind="cut" style="none"/>"#);
+    assert!(!bar.is_empty() && bar.iter().all(|&(x, _)| x < 4));
+
+    clipmarks::set_style(&MarkStyles::default());
+    clipmarks::set_for_test(&[], false);
+}
+
+#[test]
+fn esc_in_the_list_clears_the_filter_first_then_cancels_a_cut() {
+    use windows::Win32::UI::Input::KeyboardAndMouse::VK_ESCAPE;
+    let mut fixture = own_list_with(&["alpha", "beta"]);
+    attach(&mut fixture);
+    let list = fixture.view.hwnd();
+    fixture.view.set_filter("a");
+    take_events();
+    send(list, WM_KEYDOWN, usize::from(VK_ESCAPE.0), 0);
+    assert_eq!(take_events(), [Event::ClearFilter]);
+    fixture.view.set_filter("");
+    take_events();
+    send(list, WM_KEYDOWN, usize::from(VK_ESCAPE.0), 0);
+    assert_eq!(take_events(), [Event::CancelCut]);
+    let_go(&fixture);
 }
 
 /// The middle of row `row`, in the list's own area.

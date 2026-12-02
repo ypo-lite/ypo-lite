@@ -55,6 +55,7 @@ use windows_core::implement;
 use super::columns::Column;
 use super::select::Keys;
 use super::{Core, State, repaint, scroll_to, show_row, with};
+use crate::ui::clipmarks;
 use crate::ui::view::rows::Rows;
 
 /// The most items `GetSelection` gives. A screen reader that needs more asks
@@ -168,6 +169,15 @@ fn cell_text(rows: &Rows, entry: usize, column: Column) -> String {
         Column::Size => rows.push_cell(rows.listing.entry(entry), 2, &mut units),
     }
     String::from_utf16_lossy(&units)
+}
+
+/// The status of a file cut or copied ("Cut", "Copied"); none for the others
+/// and for a deleted row.
+fn clip_status(rows: &Rows, entry: usize) -> Option<&'static str> {
+    if rows.listing.entry(entry).ghost {
+        return None;
+    }
+    clipmarks::of(&rows.dir, rows.listing.name(entry)).map(|kind| kind.word())
 }
 
 /// A row's (or a cell's) rectangle in the window's client area, and whether
@@ -639,6 +649,13 @@ impl IRawElementProviderSimple_Impl for RowProvider_Impl {
                 VARIANT::from(ctx.item(place, |_, row, _| row as i32 + 1)?)
             }
             UIA_SizeOfSetPropertyId => VARIANT::from(ctx.rows()? as i32),
+            // A file cut or copied says so, as Explorer's say "Cut".
+            UIA_ItemStatusPropertyId => {
+                match ctx.item(place, |_, _, rows| clip_status(rows, place.entry))? {
+                    Some(word) => text(word),
+                    None => VARIANT::default(),
+                }
+            }
             _ => VARIANT::default(),
         })
     }

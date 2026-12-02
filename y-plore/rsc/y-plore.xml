@@ -148,6 +148,38 @@
   </file-types>
 
   <!--
+    How the file list marks the files cut (Ctrl+X) or copied (Ctrl+C) while
+    the clipboard holds them, wherever they were put there (Explorer too).
+    Esc in the list cancels a cut. One <mark> per kind, "cut" or "copy":
+
+      style       a ready-made look, that the attributes below then change:
+                    "bar"       a bar at the left edge, before the icon:
+                                dashed for a cut, whole for a copy
+                    "tint"      a see-through fill over the row
+                    "text"      the name in the accent colour
+                    "explorer"  as Explorer: a cut file's icon faded, nothing
+                                for a copy (it looks like a hidden file)
+                    "none"      no mark
+      bar         "solid", "dashed", "dotted" or "none"
+      color       the bar's colour: "accent" (the tabs' accent colour) or a
+                  name from <colors> below
+      background  a fill over the row: "accent", a name from <colors>, or
+                  "none"
+      opacity     the fill's opacity, 5 to 60 (%) (20)
+      text-color  the name's colour: "accent", a name from <colors>, or "none"
+      icon        "normal", "faded" (as Windows fades a cut file) or "own"
+                  (y-plore's own fading)
+
+    The parts add up, as:
+      <mark kind="cut" style="tint" bar="dashed" icon="faded"/>
+    With high contrast, the system's colours are used, not these.
+  -->
+  <marks>
+    <mark kind="cut" style="bar"/>
+    <mark kind="copy" style="bar"/>
+  </marks>
+
+  <!--
     Favourite folders, in the order of the sidebar. Ctrl+D adds or removes the
     current folder: the app then adds or removes ONE LINE here and leaves the
     rest of the file as it is. Keep each <folder/> alone on its line.

@@ -147,6 +147,8 @@ struct State {
     said: access::Said,
     picker: Picker,
     hover: Option<usize>,
+    /// The folder row that files dragged over the list would go into.
+    drop: Option<usize>,
     /// Pixels scrolled.
     scroll: i32,
     /// Pixels the columns are scrolled to the left.
@@ -560,6 +562,7 @@ impl OwnList {
             said: access::Said::default(),
             picker: Picker::default(),
             hover: None,
+            drop: None,
             scroll: 0,
             scroll_x: 0,
             items: columns.shown().collect(),
@@ -688,6 +691,7 @@ impl ListControl for OwnList {
                 s.picker = Picker::default();
                 s.scroll = 0;
                 s.hover = None;
+                s.drop = None;
                 s.clicks.forget();
                 s.gesture = Gesture::None;
                 s.generation += 1;
@@ -801,6 +805,18 @@ impl ListControl for OwnList {
             })
         })
         .flatten()
+    }
+
+    fn set_drop_row(&mut self, row: Option<usize>) {
+        let changed = with(&self.core, |s| std::mem::replace(&mut s.drop, row) != row);
+        if changed == Some(true) {
+            repaint(&self.core);
+        }
+    }
+
+    #[cfg(test)]
+    fn drop_row(&self) -> Option<usize> {
+        with(&self.core, |s| s.drop).flatten()
     }
 
     fn edit_name(&mut self, row: usize) -> Option<HWND> {

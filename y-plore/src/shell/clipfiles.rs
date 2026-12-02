@@ -93,6 +93,32 @@ pub fn clear(owner: HWND) {
     }
 }
 
+/// What the clipboard holds, as [`peek`] found it.
+pub enum Peek {
+    /// No files.
+    Nothing,
+    /// Another program has it open: ask again later.
+    Busy,
+    /// Files, and whether they were cut.
+    Files(Vec<String>, bool),
+}
+
+/// What the clipboard holds, telling "no files" from "could not look".
+pub fn peek() -> Peek {
+    // SAFETY: open, read, close; handles stay owned by the clipboard.
+    unsafe {
+        if IsClipboardFormatAvailable(CF_HDROP.0 as u32).is_err() {
+            return Peek::Nothing;
+        }
+        if OpenClipboard(None).is_err() {
+            return Peek::Busy;
+        }
+        let result = read();
+        let _ = CloseClipboard();
+        result.map_or(Peek::Nothing, |(paths, cut)| Peek::Files(paths, cut))
+    }
+}
+
 /// The files on the clipboard and whether they were cut, or `None`.
 pub fn get() -> Option<(Vec<String>, bool)> {
     // SAFETY: open, read, close; handles stay owned by the clipboard.

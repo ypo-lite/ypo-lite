@@ -56,8 +56,10 @@ pub const WM_FILEOP: u32 = WM_APP + 15;
 /// `lParam` 0 for `WM_KEYDOWN`, 1 for `WM_CHAR`. The answer 1 means "swallow
 /// it" (the tip has been shown).
 pub const WM_RENAME_KEY: u32 = WM_APP + 16;
-/// A drop on the list (`Box<DropRequest>`).
-pub const WM_DROPPED: u32 = WM_APP + 17;
+/// Files are dragged over the list: sent by its `RoutedTarget` with a
+/// `&mut DragQuery` in `lParam` (a folder row under the pointer takes them,
+/// else the folder shown).
+pub const WM_LIST_DRAG: u32 = WM_APP + 17;
 /// Something changed in the folder shown.
 pub const WM_CHANGED: u32 = WM_APP + 18;
 /// A drag out of the list ended: `wParam` the effect, or `usize::MAX` if it

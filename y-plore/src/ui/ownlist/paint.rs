@@ -24,8 +24,12 @@ use y_plore::ui::{COLUMN_MODIFIED, COLUMN_SIZE, scale};
 
 use super::columns::Column;
 use super::{Core, State, with};
-use crate::ui::listimages;
+use y_plore::look::Catalog;
+use y_plore::settings::marks::{Bar, MarkColor, MarkIcon, MarkStyle};
+
+use crate::ui::clipmarks::{self, Kind};
 use crate::ui::view::rows::{Rows, colorref, colors};
+use crate::ui::{listimages, looks};
 
 /// `0x00BBGGRR`, from `0xRRGGBB`.
 const fn rgb(value: u32) -> COLORREF {
@@ -43,6 +47,8 @@ struct Palette {
     /// The text of a selected row, when the colour of the selection is the
     /// system's (high contrast): its own, so that the text can be read.
     selected_text: Option<COLORREF>,
+    /// The mark of a file cut or copied: the accent colour, as the tabs'.
+    mark: COLORREF,
 }
 
 fn palette(dark: bool) -> Palette {
@@ -53,6 +59,7 @@ fn palette(dark: bool) -> Palette {
             selected: rgb(0x40_4040),
             selected_away: rgb(0x35_3535),
             selected_text: None,
+            mark: rgb(0x4C_C2FF),
         }
     } else {
         Palette {
@@ -61,6 +68,7 @@ fn palette(dark: bool) -> Palette {
             selected: rgb(0xCC_E8FF),
             selected_away: rgb(0xD9_D9D9),
             selected_text: None,
+            mark: rgb(0x00_67C0),
         }
     }
 }
@@ -76,6 +84,7 @@ fn system_palette() -> Palette {
         selected: sys(COLOR_HIGHLIGHT),
         selected_away: sys(COLOR_BTNFACE),
         selected_text: Some(sys(COLOR_HIGHLIGHTTEXT)),
+        mark: sys(COLOR_HIGHLIGHT),
     }
 }
 
@@ -97,16 +106,10 @@ fn frame(hdc: HDC, area: RECT, color: COLORREF) {
     }
 }
 
-/// The rectangle of a selection being drawn, over a row: a translucent fill
-/// and a frame of the system's highlight colour. `band` is in the row's own
-/// coordinates; what is outside the row's bitmap is cut by it.
-fn rubber_band(hdc: HDC, band: RECT, area: RECT) {
-    if band.bottom <= area.top || band.top >= area.bottom {
-        return;
-    }
-    // SAFETY: plain query; a 1x1 bitmap and its DC made and freed here.
+/// `color` laid over `area` with `alpha` of 255: what is under it shows.
+fn blend(hdc: HDC, area: RECT, color: COLORREF, alpha: u8) {
+    // SAFETY: a 1x1 bitmap and its DC made and freed here.
     unsafe {
-        let color = COLORREF(GetSysColor(COLOR_HIGHLIGHT));
         let source = CreateCompatibleDC(Some(hdc));
         let bitmap = CreateCompatibleBitmap(hdc, 1, 1);
         let old = SelectObject(source, bitmap.into());
@@ -120,30 +123,42 @@ fn rubber_band(hdc: HDC, band: RECT, area: RECT) {
             },
             color,
         );
-        let blend = BLENDFUNCTION {
+        let function = BLENDFUNCTION {
             BlendOp: AC_SRC_OVER as u8,
             BlendFlags: 0,
-            SourceConstantAlpha: 70,
+            SourceConstantAlpha: alpha,
             AlphaFormat: 0,
         };
         let _ = AlphaBlend(
             hdc,
-            band.left,
-            band.top,
-            band.right - band.left,
-            band.bottom - band.top,
+            area.left,
+            area.top,
+            area.right - area.left,
+            area.bottom - area.top,
             source,
             0,
             0,
             1,
             1,
-            blend,
+            function,
         );
         SelectObject(source, old);
         let _ = DeleteObject(bitmap.into());
         let _ = DeleteDC(source);
-        frame(hdc, band, color);
     }
+}
+
+/// The rectangle of a selection being drawn, over a row: a translucent fill
+/// and a frame of the system's highlight colour. `band` is in the row's own
+/// coordinates; what is outside the row's bitmap is cut by it.
+fn rubber_band(hdc: HDC, band: RECT, area: RECT) {
+    if band.bottom <= area.top || band.top >= area.bottom {
+        return;
+    }
+    // SAFETY: a plain query.
+    let color = COLORREF(unsafe { GetSysColor(COLOR_HIGHLIGHT) });
+    blend(hdc, band, color, 70);
+    frame(hdc, band, color);
 }
 
 fn text(hdc: HDC, units: &mut [u16], area: RECT, color: COLORREF, right: bool) {
@@ -203,6 +218,72 @@ fn highlight(
     fill(hdc, area, color);
 }
 
+/// A mark of a file cut or copied (`clipmarks`) as it is drawn: `<marks>`
+/// with its colours found, once per paint. By default a bar at the row's left
+/// edge, dashed for a cut: not the faded picture Explorer gives a cut file,
+/// which looks like a hidden one (that is `style="explorer"`).
+struct MarkLook {
+    bar: Bar,
+    bar_color: COLORREF,
+    /// The see-through fill, and its alpha of 255.
+    tint: Option<(COLORREF, u8)>,
+    /// The name's colour.
+    text: Option<COLORREF>,
+    icon: MarkIcon,
+}
+
+impl MarkLook {
+    /// `style`'s colours: the accent is the palette's; a name of `<colors>`
+    /// for the theme, the accent if the catalog has not it. With the system's
+    /// colours (high contrast), the user's are not used: the bar and the fill
+    /// take the system's highlight, the name keeps its colour.
+    fn of(style: &MarkStyle, palette: &Palette, dark: bool, catalog: &Catalog) -> Self {
+        let system = palette.selected_text.is_some();
+        let color = |color: &MarkColor| match color {
+            _ if system => palette.mark,
+            MarkColor::Accent => palette.mark,
+            MarkColor::Named(name) => catalog
+                .color(name)
+                .map_or(palette.mark, |c| rgb(c.rgb(dark))),
+        };
+        Self {
+            bar: style.bar,
+            bar_color: color(&style.color),
+            tint: style
+                .background
+                .as_ref()
+                .map(|c| (color(c), (u32::from(style.opacity) * 255 / 100) as u8)),
+            text: style.text.as_ref().filter(|_| !system).map(color),
+            icon: style.icon,
+        }
+    }
+}
+
+/// The bar of a mark at the row's left edge, before the picture: whole,
+/// dashed or dotted.
+fn clip_bar(hdc: HDC, area: RECT, bar: Bar, color: COLORREF, dpi: u32) {
+    let left = scale(1, dpi);
+    let width = scale(2, dpi).max(2);
+    let piece = |top: i32, bottom: i32| RECT {
+        left,
+        top,
+        right: left + width,
+        bottom,
+    };
+    let (top, bottom) = (area.top + scale(2, dpi), area.bottom - scale(2, dpi));
+    let (on, off) = match bar {
+        Bar::None => return,
+        Bar::Solid => return fill(hdc, piece(top, bottom), color),
+        Bar::Dashed => (scale(3, dpi).max(2), scale(3, dpi).max(2)),
+        Bar::Dotted => (width, width),
+    };
+    let mut y = top;
+    while y < bottom {
+        fill(hdc, piece(y, (y + on).min(bottom)), color);
+        y += on + off;
+    }
+}
+
 /// What a row is painted with besides the state: whether the window is
 /// active, the colours, and the rectangle of a selection being drawn, in the
 /// row's own coordinates.
@@ -210,6 +291,8 @@ struct Paint<'a> {
     active: bool,
     palette: &'a Palette,
     band: Option<RECT>,
+    /// How a cut and a copied file are marked.
+    marks: &'a [MarkLook; 2],
 }
 
 /// One row in `area` of `hdc`, its background included.
@@ -228,13 +311,15 @@ fn row(s: &mut State, rows: &Rows, hdc: HDC, row: usize, area: RECT, paint: &Pai
         ..area
     };
     let selected = s.picker.selection.has(index);
+    // The folder a drop would go into looks selected and hot, as in Explorer.
+    let dropping = s.drop == Some(row);
     highlight(
         s,
         hdc,
         whole,
-        selected,
-        s.hover == Some(row),
-        active,
+        selected || dropping,
+        s.hover == Some(row) || dropping,
+        active || dropping,
         palette,
     );
     // The focus of the keyboard, on a row that is not selected (a selected
@@ -243,9 +328,31 @@ fn row(s: &mut State, rows: &Rows, hdc: HDC, row: usize, area: RECT, paint: &Pai
         // SAFETY: the DC we paint on.
         let _ = unsafe { DrawFocusRect(hdc, &whole) };
     }
+    // A file cut or copied (never a deleted row: it is not on the clipboard),
+    // as `<marks>` says: a fill over the row, a bar, the name's colour, the
+    // picture faded.
+    let mark = (!entry.ghost)
+        .then(|| clipmarks::of(&rows.dir, rows.listing.name(index)))
+        .flatten()
+        .map(|kind| &paint.marks[usize::from(kind == Kind::Copied)]);
+    if let Some(mark) = mark {
+        if let Some((color, alpha)) = mark.tint {
+            blend(hdc, whole, color, alpha);
+        }
+        let color = match palette.selected_text {
+            Some(text) if selected && active => text,
+            _ => mark.bar_color,
+        };
+        clip_bar(hdc, area, mark.bar, color, s.dpi);
+    }
     // The picture, with its badge, faded if it is what a cut would fade.
-    let image = rows.image(s.hwnd, row, index, entry);
-    let (overlay, faded) = rows.badge(index, entry);
+    let mut image = rows.image(s.hwnd, row, index, entry);
+    let (overlay, mut faded) = rows.badge(index, entry);
+    match mark.map(|mark| mark.icon) {
+        Some(MarkIcon::Faded) => faded = true,
+        Some(MarkIcon::Own) => image = listimages::faded(image),
+        _ => {}
+    }
     let style = ILD_TRANSPARENT.0
         | if faded { ILD_BLEND50.0 } else { 0 }
         // `INDEXTOOVERLAYMASK`: the number is in bits 8 to 11.
@@ -271,7 +378,8 @@ fn row(s: &mut State, rows: &Rows, hdc: HDC, row: usize, area: RECT, paint: &Pai
     let look = rows.text_look(row, true);
     let (ordinary, struck) = (rows.font, rows.struck);
     let color = look.as_ref().map_or(rows.text_color, |look| look.color);
-    let color = colorref(color);
+    // A mark's colour wins over git's.
+    let color = mark.and_then(|mark| mark.text).unwrap_or(colorref(color));
     // On the system's own selection colour, the text is the system's too.
     let color = match palette.selected_text {
         Some(text) if selected && active => text,
@@ -415,12 +523,18 @@ fn draw(s: &mut State, screen: HDC, dirty: RECT, active: bool) {
         bottom: g.row,
     };
     let band = s.rubber_client();
+    let (style, catalog) = (clipmarks::style(), looks::catalog());
+    let marks = [
+        MarkLook::of(&style.cut, &palette, s.dark, &catalog),
+        MarkLook::of(&style.copied, &palette, s.dark, &catalog),
+    ];
     let mut at = first;
     let mut y = g.row_top(first);
     while y < dirty.bottom && at < s.count {
         let paint = Paint {
             active,
             palette: &palette,
+            marks: &marks,
             // The rectangle, as this row's bitmap sees it.
             band: band.map(|band| RECT {
                 left: band.left + shift,

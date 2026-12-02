@@ -13,6 +13,7 @@ use y_plore::menuhost::{self, SpawnArgs};
 use y_plore::msgs::{WM_DRAGDONE, WM_FILEOP, WM_MENU_DONE};
 use y_plore::{clipfiles, dragdrop};
 
+use crate::ui::clipmarks::{self, Refresh};
 use crate::ui::contextmenu::{self as menu, items as menu_items};
 use crate::ui::filecache;
 use crate::ui::navbar::NavBar;
@@ -20,7 +21,7 @@ use crate::ui::sidebar;
 use crate::ui::toplevel;
 use crate::ui::view::Event;
 
-use super::{App, STATUS_TIMER, WATCH_TIMER, count};
+use super::{App, CLIP_TIMER, STATUS_TIMER, WATCH_TIMER, count};
 
 impl App {
     /// Hands a job to the file-operations thread (started on first use).
@@ -268,6 +269,16 @@ impl App {
                 }
                 self.update_status(hwnd);
             }
+            Event::CancelCut => {
+                if clipmarks::cancel_cut(hwnd) {
+                    self.notice = Some("Cut cancelled: nothing will move".to_string());
+                    self.update_status(hwnd);
+                    // The other windows hear of the emptied clipboard.
+                    if let Some(view) = &self.view {
+                        view.repaint();
+                    }
+                }
+            }
             Event::ClearFilter => {
                 // The box is emptied; its change reaches the list as the
                 // typed ones do.
@@ -425,6 +436,23 @@ impl App {
             .is_some_and(|view| view.set_filter(&text))
         {
             self.update_status(hwnd);
+        }
+    }
+
+    /// The clipboard changed (or is read at the start): the marks of the files
+    /// cut or copied follow it. Busy (another program has it open): read again
+    /// in a moment.
+    pub(super) fn on_clipboard(&mut self, hwnd: HWND) {
+        match clipmarks::refresh() {
+            Refresh::Busy => {
+                // SAFETY: our own window and timer.
+                let _ = unsafe { SetTimer(Some(hwnd), CLIP_TIMER, 100, None) };
+            }
+            Refresh::Done => {
+                if let Some(view) = &self.view {
+                    view.repaint();
+                }
+            }
         }
     }
 

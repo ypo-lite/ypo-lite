@@ -43,9 +43,9 @@ recent one.
    are the largest pile of unfinished work.
 2. **Phase 4**: slices 14 (start page), 17 (configurable shortcuts), then 16
    (first version). Slice 19 (cleanup) whenever it suits.
-3. **The list of our own, after the takeover**: the drop onto a folder row, then
-   the mark on cut or copied files (N1) and the header's menu (N2)
-   ([own-list-plan.md](design/own-list-plan.md), "Noted at the checks").
+3. **The list of our own, after the takeover**: the drop onto a folder row and the
+   mark on cut or copied files (N1), both built 2026-12-02, live checks pending;
+   next the header's menu (N2) ([own-list-plan.md](design/own-list-plan.md), "Noted at the checks").
 
 ## Phase 4: sidebar and config
 
@@ -107,7 +107,7 @@ the git work above.
 | Per-file icons (`.exe`, `.lnk`, `.ico`) | To check | [icons.md](design/icons.md), step 4 |
 | Properties | In progress | In the breadcrumb and sidebar menus, and through "More options…" |
 | Open with | Designed | |
-| Drop onto a folder row in the list (move or copy into it) | Idea: asked by the user 2026-12-02, planned **right after step 5 of the own list**, for both lists | Today a drop on the list always goes to the folder shown (`dragdrop.rs`, `DropTarget`); only the tab strip asks what is under the pointer (`RoutedTarget`). Needs: the row under the pointer asked during the drag, its highlight, `Shift` moves and `Ctrl` copies as now, a drop into the folder the files came from refused as now, **a folder dropped onto itself or one of its own subfolders refused**, tests for those refusals. Also first noted in [own-list-plan.md](design/own-list-plan.md), step 4 |
+| Drop onto a folder row in the list (move or copy into it) | **Built 2026-12-02**, both lists; live check pending | `RoutedTarget` on the list asks the app (`on_list_drag`, `app/drag.rs`): a folder row under the pointer takes the files and is highlighted (ours: painted selected and hot; the former list: `LVIS_DROPHILITED`); a file, a deleted row or the empty part: the folder shown, as before. `Shift` moves, `Ctrl` copies; a move into the same folder and **a folder onto itself or one of its own subfolders** are refused (`dragdrop::into_itself`, also for tabs and the sidebar). Tested: the refusals, the row under the pointer on both lists. Not done: scrolling the list while dragging near its edges (today's never did either) |
 | Hidden files toggle | In progress | `Ctrl+H` works; keeping the choice is left |
 | Columns and sort persistence | In progress | A tab keeps its sort; per folder: improvement 2 |
 
@@ -158,9 +158,8 @@ the git work above.
 | Git: notices of `libgit2` and its libraries | To do before a release with the feature | git plan, slice 10 |
 | Filter: more glob syntax; globs in quick jump | Idea (to check) | Phase 4, slice 10 |
 | Own menu: tooltips on the icon buttons, customization | Designed | Phase 3, slice 5; main design, "Shell interop" |
-| Drop onto a folder row of the list, with highlight | Not built | Phase 3, slice 4 |
 | Paste: select what was pasted | Not built when phase 3 was written | Phase 3, slice 3 |
-| A mark on files cut or copied (not the fade, which looks like a hidden file), and a menu on the list's header (columns shown, git show/hide, fit, reset) | Designed 2026-12-02 (asked by the user at the checks), our list only, **after step 9** (decided); columns kept once in the state file, never per folder; `Esc` cancels a cut | [own-list-plan.md](design/own-list-plan.md), "Noted at the checks" N1, N2 |
+| A mark on files cut or copied (not the fade, which looks like a hidden file), and a menu on the list's header (columns shown, git show/hide, fit, reset) | **The mark (N1) and its settings `<marks>` (N1b) built 2026-12-02**, live check pending; the header's menu (N2) designed; our list only; columns kept once in the state file, never per folder; `Esc` cancels a cut | [own-list-plan.md](design/own-list-plan.md), "Noted at the checks" N1, N2 |
 | Column view (spike S9) | Idea: spike results good (2026-11-29); wanted in a later phase | [display-modes.md](design/display-modes.md), "Column view" |
 | Listing crate shared with `y-term` | Idea (when `y-term` needs it) | Main design, "Relation to y-term" |
 

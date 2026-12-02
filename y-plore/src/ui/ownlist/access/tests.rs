@@ -521,3 +521,26 @@ fn the_tooltip_asks_for_its_text_when_it_is_about_to_show_and_gets_that_of_the_r
     assert_eq!(ask(&setup, Some(0)), "", "no text: no tip");
     assert_eq!(ask(&setup, None), "");
 }
+
+/// A file cut or copied says so to a screen reader ("Cut", "Copied"); the
+/// others say nothing.
+#[test]
+fn a_file_cut_or_copied_says_so() {
+    let setup = Setup::new(&["alpha", "beta"]);
+    let status = |name: &str| {
+        // SAFETY: a provider of ours.
+        let value =
+            unsafe { setup.row(name).GetPropertyValue(UIA_ItemStatusPropertyId) }.expect("a value");
+        BSTR::try_from(&value)
+            .map(|text| text.to_string())
+            .ok()
+            .filter(|text| !text.is_empty())
+    };
+    assert_eq!(status("alpha"), None, "nothing on the clipboard");
+    crate::ui::clipmarks::set_for_test(&[r"C:\nowhere\alpha".to_string()], true);
+    assert_eq!(status("alpha").as_deref(), Some("Cut"));
+    assert_eq!(status("beta"), None);
+    crate::ui::clipmarks::set_for_test(&[r"C:\nowhere\beta".to_string()], false);
+    assert_eq!(status("beta").as_deref(), Some("Copied"));
+    assert_eq!(status("alpha"), None, "the clipboard changed");
+}

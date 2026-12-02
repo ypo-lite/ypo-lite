@@ -830,7 +830,9 @@ mod tests {
                 let example = block.split("\n```").next().expect("its end");
                 let (git, warnings) = load(&format!("<y-plore>\n{example}\n</y-plore>"));
                 assert!(warnings.is_empty(), "{name}: {warnings:?}\n{example}");
-                assert!(git.enabled, "{name}: an example of <git>\n{example}");
+                if example.contains("<git") {
+                    assert!(git.enabled, "{name}: an example of <git>\n{example}");
+                }
                 examples += 1;
             }
             assert!(examples > 0, "{name} has examples");

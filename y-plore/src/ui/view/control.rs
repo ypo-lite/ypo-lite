@@ -143,6 +143,16 @@ pub trait ListControl {
     /// Where `row`'s name is, in the list's own area.
     fn name_rect(&self, row: usize) -> Option<RECT>;
 
+    // --- Drop -------------------------------------------------------------
+
+    /// Shows `row` as the folder that files dragged over it would go into;
+    /// `None`: no row is.
+    fn set_drop_row(&mut self, row: Option<usize>);
+
+    /// The row shown as a drop's folder.
+    #[cfg(test)]
+    fn drop_row(&self) -> Option<usize>;
+
     // --- Rename -----------------------------------------------------------
 
     /// Starts editing `row`'s name in place. A list that makes the edit box

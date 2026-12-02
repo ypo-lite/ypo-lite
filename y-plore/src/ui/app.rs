@@ -15,13 +15,15 @@
 //! | `jump.rs` | Quick jump (`Ctrl+P`) |
 //! | `git.rs` | Git: the look at the folder shown, `Ctrl+G`, the trust dialog |
 
-use std::sync::{Arc, Mutex};
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows::Win32::Graphics::Gdi::{
     BeginPaint, EndPaint, HDC, InvalidateRect, PAINTSTRUCT, RDW_ALLCHILDREN, RDW_ERASE, RDW_FRAME,
     RDW_INVALIDATE, RedrawWindow, ScreenToClient,
+};
+use windows::Win32::System::DataExchange::{
+    AddClipboardFormatListener, RemoveClipboardFormatListener,
 };
 use windows::Win32::System::Ole::IDropTarget;
 use windows::Win32::System::SystemServices::{
@@ -32,29 +34,29 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{GetKeyState, SetFocus, VK_SHIF
 use windows::Win32::UI::WindowsAndMessaging::{
     EN_CHANGE, EN_KILLFOCUS, EN_SETFOCUS, HTCLIENT, IDC_SIZEWE, IsChild, KillTimer, LoadCursorW,
     PostMessageW, SIZE_MAXIMIZED, SIZE_MINIMIZED, SetCursor, SetTimer, WA_INACTIVE, WM_ACTIVATE,
-    WM_APPCOMMAND, WM_CAPTURECHANGED, WM_CHAR, WM_COMMAND, WM_CONTEXTMENU, WM_COPYDATA, WM_CREATE,
-    WM_CTLCOLOREDIT, WM_DESTROY, WM_DEVICECHANGE, WM_DPICHANGED, WM_ENDSESSION, WM_EXITSIZEMOVE,
-    WM_KEYDOWN, WM_KILLFOCUS, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MBUTTONUP, WM_MOUSEMOVE,
-    WM_MOUSEWHEEL, WM_NOTIFY, WM_PAINT, WM_RBUTTONUP, WM_SETCURSOR, WM_SETFOCUS, WM_SETTINGCHANGE,
-    WM_SIZE, WM_SYSCOMMAND, WM_TIMER,
+    WM_APPCOMMAND, WM_CAPTURECHANGED, WM_CHAR, WM_CLIPBOARDUPDATE, WM_COMMAND, WM_CONTEXTMENU,
+    WM_COPYDATA, WM_CREATE, WM_CTLCOLOREDIT, WM_DESTROY, WM_DEVICECHANGE, WM_DPICHANGED,
+    WM_ENDSESSION, WM_EXITSIZEMOVE, WM_KEYDOWN, WM_KILLFOCUS, WM_LBUTTONDOWN, WM_LBUTTONUP,
+    WM_MBUTTONUP, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_NOTIFY, WM_PAINT, WM_RBUTTONUP, WM_SETCURSOR,
+    WM_SETFOCUS, WM_SETTINGCHANGE, WM_SIZE, WM_SYSCOMMAND, WM_TIMER,
 };
 use y_core::monitor::cursor_position;
 use y_core::window::{
     self, WindowHandler, client_size, hiword, loword, lparam_point, post_box, take_box,
 };
 use y_plore::dark::{AppMode, UxDark};
-use y_plore::dragdrop::{self, DragQuery, DropTarget, RoutedTarget};
-use y_plore::fileops::{FileOps, Job};
+use y_plore::dragdrop::{self, DragQuery, RoutedTarget};
+use y_plore::fileops::FileOps;
 use y_plore::lister::WM_LISTED;
 use y_plore::look::Look;
 use y_plore::menuhost::MenuResult;
 use y_plore::model::Tab;
 use y_plore::model::tabs::{self as tabs_model, TabSet};
 use y_plore::msgs::{
-    WM_CHANGED, WM_DRAGDONE, WM_DROPPED, WM_FAVOURITE_DONE, WM_FILEOP, WM_GIT_ANSWER,
-    WM_GIT_CHANGED, WM_GIT_CHOICES, WM_GIT_LOCATED, WM_GIT_LOOKED, WM_GIT_PANEL, WM_GIT_PROPOSAL,
-    WM_GIT_READING, WM_INSTANCE_OPEN, WM_MENU_DONE, WM_SHELF_DROP, WM_SHELF_TAB,
-    WM_SIDEBAR_COMMAND, WM_STRIP_DRAG, WM_STRIP_OPEN, WM_SWITCH_TAB, WM_TAB_COMMAND, WM_TAB_PICKED,
+    WM_CHANGED, WM_DRAGDONE, WM_FAVOURITE_DONE, WM_FILEOP, WM_GIT_ANSWER, WM_GIT_CHANGED,
+    WM_GIT_CHOICES, WM_GIT_LOCATED, WM_GIT_LOOKED, WM_GIT_PANEL, WM_GIT_PROPOSAL, WM_GIT_READING,
+    WM_INSTANCE_OPEN, WM_LIST_DRAG, WM_MENU_DONE, WM_SHELF_DROP, WM_SHELF_TAB, WM_SIDEBAR_COMMAND,
+    WM_STRIP_DRAG, WM_STRIP_OPEN, WM_SWITCH_TAB, WM_TAB_COMMAND, WM_TAB_PICKED,
 };
 use y_plore::settings::{Loaded, Settings};
 use y_plore::state::{Pane, WindowState, history};
@@ -105,6 +107,8 @@ const SWITCH_TIMER: usize = 6;
 const DRIVE_TIP_TIMER: usize = 7;
 /// The read of a repository its changes ask for.
 const GIT_TIMER: usize = 8;
+/// The clipboard was busy when it changed: it is read again (`clipmarks`).
+const CLIP_TIMER: usize = 9;
 const DRIVE_TIP_MS: u32 = 400;
 const SWITCH_MS: u32 = 500;
 /// `WM_DEVICECHANGE`'s volume arrival and removal (`DBT_*`).
@@ -173,9 +177,8 @@ pub struct App {
     dirty: Option<Instant>,
     /// The folder the watcher is set on.
     watched: String,
-    /// The list's drop target, and the folder it drops into.
+    /// The list's drop target (see `on_list_drag`).
     drop_target: Option<IDropTarget>,
-    drop_dest: Arc<Mutex<String>>,
     /// The drop target of the rest of the window: the strip (see
     /// `on_strip_drag`).
     strip_target: Option<IDropTarget>,
@@ -234,7 +237,6 @@ impl App {
             dirty: None,
             watched: String::new(),
             drop_target: None,
-            drop_dest: Arc::new(Mutex::new(String::new())),
             strip_target: None,
             switch_to: None,
             tip: None,
@@ -335,9 +337,6 @@ impl App {
     fn show_folder(&mut self, hwnd: HWND, changed: bool) {
         let Some(view) = &mut self.view else { return };
         view.show(self.tabs.active().location(), self.tabs.active().sort());
-        if let Ok(mut dest) = self.drop_dest.lock() {
-            *dest = self.tabs.active().location().to_string();
-        }
         // The same folder read again keeps its watcher.
         if self.watched != self.tabs.active().location()
             && let Some(watcher) = &mut self.watcher
@@ -726,7 +725,7 @@ impl WindowHandler for App {
                 self.watcher = Some(Watcher::new(hwnd, WM_CHANGED));
                 self.tip = TabTip::new(hwnd);
                 if let Some(view) = &self.view {
-                    let target = DropTarget::create(hwnd, WM_DROPPED, self.drop_dest.clone());
+                    let target = RoutedTarget::create(hwnd, WM_LIST_DRAG);
                     dragdrop::register(view.hwnd(), &target);
                     self.drop_target = Some(target);
                 }
@@ -734,6 +733,11 @@ impl WindowHandler for App {
                 let strip = RoutedTarget::create(hwnd, WM_STRIP_DRAG);
                 dragdrop::register(hwnd, &strip);
                 self.strip_target = Some(strip);
+                // Files cut or copied are marked in the list: told of each
+                // change of the clipboard, and read once now.
+                // SAFETY: our own window, taken off in WM_DESTROY.
+                let _ = unsafe { AddClipboardFormatListener(hwnd) };
+                self.on_clipboard(hwnd);
                 self.apply_theme(hwnd);
                 self.layout(hwnd);
                 // A tab come with what it showed (restored, moved to a new
@@ -1161,22 +1165,10 @@ impl WindowHandler for App {
                 }
                 Some(LRESULT(0))
             }
-            WM_DROPPED => {
-                // SAFETY: posted by our drop target for this message, taken once.
-                let request = unsafe { dragdrop::take(lparam) };
-                self.notice = None;
-                let job = if request.copy {
-                    Job::Copy {
-                        items: request.items,
-                        dest: request.dest,
-                    }
-                } else {
-                    Job::Move {
-                        items: request.items,
-                        dest: request.dest,
-                    }
-                };
-                self.submit(hwnd, job);
+            WM_LIST_DRAG => {
+                // SAFETY: sent by the list's RoutedTarget with a live DragQuery.
+                let query = unsafe { &mut *(lparam.0 as *mut DragQuery) };
+                self.on_list_drag(hwnd, query);
                 Some(LRESULT(0))
             }
             WM_DRAGDONE => {
@@ -1198,6 +1190,16 @@ impl WindowHandler for App {
                 }
                 // SAFETY: our own window and timer.
                 let _ = unsafe { SetTimer(Some(hwnd), WATCH_TIMER, 250, None) };
+                Some(LRESULT(0))
+            }
+            WM_CLIPBOARDUPDATE => {
+                self.on_clipboard(hwnd);
+                Some(LRESULT(0))
+            }
+            WM_TIMER if wparam.0 == CLIP_TIMER => {
+                // SAFETY: our own window and timer.
+                let _ = unsafe { KillTimer(Some(hwnd), CLIP_TIMER) };
+                self.on_clipboard(hwnd);
                 Some(LRESULT(0))
             }
             WM_TIMER if wparam.0 == WATCH_TIMER => {
@@ -1421,6 +1423,8 @@ impl WindowHandler for App {
                     dragdrop::revoke(view.hwnd());
                 }
                 dragdrop::revoke(hwnd);
+                // SAFETY: our own window, put on in WM_CREATE.
+                let _ = unsafe { RemoveClipboardFormatListener(hwnd) };
                 // A tab still held (the window closed under it) lets go.
                 self.frame.cancel_drag(hwnd);
                 // The process ends with its last window.

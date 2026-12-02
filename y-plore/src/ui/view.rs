@@ -66,6 +66,8 @@ pub enum Event {
     ToggleHidden,
     /// Esc in the list while a filter is on: the filter goes.
     ClearFilter,
+    /// Esc in the list with no filter: a cut is cancelled (own list plan, N1).
+    CancelCut,
     /// F9: trim the working set (what `--stats` uses to see what the process
     /// really needs).
     Trim,
@@ -238,6 +240,12 @@ impl View {
 
     pub fn hwnd(&self) -> HWND {
         self.list.hwnd()
+    }
+
+    /// Paints the rows again (what they show changed elsewhere: the marks of
+    /// the clipboard).
+    pub fn repaint(&self) {
+        self.list.repaint();
     }
 
     pub fn place(&self, x: i32, y: i32, width: i32, height: i32) {
@@ -973,6 +981,25 @@ impl View {
         self.model.borrow().path_of_row(row)
     }
 
+    /// The folder row under a screen point, and its path: where files dropped
+    /// there would go. `None` over a file, a deleted row or no row: those
+    /// drops go into the folder shown.
+    pub fn folder_at(&self, screen: POINT) -> Option<(usize, String)> {
+        let row = self.row_at(screen)?;
+        let (path, is_dir) = self.path_of_row(row)?;
+        is_dir.then_some((row, path))
+    }
+
+    /// Shows `row` as the folder a drop would go into (`None`: no row).
+    pub fn set_drop_row(&mut self, row: Option<usize>) {
+        self.list.set_drop_row(row);
+    }
+
+    #[cfg(test)]
+    pub fn drop_row(&self) -> Option<usize> {
+        self.list.drop_row()
+    }
+
     /// How many rows are selected, and their size when there are not too many
     /// to add up.
     fn selection(&self) -> (usize, Option<u64>) {
@@ -1126,6 +1153,7 @@ impl View {
             k if k == VK_F9.0 => Some(Event::Trim),
             k if ctrl && k == u16::from(b'H') => Some(Event::ToggleHidden),
             k if k == VK_ESCAPE.0 && !self.filter.is_empty() => Some(Event::ClearFilter),
+            k if k == VK_ESCAPE.0 => Some(Event::CancelCut),
             _ => None,
         }
     }

@@ -72,7 +72,8 @@ pub fn apply_process_wide(loaded: &mut Loaded) {
         crate::ui::filecache::clear();
     }
     let git_style = crate::ui::gitstyle::set(&loaded.settings.git.style);
-    if catalog || style || folder_style || git_style {
+    let marks = crate::ui::clipmarks::set_style(&loaded.settings.marks);
+    if catalog || style || folder_style || git_style || marks {
         crate::ui::toplevel::looks_changed();
     }
     let warnings = set_favourite_keys(&loaded.settings.favourites);

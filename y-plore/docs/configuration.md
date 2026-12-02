@@ -1,6 +1,6 @@
 # y-plore — configuration reference
 
-> **This reference covers `<git>` only, for now.** The other elements of
+> **This reference covers `<git>` and `<marks>` only, for now.** The other elements of
 > `y-plore.xml` are described by the comments of
 > [`rsc/y-plore.xml`](../rsc/y-plore.xml).
 
@@ -107,6 +107,58 @@ One shape, and colour alone:
 ```xml
 <git enabled="yes" shape="dot" folders="no" status-text="symbols"/>
 ```
+
+## `<marks>` — files cut or copied
+
+While the clipboard holds files cut (`Ctrl+X`) or copied (`Ctrl+C`), the file
+list marks them, wherever they were put there (Explorer too). `Esc` in the list
+cancels a cut (with a filter on, the first `Esc` clears the filter). By default
+a bar at the row's left edge, before the icon: **dashed for a cut, whole for a
+copy**. Explorer fades a cut file's icon instead, which looks like a hidden
+file: that is `style="explorer"`.
+
+One `<mark>` for each kind:
+
+```xml
+<marks>
+  <mark kind="cut" style="tint" bar="dashed"/>
+  <mark kind="copy" style="text" text-color="blue"/>
+</marks>
+```
+
+| Attribute | Values | Default | What it does |
+| --- | --- | --- | --- |
+| `kind` | `cut`, `copy` | | Required: with another value the `<mark>` is ignored |
+| `style` | `bar`, `tint`, `text`, `explorer`, `none` | `bar` | A ready-made look, that the attributes below change, wherever they are written |
+| `bar` | `solid`, `dashed`, `dotted`, `none` | `dashed` for a cut, `solid` for a copy | The bar at the left edge |
+| `color` | `accent`, a name of `<colors>` | `accent` | The bar's colour. `accent` is the tabs' accent colour |
+| `background` | `accent`, a name of `<colors>`, `none` | `none` | A see-through fill over the row |
+| `opacity` | 5 to 60 | `20` | The fill's opacity, in % |
+| `text-color` | `accent`, a name of `<colors>`, `none` | `none` | The name's colour; it wins over git's |
+| `icon` | `normal`, `faded`, `own` | `normal` | The icon faded as Windows fades a cut file, or y-plore's own fading |
+
+The ready-made styles:
+
+| `style` | A cut | A copy |
+| --- | --- | --- |
+| `bar` | a dashed bar | a whole bar |
+| `tint` | a fill in the accent colour | the same |
+| `text` | the name in the accent colour | the same |
+| `explorer` | the icon faded | nothing |
+| `none` | nothing | nothing |
+
+The parts add up: a fill, a bar, the name's colour and a faded icon together.
+
+```xml
+<marks>
+  <mark kind="cut" style="explorer" bar="dotted" color="orange"/>
+  <mark kind="copy" style="none"/>
+</marks>
+```
+
+A colour name that `<colors>` does not have is reported, and the accent is used.
+With high contrast the system's colours are used: the bar and the fill take
+the selection's colour, the name keeps its own.
 
 ## `<folder>` — where git may run
 

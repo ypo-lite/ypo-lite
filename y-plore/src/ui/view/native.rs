@@ -9,15 +9,16 @@ use windows::Win32::Graphics::Gdi::{HFONT, InvalidateRect, SelectObject, SetText
 use windows::Win32::UI::Controls::{
     CDDS_ITEMPOSTPAINT, CDDS_ITEMPREPAINT, CDDS_PREPAINT, CDDS_SUBITEM, CDRF_DODEFAULT,
     CDRF_NEWFONT, CDRF_NOTIFYITEMDRAW, CDRF_NOTIFYPOSTPAINT, CDRF_NOTIFYSUBITEMDRAW,
-    LIST_VIEW_ITEM_STATE_FLAGS, LVHITTESTINFO, LVIF_STATE, LVIR_BOUNDS, LVIR_LABEL, LVIS_FOCUSED,
-    LVIS_SELECTED, LVITEMW, LVM_CANCELEDITLABEL, LVM_EDITLABELW, LVM_ENSUREVISIBLE,
-    LVM_GETCOUNTPERPAGE, LVM_GETEDITCONTROL, LVM_GETHEADER, LVM_GETITEMRECT, LVM_GETNEXTITEM,
-    LVM_GETSELECTEDCOUNT, LVM_GETSELECTIONMARK, LVM_GETSUBITEMRECT, LVM_GETTOOLTIPS,
-    LVM_GETTOPINDEX, LVM_HITTEST, LVM_REDRAWITEMS, LVM_SETBKCOLOR, LVM_SETITEMSTATE,
-    LVM_SETSELECTIONMARK, LVM_SETTEXTBKCOLOR, LVM_SETTEXTCOLOR, LVN_BEGINDRAG, LVN_BEGINLABELEDITW,
-    LVN_COLUMNCLICK, LVN_ENDLABELEDITW, LVN_GETDISPINFOW, LVN_GETINFOTIPW, LVN_ITEMACTIVATE,
-    LVN_ITEMCHANGED, LVN_KEYDOWN, LVN_ODFINDITEMW, LVN_ODSTATECHANGED, LVNI_FOCUSED, LVNI_SELECTED,
-    NM_CUSTOMDRAW, NMCUSTOMDRAW, NMHDR, NMITEMACTIVATE, NMLISTVIEW, NMLVCUSTOMDRAW, NMLVDISPINFOW,
+    LIST_VIEW_ITEM_STATE_FLAGS, LVHITTESTINFO, LVIF_STATE, LVIR_BOUNDS, LVIR_LABEL, LVIS_CUT,
+    LVIS_DROPHILITED, LVIS_FOCUSED, LVIS_OVERLAYMASK, LVIS_SELECTED, LVITEMW, LVM_CANCELEDITLABEL,
+    LVM_EDITLABELW, LVM_ENSUREVISIBLE, LVM_GETCOUNTPERPAGE, LVM_GETEDITCONTROL, LVM_GETHEADER,
+    LVM_GETITEMRECT, LVM_GETNEXTITEM, LVM_GETSELECTEDCOUNT, LVM_GETSELECTIONMARK,
+    LVM_GETSUBITEMRECT, LVM_GETTOOLTIPS, LVM_GETTOPINDEX, LVM_HITTEST, LVM_REDRAWITEMS,
+    LVM_SETBKCOLOR, LVM_SETCALLBACKMASK, LVM_SETITEMSTATE, LVM_SETSELECTIONMARK,
+    LVM_SETTEXTBKCOLOR, LVM_SETTEXTCOLOR, LVN_BEGINDRAG, LVN_BEGINLABELEDITW, LVN_COLUMNCLICK,
+    LVN_ENDLABELEDITW, LVN_GETDISPINFOW, LVN_GETINFOTIPW, LVN_ITEMACTIVATE, LVN_ITEMCHANGED,
+    LVN_KEYDOWN, LVN_ODFINDITEMW, LVN_ODSTATECHANGED, LVNI_FOCUSED, LVNI_SELECTED, NM_CUSTOMDRAW,
+    NMCUSTOMDRAW, NMHDR, NMITEMACTIVATE, NMLISTVIEW, NMLVCUSTOMDRAW, NMLVDISPINFOW,
     NMLVGETINFOTIPW, NMLVKEYDOWN, SetWindowTheme,
 };
 use windows::Win32::UI::Shell::{DefSubclassProc, SetWindowSubclass};
@@ -48,6 +49,10 @@ const WORDS_WIDTH: i32 = 150;
 pub struct NativeList {
     list: FileList,
     rows: SharedRows,
+    /// The row shown as a drop's folder: a virtual list keeps no state but
+    /// the selection and the focus, so it asks for this one (`LVIS_DROPHILITED`
+    /// in the callback mask).
+    drop: Option<usize>,
 }
 
 fn column_of(key: SortKey) -> i32 {
@@ -165,10 +170,17 @@ impl NativeList {
         list.remove_edge();
         list.enable_label_edit();
         list.ask_for_overlays();
+        // And for the drop's highlight, besides the overlay and the fade.
+        let mask = LVIS_OVERLAYMASK.0 | LVIS_CUT.0 | LVIS_DROPHILITED.0;
+        list.send(LVM_SETCALLBACKMASK, mask as usize, 0);
         // SAFETY: our own child window and a procedure that outlives it.
         let _ = unsafe { SetWindowSubclass(list.hwnd, Some(list_subclass), 1, 0) };
         list.set_font(font);
-        Ok(Self { list, rows })
+        Ok(Self {
+            list,
+            rows,
+            drop: None,
+        })
     }
 
     /// Sets the state of `row`, or of every row with `None`.
@@ -194,6 +206,14 @@ impl NativeList {
         // Always answered, "none" included: a row may have just lost its
         // badge.
         FileList::on_dispinfo_overlay(lparam, listing, |index, entry| rows.badge(index, entry));
+        // SAFETY: the control sends a valid NMLVDISPINFOW for this code.
+        let item = unsafe { &mut (*(lparam.0 as *mut NMLVDISPINFOW)).item };
+        if item.mask.contains(LVIF_STATE) {
+            item.stateMask.0 |= LVIS_DROPHILITED.0;
+            if usize::try_from(item.iItem).ok() == self.drop {
+                item.state.0 |= LVIS_DROPHILITED.0;
+            }
+        }
         let window = self.list.hwnd;
         self.list.on_dispinfo(lparam, listing, |row, index, entry| {
             rows.image(window, row, index, entry)
@@ -549,5 +569,20 @@ impl ListControl for NativeList {
 
     fn cancel_edit(&mut self) {
         self.list.send(LVM_CANCELEDITLABEL, 0, 0);
+    }
+
+    fn set_drop_row(&mut self, row: Option<usize>) {
+        let before = std::mem::replace(&mut self.drop, row);
+        if before == row {
+            return;
+        }
+        for row in [before, row].into_iter().flatten() {
+            self.list.send(LVM_REDRAWITEMS, row, row as isize);
+        }
+    }
+
+    #[cfg(test)]
+    fn drop_row(&self) -> Option<usize> {
+        self.drop
     }
 }

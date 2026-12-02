@@ -3,8 +3,9 @@
 Status: **all steps built; ours is y-plore's list** (step 9, 2026-12-02). The
 gate was passed on the user's word after daily use ("the feeling is good",
 memory nearly identical); the checklist's lines not run stay to do as live
-checks. Today's list: `y-plore --legacy-list`. Next: the drop onto a folder
-row, then N1 and N2 below.
+checks. Today's list: `y-plore --legacy-list`. The drop onto a folder row is
+built (2026-12-02, roadmap, phase 5), its check pending. N1 (the mark on files
+cut or copied) built 2026-12-02, its check pending. Next: N2 below.
 
 ## In short
 
@@ -643,6 +644,72 @@ icon, which looks like a hidden file (and like our git deleted rows with
 **Tests:** the mark by path across a refresh and a sort; cleared by a clipboard
 change, by the paste of a cut, by `Esc`; a copy's mark kept after its paste; the
 screen reader's state.
+
+**Built (2026-12-02).** `ui/clipmarks.rs`, the painter, the screen reader, the app.
+
+* **The marks** (`clipmarks`): the clipboard's files by folder, lowered, kept for
+  the process (every window is on one thread). Read **once per change** of the
+  clipboard (its sequence number): each window listens
+  (`AddClipboardFormatListener`, `WM_CLIPBOARDUPDATE`), the first reads, the
+  others find it read and repaint. Read at the start too, so files cut in
+  Explorer before are marked. A clipboard held open by another program is read
+  again 100 ms later (`CLIP_TIMER`), so a mark is not lost. A lookup per row
+  painted, no allocation (one reused buffer); nothing when nothing is marked.
+* **The bar** (`paint.rs`, `clip_mark`): 2 px at 100 %, before the picture,
+  whole for a copy, dashed for a cut; the accent colour of the tabs (light and
+  dark), the system's highlight in high contrast, the selection's text colour
+  on a selected row there. The picture is not faded. Never on a deleted row.
+* **It goes** when the clipboard changes (anything copied anywhere), after a
+  cut is pasted here (the clipboard is emptied, as before), and with **`Esc`**
+  in the list when no filter is on (with a filter, `Esc` clears it first): the
+  clipboard is emptied only if it still holds the cut shown, and the status
+  line says "Cut cancelled: nothing will move". A copy's mark stays after its
+  paste, as the clipboard still holds it.
+* **Screen readers:** the row's item status is "Cut" or "Copied". *Not done:* no
+  event is raised when the marks change; the status is read when the row is
+  reached.
+* The status line already said "N items on the clipboard to move / to copy".
+* **Our list only**; `--legacy-list` shows no mark (`Esc` still cancels).
+* **Tests:** the marks by folder and name, case ignored, a drive's root, UNC, no
+  clipboard (`clipmarks`); the bar painted only at the left edge of the marked
+  row, dashed for a cut, gone with the clipboard; the screen reader's status;
+  `Esc` clears the filter first, then asks to cancel. Left to the live check: the
+  marks across windows and tabs, after a refresh and a sort, a cut in Explorer,
+  `Esc`, a paste of a cut, high contrast, Narrator.
+
+### N1b — how the marks look, in the settings
+
+Asked by the user (2026-12-02): other looks than the bar (a see-through fill, a
+colour for the name…). Decided: **`<marks>`** (the name leaves room for other
+marks later), one `<mark kind="cut|copy">` each, **ready-made styles** that the
+attributes then change; no other font for now (italic or bold names: an idea
+for later).
+
+**Built (2026-12-02).**
+
+* **Settings** (`settings/marks.rs`): `style` = `bar` (the default: dashed for
+  a cut, whole for a copy), `tint`, `text`, `explorer` (a cut's icon faded,
+  nothing for a copy), `none`; then `bar` (`solid`, `dashed`, `dotted`,
+  `none`), `color`, `background`, `opacity` (5 to 60 %), `text-color`, `icon`
+  (`normal`, `faded`, `own`). Colours: `accent` or a name of `<colors>`; a name
+  the catalog has not is reported and drawn in the accent. The style is taken
+  first wherever it is written. Severity split as usual: a `<mark>` without a
+  right `kind` is ignored, a wrong attribute warns and keeps its default.
+* **Kept for the process** (`clipmarks::style`, `set_style`, from the settings
+  watcher): a change repaints the lists at once.
+* **Drawn** (`paint.rs`, `MarkLook`): the colours are found **once per paint**,
+  not per row. The parts add up: the fill over the row (after the selection's
+  highlight, so a selected row still looks selected), the bar, the name's
+  colour (it wins over git's), the icon faded. High contrast: the system's
+  highlight for the bar and the fill, the name keeps its colour.
+* **Documented:** `configuration.md` (`<marks>`), and `rsc/y-plore.xml`, which
+  writes both marks at their default.
+* **Tests:** the defaults, a style changed by the attributes in any order, the
+  ready-made styles, what is wrong (`settings/marks.rs`); painted: the fill across
+  the row only, the name only, the icon only, nothing, and a copy keeping its own
+  mark. The docs' examples load without a warning (the test of the examples now
+  asks `enabled` of `<git>` examples only); the shipped file is still the
+  defaults.
 
 ### N2 — a menu on the header
 

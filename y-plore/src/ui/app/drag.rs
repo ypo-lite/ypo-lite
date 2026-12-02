@@ -1,6 +1,6 @@
-//! Drag and drop on the window outside the list: files held over the strip and
-//! its tabs, a tab dragged out to another window or to a new one, drops on the
-//! shelf.
+//! Drag and drop on the window: files held over the list (into a folder row or
+//! the folder shown), over the strip and its tabs, a tab dragged out to another
+//! window or to a new one, drops on the shelf.
 
 use windows::Win32::Foundation::{HWND, LPARAM, POINT, WPARAM};
 use windows::Win32::Graphics::Gdi::ScreenToClient;
@@ -36,7 +36,53 @@ fn classify(items: Vec<String>) -> Vec<(String, bool)> {
         .collect()
 }
 
+/// The job of a drop whose answer was `effect`: a move or a copy.
+fn drop_job(effect: u32, items: Vec<String>, dest: String) -> Job {
+    if effect == DROPEFFECT_MOVE.0 {
+        Job::Move { items, dest }
+    } else {
+        Job::Copy { items, dest }
+    }
+}
+
 impl App {
+    /// Files dragged over the list (`WM_LIST_DRAG`): a folder row under the
+    /// pointer takes them, shown highlighted while they are held there;
+    /// anywhere else in the list (a file, a deleted row, the empty part) they
+    /// go into the folder shown. Copy or move by the usual rules
+    /// ([`dragdrop::choose_effect`]): a folder dropped onto itself or one of
+    /// its own subfolders is refused, and so is a move into the folder the
+    /// files are already in.
+    pub(super) fn on_list_drag(&mut self, hwnd: HWND, query: &mut DragQuery) {
+        let Some(view) = &mut self.view else { return };
+        let leaving = query.phase == DragPhase::Leave || query.sources.is_empty();
+        let over = if leaving {
+            None
+        } else {
+            view.folder_at(POINT {
+                x: query.point.0,
+                y: query.point.1,
+            })
+        };
+        let (row, dest) = match over {
+            Some((row, folder)) => (Some(row), folder),
+            None => (None, self.tabs.active().location().to_string()),
+        };
+        query.effect = if leaving {
+            DROPEFFECT_NONE.0
+        } else {
+            dragdrop::choose_effect(query.sources, &dest, query.keys, query.allowed)
+        };
+        let dropping = query.phase == DragPhase::Drop;
+        let lit = row.filter(|_| !dropping && query.effect != DROPEFFECT_NONE.0);
+        view.set_drop_row(lit);
+        if dropping && query.effect != DROPEFFECT_NONE.0 {
+            self.notice = None;
+            let items = query.sources.to_vec();
+            self.submit(hwnd, drop_job(query.effect, items, dest));
+        }
+    }
+
     /// The top-left corner of a window whose first tab, grabbed `grab_dx`
     /// from its left edge, sits under the screen point `at`.
     fn window_origin_for(&self, at: (i32, i32), grab_dx: i32) -> (i32, i32) {
@@ -182,12 +228,7 @@ impl App {
                     match target {
                         DropOn::Place(dest) => {
                             self.notice = None;
-                            let job = if query.effect == DROPEFFECT_MOVE.0 {
-                                Job::Move { items, dest }
-                            } else {
-                                Job::Copy { items, dest }
-                            };
-                            self.submit(hwnd, job);
+                            self.submit(hwnd, drop_job(query.effect, items, dest));
                         }
                         DropOn::Shelf => self.shelve_dropped(hwnd, items),
                         DropOn::Nothing => {}
@@ -251,12 +292,7 @@ impl App {
         let items = query.sources.to_vec();
         if let Some(dest) = dest {
             self.notice = None;
-            let job = if query.effect == DROPEFFECT_MOVE.0 {
-                Job::Move { items, dest }
-            } else {
-                Job::Copy { items, dest }
-            };
-            self.submit(hwnd, job);
+            self.submit(hwnd, drop_job(query.effect, items, dest));
         } else if opens {
             self.sort_dropped(hwnd, query.point.0, items);
         }

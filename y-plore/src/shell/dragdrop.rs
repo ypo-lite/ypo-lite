@@ -4,19 +4,17 @@
 //! drop: call it through `y_core::window::defer`, not inside a handler); the
 //! shell animates it and the target does the copy or move.
 //!
-//! **In**: [`DropTarget`] is our own drop target for the list. It takes what
-//! carries files (`CF_HDROP`: Explorer, other apps, our own drags), says what
-//! would happen (move on the same volume, copy otherwise; Ctrl copies, Shift
-//! moves) and on the drop posts a [`DropRequest`] to the window, which hands
-//! the job to the file-operations thread. Nothing here touches the disk, so
-//! a slow share cannot freeze the window while a drag passes over it.
-//!
-//! **In, routed**: [`RoutedTarget`] asks its window what a drop at the
-//! pointer would do (the tab strip, where it depends on the part under it).
+//! **In**: [`RoutedTarget`] takes what carries files (`CF_HDROP`: Explorer,
+//! other apps, our own drags) and asks its window what a drop at the pointer
+//! would do, since that depends on what is under it: a folder row of the list
+//! or the folder shown, a tab, a place of the sidebar. [`choose_effect`] gives
+//! the rules (move on the same volume, copy otherwise; Ctrl copies, Shift
+//! moves; never into itself). The window hands the job to the file-operations
+//! thread. Nothing here touches the disk, so a slow share cannot freeze the
+//! window while a drag passes over it.
 
 use std::cell::RefCell;
 use std::ffi::c_void;
-use std::sync::{Arc, Mutex};
 
 use windows::Win32::Foundation::{HWND, LPARAM, POINTL, WPARAM};
 use windows::Win32::System::Com::{
@@ -34,25 +32,8 @@ use windows::Win32::UI::Shell::{
 use windows::Win32::UI::WindowsAndMessaging::SendMessageW;
 use windows::core::{PCWSTR, Ref, Result};
 use windows_core::implement;
-use y_core::window::{post_box, take_box};
 
 use crate::ui::wide;
-
-/// What a drop asks of the window: copy or move `items` into `dest`.
-pub struct DropRequest {
-    pub items: Vec<String>,
-    pub dest: String,
-    pub copy: bool,
-}
-
-/// Takes back the box posted in a message's `LPARAM`.
-///
-/// # Safety
-/// `lparam` must come from the message a [`DropTarget`] posted, taken once.
-pub unsafe fn take(lparam: LPARAM) -> Box<DropRequest> {
-    // SAFETY: by the contract above; posted with `post_box`.
-    unsafe { take_box(lparam) }
-}
 
 /// Whether two paths are on the same volume as far as their text says: the
 /// same drive letter, or the same `\\server\share`. A move inside a volume is
@@ -76,15 +57,33 @@ fn folder_of(path: &str) -> &str {
     path.rsplit_once('\\').map_or("", |(folder, _)| folder)
 }
 
+/// Whether `dest` is one of `sources` or inside one of them: a folder dropped
+/// onto itself or one of its own subfolders. By the text of the paths, case
+/// ignored (the UI thread does not touch the disk).
+pub fn into_itself(sources: &[String], dest: &str) -> bool {
+    let dest = dest.trim_end_matches('\\').to_lowercase();
+    sources.iter().any(|source| {
+        let source = source.trim_end_matches('\\').to_lowercase();
+        !source.is_empty()
+            && dest
+                .strip_prefix(&source)
+                .is_some_and(|rest| rest.is_empty() || rest.starts_with('\\'))
+    })
+}
+
 /// What a drop of `sources` onto `dest` would do, given the keys held and
 /// what the source allows (`DROPEFFECT_*` bits): Shift moves, Ctrl copies,
 /// otherwise a move on the same volume and a copy elsewhere. Moving into the
 /// folder the items are already in does nothing, so it is refused (copying
-/// there makes a copy, as in Explorer).
+/// there makes a copy, as in Explorer). A folder dropped onto itself or one
+/// of its own subfolders is refused either way ([`into_itself`]).
 pub fn choose_effect(sources: &[String], dest: &str, keys: u32, allowed: u32) -> u32 {
     let Some(first) = sources.first() else {
         return DROPEFFECT_NONE.0;
     };
+    if into_itself(sources, dest) {
+        return DROPEFFECT_NONE.0;
+    }
     let (copy, mv) = (DROPEFFECT_COPY.0, DROPEFFECT_MOVE.0);
     let wanted = if keys & MK_SHIFT.0 != 0 {
         mv
@@ -138,104 +137,6 @@ fn paths_of(data: &IDataObject) -> Vec<String> {
         }
         ReleaseStgMedium(&mut medium);
         paths
-    }
-}
-
-/// Our drop target. `dest` is the folder shown, kept current by the window.
-#[implement(IDropTarget)]
-pub struct DropTarget {
-    window: isize,
-    message: u32,
-    dest: Arc<Mutex<String>>,
-    /// What the drag in progress carries, read once at its start.
-    sources: RefCell<Vec<String>>,
-}
-
-impl DropTarget {
-    /// A target that posts its drops to `window` as `message` (a
-    /// `Box<DropRequest>` in `LPARAM`, see [`take`]).
-    pub fn create(window: HWND, message: u32, dest: Arc<Mutex<String>>) -> IDropTarget {
-        DropTarget {
-            window: window.0 as isize,
-            message,
-            dest,
-            sources: RefCell::new(Vec::new()),
-        }
-        .into()
-    }
-
-    fn dest(&self) -> String {
-        self.dest.lock().map(|d| d.clone()).unwrap_or_default()
-    }
-
-    fn answer(&self, keys: MODIFIERKEYS_FLAGS, effect: *mut DROPEFFECT) {
-        // SAFETY: OLE passes a valid pointer to the allowed effects.
-        unsafe {
-            let allowed = (*effect).0;
-            *effect = DROPEFFECT(choose_effect(
-                &self.sources.borrow(),
-                &self.dest(),
-                keys.0,
-                allowed,
-            ));
-        }
-    }
-}
-
-// The signatures are the COM interface's: OLE hands raw out-pointers to valid effects.
-#[allow(clippy::not_unsafe_ptr_arg_deref)]
-impl IDropTarget_Impl for DropTarget_Impl {
-    fn DragEnter(
-        &self,
-        data: Ref<'_, IDataObject>,
-        keys: MODIFIERKEYS_FLAGS,
-        _: &POINTL,
-        effect: *mut DROPEFFECT,
-    ) -> Result<()> {
-        *self.sources.borrow_mut() = data.as_ref().map(paths_of).unwrap_or_default();
-        self.answer(keys, effect);
-        Ok(())
-    }
-
-    fn DragOver(
-        &self,
-        keys: MODIFIERKEYS_FLAGS,
-        _: &POINTL,
-        effect: *mut DROPEFFECT,
-    ) -> Result<()> {
-        self.answer(keys, effect);
-        Ok(())
-    }
-
-    fn DragLeave(&self) -> Result<()> {
-        self.sources.borrow_mut().clear();
-        Ok(())
-    }
-
-    fn Drop(
-        &self,
-        data: Ref<'_, IDataObject>,
-        keys: MODIFIERKEYS_FLAGS,
-        _: &POINTL,
-        effect: *mut DROPEFFECT,
-    ) -> Result<()> {
-        let items = data.as_ref().map(paths_of).unwrap_or_default();
-        *self.sources.borrow_mut() = items.clone();
-        self.answer(keys, effect);
-        self.sources.borrow_mut().clear();
-        // SAFETY: OLE passes a valid pointer to the chosen effect.
-        let chosen = unsafe { (*effect).0 };
-        if chosen == DROPEFFECT_NONE.0 || items.is_empty() {
-            return Ok(());
-        }
-        let request = DropRequest {
-            items,
-            dest: self.dest(),
-            copy: chosen == DROPEFFECT_COPY.0,
-        };
-        // The window is gone: nothing to drop into.
-        let _ = post_box(HWND(self.window as _), self.message, WPARAM(0), request);
-        Ok(())
     }
 }
 
@@ -464,6 +365,25 @@ mod tests {
             choose_effect(&from, r"C:\a\", MK_CONTROL.0, ALL),
             DROPEFFECT_COPY.0
         );
+    }
+
+    #[test]
+    fn a_folder_is_never_dropped_onto_itself_or_inside_itself() {
+        let from = paths(&[r"C:\a\file.txt", r"C:\a\Folder"]);
+        for keys in [0, MK_CONTROL.0, MK_SHIFT.0] {
+            for dest in [r"C:\a\folder", r"C:\A\Folder\", r"C:\a\folder\sub\deeper"] {
+                assert_eq!(choose_effect(&from, dest, keys, ALL), DROPEFFECT_NONE.0);
+            }
+        }
+        // A name that only starts the same is another folder.
+        assert_eq!(
+            choose_effect(&from, r"C:\a\folder two", 0, ALL),
+            DROPEFFECT_MOVE.0
+        );
+        // A file's name is not a folder to be inside of.
+        assert!(!into_itself(&paths(&[r"C:\a\file.txt"]), r"C:\a\other"));
+        assert!(into_itself(&paths(&[r"C:\a\b"]), r"c:\A\B\c"));
+        assert!(!into_itself(&paths(&[r"C:\a\b"]), r"C:\a"));
     }
 
     #[test]
