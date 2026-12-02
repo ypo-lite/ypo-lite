@@ -27,6 +27,8 @@ use windows::Win32::Graphics::Gdi::InvalidateRect;
 use y_plore::dark::UxDark;
 use y_plore::listing::SortKey;
 
+pub use crate::ui::ownlist::Column;
+
 /// What a list tells the view.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Notice {
@@ -37,6 +39,12 @@ pub enum Notice {
     Key(u16),
     /// A click on a column's header.
     HeaderClicked(SortKey),
+    /// A right click on the header: `column` the one under the pointer (if
+    /// any), `at` where (screen).
+    HeaderMenu {
+        column: Option<Column>,
+        at: (i32, i32),
+    },
     SelectionChanged,
     /// The user started dragging the selection out.
     DragStarted,
@@ -163,4 +171,23 @@ pub trait ListControl {
 
     /// Ends an edit without renaming.
     fn cancel_edit(&mut self);
+
+    // --- Columns (the header's menu) --------------------------------------
+    // Today's list has none of these: it shows every column (`None`, nothing
+    // done).
+
+    /// The columns a user may hide that this list has now (git only when it
+    /// is there), and whether each is shown.
+    fn optional_columns(&self) -> Option<Vec<(Column, bool)>> {
+        None
+    }
+
+    /// Hides exactly `hidden` (never the name).
+    fn set_hidden_columns(&mut self, _hidden: &[Column]) {}
+
+    /// Sizes `column` to what the rows in view hold.
+    fn fit_column(&mut self, _column: Column) {}
+
+    /// The columns as at first: widths, order, none hidden.
+    fn reset_columns(&mut self) {}
 }

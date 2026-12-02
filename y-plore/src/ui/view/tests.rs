@@ -793,6 +793,56 @@ fn the_marks_look_as_the_settings_say() {
     clipmarks::set_for_test(&[], false);
 }
 
+/// The header's menu (N2): our list hides and shows its columns (never the
+/// name), fits one, and resets them; today's list offers none of it.
+#[test]
+fn the_columns_can_be_hidden_fitted_and_reset_on_our_list_only() {
+    use crate::ui::view::control::Column;
+    use windows::Win32::UI::Controls::{HDM_GETITEMCOUNT, WC_HEADERW};
+    use windows::Win32::UI::WindowsAndMessaging::FindWindowExW;
+    use windows::core::PCWSTR;
+    let native = Fixture::listed(Kind::Native, &["a"]);
+    assert_eq!(native.view.optional_columns(), None, "today's list");
+
+    let mut fixture = own_list_with(&[
+        "alpha",
+        "a much longer name than the column holds, longer still, and longer again",
+    ]);
+    let list = fixture.view.hwnd();
+    let all = [(Column::Modified, true), (Column::Size, true)];
+    assert_eq!(fixture.view.optional_columns(), Some(all.to_vec()));
+    // The header's items are the columns shown.
+    // SAFETY: our own windows; a message that takes nothing.
+    let header =
+        unsafe { FindWindowExW(Some(list), None, WC_HEADERW, PCWSTR::null()) }.expect("the header");
+    let items = || unsafe { SendMessageW(header, HDM_GETITEMCOUNT, None, None) }.0;
+    assert_eq!(items(), 3);
+
+    fixture
+        .view
+        .set_hidden_columns(&[Column::Size, Column::Name]);
+    assert_eq!(
+        fixture.view.optional_columns(),
+        Some(vec![(Column::Modified, true), (Column::Size, false)]),
+        "the name is never hidden"
+    );
+    assert_eq!(items(), 2, "the size column is gone");
+    // Its rows are still found where they were.
+    let (x, y) = middle_of(&fixture, 1);
+    assert_eq!(fixture.view.list.row_at(POINT { x, y }), Some(1));
+
+    // Fitted to the long name: the name column grows.
+    let before = fixture.view.list.name_rect(1).expect("a row");
+    fixture.view.fit_column(Column::Name);
+    let after = fixture.view.list.name_rect(1).expect("a row");
+    assert!(after.right > before.right, "{before:?} {after:?}");
+
+    fixture.view.reset_columns();
+    assert_eq!(fixture.view.optional_columns(), Some(all.to_vec()));
+    assert_eq!(items(), 3);
+    assert_eq!(fixture.view.list.name_rect(1), Some(before), "as at first");
+}
+
 #[test]
 fn esc_in_the_list_clears_the_filter_first_then_cancels_a_cut() {
     use windows::Win32::UI::Input::KeyboardAndMouse::VK_ESCAPE;

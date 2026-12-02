@@ -68,7 +68,8 @@ use crate::ui::listimages;
 use crate::ui::view::control::{ListControl, Notice};
 use crate::ui::view::rows::{SharedRows, colors};
 
-use columns::{Column, Columns};
+pub use columns::Column;
+use columns::Columns;
 use geometry::{Geometry, key_target};
 use gesture::{Gesture, between};
 use handler::Handler;
@@ -426,6 +427,21 @@ fn update_scroll(core: &Core) {
 }
 
 /// The header follows the window's width, and the scroll bar its height.
+/// Which columns are shown, or their order or widths, changed from outside the
+/// header: its items are made again, and the rows follow.
+fn columns_changed(core: &Core) {
+    let Some((header, columns, sort)) = with(core, |s| {
+        s.items = s.columns.shown().collect();
+        // The sideways scroll may now be past the end.
+        s.scroll_x = 0;
+        (s.header, s.columns, s.sort)
+    }) else {
+        return;
+    };
+    header::rebuild(header, &columns, sort);
+    layout(core);
+}
+
 fn layout(core: &Core) {
     update_scroll(core);
     place_header(core);
@@ -817,6 +833,35 @@ impl ListControl for OwnList {
     #[cfg(test)]
     fn drop_row(&self) -> Option<usize> {
         with(&self.core, |s| s.drop).flatten()
+    }
+
+    fn optional_columns(&self) -> Option<Vec<(Column, bool)>> {
+        with(&self.core, |s| {
+            Column::OPTIONAL
+                .into_iter()
+                .filter(|&column| column != Column::Git || s.columns.has_git())
+                .map(|column| (column, !s.columns.is_hidden(column)))
+                .collect()
+        })
+    }
+
+    fn set_hidden_columns(&mut self, hidden: &[Column]) {
+        let changed = with(&self.core, |s| s.columns.set_hidden(hidden));
+        if changed == Some(true) {
+            columns_changed(&self.core);
+        }
+    }
+
+    fn fit_column(&mut self, column: Column) {
+        let item = with(&self.core, |s| s.items.iter().position(|&c| c == column)).flatten();
+        if let Some(item) = item {
+            fit::to_content(&self.core, item);
+        }
+    }
+
+    fn reset_columns(&mut self) {
+        with(&self.core, |s| s.columns.reset(s.dpi));
+        columns_changed(&self.core);
     }
 
     fn edit_name(&mut self, row: usize) -> Option<HWND> {

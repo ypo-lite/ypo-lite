@@ -44,8 +44,8 @@ recent one.
 2. **Phase 4**: slices 14 (start page), 17 (configurable shortcuts), then 16
    (first version). Slice 19 (cleanup) whenever it suits.
 3. **The list of our own, after the takeover**: the drop onto a folder row and the
-   mark on cut or copied files (N1), both built 2026-12-02, live checks pending;
-   next the header's menu (N2) ([own-list-plan.md](design/own-list-plan.md), "Noted at the checks").
+   mark on cut or copied files (N1, N1b) and the header's menu (N2), all built
+   2026-12-02, live checks pending ([own-list-plan.md](design/own-list-plan.md), "Noted at the checks").
 
 ## Phase 4: sidebar and config
 
@@ -159,7 +159,7 @@ the git work above.
 | Filter: more glob syntax; globs in quick jump | Idea (to check) | Phase 4, slice 10 |
 | Own menu: tooltips on the icon buttons, customization | Designed | Phase 3, slice 5; main design, "Shell interop" |
 | Paste: select what was pasted | Not built when phase 3 was written | Phase 3, slice 3 |
-| A mark on files cut or copied (not the fade, which looks like a hidden file), and a menu on the list's header (columns shown, git show/hide, fit, reset) | **The mark (N1) and its settings `<marks>` (N1b) built 2026-12-02**, live check pending; the header's menu (N2) designed; our list only; columns kept once in the state file, never per folder; `Esc` cancels a cut | [own-list-plan.md](design/own-list-plan.md), "Noted at the checks" N1, N2 |
+| A mark on files cut or copied (not the fade, which looks like a hidden file), and a menu on the list's header (columns shown, git show/hide, fit, reset) | **The mark (N1), its settings `<marks>` (N1b) and the header's menu (N2) built 2026-12-02**, live checks pending; `Shift+F10` on the header not done; our list only; columns kept once in the state file, never per folder; `Esc` cancels a cut | [own-list-plan.md](design/own-list-plan.md), "Noted at the checks" N1, N2 |
 | Column view (spike S9) | Idea: spike results good (2026-11-29); wanted in a later phase | [display-modes.md](design/display-modes.md), "Column view" |
 | Listing crate shared with `y-term` | Idea (when `y-term` needs it) | Main design, "Relation to y-term" |
 

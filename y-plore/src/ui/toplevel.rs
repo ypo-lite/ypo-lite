@@ -59,6 +59,9 @@ struct Registry {
     /// and the looks the favourites have in `y-plore.xml`, which come first.
     looks: Looks,
     favourite_looks: Vec<(String, Look)>,
+    /// The columns of the file list the user hid (the header's menu), by
+    /// their word: one choice for every window.
+    hidden_columns: Vec<String>,
     writer: Option<Writer>,
     /// git shown or hidden by `Ctrl+G` and the menu, for as long as the
     /// program runs.
@@ -82,6 +85,7 @@ thread_local! {
             shelf: Vec::new(),
             looks: Looks { list: Vec::new() },
             favourite_looks: Vec::new(),
+            hidden_columns: Vec::new(),
             writer: None,
             git_choices: Choices::new(),
             keep_trees: false,
@@ -118,6 +122,7 @@ impl Registry {
             previous: self.previous.clone(),
             recent: self.recent.clone(),
             looks: self.looks.clone(),
+            hidden_columns: self.hidden_columns.clone(),
         };
         if !self.keep_trees {
             state.session.drop_trees();
@@ -135,6 +140,7 @@ pub fn begin_session(state: State, recent_keep: usize, writer: Writer) {
         r.closed = state.session.closed;
         r.shelf = state.session.shelf;
         r.looks = state.looks;
+        r.hidden_columns = state.hidden_columns;
         r.previous = state.previous;
         r.recent = state.recent;
         r.recent.truncate(recent_keep);
@@ -178,6 +184,27 @@ pub fn looks_changed() {
     for window in windows() {
         // SAFETY: posting to our own windows.
         let _ = unsafe { PostMessageW(Some(window), WM_LOOKS, WPARAM(0), LPARAM(0)) };
+    }
+}
+
+/// The columns of the file list the user hid, by their word (`size`).
+pub fn hidden_columns() -> Vec<String> {
+    REGISTRY.with_borrow(|r| r.hidden_columns.clone())
+}
+
+/// The user hid or showed a column (the header's menu): kept in the state
+/// file, and every window's list follows (`WM_LOOKS`).
+pub fn set_hidden_columns(hidden: Vec<String>) {
+    let changed = REGISTRY.with_borrow_mut(|r| {
+        let changed = r.hidden_columns != hidden;
+        if changed {
+            r.hidden_columns = hidden;
+            r.save();
+        }
+        changed
+    });
+    if changed {
+        looks_changed();
     }
 }
 

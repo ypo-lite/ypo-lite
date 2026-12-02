@@ -4,14 +4,15 @@
 //! column's item comes and goes with it.
 
 use windows::Win32::Foundation::{COLORREF, HWND, LPARAM, LRESULT, WPARAM};
-use windows::Win32::Graphics::Gdi::{HFONT, SetTextColor};
+use windows::Win32::Graphics::Gdi::{HFONT, ScreenToClient, SetTextColor};
 use windows::Win32::UI::Controls::{
     CDDS_ITEMPREPAINT, CDDS_PREPAINT, CDRF_DODEFAULT, CDRF_NOTIFYITEMDRAW, HDF_CENTER, HDF_LEFT,
-    HDF_RIGHT, HDF_SORTDOWN, HDF_SORTUP, HDF_STRING, HDI_FORMAT, HDI_ORDER, HDI_TEXT, HDI_WIDTH,
-    HDITEMW, HDM_DELETEITEM, HDM_GETITEMCOUNT, HDM_GETITEMW, HDM_INSERTITEMW, HDM_SETITEMW,
-    HDN_BEGINDRAG, HDN_DIVIDERDBLCLICKW, HDN_ENDDRAG, HDN_ITEMCHANGEDW, HDN_ITEMCLICKW,
-    HDS_BUTTONS, HDS_DRAGDROP, HDS_FULLDRAG, HDS_HORZ, HEADER_CONTROL_FORMAT_FLAGS, NM_CUSTOMDRAW,
-    NMCUSTOMDRAW, NMHDR, NMHEADERW, SetWindowTheme, WC_HEADERW,
+    HDF_RIGHT, HDF_SORTDOWN, HDF_SORTUP, HDF_STRING, HDHITTESTINFO, HDI_FORMAT, HDI_ORDER,
+    HDI_TEXT, HDI_WIDTH, HDITEMW, HDM_DELETEITEM, HDM_GETITEMCOUNT, HDM_GETITEMW, HDM_HITTEST,
+    HDM_INSERTITEMW, HDM_SETITEMW, HDN_BEGINDRAG, HDN_DIVIDERDBLCLICKW, HDN_ENDDRAG,
+    HDN_ITEMCHANGEDW, HDN_ITEMCLICKW, HDS_BUTTONS, HDS_DRAGDROP, HDS_FULLDRAG, HDS_HORZ,
+    HEADER_CONTROL_FORMAT_FLAGS, NM_CUSTOMDRAW, NM_RCLICK, NMCUSTOMDRAW, NMHDR, NMHEADERW,
+    SetWindowTheme, WC_HEADERW,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, SendMessageW, WINDOW_EX_STYLE, WINDOW_STYLE, WM_SETFONT, WM_THEMECHANGED,
@@ -221,6 +222,30 @@ pub fn on_notify(core: &Core, lparam: LPARAM) -> Option<LRESULT> {
             }
             // Stopped if it is a move that is not allowed.
             Some(LRESULT(isize::from(!moved)))
+        }
+        // Our own menu (the app's): which columns, git, fit, reset. Answered
+        // so that no WM_CONTEXTMENU follows.
+        NM_RCLICK => {
+            let at = y_core::monitor::cursor_position().unwrap_or_default();
+            let mut hit = HDHITTESTINFO {
+                pt: at,
+                ..Default::default()
+            };
+            // SAFETY: converts for our own header.
+            let _ = unsafe { ScreenToClient(header, &mut hit.pt) };
+            let item = send(header, HDM_HITTEST, 0, &mut hit as *mut _ as isize);
+            let column = usize::try_from(item)
+                .ok()
+                .and_then(|item| with(core, |s| s.items.get(item).copied()).flatten());
+            notify(
+                hwnd,
+                parent,
+                Notice::HeaderMenu {
+                    column,
+                    at: (at.x, at.y),
+                },
+            );
+            Some(LRESULT(1))
         }
         HDN_DIVIDERDBLCLICKW => {
             // SAFETY: this code carries an NMHEADERW.

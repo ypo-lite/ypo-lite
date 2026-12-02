@@ -9,19 +9,27 @@ use windows::Win32::UI::WindowsAndMessaging::{KillTimer, PostMessageW, SetTimer}
 use y_core::monitor::cursor_position;
 use y_core::window::{self, lparam_point, post_box};
 use y_plore::fileops::{self, FileOps, Job};
-use y_plore::menuhost::{self, SpawnArgs};
+use y_plore::menuhost::{self, MenuResult, SpawnArgs};
 use y_plore::msgs::{WM_DRAGDONE, WM_FILEOP, WM_MENU_DONE};
+use y_plore::popmenu::{self, Close, Controller, Outcome};
 use y_plore::{clipfiles, dragdrop};
 
 use crate::ui::clipmarks::{self, Refresh};
 use crate::ui::contextmenu::{self as menu, items as menu_items};
 use crate::ui::filecache;
+use crate::ui::gitstyle;
 use crate::ui::navbar::NavBar;
 use crate::ui::sidebar;
 use crate::ui::toplevel;
-use crate::ui::view::Event;
+use crate::ui::view::control::Column;
+use crate::ui::view::{Event, View};
 
 use super::{App, CLIP_TIMER, STATUS_TIMER, WATCH_TIMER, count};
+
+/// The header's menu needs nothing of the menu while it is open.
+struct Plain;
+
+impl Controller for Plain {}
 
 impl App {
     /// Hands a job to the file-operations thread (started on first use).
@@ -146,8 +154,104 @@ impl App {
         });
     }
 
+    /// A right click on the list's header: its own menu (own list plan, N2),
+    /// about `column` if one was under the pointer. Not for today's list,
+    /// which cannot hide a column. A modal loop: it starts once this handler
+    /// has returned, and its choice comes back as `WM_MENU_DONE`.
+    fn on_header_menu(&mut self, hwnd: HWND, column: Option<Column>, at: (i32, i32)) {
+        let Some(columns) = self.view.as_ref().and_then(View::optional_columns) else {
+            return;
+        };
+        self.header_column = column;
+        let style = gitstyle::current();
+        let has_git = columns.iter().any(|&(c, _)| c == Column::Git);
+        let git = menu::HeaderGit {
+            menu: self.git_menu(),
+            off: !self.settings.git.enabled,
+            words: has_git.then_some(style.words),
+        };
+        let items = menu::header_items(&columns, column, git);
+        let dark = self.frame.is_dark();
+        let window = hwnd.0 as isize;
+        window::defer(move || {
+            let hwnd = HWND(window as _);
+            let at = POINT { x: at.0, y: at.1 };
+            let result = match popmenu::track(hwnd, &items, at, dark, &mut Plain) {
+                Ok(Outcome {
+                    close: Close::Chose(id),
+                    ..
+                }) => MenuResult::Chose(id),
+                Ok(_) => MenuResult::Done,
+                Err(error) => MenuResult::Failed(format!("The menu failed: {}", error.message())),
+            };
+            let _ = post_box(hwnd, WM_MENU_DONE, WPARAM(0), result);
+        });
+    }
+
+    /// An entry of the header's menu; false if `id` is not one.
+    fn on_header_choice(&mut self, id: u32) -> bool {
+        if let Some(column) = menu::id_column(id) {
+            // The choice is the process's (the state file's): every window
+            // follows, here too, through `WM_LOOKS`.
+            let word = column.key().to_string();
+            let mut hidden = toplevel::hidden_columns();
+            if hidden.contains(&word) {
+                hidden.retain(|w| *w != word);
+            } else if column != Column::Name {
+                hidden.push(word);
+            }
+            toplevel::set_hidden_columns(hidden);
+            return true;
+        }
+        let Some(view) = &mut self.view else {
+            return false;
+        };
+        match id {
+            menu::ID_GIT_WORDS => {
+                // For this session: `y-plore.xml` read again gives its own.
+                let mut style = (*gitstyle::current()).clone();
+                style.words = !style.words;
+                if gitstyle::set(&style) {
+                    toplevel::looks_changed();
+                }
+            }
+            menu::ID_FIT => {
+                if let Some(column) = self.header_column {
+                    view.fit_column(column);
+                }
+            }
+            menu::ID_FIT_ALL => {
+                let shown = view.optional_columns().unwrap_or_default();
+                view.fit_column(Column::Name);
+                for (column, _) in shown.into_iter().filter(|&(_, shown)| shown) {
+                    view.fit_column(column);
+                }
+            }
+            menu::ID_RESET_COLUMNS => {
+                view.reset_columns();
+                toplevel::set_hidden_columns(Vec::new());
+            }
+            _ => return false,
+        }
+        true
+    }
+
+    /// The columns hidden in the state file, on this window's list.
+    pub(super) fn apply_hidden_columns(&mut self) {
+        let hidden: Vec<Column> = toplevel::hidden_columns()
+            .iter()
+            .filter_map(|word| Column::of_word(word))
+            .collect();
+        if let Some(view) = &mut self.view {
+            view.set_hidden_columns(&hidden);
+        }
+    }
+
     /// An entry of our menu was chosen: the same as the key that does it.
     pub(super) fn on_menu_choice(&mut self, hwnd: HWND, id: u32) {
+        if self.on_header_choice(id) {
+            return;
+        }
         let event = match id {
             menu::ID_CUT => Event::Copy { cut: true },
             menu::ID_COPY => Event::Copy { cut: false },
@@ -237,6 +341,7 @@ impl App {
             return;
         }
         match event {
+            Event::HeaderMenu { column, at } => self.on_header_menu(hwnd, column, at),
             Event::Open(row) => {
                 let Some((path, is_dir)) = self.view.as_ref().and_then(|v| v.path_of_row(row))
                 else {

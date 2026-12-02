@@ -8,6 +8,7 @@
 //! recent C:\Dev\ypo-lite
 //! recent D:\Photos
 //! look star<TAB>red<TAB>C:\Dev\ypo-lite
+//! hide-column size
 //! session
 //! ended 1795625400
 //! shelf C:\Dev\ypo-lite
@@ -39,6 +40,8 @@
 //!
 //! `recent` are the recent folders, the latest first (see `recent`); `look`
 //! a folder's own look (icon, colour, folder; see `look`), kept whatever the
+//! start; `hide-column` a column of the file list the user hid (`git`,
+//! `modified`, `size`; the header's menu), for every window, kept whatever the
 //! start;
 //! `session` is what is open; `closed` a window closed in it (to be
 //! reopened), the latest first; each `previous` an earlier session (to be
@@ -144,6 +147,9 @@ pub struct State {
     /// The folders given a look of their own that are not favourites (see
     /// [`crate::look`]); kept whatever the start, as the recent folders are.
     pub looks: Looks,
+    /// The columns of the file list the user hid, by their word (`size`): one
+    /// choice for every window, never per folder; kept whatever the start.
+    pub hidden_columns: Vec<String>,
 }
 
 impl Session {
@@ -218,6 +224,7 @@ pub fn at_start(state: State, restore: Restore, folder_given: bool) -> (Session,
         mut previous,
         recent,
         looks,
+        hidden_columns,
     } = state;
     let open = if folder_given {
         Session::default()
@@ -243,6 +250,7 @@ pub fn at_start(state: State, restore: Restore, folder_given: bool) -> (Session,
             previous,
             recent,
             looks,
+            hidden_columns,
         },
     )
 }
@@ -255,6 +263,9 @@ pub fn encode(state: &State) -> String {
     }
     for line in state.looks.lines() {
         out.push_str(&format!("look {line}\n"));
+    }
+    for column in &state.hidden_columns {
+        out.push_str(&format!("hide-column {column}\n"));
     }
     write_session(&mut out, "session", &state.session);
     for previous in &state.previous {
@@ -357,6 +368,10 @@ pub fn decode(text: &str) -> Result<State, String> {
             }
             "look" => {
                 state.looks.read_line(value);
+                continue;
+            }
+            "hide-column" if !value.is_empty() => {
+                state.hidden_columns.push(value.to_string());
                 continue;
             }
             "session" => {
@@ -560,6 +575,7 @@ mod tests {
                     (r"D:\".into(), Look::parse(None, Some("pink"))),
                 ],
             },
+            hidden_columns: vec!["git".into(), "size".into()],
         }
     }
 

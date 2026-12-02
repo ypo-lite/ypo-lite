@@ -82,6 +82,7 @@ use crate::ui::statusbar::StatusBar;
 use crate::ui::tabmenu::{Picked, TabCommand};
 use crate::ui::tabtip::TabTip;
 use crate::ui::toplevel;
+use crate::ui::view::control::Column;
 use crate::ui::view::{View, WM_LIST_MIDDLE};
 
 mod drag;
@@ -184,6 +185,8 @@ pub struct App {
     strip_target: Option<IDropTarget>,
     /// The tab (its id) that files are held over, to switch to.
     switch_to: Option<u64>,
+    /// The column the header's menu was opened on (for "Size … to fit").
+    header_column: Option<Column>,
     /// The tooltip of the tabs.
     tip: Option<TabTip>,
     ux: UxDark,
@@ -239,6 +242,7 @@ impl App {
             drop_target: None,
             strip_target: None,
             switch_to: None,
+            header_column: None,
             tip: None,
             ux: UxDark::load(),
             applied_dark: None,
@@ -706,6 +710,8 @@ impl WindowHandler for App {
                     Ok(view) => self.view = Some(view),
                     Err(_) => return Some(LRESULT(-1)),
                 }
+                // The columns the user hid, the same in every window.
+                self.apply_hidden_columns();
                 match NavBar::new(hwnd, dpi, self.frame.palette()) {
                     Ok(mut navbar) => {
                         if let Some(view) = &self.view {
@@ -906,6 +912,8 @@ impl WindowHandler for App {
                 if let Some(view) = &mut self.view {
                     view.looks_changed();
                 }
+                // Or a column was hidden or shown, in this window or another.
+                self.apply_hidden_columns();
                 // The labels may be the same and their drawing not (the
                 // catalog changed, a file's icon arrived).
                 // SAFETY: our own window.

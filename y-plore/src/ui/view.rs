@@ -47,7 +47,7 @@ use crate::ui::rename;
 use crate::ui::toplevel;
 
 use crate::ui::ownlist::OwnList;
-use control::{ListControl, Notice};
+use control::{Column, ListControl, Notice};
 use native::NativeList;
 use rows::{Rows, SharedRows, colors, rgba};
 
@@ -73,6 +73,12 @@ pub enum Event {
     Trim,
     /// A click on a column header.
     Sort(SortKey),
+    /// A right click on the header: its menu, about `column` (the one under
+    /// the pointer, if any), at `at` (screen).
+    HeaderMenu {
+        column: Option<Column>,
+        at: (i32, i32),
+    },
     /// The selection changed (the status line shows it).
     Selection,
     /// F2: rename the focused item in place.
@@ -990,6 +996,25 @@ impl View {
         is_dir.then_some((row, path))
     }
 
+    /// The columns a user may hide that the list has now, and whether each is
+    /// shown; `None` for a list that cannot hide them (today's).
+    pub fn optional_columns(&self) -> Option<Vec<(Column, bool)>> {
+        self.list.optional_columns()
+    }
+
+    /// Hides exactly `hidden` (never the name).
+    pub fn set_hidden_columns(&mut self, hidden: &[Column]) {
+        self.list.set_hidden_columns(hidden);
+    }
+
+    pub fn fit_column(&mut self, column: Column) {
+        self.list.fit_column(column);
+    }
+
+    pub fn reset_columns(&mut self) {
+        self.list.reset_columns();
+    }
+
     /// Shows `row` as the folder a drop would go into (`None`: no row).
     pub fn set_drop_row(&mut self, row: Option<usize>) {
         self.list.set_drop_row(row);
@@ -1128,6 +1153,7 @@ impl View {
             Notice::Activated(row) => (!held(VK_CONTROL.0)).then_some(Event::Open(row)),
             Notice::Key(key) => self.on_key(key, held(VK_CONTROL.0), held(VK_SHIFT.0)),
             Notice::HeaderClicked(key) => Some(Event::Sort(key)),
+            Notice::HeaderMenu { column, at } => Some(Event::HeaderMenu { column, at }),
             Notice::SelectionChanged => Some(Event::Selection),
             Notice::DragStarted => Some(Event::Drag),
             Notice::EditStarted { row, edit } => {

@@ -5,6 +5,10 @@
 //! the name, as today's list shows it), then Modified and Size. A column is
 //! known by its kind, not by a number: the git column comes and goes, and the
 //! numbers of the others would move with it.
+//!
+//! The user may hide a column (the header's menu, own list plan N2), **never
+//! the name**. A hidden column keeps its width and its place in the order, for
+//! when it is shown again.
 
 use y_plore::listing::SortKey;
 use y_plore::ui::scale;
@@ -62,6 +66,25 @@ impl Column {
     fn slot(self) -> usize {
         self as usize
     }
+
+    /// The columns a user may hide, in their first order.
+    pub const OPTIONAL: [Column; 3] = [Column::Git, Column::Modified, Column::Size];
+
+    /// Its word in the state file.
+    pub fn key(self) -> &'static str {
+        match self {
+            Column::Name => "name",
+            Column::Git => "git",
+            Column::Modified => "modified",
+            Column::Size => "size",
+        }
+    }
+
+    pub fn of_word(word: &str) -> Option<Column> {
+        [Column::Name, Column::Git, Column::Modified, Column::Size]
+            .into_iter()
+            .find(|column| column.key() == word)
+    }
 }
 
 /// The widths, in pixels, and whether the git column is there (`Some(words)`).
@@ -71,6 +94,8 @@ pub struct Columns {
     git: Option<bool>,
     /// The order they are shown in (git, if it is not there, is skipped).
     order: [Column; 4],
+    /// Hidden by the user, by slot; never the name.
+    hidden: [bool; 4],
 }
 
 impl Columns {
@@ -86,14 +111,37 @@ impl Columns {
             ],
             git,
             order: [Column::Name, Column::Git, Column::Modified, Column::Size],
+            hidden: [false; 4],
         }
     }
 
     /// The columns shown, in the order they are shown.
     pub fn shown(&self) -> impl Iterator<Item = Column> + '_ {
-        self.order
-            .into_iter()
-            .filter(|&column| column != Column::Git || self.git.is_some())
+        self.order.into_iter().filter(|&column| {
+            (column != Column::Git || self.git.is_some()) && !self.hidden[column.slot()]
+        })
+    }
+
+    pub fn is_hidden(&self, column: Column) -> bool {
+        self.hidden[column.slot()]
+    }
+
+    /// Hides exactly the columns of `hidden` (the name is never hidden).
+    /// Whether that changed anything.
+    pub fn set_hidden(&mut self, hidden: &[Column]) -> bool {
+        let mut new = [false; 4];
+        for &column in hidden.iter().filter(|&&c| c != Column::Name) {
+            new[column.slot()] = true;
+        }
+        let changed = new != self.hidden;
+        self.hidden = new;
+        changed
+    }
+
+    /// The columns as at first at `dpi`: widths, order, none hidden. Git stays
+    /// as it is.
+    pub fn reset(&mut self, dpi: u32) {
+        *self = Columns::new(dpi, self.git);
     }
 
     /// A new DPI: every width follows it, the user's own widths included.
@@ -134,19 +182,23 @@ impl Columns {
 
     /// The user moved the column shown at `from` to `to` (places among those
     /// shown). **The name stays first**: false, and nothing moves, if that is
-    /// what was asked, or a place that is not there.
+    /// what was asked, or a place that is not there. The columns not shown
+    /// keep their places among the others (git comes back after the name
+    /// anyway, [`set_git`](Self::set_git)).
     pub fn move_shown(&mut self, from: usize, to: usize) -> bool {
-        let mut shown: Vec<Column> = self.shown().collect();
+        let shown: Vec<Column> = self.shown().collect();
         if from == 0 || to == 0 || from >= shown.len() || to >= shown.len() {
             return false;
         }
-        let column = shown.remove(from);
-        shown.insert(to, column);
-        if !self.has_git() {
-            // Where git comes back to: after the name, as always.
-            shown.insert(1, Column::Git);
+        if from == to {
+            return true;
         }
-        self.order = [shown[0], shown[1], shown[2], shown[3]];
+        let (column, target) = (shown[from], shown[to]);
+        let mut order: Vec<Column> = self.order.into_iter().filter(|&c| c != column).collect();
+        let at = order.iter().position(|&c| c == target).unwrap_or(1);
+        // Moved right: after the one it lands on; left: before it.
+        order.insert(if to > from { at + 1 } else { at }, column);
+        self.order = [order[0], order[1], order[2], order[3]];
         true
     }
 
@@ -280,6 +332,51 @@ mod tests {
             "twice the dpi, twice the width"
         );
         assert_eq!(columns.width(Column::Modified), 280);
+    }
+
+    #[test]
+    fn a_hidden_column_is_not_shown_and_comes_back_with_its_width_and_place() {
+        let mut columns = Columns::new(96, Some(false));
+        columns.set_width(Column::Modified, 200);
+        assert!(columns.move_shown(3, 2), "Size before Modified");
+        assert!(columns.set_hidden(&[Column::Modified, Column::Name]));
+        assert_eq!(
+            columns.shown().collect::<Vec<_>>(),
+            [Column::Name, Column::Git, Column::Size],
+            "the name is never hidden"
+        );
+        assert!(!columns.is_hidden(Column::Name));
+        assert_eq!(columns.total(), 320 + 52 + 90);
+        // A move among those shown leaves the hidden one where it was.
+        assert!(columns.move_shown(2, 1));
+        assert!(!columns.set_hidden(&[Column::Modified]), "the same");
+        assert!(columns.set_hidden(&[]));
+        assert_eq!(
+            columns.shown().collect::<Vec<_>>(),
+            [Column::Name, Column::Size, Column::Git, Column::Modified]
+        );
+        assert_eq!(columns.width(Column::Modified), 200);
+        // Git hidden by the user stays hidden when it comes and goes.
+        columns.set_hidden(&[Column::Git]);
+        columns.set_git(96, None);
+        columns.set_git(96, Some(true));
+        assert_eq!(columns.count(), 3);
+    }
+
+    #[test]
+    fn reset_is_as_at_first_with_git_as_it_is() {
+        let mut columns = Columns::new(96, Some(false));
+        columns.set_width(Column::Name, 500);
+        columns.move_shown(3, 1);
+        columns.set_hidden(&[Column::Size]);
+        columns.reset(144);
+        assert_eq!(
+            columns.shown().collect::<Vec<_>>(),
+            [Column::Name, Column::Git, Column::Modified, Column::Size]
+        );
+        assert_eq!(columns.width(Column::Name), 480);
+        assert_eq!(Column::of_word("size"), Some(Column::Size));
+        assert_eq!(Column::of_word("Size"), None);
     }
 
     #[test]

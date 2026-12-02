@@ -132,6 +132,9 @@ Run it from `target\release`. **Folders:**
 | 7.7 | **High contrast** (a high contrast theme): the selection, the text on it, the window | | | |
 | 7.8 | 100 %, 150 %, 200 %, and a window dragged between two screens of different scaling | | | |
 | 7.9 | A touchpad: scrolling both ways, smooth | | | |
+| 7.10 | N2, ours only: right click the header. Name ticked and greyed; hide Size, then Modified: gone in **every window**, still gone after a restart (`hide-column` in `y-plore-state.txt`); shown again at its old width and place | — | | |
+| 7.11 | N2 in a repository: Git ticked and hideable (stays hidden when you leave and come back); **Git column: words / symbols**; **Git: hide** = `Ctrl+G`. With `<git enabled="no">`: the menu says git is off | — | | |
+| 7.12 | N2: **Size "…" to fit** on the column clicked (and from the empty part of the header: no such entry); **Size all columns to fit**; **Reset columns** brings back widths, order and every column | — | | |
 
 ## 8. Screen readers (Narrator, the whole list of S20)
 

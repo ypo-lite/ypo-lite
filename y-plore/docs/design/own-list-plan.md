@@ -5,7 +5,8 @@ gate was passed on the user's word after daily use ("the feeling is good",
 memory nearly identical); the checklist's lines not run stay to do as live
 checks. Today's list: `y-plore --legacy-list`. The drop onto a folder row is
 built (2026-12-02, roadmap, phase 5), its check pending. N1 (the mark on files
-cut or copied) built 2026-12-02, its check pending. Next: N2 below.
+cut or copied) and N1b (its settings) built 2026-12-02, N2 (the header's menu)
+too, their checks pending.
 
 ## In short
 
@@ -742,6 +743,39 @@ many settings kept per folder).
 
 **Tests:** a column hidden and shown (header items, painter, hit tests, screen
 reader grid); Name refused; the git entry calling the same toggle; reset.
+
+**Built (2026-12-02), live check pending.**
+
+* `Columns` (`ownlist/columns.rs`) has a hidden flag per column (never the
+  name); a hidden column keeps its width and its place in the order;
+  `move_shown` now moves among the columns shown and leaves the others where
+  they are. `reset` is `Columns::new` with git as it is.
+* The header's `NM_RCLICK` (`ownlist/header.rs`) hit-tests the column under
+  the pointer and tells `Notice::HeaderMenu`; the view makes it
+  `Event::HeaderMenu`. `ListControl` has `optional_columns`,
+  `set_hidden_columns`, `fit_column`, `reset_columns`, with defaults that do
+  nothing for today's list (`optional_columns` is `None`: no menu there).
+* The menu's items are `contextmenu::header_items` (ids 30 to 38, ticks as
+  the glyph); it opens with `popmenu::track` as the list's does, and its choice
+  comes back through `WM_MENU_DONE` to `on_menu_choice`, which gives the
+  header's ids to `on_header_choice` (`app/list.rs`). The git show / hide entry
+  is the list's own (`ID_GIT_TOGGLE`).
+* The columns hidden are one list for the process, in `toplevel`, written to
+  the state file as `hide-column <word>` lines; a change posts `WM_LOOKS` to
+  every window, which applies them (`apply_hidden_columns`, also at a window's
+  creation).
+* Symbols / words: `gitstyle::set` with `words` turned over, for the session;
+  `y-plore.xml` read again gives its own back.
+* "Size all columns to fit" fits the name and each optional column shown.
+* **Not done:** `Shift+F10` / the menu key on the header: the header never
+  takes the focus in our list, so there is no keyboard way to it yet. The
+  hidden columns are not in the screen reader test (its grid follows
+  `Columns`, as the painter does).
+
+Tests: `columns::tests` (hidden, its place and width, reset), `contextmenu`
+(the ticks, Name greyed, git entries, ids apart from the list's), `state` (the
+lines read back), `view::tests::the_columns_can_be_hidden_fitted_and_reset_on_our_list_only`
+(header items, hit test, fit, reset; today's list has no menu).
 
 ## After: the new displays (outline only)
 

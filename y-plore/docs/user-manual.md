@@ -92,7 +92,17 @@ trust**.
 | Show or hide git in this repository | `Ctrl+G`, or **Git: show** / **Git: hide** in the menu. It lasts until y-plore closes, in every window |
 | Change what happens next time | **Git: show by default here** / **hide by default here** |
 
-The menu is the one of the list's empty part.
+The menu is the one of the list's empty part. A **right click on the list's
+column titles** offers the same show / hide, and also:
+
+| To | Do |
+| --- | --- |
+| Hide or show the Git column (and Modified, Size) | Click it in that menu; ticked when shown. The choice is the same in every window and every folder, and kept for the next start. Name is always shown |
+| See the Git column in words instead of symbols | **Git column: words** (back with **symbols**). Until y-plore closes; `<git status-text>` in `y-plore.xml` sets it for good |
+| Size a column, or all of them, to what they show | **Size "…" to fit**, **Size all columns to fit** |
+| Put the columns back as at first | **Reset columns**: widths, order, all shown |
+
+When git is off in `y-plore.xml` that menu says so.
 
 ### In the file list
 

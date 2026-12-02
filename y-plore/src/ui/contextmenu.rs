@@ -1,10 +1,12 @@
 //! What the context menu offers: the entries of our own menu, the icon row
 //! first (as in Windows 11's Explorer), then "More options…" for the shell's
 //! menu. Only the content is here; the menu itself is `popmenu`, and the
-//! shell's is `menuhost`.
+//! shell's is `menuhost`. The header's menu too ([`header_items`]).
 
 use y_plore::menuhost::ID_MORE;
 use y_plore::popmenu::{Button, Entry, Item};
+
+use crate::ui::view::control::Column;
 
 pub const ID_CUT: u32 = 1;
 pub const ID_COPY: u32 = 2;
@@ -28,6 +30,122 @@ pub const ID_GIT_TOGGLE: u32 = 18;
 /// Show (or hide) git here by default.
 pub const ID_GIT_DEFAULT: u32 = 19;
 pub const ID_GIT_UNTRUST: u32 = 20;
+
+// The header's menu.
+pub const ID_COLUMN_NAME: u32 = 30;
+pub const ID_COLUMN_GIT: u32 = 31;
+pub const ID_COLUMN_MODIFIED: u32 = 32;
+pub const ID_COLUMN_SIZE: u32 = 33;
+/// The git column in words, or in symbols (for this session).
+pub const ID_GIT_WORDS: u32 = 34;
+/// Size the column clicked to fit.
+pub const ID_FIT: u32 = 35;
+pub const ID_FIT_ALL: u32 = 36;
+pub const ID_RESET_COLUMNS: u32 = 37;
+/// "Git is off": says why, does nothing.
+pub const ID_GIT_OFF: u32 = 38;
+
+/// The entry of a column in the header's menu.
+pub fn column_id(column: Column) -> u32 {
+    match column {
+        Column::Name => ID_COLUMN_NAME,
+        Column::Git => ID_COLUMN_GIT,
+        Column::Modified => ID_COLUMN_MODIFIED,
+        Column::Size => ID_COLUMN_SIZE,
+    }
+}
+
+/// The column an entry of the header's menu is about.
+pub fn id_column(id: u32) -> Option<Column> {
+    [Column::Name, Column::Git, Column::Modified, Column::Size]
+        .into_iter()
+        .find(|&column| column_id(column) == id)
+}
+
+/// What the header's menu shows of git.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct HeaderGit {
+    /// What the folder's menu offers of git (show or hide here, trust).
+    pub menu: GitMenu,
+    /// git is off in `y-plore.xml`: said, greyed.
+    pub off: bool,
+    /// The git column is there: whether in words.
+    pub words: Option<bool>,
+}
+
+/// The header's menu (own list plan, N2): the columns, ticked when shown (the
+/// name always, greyed: it cannot be hidden), git, then fitting and reset.
+/// `columns` are the optional ones the list has, and whether each is shown;
+/// `about` the column right-clicked.
+pub fn header_items(
+    columns: &[(Column, bool)],
+    about: Option<Column>,
+    git: HeaderGit,
+) -> Vec<Item> {
+    const TICK: char = '\u{E73E}';
+    let column = |column: Column, shown: bool, enabled: bool| {
+        Item::Entry(Entry {
+            id: column_id(column),
+            label: column.title().into(),
+            hint: String::new(),
+            glyph: shown.then_some(TICK),
+            enabled,
+            chevron: false,
+        })
+    };
+    let mut menu = vec![column(Column::Name, true, false)];
+    menu.extend(columns.iter().map(|&(c, shown)| column(c, shown, true)));
+    if let Some(words) = git.words {
+        menu.push(entry(
+            ID_GIT_WORDS,
+            '\u{E8D2}',
+            if words {
+                "Git column: symbols"
+            } else {
+                "Git column: words"
+            },
+            "",
+            false,
+        ));
+    }
+    menu.extend(git_entries(git.menu));
+    if git.off {
+        menu.push(Item::Separator);
+        menu.push(Item::Entry(Entry {
+            id: ID_GIT_OFF,
+            label: "Git is off: <git enabled> in y-plore.xml".into(),
+            hint: String::new(),
+            glyph: None,
+            enabled: false,
+            chevron: false,
+        }));
+    }
+    menu.push(Item::Separator);
+    if let Some(about) = about {
+        menu.push(entry(
+            ID_FIT,
+            '\u{E9A6}',
+            &format!("Size \"{}\" to fit", about.title()),
+            "",
+            false,
+        ));
+    }
+    menu.push(entry(
+        ID_FIT_ALL,
+        '\u{E9A6}',
+        "Size all columns to fit",
+        "",
+        false,
+    ));
+    menu.push(entry(
+        ID_RESET_COLUMNS,
+        '\u{E777}',
+        "Reset columns",
+        "",
+        false,
+    ));
+    menu
+}
 
 /// What the folder's menu offers of git.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -354,11 +472,83 @@ mod tests {
     }
 
     #[test]
+    fn the_header_menu_ticks_the_columns_shown_and_the_name_cannot_be_hidden() {
+        let columns = [(Column::Modified, true), (Column::Size, false)];
+        let menu = header_items(&columns, Some(Column::Size), HeaderGit::default());
+        let entry = |id| {
+            menu.iter()
+                .find_map(|item| match item {
+                    Item::Entry(e) if e.id == id => Some(e.clone()),
+                    _ => None,
+                })
+                .expect("there")
+        };
+        let name = entry(ID_COLUMN_NAME);
+        assert!(name.glyph.is_some() && !name.enabled);
+        assert!(entry(ID_COLUMN_MODIFIED).glyph.is_some());
+        assert!(entry(ID_COLUMN_SIZE).glyph.is_none() && entry(ID_COLUMN_SIZE).enabled);
+        assert_eq!(entry(ID_FIT).label, "Size \"Size\" to fit");
+        let all = ids(&menu);
+        assert!(!all.contains(&ID_COLUMN_GIT), "no git column here");
+        assert!(!all.contains(&ID_GIT_WORDS) && !all.contains(&ID_GIT_OFF));
+        assert_eq!(all.last(), Some(&ID_RESET_COLUMNS));
+        assert!(!ids(&header_items(&columns, None, HeaderGit::default())).contains(&ID_FIT));
+        for column in [Column::Name, Column::Git, Column::Modified, Column::Size] {
+            assert_eq!(id_column(column_id(column)), Some(column));
+        }
+    }
+
+    #[test]
+    fn the_header_menu_offers_git_as_the_folder_shows_it() {
+        let with_git = HeaderGit {
+            menu: GitMenu {
+                shown: Some(true),
+                ..GitMenu::default()
+            },
+            off: false,
+            words: Some(false),
+        };
+        let all = ids(&header_items(
+            &[(Column::Git, true), (Column::Size, true)],
+            None,
+            with_git,
+        ));
+        assert!(all.contains(&ID_COLUMN_GIT));
+        assert!(all.contains(&ID_GIT_WORDS) && all.contains(&ID_GIT_TOGGLE));
+        let off = HeaderGit {
+            off: true,
+            ..HeaderGit::default()
+        };
+        assert!(ids(&header_items(&[], None, off)).contains(&ID_GIT_OFF));
+    }
+
+    #[test]
     fn the_ids_are_all_different() {
         let mut all = ids(&items(2, true, true, false, false, GitMenu::default()));
         let before = all.len();
         all.sort();
         all.dedup();
         assert_eq!(all.len(), before);
+        // The header's menu goes to the same handler: none of its ids is one
+        // of the list's.
+        let git = HeaderGit {
+            off: true,
+            words: Some(true),
+            ..HeaderGit::default()
+        };
+        let header = ids(&header_items(
+            &[(Column::Git, true), (Column::Size, true)],
+            Some(Column::Name),
+            git,
+        ));
+        let list: Vec<u32> = all
+            .iter()
+            .copied()
+            .filter(|&id| id != ID_GIT_TOGGLE)
+            .collect();
+        assert!(
+            header.iter().all(|id| !list.contains(id)),
+            "{header:?} {list:?}"
+        );
     }
 }
