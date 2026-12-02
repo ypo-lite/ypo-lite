@@ -246,6 +246,16 @@ impl Jump {
         &self.items
     }
 
+    /// Takes the item `index` away (a recent folder the user removed): the
+    /// hits of a search before it are stale, search again.
+    pub fn remove(&mut self, index: usize) -> Option<Item> {
+        if index >= self.items.len() {
+            return None;
+        }
+        self.folded.remove(index);
+        Some(self.items.remove(index))
+    }
+
     /// The best `max` rows for `query`, best first. Empty (or only spaces):
     /// the first `max` items, in the order of [`Source`]. Each word of the
     /// query must match the name or the folder; the words' scores add.
@@ -308,6 +318,23 @@ impl Jump {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn an_item_taken_away_is_not_found_any_more() {
+        let item = |name: &str| Item {
+            source: Source::Recent,
+            name: name.into(),
+            folder: format!(r"C:\{name}"),
+            target: Target::Folder(format!(r"C:\{name}")),
+        };
+        let mut jump = Jump::new(vec![item("alpha"), item("beta")]);
+        assert_eq!(jump.search("beta", 5).len(), 1);
+        assert_eq!(jump.remove(1).map(|i| i.name), Some("beta".to_string()));
+        assert!(jump.search("beta", 5).is_empty());
+        assert_eq!(jump.search("alpha", 5).len(), 1);
+        assert!(jump.remove(7).is_none());
+    }
+
     use super::*;
 
     fn folder(source: Source, name: &str, path: &str) -> Item {

@@ -154,6 +154,23 @@ pub(super) fn check_favourites(loaded: &mut Loaded) {
             ));
         }
     }
+    let start = &loaded.settings.start_page.look;
+    if let Some(name) = start
+        .icon_text()
+        .filter(|name| catalog.icon(name).is_none())
+    {
+        missing.push(format!(
+            "{FILE_NAME}: the start page has the icon \"{name}\", which is not in the list of icons"
+        ));
+    }
+    if let Some(name) = start
+        .color_text()
+        .filter(|name| catalog.color(name).is_none())
+    {
+        missing.push(format!(
+            "{FILE_NAME}: the start page has the colour \"{name}\", which is not in the list of colours"
+        ));
+    }
     loaded.warnings.extend(missing);
 }
 

@@ -156,6 +156,17 @@ impl TabSet {
         at
     }
 
+    /// Adds `tab` after all the others and makes it the active one: a new tab
+    /// (`Ctrl+T`, the `+`), which is not opened *from* the current one (user,
+    /// 2026-12-02: next to it "feels weird"; a folder opened in a new tab
+    /// still goes next to its tab, [`open`](Self::open)).
+    pub fn open_last(&mut self, tab: Tab) -> usize {
+        let entry = self.entry_for(tab);
+        self.entries.push(entry);
+        self.active = self.entries.len() - 1;
+        self.active
+    }
+
     /// Closes tab `index`. The tab to the right takes its place as the
     /// active one, else the one to the left. A pinned tab is not closed.
     pub fn close(&mut self, index: usize) -> Closed {
@@ -672,6 +683,20 @@ pub fn decode(text: &str) -> Option<(i32, Vec<Entry>)> {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn a_new_tab_goes_last_and_a_folder_opened_in_a_tab_next_to_its_own() {
+        let mut tabs = TabSet::new(Tab::new(r"C:\a"));
+        tabs.open(Tab::new(r"C:\b"), false);
+        tabs.open(Tab::new(r"C:\c"), false);
+        // a, c, b: each opened next to the active one, a.
+        assert_eq!(tabs.active_index(), 0);
+        let at = tabs.open_last(Tab::new(r"C:\new"));
+        assert_eq!(at, 3);
+        assert_eq!(tabs.active_index(), 3);
+        assert_eq!(tabs.active().location(), r"C:\new");
+    }
+
     use super::*;
 
     fn set(names: &[&str]) -> TabSet {

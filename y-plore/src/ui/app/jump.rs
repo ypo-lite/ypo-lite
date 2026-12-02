@@ -31,7 +31,14 @@ impl App {
     /// recent folders, the drives, what can be brought back.
     fn quick_jump_items(&self, hwnd: HWND) -> Vec<JumpItem> {
         let sources = self.settings.quick_jump.sources;
-        let name_of = favourites::default_name;
+        // The start page's tab has its title, not a folder's name.
+        let name_of = |path: &str| {
+            if y_plore::model::is_start(path) {
+                toplevel::start_title()
+            } else {
+                favourites::default_name(path)
+            }
+        };
         let folder = |source: JumpSource, path: &str| JumpItem {
             source,
             name: name_of(path),

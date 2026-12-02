@@ -427,6 +427,12 @@ pub fn folder_icon(
     dark: bool,
     size: i32,
 ) -> looks::Drawn {
+    // The start page is not a folder: the home glyph (its own look aside).
+    let glyph = if y_plore::model::is_start(path) {
+        "\u{E80F}"
+    } else {
+        glyph
+    };
     let mut drawn = looks::drawn(look, glyph, dark, size);
     if style == ListIcons::Windows && drawn.image.is_none() && !looks::gives_a_glyph(look) {
         // Asked in two steps: `looks` is asked outside the places' borrow.
@@ -439,6 +445,18 @@ pub fn folder_icon(
         drawn.image = wanted.and_then(|(file, index)| looks::image(&file, index, size));
     }
     drawn
+}
+
+/// [`folder_icon`] for a place of the start page, as its row in the sidebar.
+pub fn place_icon(path: &str, kind: Kind, dark: bool, size: i32) -> looks::Drawn {
+    row_icon(path, kind, looks::folder_icons().places, dark, size)
+}
+
+/// What the start page shows: the sections as the sidebar has them, with
+/// the drives' space, then the recent folders. Nothing is read here.
+pub fn start_page() -> Vec<y_plore::startpage::Group> {
+    let recent = toplevel::recent();
+    SHARED.with_borrow(|s| y_plore::startpage::groups(&s.sections, &s.found.drives, &recent))
 }
 
 /// [`folder_icon`] for a row of the sidebar, with its `kind`'s glyph.

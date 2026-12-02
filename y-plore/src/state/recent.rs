@@ -1,5 +1,8 @@
 //! The recent folders (phase 4, D6): the folders shown, the latest first,
-//! for quick jump (slice 9), not the sidebar. `<recent keep="50"/>` says
+//! for quick jump (slice 9) and the start page (slice 14), not the sidebar.
+//! The user removes one (the start page's menu, `Shift+Delete` in quick
+//! jump), clears them, or stops remembering them (`keep="0"`, applied at
+//! once). `<recent keep="50"/>` says
 //! how many are kept, `keep="0"` turns it off (and empties the list).
 //!
 //! A folder is not checked when listed (that would touch the disk): one

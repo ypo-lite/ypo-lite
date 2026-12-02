@@ -45,6 +45,55 @@ pub const ID_RESET_COLUMNS: u32 = 37;
 /// "Git is off": says why, does nothing.
 pub const ID_GIT_OFF: u32 = 38;
 
+// The start page's menu of a tile.
+pub const ID_START_OPEN: u32 = 40;
+pub const ID_START_OPEN_TAB: u32 = 41;
+/// Remove this folder from the recent ones.
+pub const ID_RECENT_REMOVE: u32 = 42;
+pub const ID_RECENT_CLEAR: u32 = 43;
+/// Stop remembering folders: `<recent keep="0">`, and the list forgotten.
+pub const ID_RECENT_OFF: u32 = 44;
+
+/// The menu of a start page's tile: open it here or in a tab; for a recent
+/// folder, remove it, clear them all, or stop remembering them.
+pub fn start_items(recent: bool) -> Vec<Item> {
+    let mut menu = vec![
+        entry(ID_START_OPEN, '\u{E8DA}', "Open", "Enter", false),
+        entry(
+            ID_START_OPEN_TAB,
+            '\u{E8A7}',
+            "Open in a new tab",
+            "Middle click",
+            false,
+        ),
+    ];
+    if recent {
+        menu.push(Item::Separator);
+        menu.push(entry(
+            ID_RECENT_REMOVE,
+            '\u{E711}',
+            "Remove from recent",
+            "",
+            false,
+        ));
+        menu.push(entry(
+            ID_RECENT_CLEAR,
+            '\u{E74D}',
+            "Clear recent folders",
+            "",
+            false,
+        ));
+        menu.push(entry(
+            ID_RECENT_OFF,
+            '\u{E8F8}',
+            "Stop remembering folders",
+            "",
+            false,
+        ));
+    }
+    menu
+}
+
 /// The entry of a column in the header's menu.
 pub fn column_id(column: Column) -> u32 {
     match column {
@@ -520,6 +569,19 @@ mod tests {
             ..HeaderGit::default()
         };
         assert!(ids(&header_items(&[], None, off)).contains(&ID_GIT_OFF));
+    }
+
+    #[test]
+    fn a_recent_folder_can_be_removed_from_its_tile_and_remembering_stopped() {
+        let recent = ids(&start_items(true));
+        assert!(recent.contains(&ID_RECENT_REMOVE) && recent.contains(&ID_RECENT_OFF));
+        let other = ids(&start_items(false));
+        assert_eq!(other, [ID_START_OPEN, ID_START_OPEN_TAB]);
+        let list = ids(&items(2, true, true, false, false, GitMenu::default()));
+        assert!(
+            recent.iter().all(|id| !list.contains(id)),
+            "apart from the list's"
+        );
     }
 
     #[test]

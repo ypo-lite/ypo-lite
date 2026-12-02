@@ -28,6 +28,8 @@
     new-tab       where Ctrl+T and the + button open:
                     "same-folder"  the folder of the current tab
                     "home"         your user folder
+                    "start"        the start page: your places, drives
+                                   with their free space, recent folders
                     a path, as "D:\Work" (%VAR% is not replaced here)
     close-button  which tabs show one: "all", or "active" (the current tab
                   and the one under the pointer)
@@ -36,6 +38,14 @@
                   A folder given a look of its own shows it in both.
   -->
   <tabs new-tab="same-folder" close-button="all" icons="windows"/>
+
+  <!--
+    The start page's tab (new-tab="start" above):
+    title  its text, and the window's title while it shows
+    icon   an icon of the list of icons, as a favourite's (none: a house)
+    color  a colour of the list of colours
+  -->
+  <start-page title="Start"/>
 
   <!--
     restore  what a start without a folder brings back (read at start):
@@ -54,7 +64,12 @@
   -->
   <instance open="auto"/>
 
-  <!-- How many recent folders quick jump remembers; "0": none (read at start). -->
+  <!--
+    How many recent folders are remembered (quick jump, the start page).
+    "0": none, and those remembered are forgotten at once. "Stop remembering
+    folders" on a recent folder of the start page writes "0" here. One is
+    removed with its menu on the start page, or Shift+Delete in quick jump.
+  -->
   <recent keep="50"/>
 
   <!--

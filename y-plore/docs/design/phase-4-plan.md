@@ -798,6 +798,79 @@ an old file still loads).
 14. **The start page** (D14): `new-tab="start"`, the page's view in a tab
     (sections, drive tiles with space bars), `<start-page sections>`,
     clicks, keys and drops, kept by the session.
+    **First version, simple (user, 2026-12-02: "something simple for the
+    moment, we'll improve it later"):**
+    * The page is a **location of its own**, `start:` (never a Windows path):
+      a tab on it has a history, is kept by the session and carried to
+      another window like any tab; Back from the first folder opened comes
+      back to it. Its title is *Start*, its icon the home glyph; Up is
+      greyed; the navbar shows no path (the go-to box opens empty).
+    * `<tabs new-tab="start">` opens it for `Ctrl+T` and `+`.
+    * What it shows: the sidebar's sections (Favourites, This PC, WSL, Shelf,
+      the same values, read by the same worker) then the **recent folders**
+      (8 at most), as **tiles** in rows that fill the width: icon, name, and
+      a second line (the folder's path; for a drive a **space bar** and "120
+      GB free of 476 GB", red when nearly full; "not ready" greyed).
+    * Click opens in this tab, middle click in a background tab; the wheel
+      scrolls; arrows, `Home`, `End`, `Enter` (the mark shown while the
+      page has the focus); `F6` cycles to it as to the list.
+    * It is a child window painted with the sidebar's painter, one tile's
+      buffer at a time (no buffer of the whole page), shown where the list is
+      while the tab is on `start:`. Nothing is listed, watched or asked of
+      git there; what acts on "the folder shown" (favourite, shelf, filter)
+      does nothing.
+    * **Not in the first version:** drops on a tile, the menu of a tile,
+      type-ahead and filtering, `<start-page sections>`, a scroll bar,
+      previous sessions, screen reader support beyond the window's name.
+
+    **Built (2026-12-02), live check pending.** `model::START` /
+    `is_start` (no parent, title *Start*, no breadcrumb), `NewTab::Start`;
+    `src/startpage.rs` (groups, layout, hit test, arrows, scroll; tested);
+    `ui/startpage.rs` (the window); the app: `show_start` / `hide_start` from
+    `show_folder`, `list_window` for the focus (`F6`, `Esc` from the sidebar,
+    the window's focus), `WM_START_OPEN`, the page refreshed on `WM_PLACES`,
+    its colours, DPI and looks followed; the sidebar and its tree are given
+    no folder for the page (`folder_of`); the tab's view memory is not kept
+    for it; git reads nothing there; favourite, shelf and filter shortcuts do
+    nothing; the go-to box opens empty; the home glyph comes from
+    `sidebar::folder_icon` (the tab, its carried ghost). The status line says
+    *Start*.
+    Also not done: the filter box stays in the bar (typing there filters the
+    hidden list); a path typed relative in the go-to box on the page is
+    taken as is.
+    **Asked at the first look (user, 2026-12-02), built the same day:**
+    * The tab's text and icon are configurable: `<start-page title icon
+      color>` (the catalog's names, as a favourite's; unknown ones warn).
+      `toplevel::set_start_page` keeps them for the process; the strip, the
+      window's title and quick jump take the title (`toplevel::start_title`),
+      `look_for(START)` the look (none: the home glyph).
+    * No more flash on a mouse move: the hover, the mark and the focus repaint
+      their tiles only, and the background is filled around the tiles and
+      headings (clipped out), never under them.
+    * Recent folders can be removed: a right click on a tile (or the menu
+      key, `Shift+F10`) opens its menu (*Open*, *Open in a new tab*; for a
+      recent folder *Remove from recent*, *Clear recent folders*, *Stop
+      remembering folders*); `Shift+Delete` on a recent row of quick jump
+      (its header says so on such a row). Every window's page follows
+      (`WM_RECENT`).
+    * Not being tracked is easy: *Stop remembering folders* forgets them at
+      once and writes `<recent keep="0">` to `y-plore.xml` (as favourites
+      are written: one line changed, or added); `<recent keep>` now applies
+      when the file changes, not only at start (0 forgets at once).
+    Live checks: `<tabs new-tab="start">`, then `Ctrl+T` and `+`;
+    `<start-page title="Home" icon="star" color="blue">` (the tab, the
+    window's title, quick jump), a wrong icon name (a warning); move the
+    pointer over the tiles fast (no flash); each entry of a recent tile's
+    menu, in two windows each showing the page; `Shift+Delete` in quick
+    jump on a recent row and on another (nothing); *Stop remembering
+    folders* (the file's line, the section gone, nothing recorded after);
+    `keep` edited by hand while y-plore runs; the tiles
+    (a narrow and a wide window, 150 %, light and dark), a drive's bar and
+    "free of", a drive not ready greyed; click, middle click, the wheel, the
+    arrows, `Home`/`End`, `Enter`; Back from a folder opened from it; `F6`
+    and `Esc` from the sidebar reach the page; a USB stick in and out while
+    it shows (the tiles follow); restart with a tab on the page; a tab on it
+    dragged to another window.
 15. **The folder tree** (D13): the sidebar's Folders view, its button and
     key, lazy listing on a worker, reveal with ghost entries, kept per
     window. Port from `samples/` (S8) where it fits.

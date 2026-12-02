@@ -10,6 +10,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 use windows::core::PCWSTR;
 use y_core::window;
 use y_plore::model::Tab;
+use y_plore::model::is_start;
 use y_plore::model::tabs::{Closed, Entry, TabSet, display_titles};
 use y_plore::msgs::{WM_TAB_COMMAND, WM_TAB_PICKED};
 use y_plore::settings::{Loaded, NewTab};
@@ -38,13 +39,22 @@ impl App {
             .zip(places)
             .zip(self.tabs.entries())
             .map(|((title, path), entry)| TabLabel {
-                title,
+                // The start page's tab: `<start-page title>`.
+                title: if is_start(&path) {
+                    toplevel::start_title()
+                } else {
+                    title
+                },
                 look: toplevel::look_for(&path),
                 path,
                 pinned: entry.pinned,
             })
             .collect();
-        let title = self.tabs.active().title();
+        let title = if is_start(self.tabs.active().location()) {
+            toplevel::start_title()
+        } else {
+            self.tabs.active().title()
+        };
         self.frame.set_tabs(hwnd, labels, self.tabs.active_index());
         let window_title = wide(&format!("{title} — y-plore"));
         // SAFETY: our own window; a NUL-terminated title.
@@ -56,6 +66,10 @@ impl App {
     /// Writes down what the list shows into the active tab, before another
     /// tab takes the list over (or the active one closes).
     pub(super) fn remember_active_view(&mut self) {
+        // The start page has no list to remember.
+        if self.on_start() {
+            return;
+        }
         if let Some(view) = &self.view {
             let memory = view.capture();
             let index = self.tabs.active_index();
@@ -98,14 +112,16 @@ impl App {
             NewTab::Home => std::env::var("USERPROFILE")
                 .unwrap_or_else(|_| self.tabs.active().location().to_string()),
             NewTab::Path(path) => path.clone(),
+            NewTab::Start => y_plore::model::START.to_string(),
         }
     }
 
-    /// Ctrl+T or the `+`: a new tab, which becomes the one shown.
+    /// Ctrl+T or the `+`: a new tab, after all the others, which becomes the
+    /// one shown.
     pub(super) fn new_tab(&mut self, hwnd: HWND) {
         let location = self.new_tab_location();
         self.remember_active_view();
-        self.tabs.open(Tab::new(&location), true);
+        self.tabs.open_last(Tab::new(&location));
         self.show_active_tab(hwnd);
     }
 

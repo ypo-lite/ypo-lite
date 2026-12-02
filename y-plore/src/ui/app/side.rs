@@ -77,9 +77,9 @@ impl App {
         if let Some(sidebar) = &mut self.sidebar {
             sidebar.set_active(false);
         }
-        if let Some(view) = &self.view {
+        if let Some(list) = self.list_window() {
             // SAFETY: our own child.
-            let _ = unsafe { SetFocus(Some(view.hwnd())) };
+            let _ = unsafe { SetFocus(Some(list)) };
         }
     }
 

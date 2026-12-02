@@ -23,6 +23,7 @@ pub mod popup;
 pub mod rename;
 pub mod settings_watch;
 pub mod sidebar;
+pub mod startpage;
 pub mod stats;
 pub mod statusbar;
 pub mod tabmenu;

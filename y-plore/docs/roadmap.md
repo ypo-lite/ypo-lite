@@ -41,7 +41,8 @@ recent one.
 
 1. **Run the pending live checks**: phase 4, the folder tree, icons, git. They
    are the largest pile of unfinished work.
-2. **Phase 4**: slices 14 (start page), 17 (configurable shortcuts), then 16
+2. **Phase 4**: slice 14's first version (start page) built, its check pending;
+   17 (configurable shortcuts), then 16
    (first version). Slice 19 (cleanup) whenever it suits.
 3. **The list of our own, after the takeover**: the drop onto a folder row and the
    mark on cut or copied files (N1, N1b) and the header's menu (N2), all built
@@ -66,7 +67,7 @@ Each slice's live checks are listed under it in the plan.
 | 11 | Fixes from a first use | To check |
 | 12 | Breadcrumb middle and right click | To check |
 | 13 | Drive space overlay | To check |
-| 14 | Start page (`new-tab="start"`) | **Designed** (D14, some details proposed) |
+| 14 | Start page (`new-tab="start"`) | **First version built 2026-12-02** (simple: the places and recent folders as tiles, drives with their space; `<start-page title icon color>`; a tile's menu removes a recent folder, clears them or stops remembering them (`<recent keep="0">` written); `Shift+Delete` in quick jump; live check pending); later: drops, a tile's menu, type-ahead, `<start-page sections>`, a scroll bar |
 | 15 | Folder tree (then [folder-tree.md](design/folder-tree.md)) | To check |
 | 16 | **First version**: README, user manual, configuration reference, measures | **In progress**: manual and reference cover git only; no README |
 | 17 | Configurable shortcuts (`<keys>`) | **Draft** (proposed) |

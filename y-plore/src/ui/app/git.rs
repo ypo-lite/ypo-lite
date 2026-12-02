@@ -159,6 +159,12 @@ impl App {
         if !self.settings.git.enabled || !self.git.seen.covers(folder) {
             self.git.seen = Seen::Outside;
         }
+        // The start page is in no repository: nothing is read.
+        if y_plore::model::is_start(folder) {
+            self.git_rows(hwnd);
+            self.git_panel_show();
+            return;
+        }
         self.git_rows(hwnd);
         if self.settings.git.enabled && self.git.turns.want() {
             self.git_start(hwnd);

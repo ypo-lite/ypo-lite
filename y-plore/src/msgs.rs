@@ -30,6 +30,15 @@ pub const WM_LISTED: u32 = WM_APP + 1;
 pub const WM_LIST_ROW_SHOWN: u32 = WM_APP + 55;
 /// Sent to a file list: paint the row `wParam` again.
 pub const WM_LIST_ROW_REDRAW: u32 = WM_APP + 56;
+/// The start page: open a folder (`lParam` a box of its path; `wParam` 1:
+/// in a background tab).
+pub const WM_START_OPEN: u32 = WM_APP + 57;
+/// The recent folders changed (one visited, removed, cleared): a start page
+/// shown lists them again. No parameters.
+pub const WM_RECENT: u32 = WM_APP + 58;
+/// The start page: the menu of a tile (`lParam` a box of
+/// `(path, is a recent folder, screen x, screen y)`).
+pub const WM_START_MENU: u32 = WM_APP + 59;
 
 // --- The navigation bar, its popup, the rename box (`ui/navbar`, `ui/popup`,
 // `ui/rename`) ------------------------------------------------------------------

@@ -34,6 +34,7 @@ pub mod places;
 pub mod quickjump;
 pub mod settings;
 pub mod shell;
+pub mod startpage;
 pub mod state;
 pub mod tree;
 pub mod vcs;

@@ -376,7 +376,7 @@ pub fn edit_look(file: &std::path::Path, folder: &str, look: &Look) -> Result<()
 }
 
 /// `line` without its attribute `name` (in either quotes), if it has it.
-fn without_attribute(line: &str, name: &str) -> String {
+pub(super) fn without_attribute(line: &str, name: &str) -> String {
     for quote in ['"', '\''] {
         let needle = format!(" {name}={quote}");
         if let Some(start) = line.find(&needle) {
@@ -387,6 +387,69 @@ fn without_attribute(line: &str, name: &str) -> String {
         }
     }
     line.to_string()
+}
+
+/// Sets `<recent keep="…">` in the file at `file` (made if there is none):
+/// "stop remembering folders" writes 0. Disk work: on a worker. The error
+/// says why nothing changed.
+pub fn edit_recent_keep(file: &std::path::Path, keep: usize) -> Result<(), String> {
+    let text = match std::fs::read_to_string(file) {
+        Ok(text) => text,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => String::new(),
+        Err(error) => return Err(format!("Cannot read {}: {error}", file.display())),
+    };
+    let changed = with_recent_keep(&text, keep)?;
+    crate::state::store::write_atomically(file, &changed)
+        .map_err(|error| format!("Cannot write {}: {error}", file.display()))
+}
+
+/// `text` (the whole file, empty if there is none) with `<recent keep>` set
+/// to `keep`: its line rewritten, the rest untouched; added before the end
+/// if there is no `<recent>`. One not alone on its line is not changed.
+pub fn with_recent_keep(text: &str, keep: usize) -> Result<String, String> {
+    let wanted = format!("<recent keep=\"{keep}\"/>");
+    if text.trim().is_empty() {
+        return Ok(format!("<y-plore>\n  {wanted}\n</y-plore>\n"));
+    }
+    let document = parsed(text)?;
+    let (lines, newline) = lines(text);
+    let mut out: Vec<String> = lines.iter().map(|l| l.to_string()).collect();
+    match document.root().child("recent") {
+        Some(recent) => {
+            let at = recent.line() as usize - 1;
+            let line = lines.get(at).copied().unwrap_or("");
+            let alone = line.trim();
+            if !(alone.starts_with("<recent")
+                && alone.ends_with("/>")
+                && alone.matches('<').count() == 1)
+            {
+                return Err(format!(
+                    "{FILE_NAME}: <recent> is not alone on its line (line {}); set keep=\"{keep}\" in the file",
+                    at + 1
+                ));
+            }
+            let body = without_attribute(line, "keep");
+            let body = body.trim_end().trim_end_matches("/>").trim_end();
+            out[at] = format!("{body} keep=\"{keep}\"/>");
+        }
+        None => {
+            // Before the closing tag, indented as the first child is.
+            let Some(end) = out
+                .iter()
+                .rposition(|l| l.trim_start().starts_with("</y-plore"))
+            else {
+                return Err(format!("{FILE_NAME} has no </y-plore>; it is not changed"));
+            };
+            let indent = out
+                .iter()
+                .skip(1)
+                .find(|l| l.trim_start().starts_with('<'))
+                .map_or("  ", |l| indent_of(l))
+                .to_string();
+            out.insert(end, format!("{indent}{wanted}"));
+        }
+    }
+    Ok(join(&out, newline))
 }
 
 /// `text` with the favourite `path` given `look`: its one line rewritten,
@@ -431,6 +494,33 @@ pub fn set_look(text: &str, path: &str, look: &Look) -> Result<String, String> {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn recent_keep_is_set_on_its_line_or_added() {
+        let text = "<y-plore>\n  <tabs new-tab=\"home\"/>\n  <recent keep=\"50\"/>\n</y-plore>\n";
+        assert_eq!(
+            with_recent_keep(text, 0).unwrap(),
+            "<y-plore>\n  <tabs new-tab=\"home\"/>\n  <recent keep=\"0\"/>\n</y-plore>\n"
+        );
+        let without = "<y-plore>\r\n    <tabs new-tab=\"home\"/>\r\n</y-plore>\r\n";
+        assert_eq!(
+            with_recent_keep(without, 0).unwrap(),
+            "<y-plore>\r\n    <tabs new-tab=\"home\"/>\r\n    <recent keep=\"0\"/>\r\n</y-plore>\r\n"
+        );
+        assert_eq!(
+            with_recent_keep("", 0).unwrap(),
+            "<y-plore>\n  <recent keep=\"0\"/>\n</y-plore>\n"
+        );
+        let shared = "<y-plore><recent keep=\"5\"/><tabs/></y-plore>\n";
+        assert!(
+            with_recent_keep(shared, 0).is_err(),
+            "not alone on its line"
+        );
+        assert!(with_recent_keep("<y-plore>", 0).is_err(), "not valid");
+        let loaded = crate::settings::Settings::parse(&with_recent_keep(text, 0).unwrap());
+        assert_eq!(loaded.settings.recent_keep, 0);
+    }
+
     use super::*;
     use crate::settings::Settings;
 

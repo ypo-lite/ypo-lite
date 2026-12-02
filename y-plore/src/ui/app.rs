@@ -30,7 +30,7 @@ use windows::Win32::System::SystemServices::{
     APPCOMMAND_BROWSER_BACKWARD, APPCOMMAND_BROWSER_FORWARD,
 };
 use windows::Win32::UI::Controls::{NMHDR, TTN_GETDISPINFOW, WM_MOUSELEAVE};
-use windows::Win32::UI::Input::KeyboardAndMouse::{GetKeyState, SetFocus, VK_SHIFT};
+use windows::Win32::UI::Input::KeyboardAndMouse::{GetFocus, GetKeyState, SetFocus, VK_SHIFT};
 use windows::Win32::UI::WindowsAndMessaging::{
     EN_CHANGE, EN_KILLFOCUS, EN_SETFOCUS, HTCLIENT, IDC_SIZEWE, IsChild, KillTimer, LoadCursorW,
     PostMessageW, SIZE_MAXIMIZED, SIZE_MINIMIZED, SetCursor, SetTimer, WA_INACTIVE, WM_ACTIVATE,
@@ -40,6 +40,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
     WM_MBUTTONUP, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_NOTIFY, WM_PAINT, WM_RBUTTONUP, WM_SETCURSOR,
     WM_SETFOCUS, WM_SETTINGCHANGE, WM_SIZE, WM_SYSCOMMAND, WM_TIMER,
 };
+use windows::Win32::UI::WindowsAndMessaging::{SW_HIDE, SW_SHOWNA, ShowWindow};
 use y_core::monitor::cursor_position;
 use y_core::window::{
     self, WindowHandler, client_size, hiword, loword, lparam_point, post_box, take_box,
@@ -77,6 +78,7 @@ use crate::ui::popup::WM_NAV_PICK;
 use crate::ui::rename::WM_RENAME_KEY;
 use crate::ui::settings_watch::{self, WM_SETTINGS_APPLY, WM_SETTINGS_READ};
 use crate::ui::sidebar::{self, Sidebar, TreeListed, TreeOptions, WM_PLACES, WM_TREE_LISTED};
+use crate::ui::startpage::{StartPage, TileMenu, WM_START_MENU, WM_START_OPEN};
 use crate::ui::stats::{Stats, listing_line};
 use crate::ui::statusbar::StatusBar;
 use crate::ui::tabmenu::{Picked, TabCommand};
@@ -84,6 +86,8 @@ use crate::ui::tabtip::TabTip;
 use crate::ui::toplevel;
 use crate::ui::view::control::Column;
 use crate::ui::view::{View, WM_LIST_MIDDLE};
+use y_plore::model::is_start;
+use y_plore::msgs::WM_RECENT;
 
 mod drag;
 mod git;
@@ -169,6 +173,9 @@ pub struct App {
     frame: Frame,
     navbar: Option<NavBar>,
     view: Option<View>,
+    /// The start page (slice 14), made the first time a tab shows it; shown
+    /// in the list's place while the active tab is on `start:`.
+    start: Option<StartPage>,
     status: StatusBar,
     /// The file-operations thread, started with the first operation.
     ops: Option<FileOps>,
@@ -187,6 +194,8 @@ pub struct App {
     switch_to: Option<u64>,
     /// The column the header's menu was opened on (for "Size … to fit").
     header_column: Option<Column>,
+    /// The folder of the start page's tile whose menu is open.
+    start_menu: Option<String>,
     /// The tooltip of the tabs.
     tip: Option<TabTip>,
     ux: UxDark,
@@ -234,6 +243,7 @@ impl App {
             frame: Frame::new(),
             navbar: None,
             view: None,
+            start: None,
             status: StatusBar::new(),
             ops: None,
             watcher: None,
@@ -243,6 +253,7 @@ impl App {
             strip_target: None,
             switch_to: None,
             header_column: None,
+            start_menu: None,
             tip: None,
             ux: UxDark::load(),
             applied_dark: None,
@@ -269,14 +280,16 @@ impl App {
                 self.tabs
                     .entries()
                     .iter()
-                    .map(|e| (e.tab.location().to_string(), e.tree.clone()))
+                    .map(|e| (folder_of(e.tab.location()).to_string(), e.tree.clone()))
                     .collect(),
             );
         }
         let Some(view) = &self.view else { return };
         let active = self.tabs.active_index();
         let mut tabs = self.tabs.entries().to_vec();
-        if let Some(entry) = tabs.get_mut(active) {
+        if let Some(entry) = tabs.get_mut(active)
+            && !self.on_start()
+        {
             entry.memory = view.memory();
         }
         let place = toplevel::place(hwnd, &mut self.normal_rect);
@@ -315,12 +328,15 @@ impl App {
         if let Some(view) = &self.view {
             view.place(side, top, (width - side - panel).max(0), body);
         }
+        if let Some(start) = &self.start {
+            start.place(side, top, (width - side - panel).max(0), body);
+        }
     }
 
     fn sync_bar(&mut self) {
         if let Some(sidebar) = &mut self.sidebar {
             let entry = &self.tabs.entries()[self.tabs.active_index()];
-            sidebar.set_tab(entry.id, entry.tab.location(), &entry.tree);
+            sidebar.set_tab(entry.id, folder_of(entry.tab.location()), &entry.tree);
         }
         if let Some(navbar) = &mut self.navbar {
             navbar.sync(
@@ -339,6 +355,11 @@ impl App {
 
     /// [`App::show`]. `changed`: because the folder changed on disk.
     fn show_folder(&mut self, hwnd: HWND, changed: bool) {
+        if self.on_start() {
+            self.show_start(hwnd);
+            return;
+        }
+        self.hide_start();
         let Some(view) = &mut self.view else { return };
         view.show(self.tabs.active().location(), self.tabs.active().sort());
         // The same folder read again keeps its watcher.
@@ -388,6 +409,10 @@ impl App {
             ));
         }
         let Some(view) = &self.view else { return };
+        if self.on_start() {
+            // The folder left for the page ended reading: nothing to say.
+            return;
+        }
         if view.is_loading() {
             self.update_status(hwnd);
             return;
@@ -435,11 +460,14 @@ impl App {
 
     fn update_status(&mut self, hwnd: HWND) {
         let Some(view) = &self.view else { return };
+        let start = self.on_start();
         let mut text = match &self.notice {
+            Some(notice) if start => notice.clone(),
+            _ if start => "Start".to_string(),
             Some(notice) if !view.is_loading() => format!("{notice}  ·  {}", view.status()),
             _ => view.status(),
         };
-        if let Some(git) = self.git_text() {
+        if let Some(git) = self.git_text().filter(|_| !start) {
             text += &format!("   ·   {git}");
         }
         if let Some(stats) = &self.stats {
@@ -477,6 +505,9 @@ impl App {
         if let Some(sidebar) = &mut self.sidebar {
             sidebar.set_colors(self.frame.palette());
         }
+        if let Some(start) = &self.start {
+            start.set_colors(self.frame.palette());
+        }
         if let Some(tip) = &self.tip {
             tip.apply_theme(&self.ux, dark);
         }
@@ -490,6 +521,85 @@ impl App {
                 RDW_INVALIDATE | RDW_ERASE | RDW_FRAME | RDW_ALLCHILDREN,
             )
         };
+    }
+
+    /// The active tab is on the start page, not a folder.
+    fn on_start(&self) -> bool {
+        is_start(self.tabs.active().location())
+    }
+
+    /// The window in the list's place: the start page while it is shown,
+    /// else the list.
+    fn list_window(&self) -> Option<HWND> {
+        match &self.start {
+            Some(start) if start.is_shown() => Some(start.hwnd()),
+            _ => self.view.as_ref().map(View::hwnd),
+        }
+    }
+
+    /// The tab is on the start page: it takes the list's place, with what
+    /// the places and the recent folders are now. Nothing is listed, watched
+    /// or asked of git.
+    fn show_start(&mut self, hwnd: HWND) {
+        // Nothing to come back to if the page "failed": it cannot.
+        self.settled = None;
+        if self.start.is_none() {
+            match StartPage::create(hwnd, self.frame.scale(), self.frame.palette()) {
+                Ok(start) => self.start = Some(start),
+                Err(error) => {
+                    self.notice = Some(format!("The start page failed: {}", error.message()));
+                    self.update_status(hwnd);
+                    return;
+                }
+            }
+            self.layout(hwnd);
+        }
+        sidebar::refresh_if_stale(hwnd);
+        let list_had_focus = self.view.as_ref().is_some_and(|v| {
+            // SAFETY: a plain query.
+            (unsafe { GetFocus() }) == v.hwnd()
+        });
+        if let Some(start) = &self.start {
+            if !start.is_shown() {
+                start.reset();
+            }
+            start.set_groups(sidebar::start_page());
+            start.show(true);
+            if list_had_focus {
+                // SAFETY: our own child.
+                let _ = unsafe { SetFocus(Some(start.hwnd())) };
+            }
+        }
+        if let Some(view) = &self.view {
+            // SAFETY: our own child.
+            let _ = unsafe { ShowWindow(view.hwnd(), SW_HIDE) };
+        }
+        // SAFETY: our own window and timer.
+        let _ = unsafe { KillTimer(Some(hwnd), LOADING_TIMER) };
+        self.sync_strip(hwnd);
+        self.sync_bar();
+        self.sync_filter_box();
+        self.git_look(hwnd);
+        self.update_status(hwnd);
+    }
+
+    /// The tab shows a folder: the list is back in its place.
+    fn hide_start(&mut self) {
+        let Some(start) = self.start.as_ref().filter(|s| s.is_shown()) else {
+            return;
+        };
+        // SAFETY: a plain query.
+        let page_had_focus = unsafe { GetFocus() } == start.hwnd();
+        start.show(false);
+        if let Some(view) = &self.view {
+            // SAFETY: our own child.
+            unsafe {
+                let _ = ShowWindow(view.hwnd(), SW_SHOWNA);
+                if page_had_focus {
+                    let _ = SetFocus(Some(view.hwnd()));
+                }
+            }
+        }
     }
 
     fn navigate(&mut self, hwnd: HWND, path: &str) {
@@ -575,6 +685,9 @@ impl App {
             return;
         }
         match Shortcut::from(value) {
+            // What acts on the folder shown does nothing on the start page.
+            Some(Shortcut::ToggleFavourite | Shortcut::ToggleShelf | Shortcut::Filter)
+                if self.on_start() => {}
             Some(Shortcut::ToggleFavourite) => {
                 let folder = self.tabs.active().location().to_string();
                 self.toggle_favourite(hwnd, &folder);
@@ -694,6 +807,9 @@ impl WindowHandler for App {
             if let Some(navbar) = &mut self.navbar {
                 navbar.set_dpi(dpi);
             }
+            if let Some(start) = &self.start {
+                start.set_scale(dpi as f32 / 96.0);
+            }
         }
         if let Some(result) = self.frame.handle(hwnd, msg, wparam, lparam) {
             return Some(result);
@@ -794,9 +910,9 @@ impl WindowHandler for App {
                     sidebar.set_focused(true);
                     return Some(LRESULT(0));
                 }
-                if let Some(view) = &self.view {
+                if let Some(list) = self.list_window() {
                     // SAFETY: our own child.
-                    let _ = unsafe { SetFocus(Some(view.hwnd())) };
+                    let _ = unsafe { SetFocus(Some(list)) };
                 }
                 Some(LRESULT(0))
             }
@@ -860,6 +976,9 @@ impl WindowHandler for App {
                     if let Some(sidebar) = &mut self.sidebar {
                         sidebar.places_changed();
                     }
+                    if let Some(start) = self.start.as_ref().filter(|s| s.is_shown()) {
+                        start.set_groups(sidebar::start_page());
+                    }
                     // What a folder is comes with the places: the tabs too.
                     // SAFETY: our own window.
                     let _ = unsafe { InvalidateRect(Some(hwnd), None, false) };
@@ -911,6 +1030,9 @@ impl WindowHandler for App {
                 }
                 if let Some(view) = &mut self.view {
                     view.looks_changed();
+                }
+                if let Some(start) = &self.start {
+                    start.repaint();
                 }
                 // Or a column was hidden or shown, in this window or another.
                 self.apply_hidden_columns();
@@ -1208,6 +1330,28 @@ impl WindowHandler for App {
                 // SAFETY: our own window and timer.
                 let _ = unsafe { KillTimer(Some(hwnd), CLIP_TIMER) };
                 self.on_clipboard(hwnd);
+                Some(LRESULT(0))
+            }
+            WM_START_MENU => {
+                // SAFETY: posted by the start page for this message, taken once.
+                let menu = unsafe { take_box::<TileMenu>(lparam) };
+                self.on_start_menu(hwnd, *menu);
+                Some(LRESULT(0))
+            }
+            WM_RECENT => {
+                if let Some(start) = self.start.as_ref().filter(|s| s.is_shown()) {
+                    start.set_groups(sidebar::start_page());
+                }
+                Some(LRESULT(0))
+            }
+            WM_START_OPEN => {
+                // SAFETY: posted by the start page for this message, taken once.
+                let path = unsafe { take_box::<String>(lparam) };
+                if wparam.0 == 1 {
+                    self.open_in_tab(hwnd, &path, false);
+                } else {
+                    self.navigate(hwnd, &path);
+                }
                 Some(LRESULT(0))
             }
             WM_TIMER if wparam.0 == WATCH_TIMER => {
@@ -1522,4 +1666,10 @@ impl WindowHandler for App {
             _ => None,
         }
     }
+}
+
+/// What the sidebar and its tree are told a tab shows: its folder, or none
+/// for the start page.
+fn folder_of(location: &str) -> &str {
+    if is_start(location) { "" } else { location }
 }

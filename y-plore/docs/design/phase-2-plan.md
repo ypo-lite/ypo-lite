@@ -22,7 +22,9 @@ section "Tab behaviour". What spike S2 found worth keeping is in
 * A tab is a `Tab` (location, history, sort) plus a `ViewMemory` (selection
   by name, top row). `model/tabs.rs` (`TabSet`) is pure and tested: open
   after the active one, close (right neighbour, else left), reopen closed,
-  step, Ctrl+1…9.
+  step, Ctrl+1…9. (Changed 2026-12-02, user: a new tab, `Ctrl+T` or `+`,
+  goes last, `open_last`; a folder opened in a new tab still goes after
+  its tab.)
 * **A background tab costs no listing**: the list is one control showing the
   active tab; switching reads the folder again and puts back the selection and
   the scroll position.

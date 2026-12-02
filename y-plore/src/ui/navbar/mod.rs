@@ -16,8 +16,8 @@ use windows::Win32::Graphics::Gdi::{
 };
 use windows::Win32::UI::Controls::{EM_SETCUEBANNER, EM_SETSEL, SetWindowTheme};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    SetFocus, TME_LEAVE, TRACKMOUSEEVENT, TrackMouseEvent, VK_BACK, VK_CONTROL, VK_DOWN, VK_ESCAPE,
-    VK_MENU, VK_NEXT, VK_PRIOR, VK_RETURN, VK_RIGHT, VK_SHIFT, VK_TAB, VK_UP,
+    SetFocus, TME_LEAVE, TRACKMOUSEEVENT, TrackMouseEvent, VK_BACK, VK_CONTROL, VK_DELETE, VK_DOWN,
+    VK_ESCAPE, VK_MENU, VK_NEXT, VK_PRIOR, VK_RETURN, VK_RIGHT, VK_SHIFT, VK_TAB, VK_UP,
 };
 use windows::Win32::UI::Shell::{DefSubclassProc, SetWindowSubclass};
 use windows::Win32::UI::WindowsAndMessaging::{
@@ -826,7 +826,15 @@ impl NavBar {
             rows.header = if jump.hits.is_empty() {
                 "No match".to_string()
             } else {
-                "Jump to   ·   Enter: go   ·   Alt+Enter: in a new tab".to_string()
+                let recent = jump
+                    .hits
+                    .get(jump.selected)
+                    .is_some_and(|hit| jump.jump.items()[hit.item].source == Source::Recent);
+                if recent {
+                    "Jump to   ·   Enter: go   ·   Shift+Del: remove from recent".to_string()
+                } else {
+                    "Jump to   ·   Enter: go   ·   Alt+Enter: in a new tab".to_string()
+                }
             };
         }
         let mut origin = POINT {
@@ -894,8 +902,34 @@ impl NavBar {
             k if k == VK_PRIOR.0 => self.step_jump(-(VISIBLE as isize)),
             k if k == VK_RETURN.0 => self.confirm_jump(key_down(VK_MENU.0)),
             k if k == VK_ESCAPE.0 => self.close_box(true),
+            // A recent folder taken away (as in a browser's address bar);
+            // plain Delete stays the edit's.
+            k if k == VK_DELETE.0 && key_down(VK_SHIFT.0) => return self.forget_jump_row(),
             _ => return false,
         }
+        true
+    }
+
+    /// `Shift+Delete` on a recent folder's row: it leaves the recent folders
+    /// (every window's) and the box. Whether that was such a row.
+    fn forget_jump_row(&mut self) -> bool {
+        let Some(jump) = &mut self.jump else {
+            return false;
+        };
+        let Some(hit) = jump.hits.get(jump.selected) else {
+            return false;
+        };
+        let item = hit.item;
+        if jump.jump.items()[item].source != Source::Recent {
+            return false;
+        }
+        let Some(removed) = jump.jump.remove(item) else {
+            return false;
+        };
+        crate::ui::toplevel::forget_recent(&removed.folder);
+        jump.hits = jump.jump.search(&jump.query, jump.max);
+        jump.selected = jump.selected.min(jump.hits.len().saturating_sub(1));
+        self.update_jump_popup(false);
         true
     }
 
@@ -903,6 +937,11 @@ impl NavBar {
 
     /// Opens the box on the tab's folder.
     pub fn open_from_location(&mut self) {
+        // The start page has no path: the box opens empty.
+        if y_plore::model::is_start(&self.location) {
+            self.open_box("");
+            return;
+        }
         let text = format!("{}\\", self.location.trim_end_matches('\\'));
         self.open_box(&text);
     }

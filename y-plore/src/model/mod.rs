@@ -13,6 +13,16 @@ pub mod tabs;
 
 use crate::listing::SortKey;
 
+/// The start page's location (phase 4, slice 14, D14): a tab may be on it as
+/// on a folder (history, session, carried to another window). Never a
+/// Windows path: no folder name has a `:` but a drive's.
+pub const START: &str = "start:";
+
+/// Whether `location` is the start page, not a folder.
+pub fn is_start(location: &str) -> bool {
+    location.eq_ignore_ascii_case(START)
+}
+
 /// A folder path in its canonical form: `/` turned into `\`, no trailing
 /// separator, except that `C:` and `C:\` both become `C:\` (a bare `C:` means
 /// "the current directory of C:", never what is meant here).
@@ -29,6 +39,9 @@ pub fn normalize(path: &str) -> String {
 
 /// The folder above `path`, `None` at a drive root or a share root.
 pub fn parent(path: &str) -> Option<String> {
+    if is_start(path) {
+        return None;
+    }
     let path = normalize(path);
     let above = complete::parent(&format!("{}\\", path.trim_end_matches('\\')))?;
     Some(normalize(&above))
@@ -62,6 +75,9 @@ pub fn civil_from_days(days: i64) -> (i64, i64, i64) {
 /// The last component, for a tab's title: `C:\Dev\ypo-lite` → `ypo-lite`, a
 /// drive root keeps its drive, `C:\`.
 pub fn title(path: &str) -> String {
+    if is_start(path) {
+        return "Start".to_string();
+    }
     let path = normalize(path);
     match path.trim_end_matches('\\').rsplit('\\').next() {
         Some(last) if !last.is_empty() && !path.ends_with(":\\") => last.to_string(),
@@ -82,6 +98,10 @@ pub struct Segment {
 /// segment), then one segment per folder.
 pub fn segments(dir: &str) -> Vec<Segment> {
     let mut out = Vec::new();
+    // The start page has no path to show.
+    if is_start(dir) || dir.is_empty() {
+        return out;
+    }
     let (root, rest) = if let Some(unc) = dir.strip_prefix("\\\\") {
         let mut parts = unc.splitn(3, '\\');
         let server = parts.next().unwrap_or("");
@@ -234,6 +254,20 @@ impl Tab {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_start_page_is_a_location_with_no_parent_and_no_path() {
+        assert!(is_start(START) && is_start("Start:") && !is_start(r"C:\"));
+        assert_eq!(normalize(START), START);
+        assert_eq!(title(START), "Start");
+        assert_eq!(parent(START), None);
+        assert!(segments(START).is_empty() && segments("").is_empty());
+        let mut tab = Tab::new(START);
+        assert!(!tab.can_go_up() && !tab.up());
+        assert!(tab.go_to(r"D:\"));
+        assert!(tab.go_back(), "back to the start page");
+        assert!(is_start(tab.location()));
+    }
+
     use super::*;
 
     #[test]

@@ -20,6 +20,7 @@ use crate::ui::filecache;
 use crate::ui::gitstyle;
 use crate::ui::navbar::NavBar;
 use crate::ui::sidebar;
+use crate::ui::startpage::TileMenu;
 use crate::ui::toplevel;
 use crate::ui::view::control::Column;
 use crate::ui::view::{Event, View};
@@ -247,9 +248,78 @@ impl App {
         }
     }
 
+    /// The menu of a start page's tile (`WM_START_MENU`): as the header's, a
+    /// modal loop once this handler has returned.
+    pub(super) fn on_start_menu(&mut self, hwnd: HWND, menu: TileMenu) {
+        self.start_menu = Some(menu.path);
+        let items = menu::start_items(menu.recent && toplevel::remembers_folders());
+        let dark = self.frame.is_dark();
+        let window = hwnd.0 as isize;
+        let at = menu.at;
+        window::defer(move || {
+            let hwnd = HWND(window as _);
+            let at = POINT { x: at.0, y: at.1 };
+            let result = match popmenu::track(hwnd, &items, at, dark, &mut Plain) {
+                Ok(Outcome {
+                    close: Close::Chose(id),
+                    ..
+                }) => MenuResult::Chose(id),
+                Ok(_) => MenuResult::Done,
+                Err(error) => MenuResult::Failed(format!("The menu failed: {}", error.message())),
+            };
+            let _ = post_box(hwnd, WM_MENU_DONE, WPARAM(0), result);
+        });
+    }
+
+    /// An entry of a start page tile's menu; false if `id` is not one.
+    fn on_start_choice(&mut self, hwnd: HWND, id: u32) -> bool {
+        let Some(path) = self.start_menu.clone() else {
+            return false;
+        };
+        match id {
+            menu::ID_START_OPEN => self.navigate(hwnd, &path),
+            menu::ID_START_OPEN_TAB => self.open_in_tab(hwnd, &path, false),
+            menu::ID_RECENT_REMOVE => {
+                toplevel::forget_recent(&path);
+                self.notice = Some(format!("{path} removed from the recent folders"));
+                self.update_status(hwnd);
+            }
+            menu::ID_RECENT_CLEAR => {
+                toplevel::clear_recent();
+                self.notice = Some("The recent folders are cleared".to_string());
+                self.update_status(hwnd);
+            }
+            menu::ID_RECENT_OFF => self.stop_remembering(hwnd),
+            _ => return false,
+        }
+        true
+    }
+
+    /// "Stop remembering folders": forgotten at once, in every window, and
+    /// `<recent keep="0">` written to `y-plore.xml` (on a worker; its watcher
+    /// then reads it again), so it stays so. Turned back on in the file.
+    fn stop_remembering(&mut self, hwnd: HWND) {
+        toplevel::set_recent_keep(0);
+        let window = hwnd.0 as isize;
+        std::thread::spawn(move || {
+            let file = y_plore::settings::path();
+            let said = match y_plore::settings::favourites::edit_recent_keep(&file, 0) {
+                Ok(()) => "Folders are no longer remembered (<recent keep=\"0\"> in y-plore.xml)"
+                    .to_string(),
+                Err(error) => format!("Forgotten until y-plore closes; {error}"),
+            };
+            let _ = post_box(
+                HWND(window as _),
+                y_plore::msgs::WM_FAVOURITE_DONE,
+                WPARAM(0),
+                said,
+            );
+        });
+    }
+
     /// An entry of our menu was chosen: the same as the key that does it.
     pub(super) fn on_menu_choice(&mut self, hwnd: HWND, id: u32) {
-        if self.on_header_choice(id) {
+        if self.on_header_choice(id) || self.on_start_choice(hwnd, id) {
             return;
         }
         let event = match id {

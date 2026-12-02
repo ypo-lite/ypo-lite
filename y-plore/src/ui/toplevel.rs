@@ -26,7 +26,7 @@ use windows::core::Result;
 use y_core::window::{self, WindowSpec, post_box};
 use y_plore::look::{Look, Looks};
 use y_plore::model::tabs::TabSet;
-use y_plore::msgs::WM_GIT_CHOICES;
+use y_plore::msgs::{WM_GIT_CHOICES, WM_RECENT};
 use y_plore::settings::{Favourite, Loaded};
 use y_plore::state::store::Writer;
 use y_plore::state::{Pane, Place, Session, State, WindowState, history, recent, shelf};
@@ -62,6 +62,9 @@ struct Registry {
     /// The columns of the file list the user hid (the header's menu), by
     /// their word: one choice for every window.
     hidden_columns: Vec<String>,
+    /// `<start-page>`: its tab's title and look.
+    start_title: String,
+    start_look: Look,
     writer: Option<Writer>,
     /// git shown or hidden by `Ctrl+G` and the menu, for as long as the
     /// program runs.
@@ -86,6 +89,8 @@ thread_local! {
             looks: Looks { list: Vec::new() },
             favourite_looks: Vec::new(),
             hidden_columns: Vec::new(),
+            start_title: String::new(),
+            start_look: Look { icon: None, color: None },
             writer: None,
             git_choices: Choices::new(),
             keep_trees: false,
@@ -152,29 +157,116 @@ pub fn begin_session(state: State, recent_keep: usize, writer: Writer) {
 /// A window shows `folder` (its listing ended well, and it was not already
 /// what that window showed): the latest recent folder.
 pub fn visited(folder: &str) {
-    REGISTRY.with_borrow_mut(|r| {
+    let changed = REGISTRY.with_borrow_mut(|r| {
         if r.recent_keep == 0
             || r.recent
                 .first()
                 .is_some_and(|f| f.eq_ignore_ascii_case(folder))
         {
-            return;
+            return false;
         }
         let keep = r.recent_keep;
         recent::visit(&mut r.recent, folder, keep);
         r.save();
+        true
     });
+    if changed {
+        recent_changed();
+    }
 }
 
 /// `folder` could not be opened: it leaves the recent folders.
 pub fn unreachable(folder: &str) {
-    REGISTRY.with_borrow_mut(|r| {
+    forget_recent(folder);
+}
+
+/// `folder` leaves the recent folders (it failed, or the user removed it:
+/// the start page's menu, `Shift+Delete` in quick jump).
+pub fn forget_recent(folder: &str) {
+    let changed = REGISTRY.with_borrow_mut(|r| {
         let before = r.recent.len();
         recent::forget(&mut r.recent, folder);
-        if r.recent.len() != before {
+        let changed = r.recent.len() != before;
+        if changed {
             r.save();
         }
+        changed
     });
+    if changed {
+        recent_changed();
+    }
+}
+
+/// No recent folder any more (the start page's menu); written at once.
+pub fn clear_recent() {
+    let changed = REGISTRY.with_borrow_mut(|r| {
+        let changed = !r.recent.is_empty();
+        r.recent.clear();
+        if changed {
+            r.save();
+        }
+        changed
+    });
+    if changed {
+        recent_changed();
+    }
+}
+
+/// `<recent keep>` as the settings say now: fewer are kept at once, and 0
+/// stops remembering and forgets them all.
+pub fn set_recent_keep(keep: usize) {
+    let changed = REGISTRY.with_borrow_mut(|r| {
+        r.recent_keep = keep;
+        let changed = r.recent.len() > keep;
+        if changed {
+            r.recent.truncate(keep);
+            r.save();
+        }
+        changed
+    });
+    if changed {
+        recent_changed();
+    }
+}
+
+/// Whether folders are remembered (`<recent keep>` above 0).
+pub fn remembers_folders() -> bool {
+    REGISTRY.with_borrow(|r| r.recent_keep > 0)
+}
+
+/// Every window is told that the recent folders changed.
+fn recent_changed() {
+    for window in windows() {
+        // SAFETY: posting to our own windows.
+        let _ = unsafe { PostMessageW(Some(window), WM_RECENT, WPARAM(0), LPARAM(0)) };
+    }
+}
+
+/// `<start-page>` as the settings say now: its tab's title and look.
+/// Whether that changed anything (the tabs are then drawn again).
+pub fn set_start_page(title: &str, look: &Look) -> bool {
+    let changed = REGISTRY.with_borrow_mut(|r| {
+        let changed = r.start_title != title || r.start_look != *look;
+        r.start_title = title.to_string();
+        r.start_look = look.clone();
+        changed
+    });
+    if changed {
+        looks_changed();
+    }
+    changed
+}
+
+/// The text of a tab on `location`: the start page's title for it, else
+/// the folder's (see `display_titles`).
+pub fn start_title() -> String {
+    REGISTRY.with_borrow(|r| {
+        if r.start_title.is_empty() {
+            "Start".to_string()
+        } else {
+            r.start_title.clone()
+        }
+    })
 }
 
 pub use y_plore::msgs::WM_LOOKS;
@@ -212,6 +304,9 @@ pub fn set_hidden_columns(hidden: Vec<String>) {
 /// its own from the session's, else none (the default look).
 pub fn look_for(folder: &str) -> Look {
     REGISTRY.with_borrow(|r| {
+        if y_plore::model::is_start(folder) {
+            return r.start_look.clone();
+        }
         r.favourite_looks
             .iter()
             .find(|(f, _)| shelf::same_folder(f, folder))

@@ -57,6 +57,10 @@ pub fn apply_process_wide(loaded: &mut Loaded) {
     crate::ui::toplevel::set_keep_trees(loaded.settings.session_tree);
     sidebar::set_favourites(&loaded.settings.favourites);
     crate::ui::toplevel::set_favourite_looks(&loaded.settings.favourites);
+    // `<recent keep>` now, not only at the next start: 0 forgets them at once.
+    crate::ui::toplevel::set_recent_keep(loaded.settings.recent_keep);
+    let start = &loaded.settings.start_page;
+    crate::ui::toplevel::set_start_page(&start.title, &start.look);
     let file = y_plore::settings::path();
     let base = file.parent().unwrap_or(Path::new(""));
     let catalog = crate::ui::looks::set_catalog(&loaded.settings.catalog, base);

@@ -9,6 +9,7 @@
 //! <y-plore>
 //!   <operations confirm-delete="yes" confirm-permanent-delete="yes"/>
 //!   <tabs new-tab="same-folder" close-button="all" icons="windows"/>
+//!   <!-- new-tab: same-folder, home, start (the start page), or a path -->
 //!   <session restore="yes" tree="no"/>
 //!   <instance open="auto"/>
 //!   <recent keep="50"/>
@@ -61,6 +62,26 @@ pub enum NewTab {
     Home,
     /// In this folder.
     Path(String),
+    /// On the start page (D14).
+    Start,
+}
+
+/// `<start-page>`: what its tab is called and how it looks.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StartPage {
+    /// The tab's text (and the window's title while it shows).
+    pub title: String,
+    /// Its icon and colour, as a favourite's; none: the home glyph.
+    pub look: crate::look::Look,
+}
+
+impl Default for StartPage {
+    fn default() -> Self {
+        StartPage {
+            title: "Start".to_string(),
+            look: crate::look::Look::default(),
+        }
+    }
 }
 
 /// Which tabs show a close button.
@@ -106,6 +127,7 @@ pub struct Settings {
     /// Ask before deleting for good (Shift+Delete). On by default.
     pub confirm_permanent_delete: bool,
     pub new_tab: NewTab,
+    pub start_page: StartPage,
     pub close_button: CloseButton,
     pub restore: Restore,
     /// `<session tree>`: each tab's open folders of the tree are written in
@@ -158,6 +180,7 @@ impl Default for Settings {
             confirm_delete: true,
             confirm_permanent_delete: true,
             new_tab: NewTab::default(),
+            start_page: StartPage::default(),
             close_button: CloseButton::default(),
             restore: Restore::default(),
             session_tree: false,
@@ -251,6 +274,7 @@ impl Settings {
                         loaded.settings.new_tab = match value.trim() {
                             "same-folder" => NewTab::SameFolder,
                             "home" => NewTab::Home,
+                            "start" => NewTab::Start,
                             "" => NewTab::SameFolder,
                             path => NewTab::Path(path.to_string()),
                         }
@@ -321,6 +345,24 @@ impl Settings {
                     )),
                 }
             }
+        }
+        if let Some(start) = root.child("start-page") {
+            let (mut icon, mut color) = (None, None);
+            for (name, value) in start.attributes() {
+                match name {
+                    "title" if !value.trim().is_empty() => {
+                        loaded.settings.start_page.title = value.trim().to_string();
+                    }
+                    "title" => {}
+                    "icon" => icon = Some(value),
+                    "color" => color = Some(value),
+                    _ => loaded.warnings.push(format!(
+                        "{FILE_NAME}: unknown setting \"{name}\" in <start-page> (line {})",
+                        start.line()
+                    )),
+                }
+            }
+            loaded.settings.start_page.look = crate::look::Look::parse(icon, color);
         }
         if let Some(recent) = root.child("recent") {
             for (name, value) in recent.attributes() {
@@ -580,6 +622,29 @@ mod tests {
     }
 
     #[test]
+    fn the_start_page_has_a_title_and_a_look() {
+        let defaults = Settings::default().start_page;
+        assert_eq!(defaults.title, "Start");
+        assert!(defaults.look.is_default());
+        let loaded = Settings::parse(
+            r#"<y-plore><start-page title="Home" icon="star" color="blue" x="1"/></y-plore>"#,
+        );
+        assert_eq!(loaded.settings.start_page.title, "Home");
+        assert_eq!(
+            loaded.settings.start_page.look,
+            crate::look::Look::parse(Some("star"), Some("blue"))
+        );
+        assert_eq!(loaded.warnings.len(), 1, "{:?}", loaded.warnings);
+        let unknown = Settings::parse(r#"<y-plore><start-page title=" " icon="nope"/></y-plore>"#);
+        assert_eq!(unknown.settings.start_page.title, "Start", "an empty title");
+        assert!(
+            unknown.warnings[0].contains("\"nope\""),
+            "{:?}",
+            unknown.warnings
+        );
+    }
+
+    #[test]
     fn the_tab_settings_are_read() {
         let loaded =
             Settings::parse(r#"<y-plore><tabs new-tab="home" close-button="active"/></y-plore>"#);
@@ -588,6 +653,8 @@ mod tests {
         assert!(loaded.warnings.is_empty());
         let loaded = Settings::parse(r#"<y-plore><tabs new-tab="D:\Work"/></y-plore>"#);
         assert_eq!(loaded.settings.new_tab, NewTab::Path(r"D:\Work".into()));
+        let loaded = Settings::parse(r#"<y-plore><tabs new-tab="start"/></y-plore>"#);
+        assert_eq!(loaded.settings.new_tab, NewTab::Start);
         let loaded =
             Settings::parse(r#"<y-plore><tabs close-button="sometimes" x="1"/></y-plore>"#);
         assert_eq!(loaded.warnings.len(), 2);
