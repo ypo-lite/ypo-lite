@@ -13,7 +13,7 @@ use windows::Win32::UI::Controls::{
     LVIS_DROPHILITED, LVIS_FOCUSED, LVIS_OVERLAYMASK, LVIS_SELECTED, LVITEMW, LVM_CANCELEDITLABEL,
     LVM_EDITLABELW, LVM_ENSUREVISIBLE, LVM_GETCOUNTPERPAGE, LVM_GETEDITCONTROL, LVM_GETHEADER,
     LVM_GETITEMRECT, LVM_GETNEXTITEM, LVM_GETSELECTEDCOUNT, LVM_GETSELECTIONMARK,
-    LVM_GETSUBITEMRECT, LVM_GETTOOLTIPS, LVM_GETTOPINDEX, LVM_HITTEST, LVM_REDRAWITEMS,
+    LVM_GETSUBITEMRECT, LVM_GETTOOLTIPS, LVM_GETTOPINDEX, LVM_HITTEST, LVM_REDRAWITEMS, LVM_SCROLL,
     LVM_SETBKCOLOR, LVM_SETCALLBACKMASK, LVM_SETITEMSTATE, LVM_SETSELECTIONMARK,
     LVM_SETTEXTBKCOLOR, LVM_SETTEXTCOLOR, LVN_BEGINDRAG, LVN_BEGINLABELEDITW, LVN_COLUMNCLICK,
     LVN_ENDLABELEDITW, LVN_GETDISPINFOW, LVN_GETINFOTIPW, LVN_ITEMACTIVATE, LVN_ITEMCHANGED,
@@ -23,7 +23,8 @@ use windows::Win32::UI::Controls::{
 };
 use windows::Win32::UI::Shell::{DefSubclassProc, SetWindowSubclass};
 use windows::Win32::UI::WindowsAndMessaging::{
-    GetParent, PostMessageW, SendMessageW, WM_MBUTTONUP, WM_NOTIFY, WM_THEMECHANGED,
+    GetClientRect, GetParent, GetWindowRect, PostMessageW, SendMessageW, WM_MBUTTONUP, WM_NOTIFY,
+    WM_THEMECHANGED,
 };
 use windows::core::{PCWSTR, Result};
 use y_core::window::lparam_point;
@@ -35,7 +36,7 @@ use y_plore::ui::{COLUMN_GIT, COLUMN_MODIFIED, COLUMN_NAME, COLUMN_SIZE, FileLis
 use crate::ui::listimages;
 use crate::ui::paint::Rgba;
 
-use super::control::{ListControl, Notice};
+use super::control::{Area, ListControl, Notice};
 use super::rows::{SharedRows, colors};
 
 /// The text colour the list's subclass gives the column headers (a
@@ -53,6 +54,8 @@ pub struct NativeList {
     /// the selection and the focus, so it asks for this one (`LVIS_DROPHILITED`
     /// in the callback mask).
     drop: Option<usize>,
+    /// Pixels a drag at an edge asked to scroll, not yet a whole row.
+    scroll_carry: i32,
 }
 
 fn column_of(key: SortKey) -> i32 {
@@ -180,6 +183,7 @@ impl NativeList {
             list,
             rows,
             drop: None,
+            scroll_carry: 0,
         })
     }
 
@@ -559,6 +563,37 @@ impl ListControl for NativeList {
             .list
             .send(LVM_GETITEMRECT, row, &mut rect as *mut _ as isize);
         (found != 0).then_some(rect)
+    }
+
+    fn rows_area(&self) -> Area {
+        let (mut client, mut header) = (RECT::default(), RECT::default());
+        let head = HWND(self.list.send(LVM_GETHEADER, 0, 0) as _);
+        // SAFETY: rects of our own windows.
+        unsafe {
+            let _ = GetClientRect(self.list.hwnd, &mut client);
+            let _ = GetWindowRect(head, &mut header);
+        }
+        let top = self.top_row();
+        let row = self
+            .name_rect(top)
+            .map_or(20, |rect| (rect.bottom - rect.top).max(1));
+        Area {
+            top: header.bottom - header.top,
+            bottom: client.bottom,
+            row,
+        }
+    }
+
+    fn scroll_pixels(&mut self, by: i32) {
+        // In details the control scrolls by whole rows, rounding to the
+        // nearest: small steps are kept until they make one.
+        let row = self.rows_area().row;
+        self.scroll_carry += by;
+        let rows = self.scroll_carry / row;
+        if rows != 0 {
+            self.scroll_carry -= rows * row;
+            self.list.send(LVM_SCROLL, 0, (rows * row) as isize);
+        }
     }
 
     fn edit_name(&mut self, row: usize) -> Option<HWND> {

@@ -65,7 +65,7 @@ use y_plore::listing::SortKey;
 use y_plore::ui::{scale, wide};
 
 use crate::ui::listimages;
-use crate::ui::view::control::{ListControl, Notice};
+use crate::ui::view::control::{Area, ListControl, Notice};
 use crate::ui::view::rows::{SharedRows, colors};
 
 pub use columns::Column;
@@ -833,6 +833,28 @@ impl ListControl for OwnList {
     #[cfg(test)]
     fn drop_row(&self) -> Option<usize> {
         with(&self.core, |s| s.drop).flatten()
+    }
+
+    fn rows_area(&self) -> Area {
+        with(&self.core, |s| {
+            let g = s.geometry();
+            Area {
+                top: g.top,
+                bottom: g.height,
+                row: g.row,
+            }
+        })
+        .unwrap_or(Area {
+            top: 0,
+            bottom: 0,
+            row: 1,
+        })
+    }
+
+    fn scroll_pixels(&mut self, by: i32) {
+        if let Some(wanted) = with(&self.core, |s| s.scroll + by) {
+            scroll_to(&self.core, wanted);
+        }
     }
 
     fn optional_columns(&self) -> Option<Vec<(Column, bool)>> {

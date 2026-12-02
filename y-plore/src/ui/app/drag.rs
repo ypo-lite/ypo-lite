@@ -56,14 +56,14 @@ impl App {
     pub(super) fn on_list_drag(&mut self, hwnd: HWND, query: &mut DragQuery) {
         let Some(view) = &mut self.view else { return };
         let leaving = query.phase == DragPhase::Leave || query.sources.is_empty();
-        let over = if leaving {
-            None
-        } else {
-            view.folder_at(POINT {
-                x: query.point.0,
-                y: query.point.1,
-            })
+        let point = POINT {
+            x: query.point.0,
+            y: query.point.1,
         };
+        // Held near the top or the bottom, the rows scroll first: the row
+        // under the pointer is then the one now there.
+        view.drag_scroll((!leaving && query.phase == DragPhase::Over).then_some(point));
+        let over = if leaving { None } else { view.folder_at(point) };
         let (row, dest) = match over {
             Some((row, folder)) => (Some(row), folder),
             None => (None, self.tabs.active().location().to_string()),

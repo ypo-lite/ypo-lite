@@ -135,6 +135,7 @@ Run it from `target\release`. **Folders:**
 | 7.10 | N2, ours only: right click the header. Name ticked and greyed; hide Size, then Modified: gone in **every window**, still gone after a restart (`hide-column` in `y-plore-state.txt`); shown again at its old width and place | — | | |
 | 7.11 | N2 in a repository: Git ticked and hideable (stays hidden when you leave and come back); **Git column: words / symbols**; **Git: hide** = `Ctrl+G`. With `<git enabled="no">`: the menu says git is off | — | | |
 | 7.12 | N2: **Size "…" to fit** on the column clicked (and from the empty part of the header: no such entry); **Size all columns to fit**; **Reset columns** brings back widths, order and every column | — | | |
+| 7.13 | Drag files from Explorer, then from the list itself, and hold them near the bottom, then the top: the rows scroll after a short wait, faster nearer the border; the folder row under the pointer is lit as they pass; crossing the top edge on the way in does not scroll | | | |
 
 ## 8. Screen readers (Narrator, the whole list of S20)
 

@@ -475,6 +475,69 @@ fn a_drop_goes_into_the_folder_row_under_the_pointer(kind: Kind) {
     assert_eq!(fixture.view.drop_row(), None);
 }
 
+/// Files held near the bottom of the list scroll it down after the delay,
+/// near the top back up; in the middle, nothing moves.
+fn files_held_at_an_edge_scroll_the_list(kind: Kind) {
+    use super::edgescroll::DELAY;
+    let names: Vec<String> = (0..200).map(|i| format!("file {i:03}")).collect();
+    let names: Vec<&str> = names.iter().map(String::as_str).collect();
+    let mut fixture = Fixture::listed(kind, &names);
+    fixture.view.place(0, 0, WIDE, HIGH);
+    let on_screen = |y: i32| {
+        let mut point = POINT { x: 100, y };
+        // SAFETY: converts for our own list window.
+        let _ = unsafe { ClientToScreen(fixture.view.hwnd(), &mut point) };
+        point
+    };
+    let area = fixture.view.list.rows_area();
+    assert!(
+        area.top > 0 && area.bottom > area.top + 3 * area.row,
+        "{area:?}"
+    );
+    let (bottom, middle, top) = (
+        on_screen(area.bottom - 2),
+        on_screen((area.top + area.bottom) / 2),
+        on_screen(area.top + 2),
+    );
+    let t = Instant::now();
+    let at = |ms: u64| t + Duration::from_millis(ms);
+    let wait = DELAY.as_millis() as u64;
+
+    fixture.view.drag_scroll_at(Some(middle), at(0));
+    fixture.view.drag_scroll_at(Some(middle), at(wait + 500));
+    assert_eq!(fixture.view.list.top_row(), 0, "the middle");
+
+    fixture.view.drag_scroll_at(Some(bottom), at(1_000));
+    fixture
+        .view
+        .drag_scroll_at(Some(bottom), at(1_000 + wait / 2));
+    assert_eq!(fixture.view.list.top_row(), 0, "not before the delay");
+    for step in 0..10 {
+        fixture
+            .view
+            .drag_scroll_at(Some(bottom), at(1_000 + wait + 50 * step));
+    }
+    let down = fixture.view.list.top_row();
+    assert!(down > 0, "scrolled down");
+    // Small steps add up to rows, on today's list too (whole rows only).
+    for _ in 0..area.row {
+        fixture.view.list.scroll_pixels(1);
+    }
+    assert_eq!(fixture.view.list.top_row(), down + 1);
+    let down = down + 1;
+
+    // Left (dropped): back at the top edge, the delay again, then up.
+    fixture.view.drag_scroll(None);
+    fixture.view.drag_scroll_at(Some(top), at(5_000));
+    assert_eq!(fixture.view.list.top_row(), down);
+    for step in 0..10 {
+        fixture
+            .view
+            .drag_scroll_at(Some(top), at(5_000 + wait + 50 * step));
+    }
+    assert!(fixture.view.list.top_row() < down, "scrolled up");
+}
+
 /// Runs each of the tests above once with each list.
 macro_rules! on_both_lists {
     ($($name:ident),* $(,)?) => {
@@ -507,6 +570,7 @@ on_both_lists!(
     deleted_rows_alone_are_given_to_no_action,
     the_paths_given_to_the_actions_are_those_of_the_rows_shown_selected,
     a_drop_goes_into_the_folder_row_under_the_pointer,
+    files_held_at_an_edge_scroll_the_list,
 );
 
 // ------------------------------------------------------------------ painting

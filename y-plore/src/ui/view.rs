@@ -8,6 +8,7 @@
 //! [`Rows`] (`rows.rs`), which the view and the list share.
 
 pub mod control;
+mod edgescroll;
 mod native;
 pub mod rows;
 
@@ -163,6 +164,8 @@ pub struct View {
     /// A listing ended, until the folder tree takes it: the folder's
     /// last-write time, or `None` if it failed.
     ended: Option<Option<i64>>,
+    /// Files held near the top or the bottom: the rows scroll.
+    edge: edgescroll::EdgeScroll,
 }
 
 /// How one listing went, for the `--stats` log.
@@ -241,6 +244,7 @@ impl View {
             editing: None,
             pending: None,
             ended: None,
+            edge: edgescroll::EdgeScroll::default(),
         })
     }
 
@@ -994,6 +998,27 @@ impl View {
         let row = self.row_at(screen)?;
         let (path, is_dir) = self.path_of_row(row)?;
         is_dir.then_some((row, path))
+    }
+
+    /// Files dragged over the list at `screen` (`None`: they left, or were
+    /// dropped): held near the top or the bottom, the rows scroll
+    /// ([`edgescroll`]). Called at each `DragOver`, before the row under the
+    /// pointer is looked for.
+    pub fn drag_scroll(&mut self, screen: Option<POINT>) {
+        self.drag_scroll_at(screen, Instant::now());
+    }
+
+    fn drag_scroll_at(&mut self, screen: Option<POINT>, now: Instant) {
+        let Some(mut client) = screen else {
+            self.edge.stop();
+            return;
+        };
+        // SAFETY: converts for our own list window.
+        let _ = unsafe { ScreenToClient(self.hwnd(), &mut client) };
+        let by = self.edge.step(client.y, self.list.rows_area(), now);
+        if by != 0 {
+            self.list.scroll_pixels(by);
+        }
     }
 
     /// The columns a user may hide that the list has now, and whether each is

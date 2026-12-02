@@ -27,6 +27,7 @@ use windows::Win32::Graphics::Gdi::InvalidateRect;
 use y_plore::dark::UxDark;
 use y_plore::listing::SortKey;
 
+pub use super::edgescroll::Area;
 pub use crate::ui::ownlist::Column;
 
 /// What a list tells the view.
@@ -160,6 +161,13 @@ pub trait ListControl {
     /// The row shown as a drop's folder.
     #[cfg(test)]
     fn drop_row(&self) -> Option<usize>;
+
+    /// Where the rows are seen (under the header), and a row's height: the
+    /// edges a drag scrolls at.
+    fn rows_area(&self) -> Area;
+
+    /// Scrolls by `by` pixels (negative: up), as far as the rows go.
+    fn scroll_pixels(&mut self, by: i32);
 
     // --- Rename -----------------------------------------------------------
 
