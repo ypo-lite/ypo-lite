@@ -38,7 +38,7 @@ $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 Set-Location $root
 
-$apps = 'y-snap', 'y-snap-config', 'y-pop', 'y-pop-config', 'y-coustic', 'y-coustic-config'
+$apps = 'y-snap', 'y-snap-config', 'y-pop', 'y-pop-config', 'y-coustic', 'y-coustic-config', 'y-plore'
 
 # Workspace version, single source of truth for the installer.
 $version = (Select-String -Path Cargo.toml -Pattern '^version\s*=\s*"([^"]+)"' |

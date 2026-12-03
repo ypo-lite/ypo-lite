@@ -173,7 +173,7 @@ impl App {
     fn sidebar_menu(&self, hwnd: HWND, path: String, at: POINT) {
         let favourite = self.is_favourite(&path);
         let shelved = toplevel::is_shelved(&path);
-        let mut items = vec![
+        let items = vec![
             (3, "Open"),
             (1, "Open in new tab"),
             (2, "Open in new window"),
@@ -186,16 +186,16 @@ impl App {
                     "Put on shelf"
                 },
             ),
+            (
+                4,
+                if favourite {
+                    "Remove from favourites"
+                } else {
+                    "Add to favourites"
+                },
+            ),
             (6, "Folder look…"),
         ];
-        // "Add to favourites" only for a shelf entry (user, slice 11: the
-        // other places are in the sidebar already, so nothing to add); a
-        // favourite can be taken out from here.
-        if favourite {
-            items.push((4, "Remove from favourites"));
-        } else if shelved {
-            items.push((4, "Add to favourites"));
-        }
         command_menu(hwnd, path, at, &items);
     }
 
