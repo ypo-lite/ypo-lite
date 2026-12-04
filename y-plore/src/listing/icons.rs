@@ -176,6 +176,70 @@ mod tests {
         assert_eq!(read("@{Microsoft.WindowsNotepad?ms-resource://x.png}"), None);
         assert_eq!(read(""), None);
     }
+
+    #[test]
+    fn a_type_has_a_name_and_a_folder_too() {
+        assert!(!super::type_name("notes.TXT", false).is_empty());
+        assert_eq!(super::type_name("a.txt", false), super::type_name("b.txt", false));
+        assert!(!super::type_name("x", true).is_empty());
+    }
+}
+
+/// The name of the type of `name` (only its extension counts) or of a
+/// folder, as Explorer's *Type* says it ("Text Document", "File folder").
+/// Asked once per extension and kept (per thread: the list's). Empty if the
+/// shell has none.
+pub fn type_name(name: &str, folder: bool) -> String {
+    use std::cell::RefCell;
+    use windows::Win32::UI::Shell::SHGFI_TYPENAME;
+    thread_local! {
+        static NAMES: RefCell<HashMap<String, String>> = RefCell::new(HashMap::new());
+    }
+    let key = if folder {
+        "/".to_string()
+    } else {
+        match name.rsplit_once('.') {
+            Some((_, extension)) => extension.to_lowercase(),
+            None => String::new(),
+        }
+    };
+    if let Some(found) = NAMES.with_borrow(|names| names.get(&key).cloned()) {
+        return found;
+    }
+    let probe: Vec<u16> = if folder || key.is_empty() {
+        "x".encode_utf16().chain([0]).collect()
+    } else {
+        format!("x.{key}").encode_utf16().chain([0]).collect()
+    };
+    let attributes = if folder {
+        FILE_ATTRIBUTE_DIRECTORY
+    } else {
+        FILE_ATTRIBUTE_NORMAL
+    };
+    let mut info = SHFILEINFOW::default();
+    // SAFETY: a NUL-terminated name, `info` a valid buffer; nothing is read
+    // from the disk (the attributes are given).
+    let ok = unsafe {
+        SHGetFileInfoW(
+            PCWSTR(probe.as_ptr()),
+            attributes,
+            Some(&mut info),
+            size_of::<SHFILEINFOW>() as u32,
+            SHGFI_TYPENAME | SHGFI_USEFILEATTRIBUTES,
+        )
+    };
+    let length = info
+        .szTypeName
+        .iter()
+        .position(|&unit| unit == 0)
+        .unwrap_or(info.szTypeName.len());
+    let found = if ok == 0 {
+        String::new()
+    } else {
+        String::from_utf16_lossy(&info.szTypeName[..length])
+    };
+    NAMES.with_borrow_mut(|names| names.insert(key, found.clone()));
+    found
 }
 
 /// The small system image list. Shared by the whole process: never destroy

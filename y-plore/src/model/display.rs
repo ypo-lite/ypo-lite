@@ -13,13 +13,18 @@ pub enum Layout {
     /// A row per item: picture, name, columns.
     #[default]
     Details,
+    /// Small pictures and names, down then across, scrolling sideways.
+    List,
+    /// A full-width row per item: the name large, its type under it, the date
+    /// and the size labelled at the same place in every row.
+    Content,
     /// Pictures with their names under them, across then down.
     Grid,
 }
 
 impl Layout {
     /// Every layout, in the menu's order.
-    pub const ALL: [Layout; 2] = [Layout::Details, Layout::Grid];
+    pub const ALL: [Layout; 4] = [Layout::Details, Layout::List, Layout::Content, Layout::Grid];
 
     /// Whether it is a list of rows with columns under a header.
     pub fn has_columns(self) -> bool {
@@ -30,6 +35,8 @@ impl Layout {
     pub fn word(self) -> &'static str {
         match self {
             Layout::Details => "details",
+            Layout::List => "list",
+            Layout::Content => "content",
             Layout::Grid => "grid",
         }
     }
@@ -42,6 +49,8 @@ impl Layout {
     pub fn title(self) -> &'static str {
         match self {
             Layout::Details => "Details",
+            Layout::List => "List",
+            Layout::Content => "Content",
             Layout::Grid => "Grid",
         }
     }
@@ -51,6 +60,8 @@ impl Layout {
     pub fn sizes(self) -> &'static [i32] {
         match self {
             Layout::Details => &[16, 20, 24, 32, 48],
+            Layout::List => &[16, 20, 24, 32],
+            Layout::Content => &[32, 48, 64],
             Layout::Grid => &[48, 64, 96, 128, 256],
         }
     }
@@ -240,6 +251,13 @@ mod tests {
         let read = Display::from_words(&display.words());
         assert_eq!(read.size_of(Layout::Grid), 64);
         assert_eq!(Display::from_words("grid normal").layout, Layout::Grid);
+        let content = Display::default().with_layout(Layout::Content);
+        assert_eq!(content.size(), 32);
+        assert_eq!(
+            Display::from_words("content details:24 grid:96").size_of(Layout::Content),
+            32,
+            "a state file written before content"
+        );
     }
 
     #[test]

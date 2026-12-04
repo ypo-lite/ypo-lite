@@ -169,7 +169,8 @@ pub trait ListControl {
     /// edges a drag scrolls at.
     fn rows_area(&self) -> Area;
 
-    /// Scrolls by `by` pixels (negative: up), as far as the rows go.
+    /// Scrolls by `by` pixels (negative: up; sideways where the area says
+    /// so: left), as far as the rows go.
     fn scroll_pixels(&mut self, by: i32);
 
     // --- Rename -----------------------------------------------------------

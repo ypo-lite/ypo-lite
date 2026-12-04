@@ -131,9 +131,14 @@
                     online (it would be downloaded). With "glyphs", a
                     shortcut to a folder or a document keeps its symbol.
       layout        how a new tab shows its folder: "details" (rows with
-                    columns) or "grid" (pictures, the names under them)
+                    columns), "list" (small pictures and names, down then
+                    across), "content" (full-width rows, the name large,
+                    date and size labelled) or "grid" (pictures, the names
+                    under them)
       size          the pictures' size at 100 %, for that layout: details
-                    16, 20, 24, 32 or 48; grid 48, 64, 96, 128 or 256
+                    16, 20, 24, 32 or 48; list 16, 20, 24 or 32; content
+                    32, 48 or 64; grid 48, 64,
+                    96, 128 or 256
       spacing       "compact": the rows as tight as they have always been
                     "normal": more room between them
 

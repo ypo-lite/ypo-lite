@@ -43,7 +43,10 @@ pub(super) fn read_list(list: Element<'_>, loaded: &mut Loaded) {
                 Some(layout) => loaded.settings.new_tab_display.layout = layout,
                 None => warn(
                     loaded,
-                    format!("layout is \"details\" or \"grid\", not \"{value}\""),
+                    format!(
+                        "layout is one of {:?}, not \"{value}\"",
+                        Layout::ALL.map(Layout::word)
+                    ),
                     line,
                 ),
             },

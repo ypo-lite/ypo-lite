@@ -82,7 +82,7 @@ use crate::ui::startpage::{StartPage, TileMenu, WM_START_MENU, WM_START_OPEN};
 use crate::ui::stats::{Stats, listing_line};
 use crate::ui::statusbar::StatusBar;
 use crate::ui::tabmenu::{Picked, TabCommand};
-use crate::ui::tabtip::TabTip;
+use crate::ui::tabtip::{TabTip, VIEW_BUTTON};
 use crate::ui::toplevel;
 use crate::ui::view::control::Column;
 use crate::ui::view::{View, WM_LIST_MIDDLE};
@@ -1128,13 +1128,15 @@ impl WindowHandler for App {
                 self.update_drive_tip(hwnd);
                 self.frame.mouse_move(hwnd, x, y);
                 self.take_strip_event(hwnd);
+                let button = self.view_button_tip(hwnd, x, y);
                 if let Some(tip) = &mut self.tip {
-                    tip.set_area(self.frame.tabs_area(hwnd));
-                    let (tab, path) = match self.frame.hovered_tab() {
-                        Some((tab, path)) => (Some(tab), path),
-                        None => (None, String::new()),
+                    let (area, tab, text) = match (button, self.frame.hovered_tab()) {
+                        (Some((area, text)), _) => (area, Some(VIEW_BUTTON), text),
+                        (None, Some((tab, path))) => (self.frame.tabs_area(hwnd), Some(tab), path),
+                        (None, None) => (self.frame.tabs_area(hwnd), None, String::new()),
                     };
-                    tip.hover(tab, &path);
+                    tip.set_area(area);
+                    tip.hover(tab, &text);
                     tip.relay(msg, wparam, lparam);
                 }
                 if let Some(navbar) = &mut self.navbar {

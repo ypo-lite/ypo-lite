@@ -98,7 +98,7 @@ pub(super) fn track(core: &Core) {
     let Some((tip, list, cell)) = with(core, |s| {
         let cell = s.hover.and_then(|row| {
             let g = s.geometry();
-            if s.grid() {
+            if !s.has_columns() {
                 return g.cell(row);
             }
             let left = s.columns.left(Column::Name) - s.scroll_x;
@@ -140,7 +140,7 @@ pub(super) fn text(s: &State) -> Option<String> {
     let cut = if s.grid() {
         lines_of(s.hwnd, rows.font, &name, room) > 2
     } else {
-        width_of(s.hwnd, rows.font, &name) > room
+        width_of(s.hwnd, s.name_font(rows.font), &name) > room
     };
     if cut {
         lines.push(name);

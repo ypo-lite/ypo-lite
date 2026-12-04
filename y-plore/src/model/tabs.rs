@@ -602,8 +602,8 @@ pub enum TabLine {
     /// A line of the tab being read.
     Read,
     /// The tab's last line: the tab (its id is for the window that adopts it
-    /// to give).
-    Done(Entry),
+    /// to give). Boxed: a tab is large beside the other answers.
+    Done(Box<Entry>),
 }
 
 /// Reads [`write_entry`]'s lines one at a time, so that tabs can sit inside
@@ -646,7 +646,7 @@ impl EntryReader {
             }
             "at" if !value.is_empty() => {
                 let read = std::mem::take(self);
-                return TabLine::Done(Entry {
+                return TabLine::Done(Box::new(Entry {
                     id: 0,
                     tab: Tab::with_history(
                         value,
@@ -658,7 +658,7 @@ impl EntryReader {
                     memory: read.memory,
                     tree: read.tree,
                     pinned: read.pinned,
-                });
+                }));
             }
             _ => return TabLine::Other,
         }
@@ -680,7 +680,7 @@ pub fn decode(text: &str) -> Option<(i32, Vec<Entry>)> {
     for line in lines {
         let (key, value) = line.split_once(' ').unwrap_or((line, ""));
         if let TabLine::Done(entry) = reader.line(key, value) {
-            entries.push(entry);
+            entries.push(*entry);
         }
     }
     (!entries.is_empty()).then_some((drop_x, entries))

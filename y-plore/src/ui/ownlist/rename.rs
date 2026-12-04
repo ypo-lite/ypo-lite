@@ -211,7 +211,7 @@ pub(super) fn start(core: &Core, row: usize) -> Option<HWND> {
         let rows = s.rows.try_borrow().ok()?;
         let (entry, _) = rows.listing.row(row)?;
         let name = rows.name(entry);
-        Some((s.hwnd, entry, s.generation, name, rows.font, s.dpi))
+        Some((s.hwnd, entry, s.generation, name, s.name_font(rows.font), s.dpi))
     })
     .flatten()?;
     let grid = with(core, |s| s.grid()) == Some(true);
@@ -317,10 +317,19 @@ fn place_of(core: &Core) -> Option<Place> {
             name_left: area.left,
             column_right: area.right,
             centre,
-            line: s.font_height,
+            line: if s.content() {
+                s.large.height
+            } else {
+                s.font_height
+            },
             dpi: s.dpi,
-            font: rows.font,
-            in_sight: cell.top >= g.top && cell.bottom <= g.height,
+            font: s.name_font(rows.font),
+            in_sight: cell.top >= g.top
+                && cell.bottom <= g.height
+                // The list's column wholly in sight (or at the left, if it
+                // is wider than the window).
+                && cell.left >= 0
+                && (cell.right <= g.width || cell.left == 0),
         }))
     })
     .flatten()

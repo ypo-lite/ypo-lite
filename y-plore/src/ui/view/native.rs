@@ -581,6 +581,7 @@ impl ListControl for NativeList {
             top: header.bottom - header.top,
             bottom: client.bottom,
             row,
+            sideways: false,
         }
     }
 

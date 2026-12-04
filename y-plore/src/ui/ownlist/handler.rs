@@ -274,23 +274,33 @@ fn scroll_tick(core: &Core, hwnd: HWND) {
             return None;
         }
         let g = s.geometry();
-        let (above, below) = (g.top - at.y, at.y - (g.height - 1));
-        if above > 0 {
-            Some(-scroll_step(above, g.row))
-        } else if below > 0 {
-            Some(scroll_step(below, g.row))
+        // The list scrolls sideways: its edges are the left and the right.
+        let (before, after, step) = if g.sideways() {
+            (-at.x, at.x - (g.width - 1), g.list.unwrap_or(g.row))
         } else {
-            None
-        }
+            (g.top - at.y, at.y - (g.height - 1), g.row)
+        };
+        let by = if before > 0 {
+            -scroll_step(before, step)
+        } else if after > 0 {
+            scroll_step(after, step)
+        } else {
+            return None;
+        };
+        Some((by, g.sideways()))
     })
     .flatten();
-    let Some(by) = step else {
+    let Some((by, sideways)) = step else {
         // Back inside, or over: nothing to scroll.
         // SAFETY: our own timer.
         let _ = unsafe { KillTimer(Some(hwnd), SCROLL_TIMER) };
         return;
     };
-    if let Some(wanted) = with(core, |s| s.scroll + by) {
+    if sideways {
+        if let Some(wanted) = with(core, |s| s.scroll_x + by) {
+            scroll_x_to(core, wanted);
+        }
+    } else if let Some(wanted) = with(core, |s| s.scroll + by) {
         scroll_to(core, wanted);
     }
     with(core, |s| s.update_rubber((at.x, at.y)));
@@ -375,6 +385,23 @@ fn typed(core: &Core, character: char) {
     }
 }
 
+/// What to paint again for `row`: its row (or lane) across the window, or
+/// in the list its cell.
+fn row_area(g: &super::geometry::Geometry, row: usize) -> RECT {
+    if g.sideways()
+        && let Some(cell) = g.cell(row)
+    {
+        return cell;
+    }
+    let y = g.row_top(row);
+    RECT {
+        left: 0,
+        top: y.max(g.top),
+        right: g.width,
+        bottom: y + g.row,
+    }
+}
+
 /// The pointer is on another row, or none: only those two are painted again.
 fn hover_over(core: &Core, row: Option<usize>) {
     let dirty = with(core, |s| {
@@ -383,15 +410,7 @@ fn hover_over(core: &Core, row: Option<usize>) {
         }
         let before = std::mem::replace(&mut s.hover, row);
         let g = s.geometry();
-        let area = |row: usize| {
-            let y = g.row_top(row);
-            RECT {
-                left: 0,
-                top: y.max(g.top),
-                right: g.width,
-                bottom: y + g.row,
-            }
-        };
+        let area = |row: usize| row_area(&g, row);
         Some((s.hwnd, [before.map(area), row.map(area)]))
     })
     .flatten();
@@ -434,12 +453,20 @@ fn wheel(core: &Core, delta: i32) {
             SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0),
         )
     };
-    if let Some(wanted) = with(core, |s| {
+    let wanted = with(core, |s| {
+        let g = s.geometry();
+        // The list scrolls sideways: a column a notch, as Explorer's.
+        if let Some(column) = g.list {
+            return (s.scroll_x - delta * column / 120, true);
+        }
         // The grid's lanes are tall: one a notch.
         let lines = if s.grid() { 1 } else { lines.min(20) as i32 };
-        s.scroll - delta * s.metrics().row * lines / 120
-    }) {
-        scroll_to(core, wanted);
+        (s.scroll - delta * s.metrics().row * lines / 120, false)
+    });
+    match wanted {
+        Some((wanted, true)) => scroll_x_to(core, wanted),
+        Some((wanted, false)) => scroll_to(core, wanted),
+        None => {}
     }
 }
 
@@ -476,7 +503,8 @@ fn scroll_bar_x(core: &Core, hwnd: HWND, code: u16) {
     let _ = unsafe { GetScrollInfo(hwnd, SB_HORZ, &mut info) };
     let wanted = with(core, |s| {
         let g = s.geometry();
-        let line = (s.font_height * 2).max(1);
+        // The list's line is a column.
+        let line = g.list.unwrap_or((s.font_height * 2).max(1));
         match i32::from(code) {
             c if c == SB_LINELEFT.0 => s.scroll_x - line,
             c if c == SB_LINERIGHT.0 => s.scroll_x + line,
@@ -605,16 +633,7 @@ impl WindowHandler for Handler {
                 return Some(LRESULT(isize::from(shown == Some(true))));
             }
             WM_LIST_ROW_REDRAW => {
-                let area = with(core, |s| {
-                    let g = s.geometry();
-                    let top = g.row_top(wparam.0);
-                    RECT {
-                        left: 0,
-                        top: top.max(g.top),
-                        right: g.width,
-                        bottom: top + g.row,
-                    }
-                });
+                let area = with(core, |s| row_area(&s.geometry(), wparam.0));
                 if let Some(area) = area {
                     // SAFETY: our own window.
                     let _ = unsafe { InvalidateRect(Some(hwnd), Some(&area), false) };

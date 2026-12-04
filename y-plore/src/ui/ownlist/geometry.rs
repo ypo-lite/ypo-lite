@@ -42,12 +42,28 @@ pub struct Geometry {
     pub rows: usize,
     /// The grid's cells; `None`: rows with columns.
     pub grid: Option<Cells>,
+    /// The list layout's columns' width: items flow down then across, and
+    /// scroll **sideways** (`scroll_x`); `None`: down.
+    pub list: Option<i32>,
 }
 
 impl Geometry {
     /// Where everything is, along the rows' own heights (0: the first row's
     /// top), the columns as wide as `across`.
     fn plan(&self, across: i32) -> Plan {
+        if let Some(width) = self.list {
+            return Plan::new(
+                Shape::Items(self.rows),
+                Spec {
+                    flow: Flow::Across,
+                    per: (self.view_height() / self.row.max(1)).max(1) as usize,
+                    cell: (width, self.row),
+                    heading: 0,
+                    left: 0,
+                    width,
+                },
+            );
+        }
         if let Some(cells) = self.grid {
             let room = self.width - cells.left - cells.inset;
             return Plan::new(
@@ -79,9 +95,32 @@ impl Geometry {
         self.plan(self.content.max(1))
     }
 
-    /// The height of all the rows together.
+    /// The height of all the rows together (the list's: the view's, it does
+    /// not scroll down).
     pub fn content_height(&self) -> i32 {
+        if self.sideways() {
+            return self.view_height();
+        }
         self.rows_plan().length()
+    }
+
+    /// Whether the items flow across and scroll sideways: the list layout.
+    pub fn sideways(&self) -> bool {
+        self.list.is_some()
+    }
+
+    /// How long the items are along their flow: the list's width.
+    pub fn length(&self) -> i32 {
+        self.rows_plan().length()
+    }
+
+    /// The scroll position along the flow, and the view's length there.
+    fn along(&self) -> (i32, i32) {
+        if self.sideways() {
+            (self.scroll_x, self.width)
+        } else {
+            (self.scroll, self.view_height())
+        }
     }
 
     /// The height of the area the rows are seen in.
@@ -120,7 +159,8 @@ impl Geometry {
 
     /// The items at least partly seen.
     pub fn shown(&self) -> std::ops::Range<usize> {
-        self.rows_plan().visible(self.scroll, self.view_height()).0
+        let (scroll, view) = self.along();
+        self.rows_plan().visible(scroll, view).0
     }
 
     /// An item's cell in the client area (in details, its row as wide as the
@@ -160,8 +200,7 @@ impl Geometry {
 
     /// About a page further, from `row`.
     pub fn page(&self, row: usize, forward: bool, slot: usize) -> usize {
-        self.rows_plan()
-            .page(row, self.view_height(), forward, slot)
+        self.rows_plan().page(row, self.along().1, forward, slot)
     }
 
     /// The column of `row` in its lane.
@@ -171,7 +210,8 @@ impl Geometry {
 
     /// The first row at least partly seen.
     pub fn first_row(&self) -> usize {
-        let (seen, _) = self.rows_plan().visible(self.scroll, self.view_height());
+        let (scroll, view) = self.along();
+        let (seen, _) = self.rows_plan().visible(scroll, view);
         seen.start
     }
 
@@ -191,8 +231,9 @@ impl Geometry {
         if y < self.top || across <= 0 {
             return None;
         }
-        if self.grid.is_some() {
-            // A point right of the last cell of a lane is on none.
+        if self.grid.is_some() || self.sideways() {
+            // A point right of the last cell of a lane (under the last of a
+            // column) is on none.
             let plan = self.rows_plan();
             let line = plan.hit(x, self.content_y(y))?;
             let area = plan.area(line)?;
@@ -221,15 +262,21 @@ impl Geometry {
         (!seen.is_empty()).then(|| seen.start..=seen.end - 1)
     }
 
-    /// The scroll that shows `row` with the least change.
+    /// The scroll that shows `row` with the least change: down, or (the
+    /// list, [`sideways`](Self::sideways)) to the right.
     pub fn scroll_to_show(&self, row: usize) -> i32 {
-        self.rows_plan()
-            .showing(row, self.scroll, self.view_height())
+        let (scroll, view) = self.along();
+        self.rows_plan().showing(row, scroll, view)
     }
 
-    /// The scroll that puts `row` at the top, as far as the rows allow.
+    /// The scroll that puts `row` at the top (the list: its column at the
+    /// left), as far as the items allow.
     pub fn scroll_to_top(&self, row: usize) -> i32 {
         let plan = self.rows_plan();
+        if self.sideways() {
+            let at = plan.area(row).map_or(plan.length(), |area| area.x);
+            return self.clamp_x(at);
+        }
         let at = plan.area(row).map_or(plan.length(), |area| area.y);
         self.clamp(at)
     }
@@ -265,7 +312,43 @@ mod tests {
             content: 0,
             rows,
             grid: None,
+            list: None,
         }
+    }
+
+    /// A list of columns 100 wide, items 50 high: four to a column in the
+    /// view's 200 under no header, 500 wide (five columns seen).
+    fn list(rows: usize, scroll_x: i32) -> Geometry {
+        let mut g = Geometry {
+            row: 50,
+            top: 26,
+            scroll_x,
+            list: Some(100),
+            ..geometry(rows, 0)
+        };
+        g.content = g.length();
+        g
+    }
+
+    #[test]
+    fn a_list_flows_down_then_across_and_scrolls_sideways() {
+        let g = list(30, 0);
+        assert_eq!(g.per_lane(), 4);
+        assert_eq!(g.content, 8 * 100, "eight columns");
+        assert_eq!(g.max_scroll(), 0, "nothing down");
+        assert_eq!(g.max_scroll_x(), 300);
+        assert_eq!(g.row_at(10, 26 + 60, g.content), Some(1));
+        assert_eq!(g.row_at(110, 26 + 10, g.content), Some(4));
+        assert_eq!(g.row_at(710, 26 + 160, g.content), None, "under the last");
+        assert_eq!(g.shown(), 0..20);
+        assert_eq!(g.scroll_to_show(25), 200, "its column (600 to 700) at the right edge");
+        assert_eq!(g.scroll_to_top(9), 200);
+        assert_eq!(g.step(1, Arrow::Down, 0), Some(2));
+        assert_eq!(g.step(1, Arrow::Right, 0), Some(5));
+        let scrolled = list(30, 150);
+        assert_eq!(scrolled.first_row(), 4, "the column partly seen");
+        let cell = scrolled.cell(4).unwrap();
+        assert_eq!((cell.left, cell.top), (100 - 150, 26));
     }
 
     /// A grid of cells 100 wide, from 10 to 10 short of the right (500 wide:

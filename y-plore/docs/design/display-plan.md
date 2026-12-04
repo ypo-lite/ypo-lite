@@ -1,8 +1,9 @@
 # Choosing the display: the View button and the layouts — plan
 
-Status: **steps 1 to 3 built, step 4 mostly** (2026-12-04); step 1's live
+Status: **steps 1 to 6 built** (2026-12-04, with what steps 4 and 6 had left); step 1's live
 check passed for now ("fine for now", user), step 2 changes nothing visible,
-the checks of steps 3 and 4 are pending. M1 to M6
+step 4's grid and its memory fix checked ("it works", user), step 5's content
+checked ("display is good", user), the checks of steps 3 and 6 are pending. M1 to M6
 decided (user, 2026-12-04): our own popup, the order as written, the others as
 their leanings. It is the detailed
 plan that [own-list-plan.md](own-list-plan.md), "After: the new displays",
@@ -307,17 +308,71 @@ separators, name large with *Type* under it, and *Date modified* / *Size* at
 the same place in every row, labelled, no header. Sizes 32 to 64. Git state in
 words in the row. Sorting by the menu as in the grid.
 
+**Built** (2026-12-04):
+
+| Where | What |
+| --- | --- |
+| `model/display.rs` | `Layout::Content` (`content`), sizes 32, 48, 64, between details and grid in the menu |
+| `listing/icons.rs` | `type_name`: Explorer's *Type* of an extension (or a folder), asked of the shell once per extension and kept |
+| `ownlist/mod.rs` | `Large`: the name's font a fifth larger (S18), plain and struck, made from the list's font (again at a DPI change); `ContentPlaces`: S18's places (picture at 30, the right column at 63 % of the width but never on the name's 120 px); without columns no header and nothing sideways, for content as for the grid; the row is hit over its whole width, as in details |
+| `ownlist/paint.rs` | `content_row`: highlight inset as S18's, a thin line between rows (not under a highlighted one nor the last), the name large (struck when deleted), *Type:* and git's words under it (a folder has no type), *Date modified:* and *Size:* at the right, dimmed |
+| `ownlist/rename.rs`, `tip.rs`, `access/` | The box on the name's line in the large font; the tip when the name is cut; a list of named items |
+
+Not done: git's state is words on the second line, not coloured symbols.
+
+To try: content at 32, 48, 64, light and dark, 100 % and 150 %; narrow
+windows (the right column stays clear of the name); a long name (cut, tip);
+rename with `F2` and a second click (the box in the large font, on the name);
+folders (no type); git states; deleted items struck; cut marks; drag and
+drop on a folder row; back to details keeps the item at the top.
+
 ### Step 6 — list
 
 Small pictures and names, down then across, scrolling **sideways**. Columns as
 wide as their longest name (S18 made all equal; Explorer fits them, to do).
 Sizes 16 to 32.
 
+**Built** (2026-12-04):
+
+| Where | What |
+| --- | --- |
+| `model/display.rs` | `Layout::List` (`list`), sizes 16, 20, 24, 32, second in the menu |
+| `ownlist/geometry.rs` | `list`: the layout code's **across** flow, as many items to a column as the view's height holds; `sideways()`: the scroll that shows an item, puts it first, pages, is `scroll_x`; no scrolling down; tested |
+| `ownlist/mod.rs` | **One width for every column**, the widest name of the listing (measured once per name as the listing grows, again for another folder or font), between 60 and 320 px: what the list view's own list mode does (one width for all), not a width per column (decided here: per column needs every name before a column to place it); rows as details' (compact or normal room); keys both ways (`Plan::step` across); a new folder starts at the left; a change of layout keeps the first item in sight |
+| `ownlist/handler.rs` | The wheel a column a notch sideways; a rectangle past the left or right edge scrolls sideways; a cell (not a row) painted again on hover |
+| `ownlist/paint.rs` | One column high: a column's items into one bitmap, then to the screen |
+| `ownlist/rename.rs`, `tip.rs`, `access/` | The box on the name in its cell; the tip on a cut name; a list of named items, a cell off screen sideways said so |
+
+Not done: the cost of measuring the names of a folder of 100 000 entries is
+for a benchmark run.
+
+To try: the list at 16 to 32, light and dark, 100 % and 150 %; a folder with
+a very long name (columns at their limit, the name cut, its tip); the
+arrows, `Home`/`End`, `Page Up/Down`; the wheel; a rectangle across columns
+and past an edge; rename (the box in the cell); drag out, drop on a folder;
+a large folder (columns follow as it is read); back to details keeps the item
+in sight.
+
+### What steps 4 and 6 had left
+
+**Built** (2026-12-04):
+
+| Where | What |
+| --- | --- |
+| `ui/viewmenu.rs`, `ui/tabtip.rs`, `ui/app/display.rs` | **The View button's tip**: the size and spacing ("48 px, compact"), and in a layout without a header the sort ("Sorted by modified, newest first"). The tabs' tooltip control serves it, its area moved to the button while the pointer is there; the text follows a change made while the pointer rests there |
+| `ui/view/edgescroll.rs`, `ownlist/mod.rs` | **Files dragged to the list layout's left or right edge** scroll it sideways, as at the top and bottom of the other layouts (`Area::sideways`: the pointer's x, the speed still in items' heights); tested |
+| `ownlist/mod.rs`, `paint.rs` | **The grid's selected name opens** whole when it needs more than two lines: the focused item, selected, its name drawn after the lanes over the cells below (to the window's bottom at most), in the selection's colour; a click there is on it; where it was is painted again when it moves. Not while renaming; a cut mark's colour is not shown on it; tested |
+
+To try: the tip over the button in each layout, and after `Ctrl` + wheel with
+the pointer resting on it; dragging files to the list's sides; a long name
+selected in the grid, light and dark, then the arrows, a click on the cell
+under it, scrolling.
+
 ### Later, each with its own plan
 
 | What | Why later |
 | --- | --- |
-| Tiles | Last in V1's order; between details and grid |
+| Tiles | Last in V1's order; between details and grid. **Draft plan: [tiles-plan.md](tiles-plan.md)** (2026-12-04) |
 | Grouping | Headings, folding, selection through headings, screen readers: designed in display-modes and tried in S18, but its own plan; the menu has its place for it |
 | Thumbnails | Need S17 and their own design |
 | Folder preferences, the column view | display-modes, order of work |

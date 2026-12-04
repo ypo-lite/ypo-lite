@@ -38,6 +38,21 @@ impl App {
         y >= area.top && y < area.bottom && self.status.on_button(x)
     }
 
+    /// The View button's area and tip when (`x`, `y`) is on it.
+    pub(super) fn view_button_tip(&self, hwnd: HWND, x: i32, y: i32) -> Option<(RECT, String)> {
+        if !self.on_view_button(hwnd, x, y) || self.view.is_none() {
+            return None;
+        }
+        let (left, right) = self.status.button_span();
+        let area = RECT {
+            left,
+            right,
+            ..self.status_area(hwnd)
+        };
+        let tab = self.tabs.active();
+        Some((area, viewmenu::button_tip(tab.display(), tab.sort())))
+    }
+
     /// The pointer moved, or left (`None`): the button's hover follows it.
     pub(super) fn view_button_hover(&mut self, hwnd: HWND, at: Option<(i32, i32)>) {
         let over = at.is_some_and(|(x, y)| self.on_view_button(hwnd, x, y));

@@ -2030,3 +2030,246 @@ fn probe_memory_through_the_sizes() {
         );
     }
 }
+
+/// Content rows (display plan, step 5): no header, full width, the name in a
+/// larger font, the size labelled in a column at the right, the keys of
+/// details, a screen reader's list of named items.
+#[test]
+fn content_rows_span_the_list_with_a_larger_name_and_labels_at_the_right() {
+    use windows::Win32::UI::Input::KeyboardAndMouse::VK_DOWN;
+    use windows::Win32::UI::WindowsAndMessaging::{GWL_STYLE, GetWindowLongW, WS_VISIBLE};
+    use y_plore::model::display::{Display, Layout};
+    // SAFETY: a plain query of our own window.
+    let shown = |header| unsafe { GetWindowLongW(header, GWL_STYLE) } as u32 & WS_VISIBLE.0 != 0;
+    let mut fixture = own_list_with(&["alpha.txt", "beta.txt", "gamma.txt", "delta.txt"]);
+    attach(&mut fixture);
+    let list = fixture.view.hwnd();
+    let details_name = fixture.view.list.name_rect(0).expect("a row");
+    let details = painted(list);
+    fixture
+        .view
+        .set_display(Display::default().with_layout(Layout::Content));
+    assert!(!shown(header_of(list)), "no header");
+    let pixels = painted(list);
+    assert!(pixels != details, "drawn otherwise");
+    let name = |row| fixture.view.list.name_rect(row).expect("an item");
+
+    assert!(name(0).top < 26, "from the top: no header above");
+    assert!(
+        name(0).bottom - name(0).top > details_name.bottom - details_name.top - 2,
+        "a name's line at least as high"
+    );
+    assert!(name(1).top - name(0).top > 30, "taller rows");
+    // The size, labelled, in the right column of the first row: some ink
+    // there, on the line under the name.
+    let background = pixels[(name(0).top as usize) * WIDE as usize + 2];
+    let (top, bottom) = (name(0).bottom, name(0).bottom + 12);
+    let inked = (top..bottom).any(|y| {
+        (WIDE * 63 / 100..WIDE - 30).any(|x| pixels[(y * WIDE + x) as usize] != background)
+    });
+    assert!(inked, "the size is written at the right");
+
+    // A click on the row picks it; Down goes to the next.
+    let (x, y) = middle_of(&fixture, 0);
+    click(list, x, y, 0);
+    release(list, x, y);
+    assert_eq!(fixture.focused().as_deref(), Some("alpha.txt"));
+    send(list, WM_KEYDOWN, usize::from(VK_DOWN.0), 0);
+    assert_eq!(fixture.focused().as_deref(), Some("beta.txt"));
+
+    if let Some(read) = read_by_a_client(list) {
+        assert!(read.contains("alpha.txt"), "{read}");
+        assert!(!read.contains("column headers"), "{read}");
+    }
+    fixture.view.set_display(Display::default());
+    assert!(shown(header_of(list)));
+    let_go(&fixture);
+}
+
+/// The list (display plan, step 6): no header, items down then across in
+/// columns as wide as the widest name, the arrows both ways, the end of the
+/// list brought in by scrolling sideways, the wheel scrolling sideways too.
+#[test]
+fn the_list_flows_down_then_across_and_scrolls_sideways() {
+    use windows::Win32::UI::Input::KeyboardAndMouse::{VK_DOWN, VK_END, VK_HOME, VK_RIGHT};
+    use windows::Win32::UI::WindowsAndMessaging::{
+        GWL_STYLE, GetWindowLongW, WM_MOUSEWHEEL, WS_VISIBLE,
+    };
+    use y_plore::model::display::{Display, Layout};
+    // SAFETY: a plain query of our own window.
+    let shown = |header| unsafe { GetWindowLongW(header, GWL_STYLE) } as u32 & WS_VISIBLE.0 != 0;
+    let mut names: Vec<String> = (0..80).map(|n| format!("item {n:02}")).collect();
+    names[50] = "item 50 with a much longer name than the others".to_string();
+    let names: Vec<&str> = names.iter().map(String::as_str).collect();
+    let mut fixture = own_list_with(&names);
+    attach(&mut fixture);
+    let list = fixture.view.hwnd();
+    fixture
+        .view
+        .set_display(Display::default().with_layout(Layout::List));
+    assert!(!shown(header_of(list)), "no header");
+    let name = |row| fixture.view.list.name_rect(row).expect("an item");
+    let per = (0..80).take_while(|&row| name(row).left == name(0).left).count();
+    assert!(per > 3, "{per} to a column");
+    assert!(name(1).top >= name(0).bottom - 1, "the next under it");
+    let width = name(per).left - name(0).left;
+    assert!(width > 200, "as wide as the longest name: {width}");
+
+    // Keys: down through the items, right a column over, End to the last,
+    // which is brought in sideways.
+    let (x, y) = middle_of(&fixture, 0);
+    click(list, x, y, 0);
+    release(list, x, y);
+    let key = |code: u16| send(list, WM_KEYDOWN, usize::from(code), 0);
+    key(VK_DOWN.0);
+    assert_eq!(fixture.focused().as_deref(), Some("item 01"));
+    key(VK_RIGHT.0);
+    assert_eq!(fixture.focused(), Some(format!("item {:02}", per + 1)));
+    key(VK_END.0);
+    assert_eq!(fixture.focused().as_deref(), Some("item 79"));
+    assert!(name(0).left < 0, "scrolled sideways");
+    assert!(name(79).right <= WIDE, "the last in sight");
+    key(VK_HOME.0);
+    assert!(name(0).left >= 0, "back at the left");
+
+    // The wheel scrolls sideways.
+    send(list, WM_MOUSEWHEEL, (-120i32 as u16 as usize) << 16, point(10, 10));
+    assert!(name(0).left < 0, "the wheel went right");
+    key(VK_HOME.0);
+
+    fixture.view.set_display(Display::default());
+    assert!(shown(header_of(list)));
+    let name = |row| fixture.view.list.name_rect(row).expect("a row");
+    assert_eq!(name(1).left, name(0).left, "rows again");
+    let_go(&fixture);
+}
+
+/// In the list a rectangle, started right of the last column, selects the
+/// cells it crosses, across columns.
+#[test]
+fn a_rectangle_in_the_list_selects_across_columns() {
+    use y_plore::model::display::{Display, Layout};
+    let names: Vec<String> = (0..30).map(|n| format!("n{n:02}")).collect();
+    let names: Vec<&str> = names.iter().map(String::as_str).collect();
+    let mut fixture = own_list_with(&names);
+    attach(&mut fixture);
+    let list = fixture.view.hwnd();
+    fixture
+        .view
+        .set_display(Display::default().with_layout(Layout::List));
+    let name = |row| fixture.view.list.name_rect(row).expect("an item");
+    let per = (0..30).take_while(|&row| name(row).left == name(0).left).count();
+    let last = name(29);
+    assert!(last.right < WIDE - 40, "room right of the last column");
+    // From the empty right, at the first item's height, to the second item
+    // of the second column.
+    let start = (WIDE - 20, name(0).top + 2);
+    let target = name(per + 1);
+    click(list, start.0, start.1, 0);
+    assert!(fixture.selected().is_empty(), "a rectangle");
+    let to = (target.left + 2, (target.top + target.bottom) / 2);
+    drag_to(list, to.0, to.1, 0);
+    let mut picked = fixture.selected();
+    picked.sort();
+    let mut want: Vec<String> = Vec::new();
+    for column in 1..=(29 / per) {
+        for row in 0..2 {
+            let item = column * per + row;
+            if item < 30 {
+                want.push(format!("n{item:02}"));
+            }
+        }
+    }
+    want.sort();
+    assert_eq!(picked, want);
+    release(list, to.0, to.1);
+    let_go(&fixture);
+}
+
+/// Files held at the list layout's right edge scroll it sideways, at its
+/// left edge back.
+#[test]
+fn files_held_at_the_lists_side_scroll_it_sideways() {
+    use super::edgescroll::DELAY;
+    use y_plore::model::display::{Display, Layout};
+    let names: Vec<String> = (0..300).map(|i| format!("file {i:03}")).collect();
+    let names: Vec<&str> = names.iter().map(String::as_str).collect();
+    let mut fixture = own_list_with(&names);
+    attach(&mut fixture);
+    fixture
+        .view
+        .set_display(Display::default().with_layout(Layout::List));
+    let area = fixture.view.list.rows_area();
+    assert!(area.sideways && area.bottom == WIDE, "{area:?}");
+    let on_screen = |x: i32| {
+        let mut point = POINT { x, y: HIGH / 2 };
+        // SAFETY: converts for our own list window.
+        let _ = unsafe { ClientToScreen(fixture.view.hwnd(), &mut point) };
+        point
+    };
+    let (right, left) = (on_screen(WIDE - 2), on_screen(2));
+    let first = |f: &Fixture| f.view.list.name_rect(0).expect("an item").left;
+    let t = Instant::now();
+    let wait = DELAY.as_millis() as u64;
+    let at = |ms: u64| t + Duration::from_millis(ms);
+    fixture.view.drag_scroll_at(Some(right), at(0));
+    for step in 0..10 {
+        fixture
+            .view
+            .drag_scroll_at(Some(right), at(wait + 50 * step));
+    }
+    let scrolled = first(&fixture);
+    assert!(scrolled < 0, "scrolled right: {scrolled}");
+    fixture.view.drag_scroll(None);
+    fixture.view.drag_scroll_at(Some(left), at(5_000));
+    for step in 0..10 {
+        fixture
+            .view
+            .drag_scroll_at(Some(left), at(5_000 + wait + 50 * step));
+    }
+    assert!(first(&fixture) > scrolled, "back to the left");
+    let_go(&fixture);
+}
+
+/// In the grid, the selected item's name that needs more than two lines opens
+/// over the cell below, which a click there does not reach: it is the
+/// opened item's.
+#[test]
+fn a_long_name_selected_in_the_grid_opens_over_the_cell_below() {
+    use y_plore::model::display::{Display, Layout};
+    let mut names: Vec<String> = (0..30).map(|n| format!("n{n:02}")).collect();
+    names[0] = "a name long enough to need many more lines than the two of a cell".into();
+    let names: Vec<&str> = names.iter().map(String::as_str).collect();
+    let mut fixture = own_list_with(&names);
+    attach(&mut fixture);
+    let list = fixture.view.hwnd();
+    fixture
+        .view
+        .set_display(Display::default().with_layout(Layout::Grid));
+    let name = |f: &Fixture, row| f.view.list.name_rect(row).expect("an item");
+    let per = (0..30)
+        .take_while(|&row| name(&fixture, row).top == name(&fixture, 0).top)
+        .count();
+    let below = name(&fixture, per);
+    // A point in the cell below, under its picture's top: before the name
+    // opens, nothing there (not on its picture: the cell's space above).
+    let at = ((below.left + below.right) / 2, name(&fixture, 0).bottom + 4);
+    painted(list);
+    assert_ne!(fixture.view.list.row_at(POINT { x: at.0, y: at.1 }), Some(0));
+    // Selected: it opens, once painted.
+    let first = name(&fixture, 0);
+    let (x, y) = ((first.left + first.right) / 2, first.top - 10);
+    click(list, x, y, 0);
+    release(list, x, y);
+    assert_eq!(fixture.focused().as_deref(), Some(names[0]));
+    painted(list);
+    assert_eq!(fixture.view.list.row_at(POINT { x: at.0, y: at.1 }), Some(0));
+    // Another selected: closed again.
+    let other = name(&fixture, 1);
+    let (x, y) = ((other.left + other.right) / 2, other.top - 10);
+    click(list, x, y, 0);
+    release(list, x, y);
+    painted(list);
+    assert_ne!(fixture.view.list.row_at(POINT { x: at.0, y: at.1 }), Some(0));
+    let_go(&fixture);
+}

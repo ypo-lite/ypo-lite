@@ -1059,7 +1059,9 @@ impl View {
         };
         // SAFETY: converts for our own list window.
         let _ = unsafe { ScreenToClient(self.hwnd(), &mut client) };
-        let by = self.edge.step(client.y, self.list.rows_area(), now);
+        let area = self.list.rows_area();
+        let along = if area.sideways { client.x } else { client.y };
+        let by = self.edge.step(along, area, now);
         if by != 0 {
             self.list.scroll_pixels(by);
         }

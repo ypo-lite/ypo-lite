@@ -34,8 +34,9 @@ recent one.
 | First version (README, docs, measures) | In progress (git docs only) | Phase 4, slice 16 |
 | File list icon size | Draft | [icon-size-plan.md](design/icon-size-plan.md) |
 | Display modes (layouts, sizes, thumbnails) | Draft | [display-modes.md](design/display-modes.md) |
-| Choosing the display: View button in the status bar, then content, grid, list | Steps 1 (View button, menu, display per tab, normal spacing), 2 (S18's layout code under the list, nothing visible) and 3 (sizes 16 to 48 in details, image lists per size) built 2026-12-04, step 4 (grid, 48 to 256) built the same day but for the selected name opening and the sort in the status tip; checks of 3 and 4 pending; next step 5 (content) | [display-plan.md](design/display-plan.md) |
+| Choosing the display: View button in the status bar, then content, grid, list | Steps 1 (View button, menu, display per tab, normal spacing), 2 (S18's layout code under the list, nothing visible) and 3 (sizes 16 to 48 in details, image lists per size) built 2026-12-04, step 4 (grid, 48 to 256) built the same day and checked, its selected name opening and the View button's tip (size, spacing, sort) built after; step 5 (content, 32 to 64) built and checked; step 6 (list, 16 to 32, scrolling sideways, also when dragging files) built; checks of 3 and 6 pending; the plan's six steps done; tiles: draft plan [tiles-plan.md](design/tiles-plan.md) (2026-12-04, questions T1-T6 open, nothing built); grouping next with a plan of its own | [display-plan.md](design/display-plan.md) |
 | A list of our own in the app (first: as today, compact details) | **Done**: steps 0 to 9 built; gate passed on the user's daily use 2026-12-02 (feeling good, memory nearly identical), **ours is the default**, the former list with `--legacy-list`. Unrun lines of the [checklist](design/own-list-checklist.md) stay as live checks; removing the former list waits for the user | [own-list-plan.md](design/own-list-plan.md) |
+| Settings app `y-plore-config` | **Designed** (2026-12-04): two files decided (`y-plore.xml` written by the editor only; `y-plore-folders.xml` for favourites, folder looks and git trust, written by both); next Phase 0, the split inside y-plore; nothing built | [y-plore-config plan](../../y-plore-config/docs/design/plan.md) |
 | Phases 5, 7, 8 and noted improvements | Mostly Idea | [Below](#later) |
 
 ## What is next
@@ -140,7 +141,7 @@ the git work above.
 | 3 | Image thumbnails in the list | Draft, outline only: [display-modes.md](design/display-modes.md) (needs spike S17; depends on 2) |
 | 4 | Grouping in big folders | Draft: [display-modes.md](design/display-modes.md), "Grouping" |
 | 5 | Dual pane | Idea (behaviour partly decided by the user) |
-| 6 | Config tool: folders that no longer exist | Idea (there is no config tool yet) |
+| 6 | Config tool: folders that no longer exist | Designed (entries of `y-plore-folders.xml`, with a folder state: there, not found, cannot be reached): phase 9 of the [y-plore-config plan](../../y-plore-config/docs/design/plan.md) |
 
 ### Other plans and follow-ups
 
@@ -163,6 +164,7 @@ the git work above.
 | Paste: select what was pasted | Not built when phase 3 was written | Phase 3, slice 3 |
 | A mark on files cut or copied (not the fade, which looks like a hidden file), and a menu on the list's header (columns shown, git show/hide, fit, reset) | **The mark (N1), its settings `<marks>` (N1b) and the header's menu (N2) built 2026-12-02**, live checks pending; `Shift+F10` on the header not done; our list only; columns kept once in the state file, never per folder; `Esc` cancels a cut | [own-list-plan.md](design/own-list-plan.md), "Noted at the checks" N1, N2 |
 | Column view (spike S9) | Idea: spike results good (2026-11-29); wanted in a later phase | [display-modes.md](design/display-modes.md), "Column view" |
+| Review of the state file (`y-plore-state.txt`) once the folder looks have left it for `y-plore-folders.xml` | Idea (user, 2026-12-04) | [y-plore-config plan](../../y-plore-config/docs/design/plan.md), D0.2 |
 | Listing crate shared with `y-term` | Idea (when `y-term` needs it) | Main design, "Relation to y-term" |
 
 ## Documents

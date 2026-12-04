@@ -141,6 +141,10 @@ pub mod glyph {
     pub const CHEVRON_DOWN: &str = "\u{E70D}";
     pub const CHEVRON_LEFT: &str = "\u{E76B}";
     pub const CHEVRON_RIGHT: &str = "\u{E76C}";
+    /// The list layout ("List").
+    pub const VIEW_LIST: &str = "\u{E14C}";
+    /// The content layout ("AlignLeft", lines of text).
+    pub const VIEW_CONTENT: &str = "\u{E8E4}";
     /// The grid layout ("ViewAll", four squares).
     pub const VIEW_GRID: &str = "\u{E8A9}";
     /// The details layout: the View button, the view menu.

@@ -11,9 +11,10 @@
 //!   drag that only crosses one on its way in does not move the list.
 //! * The speed grows towards the outside: 5 rows a second at the inner side of
 //!   an edge, 20 at the list's border.
-//! * Only up and down: a sideways scroll is not done (the columns are seldom
-//!   wider than the window, and the drop goes into a row wherever it is
-//!   pointed at along it).
+//! * Up and down, but for the list layout, which scrolls only sideways: its
+//!   edges are the left and the right ([`Area::sideways`]), the same way.
+//!   Details' columns do not scroll sideways (they are seldom wider than the
+//!   window, and the drop goes into a row wherever it is pointed at along it).
 
 use std::time::{Duration, Instant};
 
@@ -25,12 +26,15 @@ const SLOW: i32 = 5;
 const FAST: i32 = 20;
 
 /// Where the rows are seen, in the list's client area: from `top` (under the
-/// header) to `bottom` (excluded); `row` a row's height.
+/// header) to `bottom` (excluded); `row` a row's height. `sideways`: the
+/// list layout's, `top` and `bottom` are its left and right, and the
+/// pointer's x counts.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Area {
     pub top: i32,
     pub bottom: i32,
     pub row: i32,
+    pub sideways: bool,
 }
 
 /// The edge the pointer is in, since when, when it last scrolled, and what is
@@ -92,6 +96,7 @@ mod tests {
         top: 26,
         bottom: 426,
         row: 20,
+        sideways: false,
     };
 
     fn after(start: Instant, ms: u64) -> Instant {
@@ -151,6 +156,7 @@ mod tests {
             top: 26,
             bottom: 56,
             row: 20,
+            sideways: false,
         };
         let mut edge = EdgeScroll::default();
         let t = Instant::now();

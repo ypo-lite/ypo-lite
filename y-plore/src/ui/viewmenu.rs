@@ -101,6 +101,8 @@ fn natural_descending(key: SortKey) -> bool {
 fn layout_picture(layout: Layout) -> &'static str {
     match layout {
         Layout::Details => glyph::VIEW_DETAILS,
+        Layout::List => glyph::VIEW_LIST,
+        Layout::Content => glyph::VIEW_CONTENT,
         Layout::Grid => glyph::VIEW_GRID,
     }
 }
@@ -108,6 +110,32 @@ fn layout_picture(layout: Layout) -> &'static str {
 /// The View button's picture and word for `layout`.
 pub fn button_face(layout: Layout) -> (&'static str, &'static str) {
     (layout_picture(layout), layout.title())
+}
+
+/// The View button's tip: the size and spacing, and the sort, which a layout
+/// without a header shows nowhere else (display-modes, V5). Details have
+/// their header: the sort is left out there.
+pub fn button_tip(display: Display, sort: (SortKey, bool)) -> String {
+    let mut tip = format!(
+        "{} px, {}",
+        display.size(),
+        display.spacing.title().to_lowercase()
+    );
+    if !display.layout.has_columns() {
+        let (key, descending) = sort;
+        let order = match (key, descending) {
+            (SortKey::Name, false) => "A to Z",
+            (SortKey::Name, true) => "Z to A",
+            (SortKey::Modified, true) => "newest first",
+            (SortKey::Modified, false) => "oldest first",
+            (SortKey::Size, true) => "largest first",
+            (SortKey::Size, false) => "smallest first",
+            (SortKey::Git, false) => "ascending",
+            (SortKey::Git, true) => "descending",
+        };
+        tip += &format!("\nSorted by {}, {order}", sort_title(key).to_lowercase());
+    }
+    tip
 }
 
 // --- Geometry, in device-independent pixels (pure, tested) ------------------------
@@ -804,6 +832,18 @@ mod tests {
         let grid = details.chosen(Item::Layout(Layout::Grid));
         assert_eq!(sizes(&grid), Layout::Grid.sizes());
         assert_eq!(grid_for(&grid).size, grid_for(&details).size, "the same size");
+    }
+
+    #[test]
+    fn the_buttons_tip_says_the_sort_where_there_is_no_header() {
+        use y_plore::model::display::Display;
+        let details = Display::default();
+        assert_eq!(button_tip(details, (SortKey::Name, false)), "16 px, compact");
+        let grid = Display::default().with_layout(Layout::Grid);
+        assert_eq!(
+            button_tip(grid, (SortKey::Modified, true)),
+            format!("{} px, compact\nSorted by modified, newest first", grid.size())
+        );
     }
 
     #[test]

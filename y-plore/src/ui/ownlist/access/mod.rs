@@ -184,10 +184,13 @@ fn clip_status(rows: &Rows, entry: usize) -> Option<&'static str> {
 /// none of it is in sight.
 fn row_rect(s: &State, row: usize, column: Option<usize>) -> (i32, i32, i32, i32, bool) {
     let g = s.geometry();
-    if s.grid() {
-        // A cell; it has no columns.
+    if !s.has_columns() {
+        // A cell or a full row; neither has columns.
         let cell = g.cell(row).unwrap_or_default();
-        let out = cell.bottom <= g.top || cell.top >= g.height;
+        let out = cell.bottom <= g.top
+            || cell.top >= g.height
+            || cell.right <= 0
+            || cell.left >= g.width;
         return (cell.left, cell.top, cell.right - cell.left, g.row, out);
     }
     let top = g.row_top(row);
@@ -384,7 +387,9 @@ impl IRawElementProviderSimple_Impl for RootProvider_Impl {
                 pattern_of::<IScrollProvider>(me().into())
             }
             // The grid layout has no columns: a list of named items.
-            UIA_GridPatternId | UIA_TablePatternId if self.ctx.ask(|s| s.grid())? => nothing(),
+            UIA_GridPatternId | UIA_TablePatternId if self.ctx.ask(|s| !s.has_columns())? => {
+                nothing()
+            }
             UIA_GridPatternId => pattern_of::<IGridProvider>(me().into()),
             UIA_TablePatternId => pattern_of::<ITableProvider>(me().into()),
             _ => nothing(),
@@ -683,7 +688,9 @@ impl IRawElementProviderFragment_Impl for RowProvider_Impl {
                 Ok(ctx.row_at(row + 1)?.into())
             }
             NavigateDirection_PreviousSibling if row > 0 => Ok(ctx.row_at(row - 1)?.into()),
-            NavigateDirection_FirstChild | NavigateDirection_LastChild if ctx.ask(|s| s.grid())? => {
+            NavigateDirection_FirstChild | NavigateDirection_LastChild
+                if ctx.ask(|s| !s.has_columns())? =>
+            {
                 nothing()
             }
             NavigateDirection_FirstChild => Ok(ctx.cell(Place { row, ..place }, 0).into()),

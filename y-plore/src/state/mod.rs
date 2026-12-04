@@ -446,7 +446,7 @@ pub fn decode(text: &str) -> Result<State, String> {
                 if let TabLine::Done(entry) = reader.line(key, value)
                     && let Some(window) = window
                 {
-                    window.tabs.push(entry);
+                    window.tabs.push(*entry);
                 }
             }
         }

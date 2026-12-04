@@ -12,12 +12,14 @@ All the settings named here are in
 ## Choosing the display
 
 The **View button**, at the right end of the status bar, says how the tab
-shows its folder. A click on it, or `Alt+V`, opens the view menu:
+shows its folder; its tip gives the size and the spacing, and the sort where
+there is no column header to show it. A click on it, or `Alt+V`, opens the
+view menu:
 
 | Part | What it does |
 | --- | --- |
-| Layout | How the items are laid out. *Details*: rows with columns, under a header. *Grid*: pictures with their names under them, across then down. Content and list are coming |
-| Size | How large the pictures are: details 16 to 48, grid 48 to 256. Also `Ctrl` + the wheel, or `Ctrl` `+` and `Ctrl` `-`, in the list or in the menu. The wheel never changes the layout |
+| Layout | How the items are laid out. *Details*: rows with columns, under a header. *Content*: a full-width row per item, the name large with its type (and git's state) under it, the date and the size labelled at the right. *Grid*: pictures with their names under them, across then down. *List*: small pictures and names, down then across, scrolling sideways |
+| Size | How large the pictures are: details 16 to 48, list 16 to 32, content 32 to 64, grid 48 to 256. Also `Ctrl` + the wheel, or `Ctrl` `+` and `Ctrl` `-`, in the list or in the menu. The wheel never changes the layout |
 | Spacing | *Compact*: the rows as tight as they have always been. *Normal*: more room between them |
 | Sort by | The same as a click on a column's header; the arrow at the end turns the order over |
 | Show hidden files | The same as `Ctrl+H` |
@@ -35,10 +37,21 @@ compact details at 16). Each layout keeps its own size: going to another and
 back finds it again. Moving to another folder keeps the display: y-plore never changes it
 by itself.
 
+**In the list**, the items go down then across, in columns as wide as the
+longest name of the folder (up to a limit; a longer one is cut, its tip shows
+it). Up and down go through the items in order, left and right a column
+over; the wheel scrolls sideways, a column a notch; files dragged to the left
+or right edge scroll it that way.
+
+**In content**, the rows behave as in details (the arrows, clicks, a
+rectangle from below the last row); there is no header, so the sort is chosen
+in the view menu.
+
 **In the grid**, the arrows go both ways; up and down keep the column you
 were in. A click on a picture or a name picks the item; a press anywhere else,
 even inside a cell, starts a rectangle. A name is written on two lines at most:
-hover over it for the whole name. There is no header, so the sort is chosen in
+hover over it for the whole name; the selected item's opens whole, over the
+cells below it. There is no header, so the sort is chosen in
 the view menu. The rename box is centred on the name, on one line (a long name
 scrolls in it).
 

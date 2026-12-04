@@ -1,5 +1,6 @@
-//! The tooltip of a tab: its folder's full path. One native tooltip control
-//! covering the strip; the text is asked for (`TTN_GETDISPINFOW`) when it is
+//! The tooltip of a tab: its folder's full path; and of the status bar's
+//! View button: the size, spacing and sort. One native tooltip control
+//! covering the strip, or the button while the pointer is on it; the text is asked for (`TTN_GETDISPINFOW`) when it is
 //! about to show, so it is the hovered tab's, and moving to another tab hides
 //! it so it shows again with the new text. The mouse messages of the window
 //! are relayed to it by hand (`TTM_RELAYEVENT`).
@@ -16,6 +17,9 @@ use windows::core::PCWSTR;
 use y_plore::dark::UxDark;
 use y_plore::ui::wide;
 
+/// What [`TabTip::hover`] is given for the View button, as its "tab".
+pub const VIEW_BUTTON: usize = usize::MAX;
+
 /// `LPSTR_TEXTCALLBACKW`: "ask me for the text".
 const TEXT_CALLBACK: PCWSTR = PCWSTR(-1isize as *const u16);
 
@@ -24,7 +28,7 @@ pub struct TabTip {
     owner: HWND,
     /// The text to show for the tab under the pointer (NUL-terminated).
     text: Vec<u16>,
-    /// The tab the text is for.
+    /// The tab the text is for, or [`VIEW_BUTTON`].
     tab: Option<usize>,
 }
 
@@ -51,6 +55,17 @@ impl TabTip {
             )
         }
         .ok()?;
+        // Several lines (the View button's): a width makes the control break
+        // at the newlines.
+        // SAFETY: a plain message to our own control.
+        unsafe {
+            SendMessageW(
+                hwnd,
+                windows::Win32::UI::Controls::TTM_SETMAXTIPWIDTH,
+                None,
+                Some(LPARAM(600)),
+            );
+        }
         let tip = Self {
             hwnd,
             owner,
@@ -97,7 +112,8 @@ impl TabTip {
         }
     }
 
-    /// The area the tooltip covers (client coordinates): the strip's tabs.
+    /// The area the tooltip covers (client coordinates): the strip's tabs,
+    /// or the View button.
     pub fn set_area(&self, area: RECT) {
         let info = self.info(area, TEXT_CALLBACK);
         // SAFETY: a valid TTTOOLINFOW.
@@ -111,14 +127,16 @@ impl TabTip {
         }
     }
 
-    /// The pointer is over `tab` (with this path), or over none. Moving to
-    /// another tab hides the tip, so it comes back with the new text.
+    /// The pointer is over `tab` (with this path; the View button with its
+    /// tip), or over none. Moving to another hides the tip, so it comes back
+    /// with the new text.
     pub fn hover(&mut self, tab: Option<usize>, path: &str) {
-        if self.tab == tab {
+        let text = wide(path);
+        if self.tab == tab && self.text == text {
             return;
         }
         self.tab = tab;
-        self.text = wide(path);
+        self.text = text;
         // SAFETY: a plain message to our own control.
         unsafe {
             SendMessageW(self.hwnd, TTM_POP, None, None);
