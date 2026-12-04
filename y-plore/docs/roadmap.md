@@ -34,6 +34,7 @@ recent one.
 | First version (README, docs, measures) | In progress (git docs only) | Phase 4, slice 16 |
 | File list icon size | Draft | [icon-size-plan.md](design/icon-size-plan.md) |
 | Display modes (layouts, sizes, thumbnails) | Draft | [display-modes.md](design/display-modes.md) |
+| Choosing the display: View button in the status bar, then content, grid, list | Steps 1 (View button, menu, display per tab, normal spacing), 2 (S18's layout code under the list, nothing visible) and 3 (sizes 16 to 48 in details, image lists per size) built 2026-12-04, step 4 (grid, 48 to 256) built the same day but for the selected name opening and the sort in the status tip; checks of 3 and 4 pending; next step 5 (content) | [display-plan.md](design/display-plan.md) |
 | A list of our own in the app (first: as today, compact details) | **Done**: steps 0 to 9 built; gate passed on the user's daily use 2026-12-02 (feeling good, memory nearly identical), **ours is the default**, the former list with `--legacy-list`. Unrun lines of the [checklist](design/own-list-checklist.md) stay as live checks; removing the former list waits for the user | [own-list-plan.md](design/own-list-plan.md) |
 | Phases 5, 7, 8 and noted improvements | Mostly Idea | [Below](#later) |
 
@@ -135,7 +136,7 @@ the git work above.
 | # | Improvement | State |
 | --- | --- | --- |
 | 1 | Show hidden files as hidden (faded) | Idea |
-| 2 | Display modes, per tab; stored per-folder preference | Draft: [display-modes.md](design/display-modes.md) |
+| 2 | Display modes, per tab; stored per-folder preference | Draft: [display-modes.md](design/display-modes.md); steps in [display-plan.md](design/display-plan.md) |
 | 3 | Image thumbnails in the list | Draft, outline only: [display-modes.md](design/display-modes.md) (needs spike S17; depends on 2) |
 | 4 | Grouping in big folders | Draft: [display-modes.md](design/display-modes.md), "Grouping" |
 | 5 | Dual pane | Idea (behaviour partly decided by the user) |

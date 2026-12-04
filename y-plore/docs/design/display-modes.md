@@ -1,6 +1,7 @@
 # Display modes of the file list — specification (draft)
 
-Status: **draft, nothing built, some decisions open** (2026-11-29). It takes
+Status: **draft, nothing built, some decisions open** (2026-11-29). The steps
+that bring it into the app: [display-plan.md](display-plan.md) (2026-12-03). It takes
 up improvements 2, 3 and 4 (grouping) of [improvements.md](improvements.md),
 takes in the [icon size plan](icon-size-plan.md), and looks again at the column
 view (spike S9). Dual pane (5) and the advanced git tools are **not** part of

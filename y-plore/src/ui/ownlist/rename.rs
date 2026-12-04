@@ -1,6 +1,9 @@
 //! The rename box: an edit control over the name it replaces, placed so that
 //! **the first letter lands on the name's first letter** (S18's approved
-//! placement), as wide as the text typed.
+//! placement), as wide as the text typed. In the grid it is **centred on the
+//! cell, on the name's first line**, and may grow to twice the cell's width:
+//! S18's box had the name's lines, but only a single-line box shows the error
+//! tip (below), so the grid's keeps one line and scrolls a long name.
 //!
 //! It is a **single-line** edit control: only that kind shows the error tip
 //! (`EM_SHOWBALLOONTIP`, `ui/rename.rs`) the app shows when a name is refused.
@@ -29,14 +32,13 @@ use windows::Win32::UI::Controls::{EM_POSFROMCHAR, EM_SETSEL};
 use windows::Win32::UI::Input::KeyboardAndMouse::{SetFocus, VK_ESCAPE, VK_RETURN};
 use windows::Win32::UI::Shell::{DefSubclassProc, RemoveWindowSubclass, SetWindowSubclass};
 use windows::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DestroyWindow, ES_AUTOHSCROLL, GetWindowTextLengthW, GetWindowTextW,
+    CreateWindowExW, DestroyWindow, ES_AUTOHSCROLL, ES_CENTER, GetWindowTextLengthW, GetWindowTextW,
     MoveWindow, SendMessageW, SetWindowTextW, WINDOW_EX_STYLE, WINDOW_STYLE, WM_CHAR, WM_KEYDOWN,
     WM_KILLFOCUS, WM_NCDESTROY, WM_SETFONT, WS_BORDER, WS_CHILD, WS_VISIBLE,
 };
 use windows::core::{PCWSTR, w};
 use y_plore::ui::{scale, wide};
 
-use super::columns::Column;
 use super::{Core, notify, show_row, with};
 use crate::ui::view::control::Notice;
 use crate::ui::view::rows::colors as list_colors;
@@ -84,6 +86,44 @@ pub(super) fn width_of(edit: HWND, font: windows::Win32::Graphics::Gdi::HFONT, t
         ReleaseDC(Some(edit), dc);
     }
     size.cx
+}
+
+/// How many lines `text` takes in `font`, broken at words to `width` pixels
+/// as the grid writes its names.
+pub(super) fn lines_of(
+    edit: HWND,
+    font: windows::Win32::Graphics::Gdi::HFONT,
+    text: &str,
+    width: i32,
+) -> i32 {
+    use windows::Win32::Graphics::Gdi::{
+        DT_CALCRECT, DT_CENTER, DT_EDITCONTROL, DT_NOPREFIX, DT_WORDBREAK, DrawTextW,
+        GetTextMetricsW, TEXTMETRICW,
+    };
+    let mut units: Vec<u16> = text.encode_utf16().collect();
+    if units.is_empty() || width <= 0 {
+        return 1;
+    }
+    let mut area = windows::Win32::Foundation::RECT {
+        right: width,
+        ..Default::default()
+    };
+    let mut metrics = TEXTMETRICW::default();
+    // SAFETY: the DC of our own control, given back at once with its font put back.
+    unsafe {
+        let dc = GetDC(Some(edit));
+        let old = SelectObject(dc, font.into());
+        let _ = GetTextMetricsW(dc, &mut metrics);
+        DrawTextW(
+            dc,
+            &mut units,
+            &mut area,
+            DT_CALCRECT | DT_CENTER | DT_WORDBREAK | DT_EDITCONTROL | DT_NOPREFIX,
+        );
+        SelectObject(dc, old);
+        ReleaseDC(Some(edit), dc);
+    }
+    (area.bottom / metrics.tmHeight.max(1)).max(1)
 }
 
 /// The subclass of the box: it ends it. `core` is the list's, in a box the
@@ -174,7 +214,9 @@ pub(super) fn start(core: &Core, row: usize) -> Option<HWND> {
         Some((s.hwnd, entry, s.generation, name, rows.font, s.dpi))
     })
     .flatten()?;
-    let style = WS_CHILD | WS_VISIBLE | WS_BORDER | WINDOW_STYLE(ES_AUTOHSCROLL as u32);
+    let grid = with(core, |s| s.grid()) == Some(true);
+    let centred = if grid { ES_CENTER as u32 } else { 0 };
+    let style = WS_CHILD | WS_VISIBLE | WS_BORDER | WINDOW_STYLE(ES_AUTOHSCROLL as u32 | centred);
     // SAFETY: plain child creation.
     let edit = unsafe {
         CreateWindowExW(
@@ -233,11 +275,14 @@ pub(super) fn start(core: &Core, row: usize) -> Option<HWND> {
 /// What [`fit`] needs, read from the state.
 struct Place {
     edit: HWND,
+    /// The line the name is written on: its top and height.
     row_top: i32,
     row: i32,
     /// Where the name's first letter is (client x), and where the column ends.
     name_left: i32,
     column_right: i32,
+    /// The grid: the box is centred here, and never wider than this.
+    centre: Option<(i32, i32)>,
     line: i32,
     dpi: u32,
     font: windows::Win32::Graphics::Gdi::HFONT,
@@ -253,18 +298,29 @@ fn place_of(core: &Core) -> Option<Place> {
         }
         let rows = s.rows.try_borrow().ok()?;
         let row = rows.listing.row_of(edit.entry)?;
-        let (g, metrics) = (s.geometry(), s.metrics());
-        let row_top = g.row_top(row);
+        let g = s.geometry();
+        let area = s.name_area(row)?;
+        let (row_top, height) = if s.grid() {
+            (area.top, s.font_height)
+        } else {
+            (area.top, area.bottom - area.top)
+        };
+        let cell = g.cell(row)?;
+        let centre = s.grid().then(|| {
+            let width = (2 * (cell.right - cell.left)).min(g.width);
+            ((cell.left + cell.right) / 2, width)
+        });
         Some(Some(Place {
             edit: edit.hwnd,
             row_top,
-            row: g.row,
-            name_left: metrics.indent + metrics.picture + scale(6, s.dpi) - s.scroll_x,
-            column_right: s.columns.width(Column::Name) - scale(6, s.dpi) - s.scroll_x,
+            row: height,
+            name_left: area.left,
+            column_right: area.right,
+            centre,
             line: s.font_height,
             dpi: s.dpi,
             font: rows.font,
-            in_sight: row_top >= g.top && row_top + g.row <= g.height,
+            in_sight: cell.top >= g.top && cell.bottom <= g.height,
         }))
     })
     .flatten()
@@ -291,10 +347,28 @@ pub(super) fn fit(core: &Core) {
     let typed = text_of(place.edit);
     let wide = width_of(place.edit, place.font, &typed);
     // Room for the caret and a letter to come, never past the column.
-    let room = (place.column_right - place.name_left + pad).max(scale(40, place.dpi));
+    let room = match place.centre {
+        Some((_, room)) => room,
+        None => place.column_right - place.name_left + pad,
+    }
+    .max(scale(40, place.dpi));
     let width = (wide + scale(14, place.dpi)).clamp(scale(40, place.dpi), room) + 2 * BORDER;
     let height = place.line + 2 * BORDER + 2;
     let top = place.row_top + (place.row - height) / 2;
+    if let Some((centre, _)) = place.centre {
+        // The text is centred in the box, as the name was in its cell.
+        let want_y = place.row_top + (place.row - place.line) / 2;
+        let left = (centre - width / 2).max(0);
+        // SAFETY: our own box.
+        let _ = unsafe { MoveWindow(place.edit, left, top, width, height, true) };
+        let first = send(place.edit, EM_POSFROMCHAR, 0, 0);
+        let y = (first >> 16) as i16 as i32;
+        // SAFETY: our own box.
+        let _ = unsafe {
+            MoveWindow(place.edit, left, top + (want_y - (top + BORDER + y)), width, height, true)
+        };
+        return;
+    }
     let left = place.name_left - BORDER - 1;
     // SAFETY: our own box.
     let _ = unsafe { MoveWindow(place.edit, left, top, width, height, true) };

@@ -69,6 +69,7 @@ fn rows_of(names: &[&str]) -> SharedRows {
         font,
         struck: font,
         dpi: 96,
+        pixels: crate::ui::listimages::base(),
     }))
 }
 

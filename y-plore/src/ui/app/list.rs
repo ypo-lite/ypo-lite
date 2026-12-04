@@ -479,6 +479,7 @@ impl App {
                     view.set_sort(self.tabs.active().sort());
                 }
             }
+            Event::Zoom(up) => self.zoom(hwnd, up),
             Event::Selection => {
                 // SAFETY: our own window and timer.
                 let _ = unsafe { SetTimer(Some(hwnd), STATUS_TIMER, 60, None) };

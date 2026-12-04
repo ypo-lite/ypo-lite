@@ -12,7 +12,6 @@ use y_core::menu::PopupMenu;
 use y_core::monitor::cursor_position;
 use y_core::window::{self, post_box};
 use y_plore::look::Look;
-use y_plore::model::Tab;
 use y_plore::model::tabs::TabSet;
 use y_plore::msgs::{WM_FAVOURITE_DONE, WM_SIDEBAR_COMMAND};
 use y_plore::settings::favourites;
@@ -255,7 +254,7 @@ impl App {
             2 => {
                 self.open_window(
                     hwnd,
-                    TabSet::new(Tab::new(&path)),
+                    TabSet::new(self.fresh_tab(&path)),
                     Some(toplevel::beside(hwnd)),
                 );
             }

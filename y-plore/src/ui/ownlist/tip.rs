@@ -19,10 +19,10 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 use windows::core::{PCWSTR, PWSTR};
 use y_plore::dark::UxDark;
-use y_plore::ui::{scale, wide};
+use y_plore::ui::wide;
 
 use super::columns::Column;
-use super::rename::width_of;
+use super::rename::{lines_of, width_of};
 use super::{Core, State, with};
 
 /// The tool's number: there is one.
@@ -96,14 +96,18 @@ pub(super) fn apply_theme(core: &Core, ux: &UxDark, dark: bool) {
 /// cell, and a tip showing for the row before goes.
 pub(super) fn track(core: &Core) {
     let Some((tip, list, cell)) = with(core, |s| {
-        let cell = s.hover.map(|row| {
-            let (g, left) = (s.geometry(), s.columns.left(Column::Name) - s.scroll_x);
-            RECT {
+        let cell = s.hover.and_then(|row| {
+            let g = s.geometry();
+            if s.grid() {
+                return g.cell(row);
+            }
+            let left = s.columns.left(Column::Name) - s.scroll_x;
+            Some(RECT {
                 left,
                 top: g.row_top(row).max(g.top),
                 right: left + s.columns.width(Column::Name),
                 bottom: g.row_top(row) + g.row,
-            }
+            })
         });
         (s.tip, s.hwnd, cell.unwrap_or_default())
     }) else {
@@ -130,11 +134,15 @@ pub(super) fn text(s: &State) -> Option<String> {
     let rows = s.rows.try_borrow().ok()?;
     let (entry, _) = rows.listing.row(row)?;
     let name = rows.name(entry);
-    let metrics = s.metrics();
-    let left = metrics.indent + metrics.picture + scale(6, s.dpi);
-    let room = s.columns.width(Column::Name) - left - scale(6, s.dpi);
+    let area = s.name_area(row)?;
+    let room = area.right - area.left;
     let mut lines = Vec::new();
-    if width_of(s.hwnd, rows.font, &name) > room {
+    let cut = if s.grid() {
+        lines_of(s.hwnd, rows.font, &name, room) > 2
+    } else {
+        width_of(s.hwnd, rows.font, &name) > room
+    };
+    if cut {
         lines.push(name);
     }
     lines.extend(rows.tip_note(row));

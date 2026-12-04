@@ -231,6 +231,21 @@ impl<V: Copy> ImageCache<V> {
             .map(|left| left + delay)
     }
 
+    /// Drops the folders no list shows whose key `which` takes. The images to
+    /// free.
+    pub fn drop_folders(&mut self, which: impl Fn(&str) -> bool) -> Vec<V> {
+        let gone: Vec<String> = self
+            .folders
+            .iter()
+            .filter(|(key, f)| f.users == 0 && which(key))
+            .map(|(key, _)| key.clone())
+            .collect();
+        gone.iter()
+            .filter_map(|key| self.folders.remove(key))
+            .flat_map(Folder::into_images)
+            .collect()
+    }
+
     /// Drops every folder no list shows. The images to free.
     pub fn trim(&mut self) -> Vec<V> {
         let left: Vec<String> = self
@@ -290,6 +305,20 @@ mod tests {
             cache.ask(folder, &name, stamp(0));
             assert_eq!(cache.loaded(folder, &name, stamp(0), Some(i)), None);
         }
+    }
+
+    #[test]
+    fn only_the_folders_left_and_chosen_are_dropped() {
+        let mut cache = ImageCache::<u32>::default();
+        filled(&mut cache, "a|32", 2);
+        filled(&mut cache, "b|32", 1);
+        filled(&mut cache, "a|16", 1);
+        cache.leave("a|32", Instant::now());
+        cache.leave("a|16", Instant::now());
+        let mut freed = cache.drop_folders(|key| key.ends_with("|32"));
+        freed.sort_unstable();
+        assert_eq!(freed, [0, 1], "b|32 is still shown, a|16 is another size");
+        assert_eq!(cache.stats().folders, 2);
     }
 
     #[test]

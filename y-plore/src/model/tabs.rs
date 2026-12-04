@@ -8,6 +8,7 @@
 //! hundred bytes, not a folder's entries.
 
 use super::Tab;
+use super::display::Display;
 use crate::listing::SortKey;
 use crate::tree::{Branch, TabTree};
 
@@ -579,6 +580,7 @@ pub fn write_entry(out: &mut String, entry: &Entry) {
         sort_name(key),
         if descending { "desc" } else { "asc" }
     ));
+    out.push_str(&format!("display {}\n", tab.display().words()));
     for name in &entry.memory.selected {
         out.push_str(&format!("selected {name}\n"));
     }
@@ -612,6 +614,7 @@ pub struct EntryReader {
     back: Vec<String>,
     forward: Vec<String>,
     sort: Option<(SortKey, bool)>,
+    display: Display,
     memory: ViewMemory,
     tree: TabTree,
 }
@@ -630,6 +633,7 @@ impl EntryReader {
                     self.sort = Some((key, order == "desc"));
                 }
             }
+            "display" => self.display = Display::from_words(value),
             "selected" => self.memory.selected.push(value.to_string()),
             "top" => self.memory.top = value.parse().ok(),
             "open" => {
@@ -649,7 +653,8 @@ impl EntryReader {
                         read.back,
                         read.forward,
                         read.sort.unwrap_or((SortKey::Name, false)),
-                    ),
+                    )
+                    .with_display(read.display),
                     memory: read.memory,
                     tree: read.tree,
                     pinned: read.pinned,
@@ -1080,6 +1085,8 @@ mod tests {
         tabs.active_mut().go_to(r"C:\a\b\c");
         tabs.active_mut().go_back();
         tabs.active_mut().sort_by(SortKey::Size);
+        let normal = Display::default().with_spacing(super::super::display::Spacing::Normal);
+        tabs.active_mut().set_display(normal);
         tabs.memory_mut(0).unwrap().selected = vec!["one.txt".into(), "two words".into()];
         tabs.memory_mut(0).unwrap().top = Some(12);
         tabs.pin(0);
@@ -1094,6 +1101,8 @@ mod tests {
         assert_eq!(first.tab.back_steps(), [r"C:\a"]);
         assert_eq!(first.tab.forward_steps(), [r"C:\a\b\c"]);
         assert_eq!(first.tab.sort(), (SortKey::Size, true));
+        assert_eq!(first.tab.display(), normal);
+        assert_eq!(carried[1].tab.display(), Display::default());
         assert_eq!(first.memory.selected, ["one.txt", "two words"]);
         assert_eq!(first.memory.top, Some(12));
         assert_eq!(carried[1].memory.top, None, "never scrolled: none carried");

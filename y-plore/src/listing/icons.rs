@@ -29,6 +29,42 @@ use windows::core::PCWSTR;
 /// Extensions whose icon is inside the file itself.
 const PER_FILE: &[&str] = &["exe", "lnk", "ico", "url", "cur", "ani", "scr", "appref-ms"];
 
+/// The system's larger image lists, by the same indices as the small one:
+/// [`Larger::Large`] (32 px at 100 %), [`Larger::ExtraLarge`] (48 px) and
+/// [`Larger::Jumbo`] (256 px, whatever the scaling; a type without so large an
+/// image has its 48 px one in the top left corner).
+/// Shared by the whole process, like the small one: never destroyed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Larger {
+    Large,
+    ExtraLarge,
+    Jumbo,
+}
+
+/// The system image list `which`, and the side of its images; `None` if the
+/// shell does not give it.
+pub fn system_image_list(which: Larger) -> Option<(HIMAGELIST, i32)> {
+    use windows::Win32::UI::Controls::{IImageList, ImageList_GetIconSize};
+    use windows::Win32::UI::Shell::{SHGetImageList, SHIL_EXTRALARGE, SHIL_JUMBO, SHIL_LARGE};
+    use windows::core::Interface;
+    let id = match which {
+        Larger::Large => SHIL_LARGE,
+        Larger::ExtraLarge => SHIL_EXTRALARGE,
+        Larger::Jumbo => SHIL_JUMBO,
+    };
+    // SAFETY: the shell's own list, which lives as long as the process: the
+    // reference taken here is never given back, so the handle stays good.
+    unsafe {
+        let list: IImageList = SHGetImageList(id as i32).ok()?;
+        let handle = HIMAGELIST(list.into_raw() as _);
+        let (mut width, mut height) = (0, 0);
+        if !ImageList_GetIconSize(handle, Some(&mut width), Some(&mut height)).as_bool() {
+            return None;
+        }
+        (width > 0).then_some((handle, width))
+    }
+}
+
 /// The small system image list. Shared by the whole process: never destroy
 /// it, and give it to a list view with `LVS_SHAREIMAGELISTS`.
 pub fn system_image_list_small() -> HIMAGELIST {

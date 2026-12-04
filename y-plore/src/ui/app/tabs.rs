@@ -105,6 +105,13 @@ impl App {
         self.show_active_tab(hwnd);
     }
 
+    /// A new tab on `location`, shown as the settings say (`<list layout
+    /// spacing>`): not opened from the list, so it takes nothing of the tab
+    /// shown.
+    pub(super) fn fresh_tab(&self, location: &str) -> Tab {
+        Tab::new(location).with_display(self.settings.new_tab_display)
+    }
+
     /// Where a new tab opens, as the settings say.
     fn new_tab_location(&self) -> String {
         match &self.settings.new_tab {
@@ -121,7 +128,7 @@ impl App {
     pub(super) fn new_tab(&mut self, hwnd: HWND) {
         let location = self.new_tab_location();
         self.remember_active_view();
-        self.tabs.open_last(Tab::new(&location));
+        self.tabs.open_last(self.fresh_tab(&location));
         self.show_active_tab(hwnd);
     }
 
@@ -156,7 +163,7 @@ impl App {
         if activate {
             self.remember_active_view();
         }
-        self.tabs.open(Tab::new(path), activate);
+        self.tabs.open(self.fresh_tab(path), activate);
         if activate {
             self.show_active_tab(hwnd);
         } else {
@@ -176,8 +183,10 @@ impl App {
             return;
         }
         let first = self.tabs.active_index() + 1;
+        // Opened from the list: shown as it is.
+        let display = self.tabs.active().display();
         for folder in folders.iter().rev() {
-            self.tabs.open(Tab::new(folder), false);
+            self.tabs.open(Tab::new(folder).with_display(display), false);
         }
         if foreground {
             self.switch_to_tab(hwnd, first);
@@ -330,7 +339,7 @@ impl App {
                 let location = folder.unwrap_or_else(|| self.new_tab_location());
                 self.open_window(
                     hwnd,
-                    TabSet::new(Tab::new(&location)),
+                    TabSet::new(self.fresh_tab(&location)),
                     Some(toplevel::beside(hwnd)),
                 )
             }
@@ -352,7 +361,7 @@ impl App {
         let location = self.new_tab_location();
         self.open_window(
             hwnd,
-            TabSet::new(Tab::new(&location)),
+            TabSet::new(self.fresh_tab(&location)),
             Some(toplevel::beside(hwnd)),
         );
     }

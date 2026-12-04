@@ -1,12 +1,15 @@
 //! The list of our own (`docs/design/own-list-plan.md`): a child window that
-//! paints the rows itself, behind [`ListControl`] like today's. **Compact
-//! details only** for now, as S19 measured it.
+//! paints the rows itself, behind [`ListControl`] like today's. Its layouts
+//! (`docs/design/display-plan.md`): details, rows under a header, as S19
+//! measured them; the grid, pictures with their names under them, without
+//! the header (step 4).
 //!
 //! | File | What |
 //! | --- | --- |
 //! | `mod.rs` | The window's state, [`ListControl`], scrolling |
 //! | `handler.rs` | The window procedure: messages become changes of the state and notices |
 //! | `select.rs`, `geometry.rs`, `input.rs` | Selection, places, double click and type-ahead: no window, tested |
+//! | `place.rs` | The one layout code (from S18) the places come from: details and grid now, list and groups later |
 //! | `columns.rs` | Which columns there are (git's after the name), in what order, how wide |
 //! | `fit.rs`, `tip.rs` | A column fitted to its rows (a double click on a divider); the tip over a name |
 //! | `paint.rs`, `header.rs` | The rows, one row high; the header control |
@@ -39,6 +42,7 @@ mod handler;
 mod header;
 mod input;
 mod paint;
+mod place;
 mod rename;
 mod select;
 mod tip;
@@ -52,16 +56,19 @@ use windows::Win32::Graphics::Gdi::{
     UpdateWindow,
 };
 use windows::Win32::UI::Controls::{CloseThemeData, HTHEME, NMHDR, SetScrollInfo, SetWindowTheme};
-use windows::Win32::UI::Input::KeyboardAndMouse::{VK_RETURN, VK_SPACE};
+use windows::Win32::UI::Input::KeyboardAndMouse::{
+    VK_DOWN, VK_END, VK_HOME, VK_LEFT, VK_NEXT, VK_PRIOR, VK_RETURN, VK_RIGHT, VK_SPACE, VK_UP,
+};
 use windows::Win32::UI::WindowsAndMessaging::{
-    MoveWindow, SB_HORZ, SB_VERT, SCROLLINFO, SIF_PAGE, SIF_POS, SIF_RANGE, SW_INVALIDATE,
-    ScrollWindowEx, SendMessageW, WINDOW_EX_STYLE, WM_NOTIFY, WM_THEMECHANGED, WS_CHILD,
+    MoveWindow, SB_HORZ, SB_VERT, SCROLLINFO, SIF_PAGE, SIF_POS, SIF_RANGE, SW_HIDE,
+    SW_INVALIDATE, SW_SHOW, ScrollWindowEx, SendMessageW, ShowWindow, WINDOW_EX_STYLE, WM_NOTIFY, WM_THEMECHANGED, WS_CHILD,
     WS_CLIPCHILDREN, WS_HSCROLL, WS_TABSTOP, WS_VISIBLE, WS_VSCROLL,
 };
 use windows::core::{PCWSTR, Result};
 use y_core::window::{self, WindowSpec};
 use y_plore::dark::UxDark;
 use y_plore::listing::SortKey;
+use y_plore::model::display::{Display, Layout, Spacing};
 use y_plore::ui::{scale, wide};
 
 use crate::ui::listimages;
@@ -70,13 +77,19 @@ use crate::ui::view::rows::{SharedRows, colors};
 
 pub use columns::Column;
 use columns::Columns;
-use geometry::{Geometry, key_target};
+use geometry::{Cells, Geometry, key_target};
+use place::Arrow;
 use gesture::{Gesture, between};
 use handler::Handler;
 use input::{DoubleClick, Typed};
 use select::{Keys, Order, Picker};
 
 const CLASS: &str = "YpoLite.YPlore.OwnList";
+
+/// The room a row has above and below its picture together, at 100 %: compact
+/// spacing (the light display, as y-plore always was), then normal.
+const COMPACT_ROOM: i32 = 4;
+const NORMAL_ROOM: i32 = 14;
 
 /// The timer that scrolls while a rectangle is drawn past the edge.
 const SCROLL_TIMER: usize = 1;
@@ -118,12 +131,15 @@ fn notify(hwnd: HWND, parent: HWND, notice: Notice) {
 
 #[derive(Clone, Copy)]
 struct Metrics {
-    /// A row's height.
+    /// A row's height; the grid's, a cell's.
     row: i32,
     /// The picture's side.
     picture: i32,
-    /// Where a picture starts.
+    /// Where a picture starts: details, from the left; grid, from the cell's
+    /// top.
     indent: i32,
+    /// The grid's cell's width; 0 in details.
+    cell: i32,
 }
 
 struct State {
@@ -161,6 +177,13 @@ struct State {
     items: Vec<Column>,
     /// The sort the header shows.
     sort: (SortKey, bool),
+    /// The tab's display: its layout, compact or normal spacing.
+    layout: Layout,
+    spacing: Spacing,
+    /// The grid's column the keyboard was last in: up and down keep it.
+    slot: usize,
+    /// The side of the pictures, in pixels (the tab's size, scaled).
+    picture: i32,
     font_height: i32,
     /// Where a row's texts are built.
     units: Vec<u16>,
@@ -236,43 +259,142 @@ impl State {
     }
 
     fn metrics(&self) -> Metrics {
-        let picture = listimages::size();
-        Metrics {
-            // S18's compact details, never less than the text.
-            row: (picture + scale(4, self.dpi)).max(self.font_height + 2),
-            picture,
-            indent: scale(6, self.dpi),
+        let picture = self.picture;
+        let px = |value| scale(value, self.dpi);
+        let roomy = |tight, wide| {
+            px(match self.spacing {
+                Spacing::Compact => tight,
+                Spacing::Normal => wide,
+            })
+        };
+        if self.layout == Layout::Grid {
+            // S18's grid: the picture, then two lines of name.
+            let indent = roomy(3, 6);
+            return Metrics {
+                row: indent + picture + px(GRID_GAP) + 2 * self.font_height + roomy(4, 8),
+                picture,
+                indent,
+                cell: (picture + roomy(16, 28)).max(roomy(72, 76)),
+            };
         }
+        // Around the picture: S18's compact details, or the room of normal
+        // spacing (set by eye beside Explorer's).
+        let room = match self.spacing {
+            Spacing::Compact => COMPACT_ROOM,
+            Spacing::Normal => NORMAL_ROOM,
+        };
+        Metrics {
+            // Never less than the text.
+            row: (picture + scale(room, self.dpi)).max(self.font_height + 2),
+            picture,
+            indent: px(6),
+            cell: 0,
+        }
+    }
+
+    fn grid(&self) -> bool {
+        self.layout == Layout::Grid
     }
 
     fn geometry(&self) -> Geometry {
         let (width, height) = window::client_size(self.hwnd);
+        let metrics = self.metrics();
+        let grid = self.grid().then(|| Cells {
+            width: metrics.cell,
+            left: scale(5, self.dpi),
+            inset: scale(18, self.dpi),
+        });
         Geometry {
-            row: self.metrics().row,
-            top: scale(26, self.dpi),
+            row: metrics.row,
+            // The grid has no header, and nothing to scroll sideways.
+            top: if grid.is_some() { 0 } else { scale(26, self.dpi) },
             width,
             height,
             scroll: self.scroll,
-            scroll_x: self.scroll_x,
-            content: self.columns.total(),
+            scroll_x: if grid.is_some() { 0 } else { self.scroll_x },
+            content: if grid.is_some() { width } else { self.columns.total() },
             rows: self.count,
+            grid,
         }
+    }
+
+    /// The grid: the picture's rectangle in a cell.
+    fn grid_picture(&self, cell: RECT) -> RECT {
+        let metrics = self.metrics();
+        let left = (cell.left + cell.right - metrics.picture) / 2;
+        let top = cell.top + metrics.indent;
+        RECT {
+            left,
+            top,
+            right: left + metrics.picture,
+            bottom: top + metrics.picture,
+        }
+    }
+
+    /// The grid: where a cell's name is written, its two lines.
+    fn grid_label(&self, cell: RECT) -> RECT {
+        let (pad, picture) = (scale(GRID_GAP, self.dpi), self.grid_picture(cell));
+        RECT {
+            left: cell.left + pad,
+            top: picture.bottom + pad,
+            right: cell.right - pad,
+            bottom: picture.bottom + pad + 2 * self.font_height,
+        }
+    }
+
+    /// Where `row`'s name is written, in the client area: details, its cell
+    /// of the name's column, one line high as the row; grid, its two lines.
+    fn name_area(&self, row: usize) -> Option<RECT> {
+        if row >= self.count {
+            return None;
+        }
+        let g = self.geometry();
+        if self.grid() {
+            return g.cell(row).map(|cell| self.grid_label(cell));
+        }
+        let (metrics, pad) = (self.metrics(), scale(6, self.dpi));
+        let top = g.row_top(row);
+        Some(RECT {
+            left: metrics.indent + metrics.picture + pad - self.scroll_x,
+            top,
+            right: self.columns.width(Column::Name) - pad - self.scroll_x,
+            bottom: top + g.row,
+        })
+    }
+
+    /// The grid: the part of `row`'s name its text covers (its width, on one
+    /// line, or the two lines when it needs more).
+    fn grid_text(&self, row: usize) -> Option<RECT> {
+        let area = self.name_area(row)?;
+        let rows = self.rows.try_borrow().ok()?;
+        let (entry, _) = rows.listing.row(row)?;
+        let wide = rename::width_of(self.hwnd, rows.font, &rows.name(entry));
+        let room = area.right - area.left;
+        if wide >= room {
+            return Some(area);
+        }
+        let left = area.left + (room - wide) / 2;
+        Some(RECT {
+            left,
+            top: area.top,
+            right: left + wide,
+            bottom: area.top + self.font_height,
+        })
     }
 
     /// The rows the rectangle from `from` (a client x, a height among the
     /// rows) to the client point `to` touches.
-    fn rubber_rows(
-        &self,
-        from: (i32, i32),
-        to: (i32, i32),
-    ) -> Option<std::ops::RangeInclusive<usize>> {
+    fn rubber_rows(&self, from: (i32, i32), to: (i32, i32)) -> Vec<usize> {
         let g = self.geometry();
-        let across = self.columns.total();
-        let (left, top, right, bottom) = between(from, (to.0 + self.scroll_x, g.content_y(to.1)));
-        if right < 0 || left >= across {
-            return None;
+        let (left, top, right, bottom) = between(from, (to.0 + g.scroll_x, g.content_y(to.1)));
+        if self.grid() {
+            return g.cells_touched(left, top, right, bottom);
         }
-        g.rows_touched(top, bottom)
+        let across = self.columns.total();
+        if right < 0 || left >= across {
+            return Vec::new();
+        }
+        g.rows_touched(top, bottom).into_iter().flatten().collect()
     }
 
     /// The rectangle being drawn, in the client area, kept under the header
@@ -283,7 +405,7 @@ impl State {
         };
         let g = self.geometry();
         let (left, top, right, bottom) =
-            between((from.0 - self.scroll_x, from.1 - g.scroll + g.top), *to);
+            between((from.0 - g.scroll_x, from.1 - g.scroll + g.top), *to);
         Some(RECT {
             left,
             top: top.max(g.top),
@@ -308,9 +430,12 @@ impl State {
         };
     }
 
-    /// Whether the point `x` of `row` is on the name's text (not on the rest
-    /// of the row): where a second click starts a rename.
-    fn on_label(&self, row: usize, x: i32) -> bool {
+    /// Whether the point (`x`, `y`) is on `row`'s name's text (not on the
+    /// rest of the row): where a second click starts a rename.
+    fn on_label(&self, row: usize, x: i32, y: i32) -> bool {
+        if self.grid() {
+            return self.grid_text(row).is_some_and(|text| inside(text, x, y));
+        }
         let Ok(rows) = self.rows.try_borrow() else {
             return false;
         };
@@ -324,9 +449,19 @@ impl State {
             .contains(&(x + self.scroll_x))
     }
 
+    /// The item at a point of the client area. In the grid, only on its
+    /// picture or its name's text: the rest of a cell is empty space, where a
+    /// rectangle starts.
     fn row_at(&self, x: i32, y: i32) -> Option<usize> {
-        self.geometry()
-            .row_at(x + self.scroll_x, y, self.columns.total())
+        let g = self.geometry();
+        let row = g.row_at(x + g.scroll_x, y, self.columns.total())?;
+        if !self.grid() {
+            return Some(row);
+        }
+        let on_picture = g
+            .cell(row)
+            .is_some_and(|cell| inside(self.grid_picture(cell), x, y));
+        (on_picture || self.on_label(row, x, y)).then_some(row)
     }
 
     /// Runs `work` on the picker, with the rows mapped to entries.
@@ -352,6 +487,9 @@ impl State {
                 (true, _) => Key::Forward,
             };
         }
+        if self.grid() {
+            return self.grid_key(code, keys);
+        }
         let page = self.geometry().rows_per_page();
         match key_target(code, self.picker.focus, self.count, page) {
             Some(row) => {
@@ -360,6 +498,41 @@ impl State {
             }
             None => Key::Forward,
         }
+    }
+
+    /// A key of movement in the grid: the arrows go both ways, a page is a
+    /// view's height.
+    fn grid_key(&mut self, code: u16, keys: Keys) -> Key {
+        let last = match self.count.checked_sub(1) {
+            Some(last) => last,
+            None => return Key::Forward,
+        };
+        let g = self.geometry();
+        let arrow = match code {
+            c if c == VK_UP.0 => Some(Arrow::Up),
+            c if c == VK_DOWN.0 => Some(Arrow::Down),
+            c if c == VK_LEFT.0 => Some(Arrow::Left),
+            c if c == VK_RIGHT.0 => Some(Arrow::Right),
+            _ => None,
+        };
+        let focus = self.picker.focus;
+        let wanted = match (arrow, focus) {
+            // At an edge the focus stays.
+            (Some(arrow), Some(at)) => g.step(at, arrow, self.slot).unwrap_or(at),
+            (Some(_), None) => 0,
+            _ if code == VK_HOME.0 => 0,
+            _ if code == VK_END.0 => last,
+            _ if code == VK_PRIOR.0 || code == VK_NEXT.0 => {
+                g.page(focus.unwrap_or(0), code == VK_NEXT.0, self.slot)
+            }
+            _ => return Key::Forward,
+        };
+        // Up and down keep the column, to come back to it past a short lane.
+        if !matches!(arrow, Some(Arrow::Up | Arrow::Down)) {
+            self.slot = g.slot_of(wanted);
+        }
+        self.pick(|picker, order| picker.go(wanted, keys, order));
+        Key::Moved(Some(wanted))
     }
 
     /// A character typed: the next item whose name starts with what was typed.
@@ -382,6 +555,14 @@ impl State {
     }
 }
 
+/// The room between the grid's picture and its name, and at the name's sides,
+/// at 100 %.
+const GRID_GAP: i32 = 3;
+
+fn inside(area: RECT, x: i32, y: i32) -> bool {
+    x >= area.left && x < area.right && y >= area.top && y < area.bottom
+}
+
 /// Repaints the window.
 fn repaint(core: &Core) {
     if let Some(hwnd) = with(core, |s| s.hwnd) {
@@ -400,7 +581,7 @@ fn update_scroll(core: &Core) {
             cbSize: size_of::<SCROLLINFO>() as u32,
             fMask: SIF_RANGE | SIF_PAGE | SIF_POS,
             nMin: 0,
-            nMax: (g.rows as i32 * g.row - 1).max(0),
+            nMax: (g.content_height() - 1).max(0),
             nPage: g.view_height() as u32,
             nPos: s.scroll,
             ..Default::default()
@@ -450,16 +631,21 @@ fn layout(core: &Core) {
 }
 
 /// The header goes with the columns: scrolled to the left as they are, and as
-/// wide as they are if that is more than the window.
+/// wide as they are if that is more than the window. The grid has none.
 fn place_header(core: &Core) {
-    let Some((header, left, width, top)) = with(core, |s| {
+    let Some((header, left, width, top, grid)) = with(core, |s| {
         let g = s.geometry();
-        (s.header, -g.scroll_x, g.width.max(g.content), g.top)
+        (s.header, -g.scroll_x, g.width.max(g.content), g.top, s.grid())
     }) else {
         return;
     };
     // SAFETY: our own child; nothing is borrowed.
-    let _ = unsafe { MoveWindow(header, left, 0, width, top, true) };
+    unsafe {
+        let _ = ShowWindow(header, if grid { SW_HIDE } else { SW_SHOW });
+        if !grid {
+            let _ = MoveWindow(header, left, 0, width, top, true);
+        }
+    }
 }
 
 /// Scrolls the columns to `wanted` pixels from the left.
@@ -584,6 +770,10 @@ impl OwnList {
             items: columns.shown().collect(),
             columns,
             sort,
+            layout: Layout::default(),
+            spacing: Spacing::default(),
+            slot: 0,
+            picture: listimages::base(),
             font_height: line_height(font),
             units: Vec::with_capacity(300),
             typed: Typed::default(),
@@ -684,6 +874,38 @@ impl ListControl for OwnList {
     #[cfg(test)]
     fn has_git_column(&self) -> bool {
         with(&self.core, |s| s.columns.has_git()) == Some(true)
+    }
+
+    fn has_displays(&self) -> bool {
+        true
+    }
+
+    fn set_display(&mut self, display: Display) {
+        let changed = with(&self.core, |s| {
+            let picture = listimages::pixels(display.size());
+            if s.layout == display.layout && s.spacing == display.spacing && s.picture == picture {
+                return false;
+            }
+            // The item at the top stays at the top, at its new place.
+            let before = s.geometry();
+            let top = before.first_row();
+            // How far the view starts into that item's lane.
+            let into = (before.top - before.row_top(top)).max(0);
+            s.layout = display.layout;
+            s.spacing = display.spacing;
+            s.picture = picture;
+            s.slot = 0;
+            let after = s.geometry();
+            // The lane's place among the lanes, as the content counts.
+            let at = after.content_y(after.row_top(top));
+            s.scroll = after.clamp(at + into * after.row / before.row.max(1));
+            s.hover = None;
+            true
+        });
+        if changed == Some(true) {
+            rename::cancel(&self.core);
+            layout(&self.core);
+        }
     }
 
     fn set_sort_arrow(&mut self, key: SortKey, descending: bool) {
@@ -807,20 +1029,7 @@ impl ListControl for OwnList {
     }
 
     fn name_rect(&self, row: usize) -> Option<RECT> {
-        with(&self.core, |s| {
-            if row >= s.count {
-                return None;
-            }
-            let (g, metrics, pad) = (s.geometry(), s.metrics(), scale(6, s.dpi));
-            let top = g.row_top(row);
-            Some(RECT {
-                left: metrics.indent + metrics.picture + pad - s.scroll_x,
-                top,
-                right: s.columns.width(Column::Name) - pad - s.scroll_x,
-                bottom: top + g.row,
-            })
-        })
-        .flatten()
+        with(&self.core, |s| s.name_area(row)).flatten()
     }
 
     fn set_drop_row(&mut self, row: Option<usize>) {

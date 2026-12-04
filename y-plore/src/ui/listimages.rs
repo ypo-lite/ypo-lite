@@ -1,6 +1,10 @@
-//! The file list's **own** small image list (`docs/design/icons.md`, §2), in
-//! place of the system's: **one per process** (every window runs on the one UI
-//! thread, and the images are the same size in all of them).
+//! The file list's **own** image lists (`docs/design/icons.md`, §2), in place
+//! of the system's: **one per size in use, per process** (every window runs on
+//! the one UI thread). The small one, the system's size, always exists; a
+//! larger one (`docs/design/display-plan.md`, step 3) is made when a list first
+//! shows that size ([`hold`]) and freed with its images when none shows it any
+//! more ([`let_go`]). Every function takes the size, in pixels, of the list it
+//! is about.
 //!
 //! It holds, each added when a row first shows it:
 //!
@@ -14,8 +18,10 @@
 //!   badge is first shown, and drawn again in place when what they are made
 //!   from changes.
 //!
-//! The size is the system list's, so the list looks as it did with that one.
-//! As then, it does not follow a window on a monitor of another DPI.
+//! The small size is the system list's, so the list looks as it did with that
+//! one; a display size is scaled as it is ([`pixels`]). As then, it does not
+//! follow a window on a monitor of another DPI. A type's image at a larger
+//! size is the system's 32 or 48 px one, shrunk here by averaging.
 //!
 //! Removing one image would move those after it. A slot freed is **used
 //! again** by the next image, and the free slots at the end are cut off,
@@ -23,7 +29,7 @@
 //! The looks' images are freed when the catalog changes, the rows then asking
 //! again; the types' stay, bounded by the types seen.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::{BTreeSet, HashMap};
 use std::ffi::c_void;
 use std::rc::Rc;
@@ -37,13 +43,13 @@ use windows::Win32::Graphics::Gdi::{
     TRANSPARENT,
 };
 use windows::Win32::UI::Controls::{
-    HIMAGELIST, ILC_COLOR32, ILC_MASK, ILD_TRANSPARENT, ImageList_Create, ImageList_GetIcon,
-    ImageList_GetIconSize, ImageList_ReplaceIcon, ImageList_SetImageCount,
+    HIMAGELIST, ILC_COLOR32, ILC_MASK, ILD_TRANSPARENT, ImageList_Create, ImageList_Destroy,
+    ImageList_GetIcon, ImageList_GetIconSize, ImageList_ReplaceIcon, ImageList_SetImageCount,
     ImageList_SetOverlayImage,
 };
 use windows::core::PCWSTR;
 use y_core::icon::Icon;
-use y_plore::icons::system_image_list_small;
+use y_plore::icons::{Larger, system_image_list, system_image_list_small};
 use y_plore::look::{ListIcons, Look, Source};
 use y_plore::vcs::badge::{self, BadgeLook};
 use y_plore::vcs::status::State;
@@ -87,22 +93,22 @@ struct Images {
     drawn: Option<(Badges, u64, u64, u64)>,
 }
 
+impl Drop for Images {
+    fn drop(&mut self) {
+        // SAFETY: our own list; no list view holds it (ours draws from it
+        // while painting only, and today's list uses the small one, never
+        // dropped).
+        let _ = unsafe { ImageList_Destroy(Some(self.list)) };
+    }
+}
+
 impl Images {
-    fn new() -> Self {
-        let (mut width, mut height) = (16, 16);
-        // SAFETY: the system's list; then one of our own, which lives as long
-        // as the process.
-        let list = unsafe {
-            let _ = ImageList_GetIconSize(
-                system_image_list_small(),
-                Some(&mut width),
-                Some(&mut height),
-            );
-            ImageList_Create(width, height, ILC_COLOR32 | ILC_MASK, 32, 32)
-        };
+    fn new(size: i32) -> Self {
+        // SAFETY: a list of our own, destroyed with this.
+        let list = unsafe { ImageList_Create(size, size, ILC_COLOR32 | ILC_MASK, 32, 32) };
         Images {
             list,
-            size: width,
+            size,
             slots: HashMap::new(),
             count: 0,
             free: BTreeSet::new(),
@@ -241,25 +247,89 @@ fn without_free_tail(mut count: i32, free: &mut BTreeSet<i32>) -> i32 {
 }
 
 thread_local! {
-    static IMAGES: RefCell<Option<Images>> = const { RefCell::new(None) };
+    /// The lists, by the side of their images.
+    static IMAGES: RefCell<HashMap<i32, Images>> = RefCell::new(HashMap::new());
+    /// How many lists show each size ([`hold`]).
+    static HELD: RefCell<HashMap<i32, usize>> = RefCell::new(HashMap::new());
+    /// The system's small size, once asked.
+    static BASE: Cell<i32> = const { Cell::new(0) };
 }
 
-fn with<T>(work: impl FnOnce(&mut Images) -> T) -> T {
-    IMAGES.with_borrow_mut(|images| {
-        let images = images.get_or_insert_with(Images::new);
+/// Works on the list of `size`, made if there is none.
+fn with<T>(size: i32, work: impl FnOnce(&mut Images) -> T) -> T {
+    IMAGES.with_borrow_mut(|lists| {
+        let images = lists.entry(size).or_insert_with(|| Images::new(size));
         images.current();
         work(images)
     })
 }
 
-/// The list, to give to a list view with `LVS_SHAREIMAGELISTS`.
-pub fn handle() -> HIMAGELIST {
-    with(|images| images.list)
+/// The side of the system's small images, in pixels: the small list's.
+pub fn base() -> i32 {
+    if BASE.get() == 0 {
+        let (mut width, mut height) = (16, 16);
+        // SAFETY: a plain query on the system's list.
+        let _ = unsafe {
+            ImageList_GetIconSize(
+                system_image_list_small(),
+                Some(&mut width),
+                Some(&mut height),
+            )
+        };
+        BASE.set(width.max(1));
+    }
+    BASE.get()
 }
 
-/// The side of the images, in pixels.
-pub fn size() -> i32 {
-    with(|images| images.size)
+/// The side in pixels of a display size given at 100 % (16, 20, 24, 32,
+/// 48): scaled as the system's small images are, 16 being exactly theirs.
+pub fn pixels(size: i32) -> i32 {
+    scaled(size, base())
+}
+
+fn scaled(size: i32, base: i32) -> i32 {
+    if size == 16 {
+        base
+    } else {
+        (size * base + 8) / 16
+    }
+}
+
+/// A list shows images of `size` pixels from now on, until [`let_go`].
+pub fn hold(size: i32) {
+    HELD.with_borrow_mut(|held| *held.entry(size).or_default() += 1);
+}
+
+/// A list no longer shows `size`: the last one gone, the list of that size
+/// and its images are freed (the small one stays: it is never large), and so
+/// are the files' own icons cached at that size.
+pub fn let_go(size: i32) {
+    let unused = HELD.with_borrow_mut(|held| {
+        let Some(count) = held.get_mut(&size) else {
+            return false;
+        };
+        *count -= 1;
+        if *count > 0 {
+            return false;
+        }
+        held.remove(&size);
+        true
+    });
+    if unused && size != base() {
+        crate::ui::filecache::drop_size(size);
+        IMAGES.with_borrow_mut(|lists| lists.remove(&size));
+    }
+}
+
+/// Whether a list shows `size` now.
+pub fn is_held(size: i32) -> bool {
+    size == base() || HELD.with_borrow(|held| held.contains_key(&size))
+}
+
+/// The list of `size`, to draw from (or, the small one, to give to a list view
+/// with `LVS_SHAREIMAGELISTS`).
+pub fn handle(size: i32) -> HIMAGELIST {
+    with(size, |images| images.list)
 }
 
 /// How much of a faded image shows, in hundredths.
@@ -267,8 +337,8 @@ const FADED: u32 = 45;
 
 /// Where the faded copy of the image in `slot` is (`slot` itself if it cannot
 /// be made). Not for a file's own icon, whose slot is freed on its own.
-pub fn faded(slot: i32) -> i32 {
-    with(|images| {
+pub fn faded(size: i32, slot: i32) -> i32 {
+    with(size, |images| {
         let list = images.list;
         images
             .slot(Key::Faded(slot), |size| {
@@ -292,36 +362,171 @@ fn fade(pixels: &mut [u32]) {
     }
 }
 
-/// A file's own icon put in the list; its slot, to [`release`].
-pub fn add(icon: &Icon) -> Option<i32> {
-    with(|images| images.add(icon))
+/// A file's own icon put in the list of `size`; its slot, to [`release`].
+pub fn add(size: i32, icon: &Icon) -> Option<i32> {
+    with(size, |images| images.add(icon))
 }
 
-/// Frees a slot [`add`] gave.
-pub fn release(slot: i32) {
-    with(|images| images.release(slot));
+/// Frees a slot [`add`] gave; nothing if the list of `size` is gone already.
+pub fn release(size: i32, slot: i32) {
+    IMAGES.with_borrow_mut(|lists| {
+        if let Some(images) = lists.get_mut(&size) {
+            images.release(slot);
+        }
+    });
 }
 
-/// How many slots the list has, free ones included.
+/// How many slots the lists have together, free ones included.
 pub fn count() -> i32 {
-    with(|images| images.count)
+    IMAGES.with_borrow(|lists| lists.values().map(|images| images.count).sum())
 }
 
 /// Where the image of a type is: `system` is its index in the system list.
-pub fn of_type(system: i32) -> i32 {
-    with(|images| {
+pub fn of_type(size: i32, system: i32) -> i32 {
+    with(size, |images| {
         images
-            .slot(Key::Type(system), |_| copy_of_system(system).map(Rc::new))
+            .slot(Key::Type(system), |size| {
+                copy_of_system(system, size).map(Rc::new)
+            })
             .unwrap_or(NO_IMAGE)
     })
 }
 
-fn copy_of_system(index: i32) -> Option<Icon> {
+/// A system list and the side of its images.
+type SystemList = (HIMAGELIST, i32);
+
+thread_local! {
+    /// The system's larger lists, once asked (`None` inside: not given).
+    static LARGER: RefCell<Vec<(Larger, Option<SystemList>)>> = const { RefCell::new(Vec::new()) };
+}
+
+fn larger(which: Larger) -> Option<SystemList> {
+    LARGER.with_borrow_mut(|known| {
+        if let Some((_, found)) = known.iter().find(|(w, _)| *w == which) {
+            return *found;
+        }
+        let found = system_image_list(which);
+        known.push((which, found));
+        found
+    })
+}
+
+/// The system's image `index` at `size` pixels: the small list's as it is;
+/// else taken from the smallest of the larger lists that is not smaller
+/// (the largest if none), shrunk to `size` by averaging.
+///
+/// A type with no image as large as the jumbo list's has its smaller one in
+/// that list's top left corner: it is drawn **at its own size, in the middle**
+/// (as Explorer does), not stretched to a blur.
+fn copy_of_system(index: i32, size: i32) -> Option<Icon> {
+    let (list, native) = if size == base() {
+        (system_image_list_small(), size)
+    } else {
+        let lists = [Larger::Large, Larger::ExtraLarge, Larger::Jumbo].map(larger);
+        lists
+            .iter()
+            .flatten()
+            .find(|(_, native)| *native >= size)
+            .or(lists.iter().flatten().last())
+            .copied()
+            .unwrap_or((system_image_list_small(), base()))
+    };
     // SAFETY: the system's list; the icon made is ours to destroy.
-    unsafe {
-        let icon = ImageList_GetIcon(system_image_list_small(), index, ILD_TRANSPARENT);
+    let icon = unsafe {
+        let icon = ImageList_GetIcon(list, index, ILD_TRANSPARENT);
         (!icon.is_invalid()).then(|| Icon::from_raw(icon.0 as isize))
+    }?;
+    let pixels = icon.to_straight_pixels(native)?;
+    let jumbo = larger(Larger::Jumbo).is_some_and(|(jumbo, _)| jumbo == list);
+    if jumbo
+        && let Some((_, small)) = larger(Larger::ExtraLarge)
+        && small < native
+        && in_corner(&pixels, native as usize, small as usize)
+    {
+        let small_icon = copy_of_system(index, small.min(size))?;
+        if small >= size {
+            return Some(small_icon);
+        }
+        let inner = small_icon.to_straight_pixels(small)?;
+        return Icon::from_pixels(size, &centred(&inner, small as usize, size as usize));
     }
+    if native == size {
+        return Some(icon);
+    }
+    Icon::from_pixels(size, &resize(&pixels, native as usize, size as usize))
+}
+
+/// Whether a picture of `side`² pixels shows nothing outside its top left
+/// `corner`² (the jumbo list's way of holding a smaller image).
+fn in_corner(pixels: &[u32], side: usize, corner: usize) -> bool {
+    pixels
+        .chunks(side)
+        .enumerate()
+        .all(|(y, line)| line.iter().enumerate().all(|(x, p)| (x < corner && y < corner) || p >> 24 == 0))
+}
+
+/// A picture of `from`² pixels in the middle of an empty one of `to`².
+fn centred(pixels: &[u32], from: usize, to: usize) -> Vec<u32> {
+    let mut out = vec![0; to * to];
+    let at = (to - from) / 2;
+    for (y, line) in pixels.chunks(from).enumerate() {
+        out[(at + y) * to + at..(at + y) * to + at + from].copy_from_slice(line);
+    }
+    out
+}
+
+/// A square picture of `from`² pixels (straight alpha, `0xAARRGGBB`) at
+/// `to`²: each new pixel is the average of the old ones it covers, weighed by
+/// how much of each it covers and by their alpha, so that the edges of a
+/// shape do not darken. Larger is done the same way (each new pixel within
+/// one old one).
+pub fn resize(pixels: &[u32], from: usize, to: usize) -> Vec<u32> {
+    if from == to || from == 0 || to == 0 {
+        return pixels.to_vec();
+    }
+    let ratio = from as f64 / to as f64;
+    // For each new column (or row), the old ones it covers and how much.
+    let spans: Vec<Vec<(usize, f64)>> = (0..to)
+        .map(|n| {
+            let (start, end) = (n as f64 * ratio, (n + 1) as f64 * ratio);
+            let mut span = Vec::new();
+            let mut at = start.floor() as usize;
+            while (at as f64) < end && at < from {
+                let part = (end.min(at as f64 + 1.0) - start.max(at as f64)).max(0.0);
+                if part > 0.0 {
+                    span.push((at, part));
+                }
+                at += 1;
+            }
+            span
+        })
+        .collect();
+    let mut out = Vec::with_capacity(to * to);
+    for rows in &spans {
+        for columns in &spans {
+            let (mut a, mut r, mut g, mut b, mut area) = (0.0, 0.0, 0.0, 0.0, 0.0);
+            for &(y, wy) in rows {
+                for &(x, wx) in columns {
+                    let pixel = pixels[y * from + x];
+                    let weight = wx * wy;
+                    let alpha = f64::from(pixel >> 24) * weight;
+                    a += alpha;
+                    r += f64::from((pixel >> 16) & 0xFF) * alpha;
+                    g += f64::from((pixel >> 8) & 0xFF) * alpha;
+                    b += f64::from(pixel & 0xFF) * alpha;
+                    area += weight;
+                }
+            }
+            if a <= 0.0 {
+                out.push(0);
+                continue;
+            }
+            let channel = |c: f64| (c / a).round().clamp(0.0, 255.0) as u32;
+            let alpha = (a / area).round().clamp(0.0, 255.0) as u32;
+            out.push(alpha << 24 | channel(r) << 16 | channel(g) << 8 | channel(b));
+        }
+    }
+    out
 }
 
 /// How a glyph is drawn: the theme, and the colour of one that has none
@@ -343,8 +548,8 @@ pub struct Badges {
 
 /// The overlay's number for a row in `state`, its images drawn as `badges`
 /// says; 0, no overlay, if they cannot be.
-pub fn overlay(badges: Badges, state: State, folder: bool) -> u32 {
-    with(|images| {
+pub fn overlay(size: i32, badges: Badges, state: State, folder: bool) -> u32 {
+    with(size, |images| {
         if images.draw_badges(badges) {
             badge::overlay_number(state, folder)
         } else {
@@ -360,13 +565,20 @@ pub fn overlay(badges: Badges, state: State, folder: bool) -> u32 {
 /// style ([`ListIcons::Glyphs`]), a glyph or an icon of the catalog: what the
 /// catalog does not have, or a file's icon not there (yet), leaves the plain
 /// glyph of a folder or a file.
-pub fn of_row(name: &str, folder: bool, own: Option<&Look>, system: i32, theme: Theme) -> i32 {
-    if let Some(image) = own.and_then(|look| of_look(look, FOLDER_SHAPE, theme)) {
+pub fn of_row(
+    size: i32,
+    name: &str,
+    folder: bool,
+    own: Option<&Look>,
+    system: i32,
+    theme: Theme,
+) -> i32 {
+    if let Some(image) = own.and_then(|look| of_look(size, look, FOLDER_SHAPE, theme)) {
         return image;
     }
     let style = looks::list_style();
     if style.icons == ListIcons::Windows {
-        return of_type(system);
+        return of_type(size, system);
     }
     let (bare, look) = if folder {
         (FOLDER_SHAPE, Some(&style.folder))
@@ -374,23 +586,23 @@ pub fn of_row(name: &str, folder: bool, own: Option<&Look>, system: i32, theme: 
         (FILE_SHAPE, style.of_file(name))
     };
     look.and_then(|look| {
-        of_look(look, bare, theme).or_else(|| {
+        of_look(size, look, bare, theme).or_else(|| {
             // A file's icon that is not there: the rule's colour stays.
             let colour_alone = Look {
                 icon: None,
                 color: look.color.clone(),
             };
-            of_look(&colour_alone, bare, theme)
+            of_look(size, &colour_alone, bare, theme)
         })
     })
-    .or_else(|| of_glyph(bare, theme.text))
-    .unwrap_or_else(|| of_type(system))
+    .or_else(|| of_glyph(size, bare, theme.text))
+    .unwrap_or_else(|| of_type(size, system))
 }
 
 /// Where the image of `look` is; `bare` is the glyph of a look that is a
 /// colour alone. `None`: the catalog has neither of the look's names, or a
 /// file's icon is not read yet (the first call asks for it) or cannot be.
-fn of_look(look: &Look, bare: char, theme: Theme) -> Option<i32> {
+fn of_look(size: i32, look: &Look, bare: char, theme: Theme) -> Option<i32> {
     let catalog = looks::catalog();
     let color = look
         .color_text()
@@ -398,7 +610,7 @@ fn of_look(look: &Look, bare: char, theme: Theme) -> Option<i32> {
         .map(|c| Rgba::rgb(c.rgb(theme.dark)));
     let shape = match look.icon_text().and_then(|name| catalog.icon(name)) {
         Some(Source::File { path, index }) => {
-            return with(|images| {
+            return with(size, |images| {
                 let key = Key::File(path.clone(), *index);
                 images.slot(key, |size| looks::image(path, *index, size))
             });
@@ -410,14 +622,14 @@ fn of_look(look: &Look, bare: char, theme: Theme) -> Option<i32> {
             bare
         }
     };
-    of_glyph(shape, color.unwrap_or(theme.text))
+    of_glyph(size, shape, color.unwrap_or(theme.text))
 }
 
 /// Where the image of the glyph `shape` in `color` is.
-fn of_glyph(shape: char, color: Rgba) -> Option<i32> {
+fn of_glyph(size: i32, shape: char, color: Rgba) -> Option<i32> {
     let Rgba(red, green, blue, _) = color;
     let rgb = u32::from_be_bytes([0, red, green, blue]);
-    with(|images| {
+    with(size, |images| {
         images.slot(Key::Glyph(shape, rgb), |size| {
             Icon::from_pixels(size, &tinted(&coverage(shape, size)?, rgb)).map(Rc::new)
         })
@@ -530,6 +742,61 @@ mod tests {
         free.extend([0, 2]);
         assert_eq!(without_free_tail(3, &mut free), 0);
         assert!(free.is_empty());
+    }
+
+    #[test]
+    fn a_display_size_is_scaled_as_the_small_images_are() {
+        assert_eq!(scaled(16, 16), 16);
+        assert_eq!(scaled(32, 16), 32);
+        assert_eq!(scaled(16, 24), 24, "150 %: the system's own");
+        assert_eq!(scaled(20, 24), 30);
+        assert_eq!(scaled(48, 32), 96, "200 %");
+    }
+
+    #[test]
+    fn a_picture_shrunk_keeps_its_colours_and_averages_its_edges() {
+        // A red square: red at any size.
+        let red = vec![0xFFFF_0000; 32 * 32];
+        assert!(resize(&red, 32, 24).iter().all(|&p| p == 0xFFFF_0000));
+        // Half opaque white, half empty: half covered, still white.
+        let half: Vec<u32> = (0..4)
+            .map(|n| if n % 2 == 0 { 0xFFFF_FFFF } else { 0 })
+            .collect();
+        assert_eq!(resize(&half, 2, 1), [0x80FF_FFFF]);
+        // 3 to 2: the middle pixel is shared, by halves.
+        let line: Vec<u32> = (0..9)
+            .map(|n| if n % 3 == 1 { 0xFF00_00FF } else { 0xFF00_0000 })
+            .collect();
+        let two = resize(&line, 3, 2);
+        assert_eq!(two.len(), 4);
+        assert!(two.iter().all(|&p| p >> 24 == 0xFF && p & 0xFF > 0 && p & 0xFF < 0xFF));
+        assert_eq!(resize(&red, 32, 32), red);
+    }
+
+    #[test]
+    fn the_larger_system_lists_give_their_images_at_any_size() {
+        let (_, large) = larger(Larger::Large).expect("the 32 px list");
+        let (_, extra) = larger(Larger::ExtraLarge).expect("the 48 px list");
+        let (_, jumbo) = larger(Larger::Jumbo).expect("the 256 px list");
+        assert!(large >= 32 && extra >= large && jumbo >= 256, "{large} {extra} {jumbo}");
+        // Image 0 of the system lists is always there (a document's).
+        for size in [20, 24, 32, 48, 72, 96, 128, 256] {
+            let icon = copy_of_system(0, size).expect("copied");
+            let pixels = icon.to_straight_pixels(size).expect("drawn");
+            assert!(pixels.iter().any(|p| p >> 24 != 0), "something shows at {size}");
+        }
+    }
+
+    #[test]
+    fn a_small_image_in_the_corner_is_found_and_centred() {
+        let mut pixels = vec![0u32; 16];
+        pixels[0] = 0xFF00_0000;
+        pixels[5] = 0xFF00_0000;
+        assert!(in_corner(&pixels, 4, 2));
+        pixels[15] = 0x0100_0000;
+        assert!(!in_corner(&pixels, 4, 2), "a pixel outside shows");
+        let out = centred(&[1, 2, 3, 4], 2, 4);
+        assert_eq!(out, [0, 0, 0, 0, 0, 1, 2, 0, 0, 3, 4, 0, 0, 0, 0, 0]);
     }
 
     #[test]

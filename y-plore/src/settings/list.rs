@@ -2,7 +2,7 @@
 //! §2). As the catalog's lists, `<file-types>` **replaces** the default one.
 //!
 //! ```xml
-//! <list icons="glyphs" folder-color="yellow"/>
+//! <list icons="glyphs" folder-color="yellow" layout="grid" size="96" spacing="normal"/>
 //! <file-types>
 //!   <file-type extensions="rs toml" icon="code" color="orange"/>
 //!   <file-type extensions="*" icon="document"/>
@@ -13,10 +13,13 @@ use y_core::xml::Element;
 
 use super::{FILE_NAME, Loaded};
 use crate::look::{FileType, ListIcons, Look, OTHERS};
+use crate::model::display::{Layout, Spacing};
 
 /// Reads `<list>` into `loaded`.
 pub(super) fn read_list(list: Element<'_>, loaded: &mut Loaded) {
     let line = list.line();
+    // The size is the layout's, whichever attribute comes first.
+    let mut size = None;
     for (name, value) in list.attributes() {
         match name {
             "icons" => match value.trim() {
@@ -36,6 +39,23 @@ pub(super) fn read_list(list: Element<'_>, loaded: &mut Loaded) {
                     line,
                 ),
             },
+            "layout" => match Layout::parse(value) {
+                Some(layout) => loaded.settings.new_tab_display.layout = layout,
+                None => warn(
+                    loaded,
+                    format!("layout is \"details\" or \"grid\", not \"{value}\""),
+                    line,
+                ),
+            },
+            "size" => size = Some(value),
+            "spacing" => match Spacing::parse(value) {
+                Some(spacing) => loaded.settings.new_tab_display.spacing = spacing,
+                None => warn(
+                    loaded,
+                    format!("spacing is \"compact\" or \"normal\", not \"{value}\""),
+                    line,
+                ),
+            },
             // Empty: the text's colour.
             "folder-color" => loaded.settings.list.folder = Look::parse(None, Some(value)),
             _ => warn(
@@ -43,6 +63,20 @@ pub(super) fn read_list(list: Element<'_>, loaded: &mut Loaded) {
                 format!("unknown setting \"{name}\" in <list>"),
                 line,
             ),
+        }
+    }
+    if let Some(value) = size {
+        let display = &mut loaded.settings.new_tab_display;
+        let sizes = display.layout.sizes();
+        match value.trim().parse::<i32>() {
+            Ok(size) if sizes.contains(&size) => display.set_size(size),
+            _ => {
+                let message = format!(
+                    "size of {} is one of {sizes:?}, not \"{value}\"",
+                    display.layout.word()
+                );
+                warn(loaded, message, line);
+            }
         }
     }
 }
@@ -204,6 +238,31 @@ mod tests {
         assert!(loaded.settings.list.folder.is_default());
         let loaded = Settings::parse(r#"<y-plore><list icons="big" size="2"/></y-plore>"#);
         assert_eq!(loaded.settings.list.icons, ListIcons::Windows);
+        assert_eq!(loaded.warnings.len(), 2, "{:?}", loaded.warnings);
+    }
+
+    #[test]
+    fn a_new_tab_shows_compact_details_unless_said_otherwise() {
+        use crate::model::display::{Display, Layout, Spacing};
+        assert_eq!(Settings::default().new_tab_display, Display::default());
+        let loaded =
+            Settings::parse(r#"<y-plore><list layout="details" spacing="normal"/></y-plore>"#);
+        assert!(loaded.warnings.is_empty(), "{:?}", loaded.warnings);
+        assert_eq!(loaded.settings.new_tab_display.spacing, Spacing::Normal);
+        let loaded = Settings::parse(r#"<y-plore><list size="24"/></y-plore>"#);
+        assert!(loaded.warnings.is_empty(), "{:?}", loaded.warnings);
+        assert_eq!(loaded.settings.new_tab_display.size(), 24);
+        let loaded = Settings::parse(r#"<y-plore><list size="25"/></y-plore>"#);
+        assert_eq!(loaded.settings.new_tab_display.size(), 16);
+        assert_eq!(loaded.warnings.len(), 1, "{:?}", loaded.warnings);
+        let loaded = Settings::parse(r#"<y-plore><list size="96" layout="grid"/></y-plore>"#);
+        assert!(loaded.warnings.is_empty(), "{:?}", loaded.warnings);
+        assert_eq!(loaded.settings.new_tab_display.size(), 96, "the grid's");
+        assert_eq!(loaded.settings.new_tab_display.size_of(Layout::Details), 16);
+        let loaded = Settings::parse(r#"<y-plore><list layout="grid" size="24"/></y-plore>"#);
+        assert_eq!(loaded.warnings.len(), 1, "not a grid's size");
+        let loaded = Settings::parse(r#"<y-plore><list layout="tiles" spacing="roomy"/></y-plore>"#);
+        assert_eq!(loaded.settings.new_tab_display, Display::default());
         assert_eq!(loaded.warnings.len(), 2, "{:?}", loaded.warnings);
     }
 

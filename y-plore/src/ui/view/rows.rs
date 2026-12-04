@@ -69,6 +69,9 @@ pub struct Rows {
     pub font: HFONT,
     pub struck: HFONT,
     pub dpi: u32,
+    /// The side of the pictures, in pixels: which of the image lists
+    /// (`listimages`) the rows' images are in.
+    pub pixels: i32,
 }
 
 /// How a row's text differs from the list's own, in a list with git states.
@@ -149,7 +152,7 @@ impl Rows {
             // `shape="none"`: no badge at all.
             .filter(|&state| style.symbol(state) != Symbol::Nothing)
             .map_or(0, |state| {
-                listimages::overlay(badges, state, entry.is_dir())
+                listimages::overlay(self.pixels, badges, state, entry.is_dir())
             });
         (overlay, cut)
     }
@@ -163,9 +166,16 @@ impl Rows {
         let name = self.name(index);
         // A deleted file has no icon of its own to read.
         if entry.ghost {
-            let image = listimages::of_row(&name, folder, None, entry.icon.max(0), theme);
+            let image = listimages::of_row(
+                self.pixels,
+                &name,
+                folder,
+                None,
+                entry.icon.max(0),
+                theme,
+            );
             return if self.deleted == Some(DeletedFade::Own) {
-                listimages::faded(image)
+                listimages::faded(self.pixels, image)
             } else {
                 image
             };
@@ -192,7 +202,7 @@ impl Rows {
         let own = (folder && !self.folder_looks.is_empty())
             .then(|| self.folder_looks.get(&name.to_ascii_lowercase()))
             .flatten();
-        listimages::of_row(&name, folder, own, entry.icon.max(0), theme)
+        listimages::of_row(self.pixels, &name, folder, own, entry.icon.max(0), theme)
     }
 
     fn theme(&self) -> listimages::Theme {

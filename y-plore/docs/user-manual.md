@@ -1,13 +1,49 @@
 # y-plore — user manual
 
-> **This manual covers git only, for now.** The rest of y-plore is not written
-> up here yet.
+> **This manual covers git and choosing the display only, for now.** The rest
+> of y-plore is not written up here yet.
 >
 > Git support is new: not all of what follows has been checked in the running
 > app yet.
 
 All the settings named here are in
 [`configuration.md`](configuration.md).
+
+## Choosing the display
+
+The **View button**, at the right end of the status bar, says how the tab
+shows its folder. A click on it, or `Alt+V`, opens the view menu:
+
+| Part | What it does |
+| --- | --- |
+| Layout | How the items are laid out. *Details*: rows with columns, under a header. *Grid*: pictures with their names under them, across then down. Content and list are coming |
+| Size | How large the pictures are: details 16 to 48, grid 48 to 256. Also `Ctrl` + the wheel, or `Ctrl` `+` and `Ctrl` `-`, in the list or in the menu. The wheel never changes the layout |
+| Spacing | *Compact*: the rows as tight as they have always been. *Normal*: more room between them |
+| Sort by | The same as a click on a column's header; the arrow at the end turns the order over |
+| Show hidden files | The same as `Ctrl+H` |
+| Show git here | The same as `Ctrl+G`: git shown or hidden in this repository, an untrusted one asked about first. Only in a repository, with git on in `y-plore.xml` |
+
+Each choice applies at once and the menu stays open, so you can try them. `Esc`,
+a click elsewhere or the button again close it; `Enter` chooses and closes. With
+the keyboard: the arrows move, `Tab` too, `Space` chooses.
+
+**Each tab keeps its own display**, also after a restart and when it is moved
+to another window. A folder opened in a new tab from the list (middle click,
+`Ctrl+Enter`) starts as its tab is shown. A new tab (`Ctrl+T`, a new window)
+starts as `<list layout size spacing>` says in `y-plore.xml` (by default
+compact details at 16). Each layout keeps its own size: going to another and
+back finds it again. Moving to another folder keeps the display: y-plore never changes it
+by itself.
+
+**In the grid**, the arrows go both ways; up and down keep the column you
+were in. A click on a picture or a name picks the item; a press anywhere else,
+even inside a cell, starts a rectangle. A name is written on two lines at most:
+hover over it for the whole name. There is no header, so the sort is chosen in
+the view menu. The rename box is centred on the name, on one line (a long name
+scrolls in it).
+
+With `--legacy-list` (the former list), the menu offers the sort and hidden
+files only.
 
 ## Git
 
@@ -89,7 +125,7 @@ trust**.
 
 | To | Do |
 | --- | --- |
-| Show or hide git in this repository | `Ctrl+G`, or **Git: show** / **Git: hide** in the menu. It lasts until y-plore closes, in every window |
+| Show or hide git in this repository | `Ctrl+G`, **Git: show** / **Git: hide** in the menu, or **Show git here** in the view menu. It lasts until y-plore closes, in every window |
 | Change what happens next time | **Git: show by default here** / **hide by default here** |
 
 The menu is the one of the list's empty part. A **right click on the list's

@@ -22,7 +22,8 @@
 //!     <folder path="C:\Dev" name="Dev" key="Alt+1"/>
 //!   </favourites>
 //!   <icons>…</icons>  <colors>…</colors>     (see `catalog.rs`)
-//!   <list icons="windows" folder-color="yellow" program-icons="yes"/>
+//!   <list icons="windows" folder-color="yellow" program-icons="yes"
+//!         layout="details" size="16" spacing="compact"/>
 //!   <file-types>…</file-types>                (see `list.rs`)
 //!   <git enabled="no">…</git>                 (see `git.rs`)
 //!   <marks>…</marks>                          (see `marks.rs`)
@@ -43,6 +44,7 @@ use std::path::PathBuf;
 use y_core::xml::Document;
 
 use crate::look::{Catalog, ListIcons, ListStyle};
+use crate::model::display::Display;
 use crate::quickjump::{QuickJump, Sources};
 use crate::tree::Reveal;
 
@@ -168,6 +170,9 @@ pub struct Settings {
     pub catalog: Catalog,
     /// `<list>` and `<file-types>`: how the file list draws its icons.
     pub list: ListStyle,
+    /// `<list layout spacing>`: how a new tab shows its folder. A tab opened
+    /// from another shows it as that one does.
+    pub new_tab_display: Display,
     /// `<git>`: whether git is on, and where it may run.
     pub git: GitSettings,
     /// `<marks>`: how the list marks the files cut or copied.
@@ -199,6 +204,7 @@ impl Default for Settings {
             favourites: Vec::new(),
             catalog: Catalog::default(),
             list: ListStyle::default(),
+            new_tab_display: Display::default(),
             git: GitSettings::default(),
             marks: MarkStyles::default(),
         }

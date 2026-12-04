@@ -141,6 +141,14 @@ pub mod glyph {
     pub const CHEVRON_DOWN: &str = "\u{E70D}";
     pub const CHEVRON_LEFT: &str = "\u{E76B}";
     pub const CHEVRON_RIGHT: &str = "\u{E76C}";
+    /// The grid layout ("ViewAll", four squares).
+    pub const VIEW_GRID: &str = "\u{E8A9}";
+    /// The details layout: the View button, the view menu.
+    pub const VIEW_DETAILS: &str = "\u{E8FD}";
+    pub const CHECKBOX: &str = "\u{E739}";
+    pub const CHECKBOX_ON: &str = "\u{E73A}";
+    pub const ARROW_UP: &str = "\u{E74A}";
+    pub const ARROW_DOWN: &str = "\u{E74B}";
 }
 
 /// Fills `[left, right) × [top, bottom)` of `hdc` with an opaque colour.

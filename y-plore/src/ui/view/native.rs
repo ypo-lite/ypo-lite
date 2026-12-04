@@ -169,7 +169,7 @@ fn selected_and_focused() -> LIST_VIEW_ITEM_STATE_FLAGS {
 
 impl NativeList {
     pub fn create(parent: HWND, id: i32, dpi: u32, font: HFONT, rows: SharedRows) -> Result<Self> {
-        let list = FileList::create(parent, id, dpi, listimages::handle())?;
+        let list = FileList::create(parent, id, dpi, listimages::handle(listimages::base()))?;
         list.remove_edge();
         list.enable_label_edit();
         list.ask_for_overlays();

@@ -24,7 +24,7 @@ use windows::Win32::Graphics::Gdi::{
 use windows::Win32::Storage::FileSystem::{FILE_ATTRIBUTE_DIRECTORY, FILE_ATTRIBUTE_NORMAL};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     GetFocus, GetKeyState, SetFocus, VK_BACK, VK_CONTROL, VK_DELETE, VK_ESCAPE, VK_F2, VK_F5,
-    VK_F9, VK_RETURN, VK_SHIFT,
+    VK_ADD, VK_F9, VK_OEM_MINUS, VK_OEM_PLUS, VK_RETURN, VK_SHIFT, VK_SUBTRACT,
 };
 use windows::Win32::UI::WindowsAndMessaging::{IsWindow, MoveWindow};
 use windows::core::Result;
@@ -37,12 +37,14 @@ use y_plore::lister::{Lister, Update, take};
 use y_plore::listing::{Collation, Listing, Method, SortKey};
 use y_plore::model;
 use y_plore::model::names::{self, NameError};
+use y_plore::model::display::Display;
 use y_plore::model::tabs::ViewMemory;
 use y_plore::ui::{format_size, group_digits, message_font};
 use y_plore::vcs::badge::{BadgeLook, DeletedFade};
 use y_plore::vcs::marks::RowStates;
 
 use crate::ui::filecache;
+use crate::ui::listimages;
 use crate::ui::gitstyle;
 use crate::ui::rename;
 use crate::ui::toplevel;
@@ -82,6 +84,9 @@ pub enum Event {
     },
     /// The selection changed (the status line shows it).
     Selection,
+    /// `Ctrl` + wheel, `Ctrl` `+` / `-`: the pictures one size larger
+    /// (`true`) or smaller, in our list.
+    Zoom(bool),
     /// F2: rename the focused item in place.
     Rename,
     /// Ctrl+Shift+N: a new folder, named as soon as it exists.
@@ -217,7 +222,9 @@ impl View {
             font,
             struck: struck_through(font),
             dpi,
+            pixels: listimages::base(),
         }));
+        listimages::hold(listimages::base());
         let list: Box<dyn ListControl> = if own {
             Box::new(OwnList::create(parent, dpi, font, model.clone())?)
         } else {
@@ -319,7 +326,8 @@ impl View {
             rows.listing.set_hide_hidden(self.hide_hidden);
             rows.listing.set_filter(&filter);
         }
-        filecache::show(self.hwnd(), local.then_some(dir));
+        let pixels = self.model.borrow().pixels;
+        filecache::show(self.hwnd(), local.then_some(dir), pixels);
         self.sort = sort;
         self.filter = filter;
         self.list.set_count(0, false);
@@ -343,6 +351,42 @@ impl View {
     /// F5: the files' own icons are read again too.
     pub fn reload_icons(&self) {
         filecache::reload(self.hwnd());
+    }
+
+    /// Shows the rows as the tab's `display` says (our list only): its
+    /// pictures from the image list of its size, held while shown.
+    pub fn set_display(&mut self, display: Display) {
+        if !self.list.has_displays() {
+            return;
+        }
+        let pixels = listimages::pixels(display.size());
+        let before = std::mem::replace(&mut self.model.borrow_mut().pixels, pixels);
+        if before != pixels {
+            listimages::hold(pixels);
+            let (dir, local) = {
+                let rows = self.model.borrow();
+                (rows.dir.clone(), rows.local)
+            };
+            // The files' own icons of that size.
+            filecache::show(self.hwnd(), (local && !dir.is_empty()).then_some(&*dir), pixels);
+            listimages::let_go(before);
+        }
+        self.list.set_display(display);
+    }
+
+    /// Whether the list shows a tab's display: not `--legacy-list`'s.
+    pub fn has_displays(&self) -> bool {
+        self.list.has_displays()
+    }
+
+    /// Whether hidden files are hidden now (`Ctrl+H`).
+    pub fn hides_hidden(&self) -> bool {
+        self.hide_hidden
+    }
+
+    /// Whether the rows can be sorted by git state: there is a git column.
+    pub fn can_sort_by_git(&self) -> bool {
+        self.column.is_some()
     }
 
     /// Sorts what is there, now and at the end of the current listing.
@@ -1181,6 +1225,7 @@ impl View {
             Notice::HeaderMenu { column, at } => Some(Event::HeaderMenu { column, at }),
             Notice::SelectionChanged => Some(Event::Selection),
             Notice::DragStarted => Some(Event::Drag),
+            Notice::Zoom(up) => Some(Event::Zoom(up)),
             Notice::EditStarted { row, edit } => {
                 self.edit_started(row, edit);
                 None
@@ -1202,6 +1247,8 @@ impl View {
             k if k == VK_DELETE.0 => Some(Event::Delete { permanent: shift }),
             k if ctrl && shift && k == u16::from(b'N') => Some(Event::NewFolder),
             k if k == VK_F9.0 => Some(Event::Trim),
+            k if ctrl && (k == VK_OEM_PLUS.0 || k == VK_ADD.0) => Some(Event::Zoom(true)),
+            k if ctrl && (k == VK_OEM_MINUS.0 || k == VK_SUBTRACT.0) => Some(Event::Zoom(false)),
             k if ctrl && k == u16::from(b'H') => Some(Event::ToggleHidden),
             k if k == VK_ESCAPE.0 && !self.filter.is_empty() => Some(Event::ClearFilter),
             k if k == VK_ESCAPE.0 => Some(Event::CancelCut),
@@ -1263,8 +1310,9 @@ mod tests;
 
 impl Drop for View {
     fn drop(&mut self) {
-        filecache::show(self.hwnd(), None);
+        filecache::show(self.hwnd(), None, 0);
         let rows = self.model.borrow();
+        listimages::let_go(rows.pixels);
         // SAFETY: the fonts are ours; the list is destroyed with its parent.
         unsafe {
             let _ = DeleteObject(rows.font.into());

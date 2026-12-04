@@ -4,7 +4,7 @@
 //! The module that sends or handles a message re-exports it, so it is still
 //! reached as `navbar::WM_NAV_KEY` and the like.
 //!
-//! Free: 2 to 9. Next after the last: 57.
+//! Free: 2 to 9. Next after the last: 62.
 //!
 //! A `Box<T>` in `lParam` is put there by `y_core::window::post_box` and
 //! taken back, once, by `y_core::window::take_box` (or the sending module's
@@ -185,3 +185,11 @@ pub const WM_FILTER_CHANGED: u32 = WM_APP + 43;
 /// A folder of the tree was listed: by a worker, or the cache took another
 /// window's listing: `lParam` = a `Box<TreeListed>`.
 pub const WM_TREE_LISTED: u32 = WM_APP + 44;
+
+// --- The view menu (`ui/viewmenu.rs`) -----------------------------------------------
+
+/// A choice in the view menu, to its owner: `lParam` = a `Box<viewmenu::Shown>`,
+/// what the tab should show now.
+pub const WM_VIEW_CHOSEN: u32 = WM_APP + 60;
+/// The view menu closed (its owner's View button no longer shows it open).
+pub const WM_VIEW_MENU_CLOSED: u32 = WM_APP + 61;

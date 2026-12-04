@@ -1,7 +1,9 @@
 //! Painting. **One row high**: one bitmap, drawn into and copied to the
 //! screen row after row, made for the paint and freed after it (S19: this is
 //! what keeps the list within a megabyte of today's). A row is painted
-//! without allocating: its texts go through one buffer.
+//! without allocating: its texts go through one buffer. The grid is painted
+//! the same way, **one lane high**: a lane's cells into the bitmap, then the
+//! lane to the screen.
 //!
 //! What a row shows is asked of the shared rows ([`Rows`]); the looks copy
 //! today's list (selection, hover, spacing).
@@ -10,7 +12,8 @@ use windows::Win32::Foundation::{COLORREF, HWND, RECT};
 use windows::Win32::Graphics::Gdi::{
     AC_SRC_OVER, AlphaBlend, BLENDFUNCTION, BeginPaint, BitBlt, COLOR_3DLIGHT, COLOR_BTNFACE,
     COLOR_HIGHLIGHT, COLOR_HIGHLIGHTTEXT, COLOR_WINDOW, CreateCompatibleBitmap, CreateCompatibleDC,
-    CreateSolidBrush, DT_END_ELLIPSIS, DT_LEFT, DT_NOPREFIX, DT_RIGHT, DT_SINGLELINE, DT_VCENTER,
+    CreateSolidBrush, DT_CENTER, DT_EDITCONTROL, DT_END_ELLIPSIS, DT_LEFT, DT_NOPREFIX, DT_RIGHT,
+    DT_SINGLELINE, DT_VCENTER, DT_WORDBREAK, HFONT,
     DeleteDC, DeleteObject, DrawFocusRect, DrawTextW, EndPaint, FillRect, FrameRect, GetSysColor,
     HBITMAP, HDC, HGDIOBJ, PAINTSTRUCT, SRCCOPY, SelectObject, SetBkMode, SetTextColor,
     SetViewportOrgEx, TRANSPARENT,
@@ -262,7 +265,7 @@ impl MarkLook {
 /// The bar of a mark at the row's left edge, before the picture: whole,
 /// dashed or dotted.
 fn clip_bar(hdc: HDC, area: RECT, bar: Bar, color: COLORREF, dpi: u32) {
-    let left = scale(1, dpi);
+    let left = area.left.max(0) + scale(1, dpi);
     let width = scale(2, dpi).max(2);
     let piece = |top: i32, bottom: i32| RECT {
         left,
@@ -328,73 +331,17 @@ fn row(s: &mut State, rows: &Rows, hdc: HDC, row: usize, area: RECT, paint: &Pai
         // SAFETY: the DC we paint on.
         let _ = unsafe { DrawFocusRect(hdc, &whole) };
     }
-    // A file cut or copied (never a deleted row: it is not on the clipboard),
-    // as `<marks>` says: a fill over the row, a bar, the name's colour, the
-    // picture faded.
-    let mark = (!entry.ghost)
-        .then(|| clipmarks::of(&rows.dir, rows.listing.name(index)))
-        .flatten()
-        .map(|kind| &paint.marks[usize::from(kind == Kind::Copied)]);
-    if let Some(mark) = mark {
-        if let Some((color, alpha)) = mark.tint {
-            blend(hdc, whole, color, alpha);
-        }
-        let color = match palette.selected_text {
-            Some(text) if selected && active => text,
-            _ => mark.bar_color,
-        };
-        clip_bar(hdc, area, mark.bar, color, s.dpi);
-    }
-    // The picture, with its badge, faded if it is what a cut would fade.
-    let mut image = rows.image(s.hwnd, row, index, entry);
-    let (overlay, mut faded) = rows.badge(index, entry);
-    match mark.map(|mark| mark.icon) {
-        Some(MarkIcon::Faded) => faded = true,
-        Some(MarkIcon::Own) => image = listimages::faded(image),
-        _ => {}
-    }
-    let style = ILD_TRANSPARENT.0
-        | if faded { ILD_BLEND50.0 } else { 0 }
-        // `INDEXTOOVERLAYMASK`: the number is in bits 8 to 11.
-        | ((overlay << 8) & 0x0F00);
+    let mark = marked(s, rows, hdc, (index, entry), whole, area, paint, selected);
     let top = area.top + (area.bottom - area.top - metrics.picture) / 2;
-    // SAFETY: the list's image list (never destroyed) and the DC we paint on.
-    let _ = unsafe {
-        ImageList_Draw(
-            listimages::handle(),
-            image,
-            hdc,
-            metrics.indent,
-            top,
-            IMAGE_LIST_DRAW_STYLE(style),
-        )
-    };
+    picture(s, rows, hdc, (row, index, entry), mark, (metrics.indent, top));
     let pad = scale(6, s.dpi);
     let cell = |left: i32, right: i32| RECT {
         left,
         right,
         ..area
     };
-    let look = rows.text_look(row, true);
-    let (ordinary, struck) = (rows.font, rows.struck);
-    let color = look.as_ref().map_or(rows.text_color, |look| look.color);
-    // A mark's colour wins over git's.
-    let color = mark.and_then(|mark| mark.text).unwrap_or(colorref(color));
-    // On the system's own selection colour, the text is the system's too.
-    let color = match palette.selected_text {
-        Some(text) if selected && active => text,
-        _ => color,
-    };
-    // SAFETY: fonts of ours, alive as long as the rows.
-    unsafe {
-        let font = if look.as_ref().is_some_and(|look| look.struck) {
-            struck
-        } else {
-            ordinary
-        };
-        SelectObject(hdc, font.into());
-        SetBkMode(hdc, TRANSPARENT);
-    }
+    let (color, _) = name_look(rows, row, mark, palette, selected && active, hdc);
+    let ordinary = rows.font;
     let units = &mut s.units;
     units.clear();
     units.extend_from_slice(rows.listing.name(index));
@@ -448,6 +395,228 @@ fn row(s: &mut State, rows: &Rows, hdc: HDC, row: usize, area: RECT, paint: &Pai
     }
     if let Some(band) = paint.band {
         rubber_band(hdc, band, area);
+    }
+}
+
+/// An item of the listing, as a row gives it: its entry's number and the
+/// entry.
+type Item<'a> = (usize, &'a y_plore::listing::Entry);
+
+/// A file cut or copied (never a deleted row: it is not on the clipboard), as
+/// `<marks>` says: a fill over the item (`whole`), a bar at the left of
+/// `area`. Its look, for the picture and the name.
+#[allow(clippy::too_many_arguments)]
+fn marked<'a>(
+    s: &State,
+    rows: &Rows,
+    hdc: HDC,
+    (index, entry): Item,
+    whole: RECT,
+    area: RECT,
+    paint: &Paint<'a>,
+    selected: bool,
+) -> Option<&'a MarkLook> {
+    let mark = (!entry.ghost)
+        .then(|| clipmarks::of(&rows.dir, rows.listing.name(index)))
+        .flatten()
+        .map(|kind| &paint.marks[usize::from(kind == Kind::Copied)])?;
+    if let Some((color, alpha)) = mark.tint {
+        blend(hdc, whole, color, alpha);
+    }
+    let color = match paint.palette.selected_text {
+        Some(text) if selected && paint.active => text,
+        _ => mark.bar_color,
+    };
+    clip_bar(hdc, area, mark.bar, color, s.dpi);
+    Some(mark)
+}
+
+/// The picture of the item at `row`, with its badge, faded if it is what a
+/// cut would fade, its top left corner at `at`.
+fn picture(
+    s: &State,
+    rows: &Rows,
+    hdc: HDC,
+    (row, index, entry): (usize, usize, &y_plore::listing::Entry),
+    mark: Option<&MarkLook>,
+    at: (i32, i32),
+) {
+    let mut image = rows.image(s.hwnd, row, index, entry);
+    let (overlay, mut faded) = rows.badge(index, entry);
+    match mark.map(|mark| mark.icon) {
+        Some(MarkIcon::Faded) => faded = true,
+        Some(MarkIcon::Own) => image = listimages::faded(rows.pixels, image),
+        _ => {}
+    }
+    let style = ILD_TRANSPARENT.0
+        | if faded { ILD_BLEND50.0 } else { 0 }
+        // `INDEXTOOVERLAYMASK`: the number is in bits 8 to 11.
+        | ((overlay << 8) & 0x0F00);
+    // SAFETY: the list's image list (alive while the rows hold its size) and
+    // the DC we paint on.
+    let _ = unsafe {
+        ImageList_Draw(
+            listimages::handle(rows.pixels),
+            image,
+            hdc,
+            at.0,
+            at.1,
+            IMAGE_LIST_DRAW_STYLE(style),
+        )
+    };
+}
+
+/// The name's colour (git's, a mark's, the selection's in high contrast) and
+/// font (struck for a deleted item), the font selected into `hdc`.
+fn name_look(
+    rows: &Rows,
+    row: usize,
+    mark: Option<&MarkLook>,
+    palette: &Palette,
+    selected_active: bool,
+    hdc: HDC,
+) -> (COLORREF, HFONT) {
+    let look = rows.text_look(row, true);
+    let color = look.as_ref().map_or(rows.text_color, |look| look.color);
+    // A mark's colour wins over git's.
+    let color = mark.and_then(|mark| mark.text).unwrap_or(colorref(color));
+    // On the system's own selection colour, the text is the system's too.
+    let color = match palette.selected_text {
+        Some(text) if selected_active => text,
+        _ => color,
+    };
+    let font = if look.as_ref().is_some_and(|look| look.struck) {
+        rows.struck
+    } else {
+        rows.font
+    };
+    // SAFETY: fonts of ours, alive as long as the rows.
+    unsafe {
+        SelectObject(hdc, font.into());
+        SetBkMode(hdc, TRANSPARENT);
+    }
+    (color, font)
+}
+
+/// A grid's cell, `cell` of the lane's bitmap: its state, the picture, the
+/// name under it on two lines, centred, cut with an ellipsis.
+fn tile(s: &mut State, rows: &Rows, hdc: HDC, row: usize, cell: RECT, paint: &Paint) {
+    let Some((index, entry)) = rows.listing.row(row) else {
+        return;
+    };
+    let (active, palette) = (paint.active, paint.palette);
+    let one = scale(1, s.dpi);
+    let body = RECT {
+        left: cell.left + one,
+        top: cell.top + one,
+        right: cell.right - one,
+        bottom: cell.bottom - one,
+    };
+    let selected = s.picker.selection.has(index);
+    let dropping = s.drop == Some(row);
+    highlight(
+        s,
+        hdc,
+        body,
+        selected || dropping,
+        s.hover == Some(row) || dropping,
+        active || dropping,
+        palette,
+    );
+    if s.picker.focus == Some(row) && active && !selected {
+        // SAFETY: the DC we paint on.
+        let _ = unsafe { DrawFocusRect(hdc, &body) };
+    }
+    let mark = marked(s, rows, hdc, (index, entry), body, body, paint, selected);
+    let at = s.grid_picture(cell);
+    picture(s, rows, hdc, (row, index, entry), mark, (at.left, at.top));
+    let (color, _) = name_look(rows, row, mark, palette, selected && active, hdc);
+    let mut label = s.grid_label(cell);
+    let units = &mut s.units;
+    units.clear();
+    units.extend_from_slice(rows.listing.name(index));
+    if units.is_empty() || label.right <= label.left {
+        return;
+    }
+    // SAFETY: the DC we paint on, the name's font selected; a text not empty.
+    unsafe {
+        SetTextColor(hdc, color);
+        DrawTextW(
+            hdc,
+            units,
+            &mut label,
+            DT_CENTER | DT_WORDBREAK | DT_EDITCONTROL | DT_END_ELLIPSIS | DT_NOPREFIX,
+        );
+    }
+}
+
+/// Paints what `dirty` covers of the grid, lane by lane.
+#[allow(clippy::too_many_arguments)]
+fn draw_grid(
+    s: &mut State,
+    rows: &Rows,
+    screen: HDC,
+    dirty: RECT,
+    active: bool,
+    palette: &Palette,
+    marks: &[MarkLook; 2],
+) {
+    let g = s.geometry();
+    let per = g.per_lane();
+    let surface = Surface::new(screen, g.width, g.row);
+    let lane = RECT {
+        left: 0,
+        top: 0,
+        right: g.width,
+        bottom: g.row,
+    };
+    let band = s.rubber_client();
+    let mut first = g.shown().start;
+    let mut y = g.top + g.height;
+    while first < s.count {
+        y = g.row_top(first);
+        if y >= dirty.bottom {
+            break;
+        }
+        let paint = Paint {
+            active,
+            palette,
+            marks,
+            band: None,
+        };
+        if y + g.row > dirty.top {
+            fill(surface.dc, lane, palette.background);
+            for item in first..(first + per).min(s.count) {
+                if let Some(cell) = g.cell(item) {
+                    let cell = RECT {
+                        top: 0,
+                        bottom: g.row,
+                        ..cell
+                    };
+                    tile(s, rows, surface.dc, item, cell, &paint);
+                }
+            }
+            if let Some(band) = band {
+                let band = RECT {
+                    top: band.top - y,
+                    bottom: band.bottom - y,
+                    ..band
+                };
+                rubber_band(surface.dc, band, lane);
+            }
+            surface.copy(screen, 0, y, g.width, g.row, 0);
+        }
+        first += per;
+        y += g.row;
+    }
+    if y < dirty.bottom {
+        let rest = RECT {
+            left: 0,
+            top: y.max(0),
+            right: g.width,
+            bottom: dirty.bottom,
+        };
+        fill(screen, rest, palette.background);
     }
 }
 
@@ -510,6 +679,15 @@ fn draw(s: &mut State, screen: HDC, dirty: RECT, active: bool) {
         fill(screen, area, palette.background);
         return;
     };
+    let (style, catalog) = (clipmarks::style(), looks::catalog());
+    let marks = [
+        MarkLook::of(&style.cut, &palette, s.dark, &catalog),
+        MarkLook::of(&style.copied, &palette, s.dark, &catalog),
+    ];
+    if s.grid() {
+        draw_grid(s, &rows, screen, dirty, active, &palette, &marks);
+        return;
+    }
     let first = ((from - g.top + g.scroll) / g.row).max(0) as usize;
     let surface = Surface::new(screen, g.width, g.row);
     // A row is drawn among the columns, from their left edge: the origin of
@@ -523,11 +701,6 @@ fn draw(s: &mut State, screen: HDC, dirty: RECT, active: bool) {
         bottom: g.row,
     };
     let band = s.rubber_client();
-    let (style, catalog) = (clipmarks::style(), looks::catalog());
-    let marks = [
-        MarkLook::of(&style.cut, &palette, s.dark, &catalog),
-        MarkLook::of(&style.copied, &palette, s.dark, &catalog),
-    ];
     let mut at = first;
     let mut y = g.row_top(first);
     while y < dirty.bottom && at < s.count {

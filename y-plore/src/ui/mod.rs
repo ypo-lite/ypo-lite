@@ -26,6 +26,7 @@ pub mod sidebar;
 pub mod startpage;
 pub mod stats;
 pub mod statusbar;
+pub mod viewmenu;
 pub mod tabmenu;
 pub mod tabtip;
 pub mod toplevel;

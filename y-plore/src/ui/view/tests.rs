@@ -1859,3 +1859,131 @@ fn the_list_of_ours_follows_the_dpi_the_window_goes_to() {
     assert_eq!(size_of_row(&fixture), (row_100, right_100));
     let_go(&fixture);
 }
+
+/// Normal spacing makes our list's rows taller, the row at the top staying at
+/// the top; today's list has one look and is not asked.
+#[test]
+fn normal_spacing_makes_the_rows_taller_and_keeps_the_top_row() {
+    use y_plore::model::display::{Display, Spacing};
+    let names: Vec<String> = (0..80).map(|n| format!("file {n:02}.txt")).collect();
+    let names: Vec<&str> = names.iter().map(String::as_str).collect();
+    let mut fixture = own_list_with(&names);
+    assert!(fixture.view.has_displays());
+    fixture.view.list.scroll_to_top(20, names.len());
+    let height = |fixture: &Fixture| {
+        let rect = fixture.view.list.name_rect(20).expect("a row");
+        rect.bottom - rect.top
+    };
+    let compact = height(&fixture);
+    assert_eq!(fixture.view.list.top_row(), 20);
+    let normal = Display::default().with_spacing(Spacing::Normal);
+    fixture.view.set_display(normal);
+    assert!(height(&fixture) > compact, "taller rows");
+    assert_eq!(fixture.view.list.top_row(), 20, "the same row at the top");
+    fixture.view.set_display(Display::default());
+    assert_eq!(height(&fixture), compact);
+    assert_eq!(fixture.view.list.top_row(), 20);
+
+    let native = Fixture::listed(Kind::Native, &names);
+    assert!(!native.view.has_displays());
+}
+
+/// A larger size: taller rows, the pictures drawn from an image list of that
+/// size, which goes when the list is back at 16.
+#[test]
+fn a_larger_size_has_its_own_images_freed_when_left() {
+    use crate::ui::listimages;
+    use y_plore::model::display::Display;
+    let names = ["a folder", "notes.txt", "program.exe", "picture.png"];
+    let mut fixture = own_list_with(&names);
+    let list = fixture.view.list.hwnd();
+    let height = |fixture: &Fixture| {
+        let rect = fixture.view.list.name_rect(1).expect("a row");
+        rect.bottom - rect.top
+    };
+    let small = height(&fixture);
+    let at_small = painted(list);
+    let mut display = Display::default();
+    display.set_size(32);
+    let pixels = listimages::pixels(32);
+    fixture.view.set_display(display);
+    assert!(listimages::is_held(pixels));
+    assert!(height(&fixture) >= pixels, "a row holds its picture");
+    assert!(height(&fixture) > small);
+    assert!(painted(list) != at_small, "drawn larger");
+    fixture.view.set_display(Display::default());
+    assert_eq!(height(&fixture), small);
+    assert!(!listimages::is_held(pixels), "nothing shows 32 any more");
+    assert!(painted(list) == at_small, "as it was");
+}
+
+/// The grid (display plan, step 4): no header, cells across then down, the
+/// arrows both ways, a press on a cell's empty part starting a rectangle that
+/// selects the cells it touches.
+#[test]
+fn the_grid_lays_cells_across_and_the_arrows_go_both_ways() {
+    use windows::Win32::UI::Input::KeyboardAndMouse::{VK_DOWN, VK_LEFT, VK_RIGHT};
+    use windows::Win32::UI::WindowsAndMessaging::{GWL_STYLE, GetWindowLongW, WS_VISIBLE};
+    use y_plore::model::display::{Display, Layout};
+    // The window is never shown: the header's own style says if it would be.
+    // SAFETY: a plain query of our own window.
+    let shown = |header| unsafe { GetWindowLongW(header, GWL_STYLE) } as u32 & WS_VISIBLE.0 != 0;
+    let names: Vec<String> = (0..30).map(|n| format!("file {n:02}.txt")).collect();
+    let names: Vec<&str> = names.iter().map(String::as_str).collect();
+    let mut fixture = own_list_with(&names);
+    attach(&mut fixture);
+    let list = fixture.view.hwnd();
+    let details = painted(list);
+    fixture
+        .view
+        .set_display(Display::default().with_layout(Layout::Grid));
+    assert!(!shown(header_of(list)), "no header");
+    assert!(painted(list) != details, "drawn otherwise");
+    let name = |row| fixture.view.list.name_rect(row).expect("an item");
+    let per = (0..30).take_while(|&row| name(row).top == name(0).top).count();
+    assert!(per > 2, "{per} to a lane");
+    assert!(name(1).left > name(0).right - 4, "beside");
+    assert!(name(per).top > name(0).bottom, "the next lane under");
+
+    // A click on the picture (above the name) picks the item.
+    let on_picture = |row| {
+        let rect = name(row);
+        ((rect.left + rect.right) / 2, rect.top - 10)
+    };
+    let (x, y) = on_picture(0);
+    click(list, x, y, 0);
+    release(list, x, y);
+    assert_eq!(fixture.focused().as_deref(), Some("file 00.txt"));
+    let key = |code: u16| send(list, WM_KEYDOWN, usize::from(code), 0);
+    key(VK_RIGHT.0);
+    assert_eq!(fixture.focused().as_deref(), Some("file 01.txt"));
+    key(VK_DOWN.0);
+    assert_eq!(fixture.focused(), Some(format!("file {:02}.txt", per + 1)));
+    key(VK_LEFT.0);
+    assert_eq!(fixture.focused(), Some(format!("file {per:02}.txt")));
+    assert_eq!(fixture.selected().len(), 1);
+
+    // From the empty foot of the first cell to the second item of the next
+    // lane: the four cells it touches.
+    let first = name(0);
+    click(list, first.left + 1, first.bottom + 1, 0);
+    assert!(fixture.selected().is_empty(), "a rectangle, not a pick");
+    let (x, y) = on_picture(per + 1);
+    drag_to(list, x, y, 0);
+    let mut picked = fixture.selected();
+    picked.sort();
+    let want = [0, 1, per, per + 1].map(|row| format!("file {row:02}.txt"));
+    assert_eq!(picked, want);
+    release(list, x, y);
+
+    // A screen reader reads named items, with no columns.
+    if let Some(read) = read_by_a_client(list) {
+        assert!(read.contains("file 00.txt"), "{read}");
+        assert!(!read.contains("grid:") && !read.contains("column headers"), "{read}");
+    }
+
+    // Back to details: the header again.
+    fixture.view.set_display(Display::default());
+    assert!(shown(header_of(list)));
+    let_go(&fixture);
+}

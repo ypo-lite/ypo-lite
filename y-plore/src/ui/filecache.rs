@@ -2,6 +2,11 @@
 //! cache ([`ImageCache`]), **one per process** like the images it fills
 //! ([`listimages`]), and its worker.
 //!
+//! A folder is cached **per size of image** (its key ends with the size): a
+//! list showing it at 16 and another at 32 have each their own, in the image
+//! list of their size, and one size's go when its image list does
+//! ([`drop_size`]).
+//!
 //! A row asks when it is painted. What is not there yet is queued; a thread
 //! reads the **newest request first** and posts each icon back, and the rows
 //! that wait are redrawn. At each arrival the requests whose rows left the
@@ -39,6 +44,8 @@ const BUDGET: usize = 1024;
 #[derive(Clone, Copy)]
 pub struct Picture {
     pub slot: i32,
+    /// The side of the image, in pixels: the image list it is in.
+    pub pixels: i32,
     /// The Windows icon of a shortcut's target's type, not an icon of the
     /// file's own (see [`fileicons::FileIcon`]).
     pub of_type: bool,
@@ -47,10 +54,13 @@ pub struct Picture {
 /// A file of a folder, as one content of it.
 #[derive(Clone, PartialEq, Eq, Hash)]
 struct Wanted {
+    /// The folder's key in the cache, with the size.
     folder: String,
     name: String,
     modified: i64,
     size: u64,
+    /// The side of the image, in pixels.
+    pixels: i32,
 }
 
 impl Wanted {
@@ -65,8 +75,6 @@ impl Wanted {
 struct Job {
     wanted: Wanted,
     path: String,
-    /// The side of the image, in pixels.
-    pixels: i32,
 }
 
 #[derive(Default)]
@@ -99,8 +107,9 @@ type Row = (isize, usize);
 #[derive(Default)]
 struct State {
     cache: ImageCache<Picture>,
-    /// The folder each list shows, by its window.
-    shown: HashMap<isize, String>,
+    /// The folder each list shows (its key in the cache), and the size of its
+    /// images, by its window.
+    shown: HashMap<isize, (String, i32)>,
     /// The rows that wait for each request queued or being read.
     waiting: HashMap<Wanted, Vec<Row>>,
     queue: Arc<Mutex<Queue>>,
@@ -118,25 +127,30 @@ fn locked(queue: &Mutex<Queue>) -> MutexGuard<'_, Queue> {
         .unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
-/// `list` shows `folder` from now on (`None`: nothing whose files' icons are
-/// read). The same folder again changes nothing.
-pub fn show(list: HWND, folder: Option<&str>) {
+/// A folder's key in the cache, at a size of image.
+fn sized_key(folder: &str, pixels: i32) -> String {
+    format!("{}|{pixels}", folder_key(folder))
+}
+
+/// `list` shows `folder` from now on, its images `pixels` wide (`None`:
+/// nothing whose files' icons are read). The same again changes nothing.
+pub fn show(list: HWND, folder: Option<&str>, pixels: i32) {
     let list = list.0 as isize;
-    let new = folder.map(folder_key);
+    let new = folder.map(|folder| (sized_key(folder, pixels), pixels));
     STATE.with_borrow_mut(|s| {
         if s.shown.get(&list) == new.as_ref() {
             return;
         }
         s.drop_requests(|(window, _)| window == list);
         // The new one first: it may be what another list leaves.
-        if let Some(new) = &new {
+        if let Some((new, _)) = &new {
             s.cache.enter(new);
         }
         let old = match new {
             Some(new) => s.shown.insert(list, new),
             None => s.shown.remove(&list),
         };
-        if let Some(old) = old {
+        if let Some((old, _)) = old {
             s.cache.leave(&old, Instant::now());
         }
         s.sweep();
@@ -155,7 +169,7 @@ pub fn ask(
 ) -> Option<Picture> {
     STATE.with_borrow_mut(|s| {
         let window = list.0 as isize;
-        let folder = s.shown.get(&window)?.clone();
+        let (folder, pixels) = s.shown.get(&window)?.clone();
         let (picture, load) = s.cache.ask(&folder, name, stamp);
         if load == Load::No {
             return picture;
@@ -165,6 +179,7 @@ pub fn ask(
             name: name.to_string(),
             modified: stamp.modified,
             size: stamp.size,
+            pixels,
         };
         let rows = s.waiting.entry(wanted.clone()).or_default();
         rows.retain(|&(w, _)| w != window);
@@ -174,7 +189,6 @@ pub fn ask(
             queue.jobs.push(Job {
                 wanted,
                 path: path(),
-                pixels: listimages::size(),
             });
             if !queue.working {
                 queue.working = true;
@@ -202,7 +216,7 @@ fn work(queue: &Mutex<Queue>) {
             job
         };
         let Some(job) = job else { break };
-        let icon = fileicons::load(&job.path, job.pixels)
+        let icon = fileicons::load(&job.path, job.wanted.pixels)
             .map(|found| (found.icon.into_raw(), found.of_type));
         post(Arrived {
             wanted: job.wanted,
@@ -235,9 +249,17 @@ fn post(mut arrived: Arrived) {
 /// redrawn.
 pub fn received(mut arrived: Arrived) {
     let icon = arrived.take_icon();
-    let picture = icon
-        .and_then(|(icon, of_type)| listimages::add(&icon).map(|slot| Picture { slot, of_type }));
     let wanted = arrived.wanted.clone();
+    let pixels = wanted.pixels;
+    // A size no list shows any more: its image list is gone, and so is the
+    // folder in the cache.
+    let picture = icon.filter(|_| listimages::is_held(pixels)).and_then(|(icon, of_type)| {
+        listimages::add(pixels, &icon).map(|slot| Picture {
+            slot,
+            pixels,
+            of_type,
+        })
+    });
     let rows = STATE.with_borrow_mut(|s| {
         let freed = s
             .cache
@@ -288,7 +310,7 @@ fn prune() {
 
 fn release(pictures: impl IntoIterator<Item = Picture>) {
     for picture in pictures {
-        listimages::release(picture.slot);
+        listimages::release(picture.pixels, picture.slot);
     }
 }
 
@@ -343,9 +365,19 @@ unsafe extern "system" fn tick(_: HWND, _: u32, _: usize, _: u32) {
 /// F5: the files of the folder `list` shows are read again.
 pub fn reload(list: HWND) {
     STATE.with_borrow_mut(|s| {
-        if let Some(folder) = s.shown.get(&(list.0 as isize)) {
+        if let Some((folder, _)) = s.shown.get(&(list.0 as isize)) {
             s.cache.forget(folder);
         }
+    });
+}
+
+/// No list shows images of `pixels` any more: the folders cached at that
+/// size go, before their image list does.
+pub fn drop_size(pixels: i32) {
+    let end = format!("|{pixels}");
+    STATE.with_borrow_mut(|s| {
+        release(s.cache.drop_folders(|key| key.ends_with(&end)));
+        s.sweep();
     });
 }
 

@@ -87,7 +87,7 @@ fn press(core: &Core, hwnd: HWND, x: i32, y: i32, flags: usize) {
                 let again = selected
                     && s.picker.selection.count() == 1
                     && s.picker.focus == Some(row)
-                    && s.on_label(row, x);
+                    && s.on_label(row, x, y);
                 if selected && !keys.control && !keys.shift && !double {
                     // On a selected row the selection stays until the button
                     // is up: the others may be dragged with it.
@@ -435,7 +435,9 @@ fn wheel(core: &Core, delta: i32) {
         )
     };
     if let Some(wanted) = with(core, |s| {
-        s.scroll - delta * s.metrics().row * lines.min(20) as i32 / 120
+        // The grid's lanes are tall: one a notch.
+        let lines = if s.grid() { 1 } else { lines.min(20) as i32 };
+        s.scroll - delta * s.metrics().row * lines / 120
     }) {
         scroll_to(core, wanted);
     }
@@ -579,6 +581,12 @@ impl WindowHandler for Handler {
             }
             WM_MOUSEMOVE => moved(core, hwnd, x, y, wparam.0),
             WM_MOUSELEAVE => hover_over(core, None),
+            WM_MOUSEWHEEL if wparam.0 & MK_CONTROL != 0 => {
+                let up = (hiword(wparam.0) as i16) > 0;
+                if let Some(parent) = with(core, |s| s.parent) {
+                    notify(hwnd, parent, Notice::Zoom(up));
+                }
+            }
             WM_MOUSEWHEEL => wheel(core, i32::from(hiword(wparam.0) as i16)),
             WM_VSCROLL => scroll_bar(core, hwnd, loword(wparam.0)),
             WM_HSCROLL => scroll_bar_x(core, hwnd, loword(wparam.0)),
@@ -593,10 +601,7 @@ impl WindowHandler for Handler {
                 return tip::on_notify(core, lparam).or_else(|| header::on_notify(core, lparam));
             }
             WM_LIST_ROW_SHOWN => {
-                let shown = with(core, |s| {
-                    let g = s.geometry();
-                    (g.first_row()..=g.first_row() + g.rows_per_page()).contains(&wparam.0)
-                });
+                let shown = with(core, |s| s.geometry().shown().contains(&wparam.0));
                 return Some(LRESULT(isize::from(shown == Some(true))));
             }
             WM_LIST_ROW_REDRAW => {

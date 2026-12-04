@@ -1,12 +1,28 @@
 //! Where the rows are: sizes and scrolling in pixels, and where the keys take
 //! the focus. No window, tested alone.
 //!
-//! Other layouts will add their own places here later; the painter and the
-//! input work from these numbers.
+//! The places come from the one layout code, [`place`](super::place): details
+//! are one cell per lane, flowing down, as wide as the columns; the grid
+//! ([`Cells`]) as many cells to a lane as the window's width holds. A "row"
+//! here is an item; its height (`row`) is its lane's, so what goes up and
+//! down (scrolling, a lane painted again) is the same in both.
+
+use windows::Win32::Foundation::RECT;
 
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     VK_DOWN, VK_END, VK_HOME, VK_NEXT, VK_PRIOR, VK_UP,
 };
+
+use super::place::{Area, Arrow, Flow, Plan, Shape, Spec};
+
+/// The grid's cells, across: their width, and the room left of the first
+/// and right of the last.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Cells {
+    pub width: i32,
+    pub left: i32,
+    pub inset: i32,
+}
 
 /// The list's window, as it is now.
 #[derive(Clone, Copy, Debug)]
@@ -24,9 +40,50 @@ pub struct Geometry {
     /// The width of the columns together.
     pub content: i32,
     pub rows: usize,
+    /// The grid's cells; `None`: rows with columns.
+    pub grid: Option<Cells>,
 }
 
 impl Geometry {
+    /// Where everything is, along the rows' own heights (0: the first row's
+    /// top), the columns as wide as `across`.
+    fn plan(&self, across: i32) -> Plan {
+        if let Some(cells) = self.grid {
+            let room = self.width - cells.left - cells.inset;
+            return Plan::new(
+                Shape::Items(self.rows),
+                Spec {
+                    flow: Flow::Down,
+                    per: (room / cells.width.max(1)).max(1) as usize,
+                    cell: (cells.width, self.row),
+                    heading: 0,
+                    left: cells.left,
+                    width: self.width,
+                },
+            );
+        }
+        Plan::new(
+            Shape::Items(self.rows),
+            Spec {
+                flow: Flow::Down,
+                per: 1,
+                cell: (across, self.row),
+                heading: 0,
+                left: 0,
+                width: across,
+            },
+        )
+    }
+
+    fn rows_plan(&self) -> Plan {
+        self.plan(self.content.max(1))
+    }
+
+    /// The height of all the rows together.
+    pub fn content_height(&self) -> i32 {
+        self.rows_plan().length()
+    }
+
     /// The height of the area the rows are seen in.
     pub fn view_height(&self) -> i32 {
         (self.height - self.top).max(1)
@@ -38,7 +95,7 @@ impl Geometry {
     }
 
     pub fn max_scroll(&self) -> i32 {
-        (self.rows as i32 * self.row - self.view_height()).max(0)
+        (self.content_height() - self.view_height()).max(0)
     }
 
     /// How far the columns can be scrolled to the right: what does not fit.
@@ -56,24 +113,95 @@ impl Geometry {
         wanted.clamp(0, self.max_scroll())
     }
 
-    /// The first row at least partly seen.
-    pub fn first_row(&self) -> usize {
-        (self.scroll / self.row).max(0) as usize
+    /// The items to a lane: 1 in details.
+    pub fn per_lane(&self) -> usize {
+        self.rows_plan().spec.per
     }
 
-    /// Where `row` starts, in the window's client area.
+    /// The items at least partly seen.
+    pub fn shown(&self) -> std::ops::Range<usize> {
+        self.rows_plan().visible(self.scroll, self.view_height()).0
+    }
+
+    /// An item's cell in the client area (in details, its row as wide as the
+    /// columns, scrolled sideways with them).
+    pub fn cell(&self, row: usize) -> Option<RECT> {
+        let area = self.rows_plan().area(row)?;
+        let (left, top) = (area.x - self.scroll_x, self.top + area.y - self.scroll);
+        Some(RECT {
+            left,
+            top,
+            right: left + area.width,
+            bottom: top + area.height,
+        })
+    }
+
+    /// The items whose cells meet a rectangle of the content (x scrolled
+    /// with the columns, y from [`content_y`](Self::content_y)).
+    pub fn cells_touched(&self, left: i32, top: i32, right: i32, bottom: i32) -> Vec<usize> {
+        let mut found = Vec::new();
+        let area = Area {
+            x: left,
+            y: top.max(0),
+            width: right - left + 1,
+            height: bottom - top.max(0) + 1,
+        };
+        if area.width > 0 && area.height > 0 {
+            self.rows_plan().covered(area, |line, _| found.push(line));
+        }
+        found
+    }
+
+    /// Where an arrow takes the focus from `row` in the grid; `slot` is the
+    /// column the keyboard was last in.
+    pub fn step(&self, row: usize, arrow: Arrow, slot: usize) -> Option<usize> {
+        self.rows_plan().step(row, arrow, slot)
+    }
+
+    /// About a page further, from `row`.
+    pub fn page(&self, row: usize, forward: bool, slot: usize) -> usize {
+        self.rows_plan()
+            .page(row, self.view_height(), forward, slot)
+    }
+
+    /// The column of `row` in its lane.
+    pub fn slot_of(&self, row: usize) -> usize {
+        self.rows_plan().slot_of(row).unwrap_or(0)
+    }
+
+    /// The first row at least partly seen.
+    pub fn first_row(&self) -> usize {
+        let (seen, _) = self.rows_plan().visible(self.scroll, self.view_height());
+        seen.start
+    }
+
+    /// Where `row` starts, in the window's client area. A row past the last
+    /// is where it would be.
     pub fn row_top(&self, row: usize) -> i32 {
-        self.top + row as i32 * self.row - self.scroll
+        let at = self
+            .rows_plan()
+            .area(row)
+            .map_or(row as i32 * self.row, |area| area.y);
+        self.top + at - self.scroll
     }
 
     /// The row at a point of the client area; `across` is the width the
     /// columns take (a point to the right of them is on no row).
     pub fn row_at(&self, x: i32, y: i32, across: i32) -> Option<usize> {
-        if y < self.top || x < 0 || x >= across {
+        if y < self.top || across <= 0 {
             return None;
         }
-        let row = ((y - self.top + self.scroll) / self.row) as usize;
-        (row < self.rows).then_some(row)
+        if self.grid.is_some() {
+            // A point right of the last cell of a lane is on none.
+            let plan = self.rows_plan();
+            let line = plan.hit(x, self.content_y(y))?;
+            let area = plan.area(line)?;
+            let inside = x >= area.x
+                && x < area.x + area.width
+                && (area.y..area.y + area.height).contains(&self.content_y(y));
+            return inside.then_some(line);
+        }
+        self.plan(across).hit(x, self.content_y(y))
     }
 
     /// A height of the client area as a height among the rows (scrolled with
@@ -88,25 +216,22 @@ impl Geometry {
         if self.rows == 0 || bottom < 0 {
             return None;
         }
-        let first = (top.max(0) / self.row) as usize;
-        if first >= self.rows {
-            return None;
-        }
-        let last = ((bottom / self.row) as usize).min(self.rows - 1);
-        Some(first..=last)
+        let top = top.max(0);
+        let (seen, _) = self.rows_plan().visible(top, bottom - top + 1);
+        (!seen.is_empty()).then(|| seen.start..=seen.end - 1)
     }
 
     /// The scroll that shows `row` with the least change.
     pub fn scroll_to_show(&self, row: usize) -> i32 {
-        let top = row as i32 * self.row;
-        self.scroll
-            .min(top)
-            .max(top + self.row - self.view_height())
+        self.rows_plan()
+            .showing(row, self.scroll, self.view_height())
     }
 
     /// The scroll that puts `row` at the top, as far as the rows allow.
     pub fn scroll_to_top(&self, row: usize) -> i32 {
-        self.clamp(row as i32 * self.row)
+        let plan = self.rows_plan();
+        let at = plan.area(row).map_or(plan.length(), |area| area.y);
+        self.clamp(at)
     }
 }
 
@@ -139,7 +264,44 @@ mod tests {
             scroll_x: 0,
             content: 0,
             rows,
+            grid: None,
         }
+    }
+
+    /// A grid of cells 100 wide, from 10 to 10 short of the right (500 wide:
+    /// four cells), 50 high.
+    fn grid(rows: usize, scroll: i32) -> Geometry {
+        Geometry {
+            row: 50,
+            top: 0,
+            content: 500,
+            grid: Some(Cells {
+                width: 100,
+                left: 10,
+                inset: 10,
+            }),
+            ..geometry(rows, scroll)
+        }
+    }
+
+    #[test]
+    fn a_grid_puts_as_many_cells_in_a_lane_as_fit() {
+        let g = grid(10, 0);
+        assert_eq!(g.per_lane(), 4);
+        assert_eq!(g.content_height(), 3 * 50);
+        assert_eq!(g.row_at(15, 5, 500), Some(0));
+        assert_eq!(g.row_at(115, 55, 500), Some(5));
+        assert_eq!(g.row_at(5, 5, 500), None, "left of the first cell");
+        assert_eq!(g.row_at(450, 5, 500), None, "right of the last");
+        assert_eq!(g.row_at(215, 105, 500), None, "past the last item");
+        assert_eq!(g.row_top(5), 50);
+        let cell = g.cell(6).unwrap();
+        assert_eq!((cell.left, cell.top, cell.right, cell.bottom), (210, 50, 310, 100));
+        assert_eq!(g.cells_touched(50, 20, 160, 60), vec![0, 1, 4, 5]);
+        assert_eq!(g.step(1, Arrow::Down, 1), Some(5));
+        assert_eq!(g.step(3, Arrow::Right, 3), Some(4), "on to the next lane");
+        assert_eq!(g.slot_of(6), 2);
+        assert_eq!(geometry(10, 0).per_lane(), 1, "details");
     }
 
     #[test]

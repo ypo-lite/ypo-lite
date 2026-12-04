@@ -7,11 +7,13 @@
 //! drive root `C:\`, a share `\\server\share\dir`, `\\wsl.localhost\…`. No
 //! trailing separator except on a drive root.
 pub mod complete;
+pub mod display;
 pub mod gobox;
 pub mod names;
 pub mod tabs;
 
 use crate::listing::SortKey;
+use display::Display;
 
 /// The start page's location (phase 4, slice 14, D14): a tab may be on it as
 /// on a folder (history, session, carried to another window). Never a
@@ -127,13 +129,14 @@ pub fn segments(dir: &str) -> Vec<Segment> {
     out
 }
 
-/// One tab: a location, its history, its sort.
+/// One tab: a location, its history, its sort, its display.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Tab {
     location: String,
     back: Vec<String>,
     forward: Vec<String>,
     sort: (SortKey, bool),
+    display: Display,
 }
 
 impl Tab {
@@ -143,6 +146,7 @@ impl Tab {
             back: Vec::new(),
             forward: Vec::new(),
             sort: (SortKey::Name, false),
+            display: Display::default(),
         }
     }
 
@@ -159,6 +163,7 @@ impl Tab {
             back,
             forward,
             sort,
+            display: Display::default(),
         }
     }
 
@@ -249,6 +254,26 @@ impl Tab {
             !matches!(key, SortKey::Name | SortKey::Git)
         };
         self.sort = (key, descending);
+    }
+
+    /// The sort as chosen in the view menu: the key and the direction at once.
+    pub fn set_sort(&mut self, key: SortKey, descending: bool) {
+        self.sort = (key, descending);
+    }
+
+    pub fn display(&self) -> Display {
+        self.display
+    }
+
+    /// The same tab, shown as `display`: what a tab carried, restored or
+    /// opened from another starts with.
+    pub fn with_display(mut self, display: Display) -> Self {
+        self.display = display;
+        self
+    }
+
+    pub fn set_display(&mut self, display: Display) {
+        self.display = display;
     }
 }
 

@@ -184,6 +184,12 @@ fn clip_status(rows: &Rows, entry: usize) -> Option<&'static str> {
 /// none of it is in sight.
 fn row_rect(s: &State, row: usize, column: Option<usize>) -> (i32, i32, i32, i32, bool) {
     let g = s.geometry();
+    if s.grid() {
+        // A cell; it has no columns.
+        let cell = g.cell(row).unwrap_or_default();
+        let out = cell.bottom <= g.top || cell.top >= g.height;
+        return (cell.left, cell.top, cell.right - cell.left, g.row, out);
+    }
     let top = g.row_top(row);
     let (left, width) = match column.and_then(|place| s.columns.at(place)) {
         Some(column) => (s.columns.left(column) - s.scroll_x, s.columns.width(column)),
@@ -377,6 +383,8 @@ impl IRawElementProviderSimple_Impl for RootProvider_Impl {
             UIA_ScrollPatternId if self.ctx.ask(|s| s.geometry().max_scroll() > 0)? => {
                 pattern_of::<IScrollProvider>(me().into())
             }
+            // The grid layout has no columns: a list of named items.
+            UIA_GridPatternId | UIA_TablePatternId if self.ctx.ask(|s| s.grid())? => nothing(),
             UIA_GridPatternId => pattern_of::<IGridProvider>(me().into()),
             UIA_TablePatternId => pattern_of::<ITableProvider>(me().into()),
             _ => nothing(),
@@ -560,7 +568,7 @@ impl IScrollProvider_Impl for RootProvider_Impl {
     fn VerticalViewSize(&self) -> Result<f64> {
         self.ctx.ask(|s| {
             let g = s.geometry();
-            let all = g.rows as f64 * f64::from(g.row);
+            let all = f64::from(g.content_height());
             (f64::from(g.view_height()) * 100.0 / all.max(1.0)).min(100.0)
         })
     }
@@ -675,6 +683,9 @@ impl IRawElementProviderFragment_Impl for RowProvider_Impl {
                 Ok(ctx.row_at(row + 1)?.into())
             }
             NavigateDirection_PreviousSibling if row > 0 => Ok(ctx.row_at(row - 1)?.into()),
+            NavigateDirection_FirstChild | NavigateDirection_LastChild if ctx.ask(|s| s.grid())? => {
+                nothing()
+            }
             NavigateDirection_FirstChild => Ok(ctx.cell(Place { row, ..place }, 0).into()),
             NavigateDirection_LastChild => Ok(ctx
                 .cell(Place { row, ..place }, ctx.ask(|s| s.columns.count())? - 1)

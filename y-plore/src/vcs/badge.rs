@@ -90,8 +90,11 @@ pub struct BadgeLook {
 impl BadgeLook {
     pub const SIZES: std::ops::RangeInclusive<u8> = 5..=14;
 
-    /// The badge's side on an icon of `icon` pixels, before its edge.
+    /// The badge's side on an icon of `icon` pixels, before its edge. Past 48
+    /// pixels (the grid's pictures) it grows a quarter as fast: a badge is a
+    /// mark on the picture, not a picture of its own.
     pub fn side(&self, icon: i32, folder: bool) -> i32 {
+        let icon = if icon > 48 { 48 + (icon - 48) / 4 } else { icon };
         let side = (i32::from(self.size) * icon + 8) / 16;
         if folder && self.folder == FolderBadge::Smaller {
             (side * 3 / 4).max(4)

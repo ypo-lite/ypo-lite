@@ -26,6 +26,7 @@ use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT};
 use windows::Win32::Graphics::Gdi::InvalidateRect;
 use y_plore::dark::UxDark;
 use y_plore::listing::SortKey;
+use y_plore::model::display::Display;
 
 pub use super::edgescroll::Area;
 pub use crate::ui::ownlist::Column;
@@ -49,6 +50,8 @@ pub enum Notice {
     SelectionChanged,
     /// The user started dragging the selection out.
     DragStarted,
+    /// `Ctrl` and the wheel: the pictures larger (`true`) or smaller.
+    Zoom(bool),
     /// `row`'s name is being edited, in `edit`. Never for a deleted row: the
     /// list refuses that edit itself.
     EditStarted {
@@ -198,4 +201,13 @@ pub trait ListControl {
 
     /// The columns as at first: widths, order, none hidden.
     fn reset_columns(&mut self) {}
+
+    /// Whether this list shows a tab's [`Display`]: today's list does not
+    /// (`--legacy-list`), it has one look.
+    fn has_displays(&self) -> bool {
+        false
+    }
+
+    /// Shows the rows as `display` says, the same rows staying in view.
+    fn set_display(&mut self, _display: Display) {}
 }

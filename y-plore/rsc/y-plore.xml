@@ -130,12 +130,25 @@
                     network folders and WSL, nor for a file that is only
                     online (it would be downloaded). With "glyphs", a
                     shortcut to a folder or a document keeps its symbol.
+      layout        how a new tab shows its folder: "details" (rows with
+                    columns) or "grid" (pictures, the names under them)
+      size          the pictures' size at 100 %, for that layout: details
+                    16, 20, 24, 32 or 48; grid 48, 64, 96, 128 or 256
+      spacing       "compact": the rows as tight as they have always been
+                    "normal": more room between them
+
+    layout, size and spacing are only what a NEW tab starts with (Ctrl+T, a new
+    window): each tab is then changed with the View button at the right of the
+    status bar (or Alt+V), keeps its own, and keeps it after a restart. A
+    folder opened in a new tab from the list starts as the tab it came from.
+    The former list (the legacy-list switch) has one look and does not use them.
 
     In both styles, a folder given a look of its own ("Folder look...", or a
     favourite's icon and color) shows it in the list. Tabs and the sidebar are
     not changed by this setting.
   -->
-  <list icons="windows" folder-color="yellow" program-icons="yes"/>
+  <list icons="windows" folder-color="yellow" program-icons="yes"
+        layout="details" size="16" spacing="compact"/>
 
   <!--
     With icons="glyphs": which symbol a file gets, by its extension.

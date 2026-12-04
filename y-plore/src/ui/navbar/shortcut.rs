@@ -59,9 +59,11 @@ pub enum Shortcut {
     Git,
     /// `Ctrl+Shift+G`: the git panel.
     GitPanel,
+    /// `Alt+V`: the view menu (the status bar's View button).
+    ViewMenu,
 }
 
-const ALL: [Shortcut; 31] = [
+const ALL: [Shortcut; 32] = [
     Shortcut::GoBox,
     Shortcut::Back,
     Shortcut::Forward,
@@ -93,6 +95,7 @@ const ALL: [Shortcut; 31] = [
     Shortcut::SidebarView,
     Shortcut::Git,
     Shortcut::GitPanel,
+    Shortcut::ViewMenu,
 ];
 
 /// `WM_NAV_SHORTCUT` values from here on are favourites: this plus its
@@ -126,6 +129,7 @@ fn decide(ctrl: bool, alt: bool, shift: bool, dragging: bool, key: u16) -> Optio
         (false, false, false) if dragging && key == VK_ESCAPE.0 => Some(Shortcut::CancelDrag),
         (true, false, false) if letter(b'L') => Some(Shortcut::GoBox),
         (false, true, false) if letter(b'D') => Some(Shortcut::GoBox),
+        (false, true, false) if letter(b'V') => Some(Shortcut::ViewMenu),
         (false, false, false) if key == VK_F4.0 => Some(Shortcut::GoBox),
         (false, true, false) if key == VK_LEFT.0 => Some(Shortcut::Back),
         (false, true, false) if key == VK_RIGHT.0 => Some(Shortcut::Forward),

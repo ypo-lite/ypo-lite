@@ -86,9 +86,11 @@ use crate::ui::tabtip::TabTip;
 use crate::ui::toplevel;
 use crate::ui::view::control::Column;
 use crate::ui::view::{View, WM_LIST_MIDDLE};
+use crate::ui::viewmenu;
 use y_plore::model::is_start;
 use y_plore::msgs::WM_RECENT;
 
+mod display;
 mod drag;
 mod git;
 mod jump;
@@ -360,6 +362,7 @@ impl App {
             return;
         }
         self.hide_start();
+        self.sync_display(hwnd);
         let Some(view) = &mut self.view else { return };
         view.show(self.tabs.active().location(), self.tabs.active().sort());
         // The same folder read again keeps its watcher.
@@ -693,6 +696,7 @@ impl App {
                 self.toggle_favourite(hwnd, &folder);
             }
             Some(Shortcut::QuickJump) => self.open_quick_jump(hwnd),
+            Some(Shortcut::ViewMenu) => self.open_view_menu(hwnd, true),
             Some(Shortcut::Git) => self.git_toggle(hwnd),
             Some(Shortcut::GitPanel) => self.git_panel_toggle(hwnd),
             Some(Shortcut::SidebarView) => self.toggle_sidebar_view(hwnd),
@@ -996,6 +1000,16 @@ impl WindowHandler for App {
                 self.on_switch_tab(hwnd, wparam.0);
                 Some(LRESULT(0))
             }
+            viewmenu::WM_VIEW_CHOSEN => {
+                // SAFETY: posted by the view menu, taken once.
+                let chosen = unsafe { take_box::<viewmenu::Shown>(lparam) };
+                self.on_view_chosen(hwnd, *chosen);
+                Some(LRESULT(0))
+            }
+            viewmenu::WM_VIEW_MENU_CLOSED => {
+                self.on_view_menu_closed(hwnd);
+                Some(LRESULT(0))
+            }
             lookpicker::WM_LOOK_CHOSEN => {
                 // SAFETY: posted by the picker, taken once.
                 let chosen = unsafe { take_box::<(String, Look)>(lparam) };
@@ -1126,6 +1140,7 @@ impl WindowHandler for App {
                 if let Some(navbar) = &mut self.navbar {
                     navbar.mouse_move(x, y);
                 }
+                self.view_button_hover(hwnd, Some((x, y)));
                 Some(LRESULT(0))
             }
             WM_MOUSELEAVE => {
@@ -1137,6 +1152,7 @@ impl WindowHandler for App {
                 if let Some(navbar) = &mut self.navbar {
                     navbar.mouse_leave();
                 }
+                self.view_button_hover(hwnd, None);
                 Some(LRESULT(0))
             }
             WM_LBUTTONDOWN => {
@@ -1153,6 +1169,9 @@ impl WindowHandler for App {
                     if !self.sidebar.as_ref().is_some_and(Sidebar::is_resizing) {
                         self.focus_sidebar(hwnd);
                     }
+                    return Some(LRESULT(0));
+                }
+                if self.view_button_down(hwnd, x, y) {
                     return Some(LRESULT(0));
                 }
                 None
@@ -1236,7 +1255,8 @@ impl WindowHandler for App {
                 // A middle click on a folder opens it in a background tab.
                 let path = self.view.as_ref().and_then(|v| v.path_of_row(wparam.0));
                 if let Some((path, true)) = path {
-                    self.open_in_tab(hwnd, &path, false);
+                    // From the list: shown as this tab is.
+                    self.open_folders_in_tabs(hwnd, &[path], false);
                 }
                 Some(LRESULT(0))
             }

@@ -159,11 +159,11 @@ impl Picker {
     pub fn rubber(
         &mut self,
         base: Option<&Selection>,
-        rows: Option<std::ops::RangeInclusive<usize>>,
+        rows: impl IntoIterator<Item = usize>,
         order: &Order,
     ) {
         self.selection = base.cloned().unwrap_or_default();
-        for row in rows.into_iter().flatten() {
+        for row in rows {
             self.set(row, true, order);
         }
     }
@@ -321,15 +321,15 @@ mod tests {
         picker.click(8, ALL, &order);
         let base = picker.selection.clone();
         // Without Ctrl: what was selected goes.
-        picker.rubber(None, Some(2..=4), &order);
+        picker.rubber(None, 2..=4, &order);
         assert_eq!(selected(&picker, &order), [2, 3, 4]);
         // With Ctrl: it stays, and the rectangle is added to it.
-        picker.rubber(Some(&base), Some(2..=3), &order);
+        picker.rubber(Some(&base), 2..=3, &order);
         assert_eq!(selected(&picker, &order), [2, 3, 8]);
         // The rectangle shrinks: what it left is not selected.
-        picker.rubber(Some(&base), Some(3..=3), &order);
+        picker.rubber(Some(&base), 3..=3, &order);
         assert_eq!(selected(&picker, &order), [3, 8]);
-        picker.rubber(Some(&base), None, &order);
+        picker.rubber(Some(&base), [], &order);
         assert_eq!(selected(&picker, &order), [8]);
     }
 

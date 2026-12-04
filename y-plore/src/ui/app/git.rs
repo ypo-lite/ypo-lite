@@ -541,7 +541,18 @@ impl App {
         self.focus_list();
     }
 
-    /// `Ctrl+G`, and the menu's "show" and "hide".
+    /// Whether git is shown here, as `Ctrl+G` would switch it; `None` where
+    /// it switches nothing (git off, not a repository). For the view menu.
+    pub(super) fn git_switch(&self) -> Option<bool> {
+        match session::toggle(self.settings.git.enabled, &self.git.seen) {
+            Toggle::Off | Toggle::NoRepository => None,
+            Toggle::Ask(_) | Toggle::Show(_) => Some(false),
+            Toggle::Hide(_) => Some(true),
+        }
+    }
+
+    /// `Ctrl+G`, the context menu's "show" and "hide", the view menu's check
+    /// box.
     pub(super) fn git_toggle(&mut self, hwnd: HWND) {
         match session::toggle(self.settings.git.enabled, &self.git.seen) {
             Toggle::Off => self.git_say(hwnd, "git is off: <git enabled> in y-plore.xml"),
