@@ -134,6 +134,9 @@ in yourself.
 To take trust away: right-click the empty part of the list, **Git: remove
 trust**.
 
+Your answers are kept in `y-plore-folders.xml`, next to `y-plore.xml` (see
+the [configuration reference](configuration.md#y-plore-foldersxml)).
+
 ### Showing and hiding
 
 | To | Do |
@@ -271,7 +274,7 @@ fallback does not take its place.
 | `git: git took more than … s` | Raise `timeout`, then press `F5` |
 | `git: libgit2 is not built into this y-plore` | Remove `engine="libgit2"`, or build with the feature |
 | A message from git about *dubious ownership* | Git's own protection for folders owned by another user. The status bar shows the first line only: run `git status` there in a terminal to read what Git proposes |
-| The app does not save your trust, and says to change it in the file | Keep each `<folder>` alone on its own lines in `y-plore.xml` |
+| The app does not save your trust, and says what is wrong in `y-plore-folders.xml` | Fix that line of the file: neither y-plore nor y-plore-config changes a file with a mistake in it |
 | No panel with `Ctrl+Shift+G` | The status bar says why: git is off, `view="list"`, or the window is too narrow |
 
 ### Not there yet

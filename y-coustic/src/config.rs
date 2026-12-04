@@ -915,12 +915,6 @@ fn section_attrs(name: &str) -> &'static [&'static str] {
     }
 }
 
-fn notes_of<'a>(comments: impl Iterator<Item = xml::Comment<'a>>) -> Vec<Note> {
-    comments
-        .map(|comment| Note::new(comment.text(), comment.blank_before()))
-        .collect()
-}
-
 /// Walks the document, collecting warnings as it goes.
 #[derive(Default)]
 struct Reader {
@@ -940,14 +934,14 @@ impl Reader {
     /// before the sections are read, which add their lists' parts and tails.
     fn keep(&mut self, document: &Document) {
         let root = document.root();
-        self.kept.prolog = notes_of(document.prolog_comments());
-        self.kept.epilog = notes_of(document.epilog_comments());
+        self.kept.prolog = kept::notes_of(document.prolog_comments());
+        self.kept.epilog = kept::notes_of(document.epilog_comments());
 
         let mut pending: Vec<Note> = Vec::new();
         for node in root.children_with_comments() {
             let element = match node {
                 xml::Node::Comment(comment) => {
-                    pending.push(Note::new(comment.text(), comment.blank_before()));
+                    pending.push(Note::of(comment));
                     continue;
                 }
                 xml::Node::Element(element) => element,
@@ -955,29 +949,15 @@ impl Reader {
             let name = element.name();
             if !kept::SECTIONS.contains(&name) || self.kept.section(name).is_some() {
                 // Unknown, or a second copy: the first is the one read.
-                pending.push(Note::new(
-                    kept::element_xml(element),
-                    element.blank_before(),
-                ));
+                pending.push(Note::of_element(element));
                 continue;
             }
-            let part = Part {
-                lead: std::mem::take(&mut pending),
-                blank_before: element.blank_before(),
-                extra: kept::unknown_attributes(element, section_attrs(name)),
-            };
+            let part = Part::of(element, std::mem::take(&mut pending), section_attrs(name));
             let tail = if kept::LISTS.contains(&name) {
                 Vec::new()
             } else {
                 // A section with no entries: whatever comments it holds.
-                notes_of(
-                    element
-                        .children_with_comments()
-                        .filter_map(|node| match node {
-                            xml::Node::Comment(comment) => Some(comment),
-                            xml::Node::Element(_) => None,
-                        }),
-                )
+                kept::inner_notes(element)
             };
             *self.kept.section_mut(name) = kept::Section { part, tail };
         }
@@ -993,30 +973,7 @@ impl Reader {
         section: Element<'_>,
         mut read: impl FnMut(&mut Self, Element<'_>) -> Option<(T, &'static [&'static str])>,
     ) -> (Vec<(T, Part)>, Vec<Note>) {
-        let mut items = Vec::new();
-        let mut pending: Vec<Note> = Vec::new();
-        for node in section.children_with_comments() {
-            match node {
-                xml::Node::Comment(comment) => {
-                    pending.push(Note::new(comment.text(), comment.blank_before()));
-                }
-                xml::Node::Element(element) => match read(self, element) {
-                    Some((value, known)) => {
-                        let part = Part {
-                            lead: std::mem::take(&mut pending),
-                            blank_before: element.blank_before(),
-                            extra: kept::unknown_attributes(element, known),
-                        };
-                        items.push((value, part));
-                    }
-                    None => pending.push(Note::new(
-                        kept::element_xml(element),
-                        element.blank_before(),
-                    )),
-                },
-            }
-        }
-        (items, pending)
+        kept::walk(section, |element| read(self, element))
     }
 
     /// Classifies the root's children: the sections read, and the unknown. A second

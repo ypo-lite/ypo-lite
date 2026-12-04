@@ -16,7 +16,8 @@
 //! | `places` | What the sidebar lists: known folders, drives (read on a worker), WSL |
 //! | `quickjump` | Quick jump (`Ctrl+P`): the items, their ranking and tags (no window, no disk) |
 //! | `tree` | The sidebar's folder tree and the folder cache the windows share (no window, no disk) |
-//! | `settings` | The user's settings, `y-plore.xml` |
+//! | `settings` | The user's settings, `y-plore.xml` (y-plore never writes it) |
+//! | `folders` | What is said about given folders, `y-plore-folders.xml`: favourites, looks, git trust; written by y-plore and the settings app |
 //! | `state` | The session and the state file, `y-plore-state.txt` |
 //!
 //! The modules are also reachable by their short names (`y_plore::lister`,
@@ -24,6 +25,7 @@
 
 pub mod browser;
 pub mod controls;
+pub mod folders;
 pub mod imagecache;
 pub mod listing;
 pub mod look;

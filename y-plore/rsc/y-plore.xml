@@ -9,7 +9,12 @@
   changes nothing. A setting you delete takes its default again.
 
   The file is read again as soon as you save it, without a restart, except
-  where a setting says "read at start".
+  where a setting says "read at start". y-plore never writes it: y-plore-config
+  does, or you.
+
+  What is said about given folders (the favourites, the looks given to
+  folders, where git may run) is in y-plore-folders.xml, next to this file:
+  y-plore and y-plore-config write it as you use them.
 
   What is wrong (an unknown name, a bad value) is said in the status line and
   the rest still loads. A file that is not valid XML is reported with its line:
@@ -67,8 +72,9 @@
   <!--
     How many recent folders are remembered (quick jump, the start page).
     "0": none, and those remembered are forgotten at once. "Stop remembering
-    folders" on a recent folder of the start page writes "0" here. One is
-    removed with its menu on the start page, or Shift+Delete in quick jump.
+    folders..." on a recent folder of the start page opens the settings here.
+    One is removed with its menu on the start page, or Shift+Delete in quick
+    jump.
   -->
   <recent keep="50"/>
 
@@ -213,33 +219,10 @@
   </marks>
 
   <!--
-    Favourite folders, in the order of the sidebar. Ctrl+D adds or removes the
-    current folder: the app then adds or removes ONE LINE here and leaves the
-    rest of the file as it is. Keep each <folder/> alone on its line.
-
-      path   the folder (needed)
-      name   the name shown; by default the folder's
-      key    its shortcut, as "Ctrl+Alt+D"; without one, the first nine get
-             Alt+1 to Alt+9
-      icon   a name from <icons> below
-      color  a name from <colors> below (only a glyph takes a colour)
-
-    Examples (move them into the list and change the paths):
-
-      <folder path="C:\Dev" name="Dev" icon="code" color="blue"/>
-      <folder path="D:\Photos" icon="photo" color="orange" key="Ctrl+Alt+P"/>
-      <folder path="D:\Music" color="purple"/>
-
-    The last one has a colour and no icon: the folder glyph in that colour.
-  -->
-  <favourites>
-  </favourites>
-
-  <!--
     The icons a folder can be given, in the order the picker shows them. The
     picker: right-click a tab, or a folder in the sidebar, "Folder look…".
-    A folder that is a favourite keeps its look in <favourites> above; any
-    other folder's is kept by the app next to this file, by the same names.
+    The looks given are kept in y-plore-folders.xml, by these names (a
+    favourite's on its line, as icon="…" color="…").
 
     THIS LIST IS THE WHOLE LIST: remove what you do not want, add your own.
     Without <icons>, the 25 glyphs below are used. Renaming or removing an
@@ -376,25 +359,9 @@
                   colour), "white", "black", "disc" (a white disc), "none".
     folder-badge  a folder's badge: "smaller", "same", "hollow".
 
-    Git runs NOWHERE unless a <folder> says so, because reading a status can
-    run programs that a repository's own configuration names. Inside <git>:
-
-      <folder path="C:\Dev" trust="yes" subfolders="yes" show="yes"/>
-      <folder path="C:\Dev\downloads" trust="no" subfolders="yes"/>
-      <folder path="C:\Dev\tool" trust="yes">
-        <allow in=".git/config" key="core.fsmonitor" value="watch.sh"/>
-      </folder>
-
-      path        a full path
-      trust       "yes" or "no"; left out: as the folder above says
-      subfolders  "yes": trust and show hold for the folders under it too
-      show        whether git is shown here by default ("no" if never said)
-      <allow>     something a repository's configuration asks for that you
-                  accept, for the repository at that very folder only. The
-                  app writes these when you accept them.
-
-    The closest <folder> wins. A <folder> with anything wrong in it is read
-    as NOT trusted.
+    Git runs NOWHERE unless y-plore-folders.xml says so (<git-trust>, written
+    when you answer the question Ctrl+G asks), because reading a status can
+    run programs that a repository's own configuration names.
   -->
   <git enabled="no" program=""/>
 

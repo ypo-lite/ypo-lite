@@ -9,11 +9,14 @@
 //! </file-types>
 //! ```
 
-use y_core::xml::Element;
+use y_core::xml::{Element, kept};
 
 use super::{FILE_NAME, Loaded};
 use crate::look::{FileType, ListIcons, Look, OTHERS};
 use crate::model::display::{Layout, Spacing};
+
+/// What `<file-type>` reads: the rest is kept as it is written.
+pub(super) const FILE_TYPE_ATTRS: &[&str] = &["extensions", "icon", "color"];
 
 /// Reads `<list>` into `loaded`.
 pub(super) fn read_list(list: Element<'_>, loaded: &mut Loaded) {
@@ -94,7 +97,7 @@ pub(super) fn read_file_types(list: Element<'_>, loaded: &mut Loaded) {
         );
     }
     let mut types: Vec<FileType> = Vec::new();
-    for element in list.children() {
+    let (items, tail) = kept::walk(list, |element| {
         let line = element.line();
         if element.name() != "file-type" {
             warn(
@@ -105,7 +108,7 @@ pub(super) fn read_file_types(list: Element<'_>, loaded: &mut Loaded) {
                 ),
                 line,
             );
-            continue;
+            return None;
         }
         let (mut written, mut icon, mut color) = ("", None, None);
         for (name, value) in element.attributes() {
@@ -159,16 +162,21 @@ pub(super) fn read_file_types(list: Element<'_>, loaded: &mut Loaded) {
         let look = Look::parse(icon, color);
         if extensions.is_empty() {
             warn(loaded, "a <file-type> needs extensions".to_string(), line);
+            None
         } else if look.is_default() {
             warn(
                 loaded,
                 "a <file-type> needs an icon, a color or both".to_string(),
                 line,
             );
+            None
         } else {
             types.push(FileType { extensions, look });
+            Some(((), FILE_TYPE_ATTRS))
         }
-    }
+    });
+    loaded.kept.file_types = items.into_iter().map(|(_, part)| part).collect();
+    loaded.kept.section_mut("file-types").tail = tail;
     loaded.settings.list.types = types;
 }
 

@@ -19,8 +19,13 @@ Status: ⬜ todo · 🔨 in progress · ✅ done · 👁 done, verify live
 
 ## Where we are
 
-**Designed, 2026-12-04. Nothing is built. Next: Phase 0** (the split, in
-y-plore), useful to y-plore on its own before any editor exists.
+**Phases 0 and 1 built 2026-12-04**, in y-plore's library: the split, then
+an editable `Settings` (comments kept, the writer, safe save, edits); tests
+and clippy pass. Phase 0's live check is partly done (the user's: the first
+start wrote the folders file; Ctrl+D, a look, the git dialog and *Stop
+remembering folders* remain). Phase 1 has no live check: its golden tests
+are the check. Nothing of the editor is built. **Next: Phase 2**, talking to
+y-plore.
 
 - **Two files, decided** (the user, 2026-12-04): `y-plore.xml` for the
   settings, which only the editor (or a person) writes, and
@@ -194,8 +199,9 @@ comments, the rest of the state file (recent folders, columns, displays).
    from the value the repository really asks for). Adding a trusted folder asks
    for a confirming sentence, as y-plore's dialog does; a path that is not full
    is refused at entry.
-9. **Shared code**, lifted rather than copied: `Kept` into `y_core::xml` with
-   y-coustic moved onto it (asked first), or a copy and a note; the icon-file
+9. **Shared code**, lifted rather than copied: `Kept`'s pieces into
+   `y_core::xml::kept` with y-coustic moved onto it (**decided** by the user,
+   2026-12-04, built); the icon-file
    picker (`y-pop-config`, `y-snap-config` have one each) and a new glyph grid
    picker into `ui-kit`.
 10. **The crate, the window, the docs** as `config-apps.md` says. And
@@ -229,13 +235,13 @@ Done before the editor: y-plore stops writing its settings.
 
 | # | Item | Status | Notes |
 | --- | --- | --- | --- |
-| 0.1 | The format | ⬜ | `y-plore-folders.xml`: `<favourites>` (path, name, key, icon, colour), the other looks (D0.2), `<git-trust>` with `<folder>` and `<allow>` as today. Written into `configuration.md` first. |
-| 0.2 | `y_plore::folders` | ⬜ | The model, `parse`, `to_xml` (`xml::Writer`), `path()` (next to `y-plore.xml`), and `update(path, change)`: read, parse, change, compare the bytes on disk, write atomically, retry. A file that does not parse is never written (D0.5). Tests: concurrent updates lose nothing; a broken file is left alone. |
-| 0.3 | y-plore writes there | ⬜ | `Ctrl+D`, a folder's look (favourite or not), the git dialog: each through `folders::update`. `favourites::add`, `remove`, `set_look`, `git::set_folder`, `remove_folder` (the text patches) are removed. |
-| 0.3b | *Stop remembering folders* opens the settings | ⬜ | D0.3: `with_recent_keep` and `edit_recent_keep` are removed; the start page's item calls `open_settings(Screen::General)`: `y-plore-config.exe --config <path> --screen general` from next to `y-plore.exe`, else the XML opened with a note saying to set `<recent keep="0">`. The same `open_settings` serves *Settings…* in Phase 2. |
-| 0.4 | y-plore reads there | ⬜ | `Settings` gets the favourites and the git folders from the folders file; the watcher watches both (same folder). The looks leave the state file (D0.2): an old state file's looks are moved into the folders file once, then no longer written there. |
-| 0.5 | The old elements | ⬜ | D0.4: `<favourites>` and `<git><folder>` in `y-plore.xml` are reported as moved and ignored; `rsc/y-plore.xml` loses them and their comments point to the new file; a shipped `rsc/y-plore-folders.xml` is not needed (no file is no entry). |
-| 0.6 | Docs | ⬜ | `configuration.md` and the user manual: the two files, who writes which. |
+| 0.1 | The format | ✅ | `y-plore-folders.xml`: `<favourites>` (path, name, key, icon, colour), the other looks (D0.2), `<git-trust>` with `<folder>` and `<allow>` as today. Written into `configuration.md` first. **As built:** two lists, `<favourites>` (a favourite keeps its look on its line) and `<looks>` (the other folders'), then `<git-trust>`; root `<y-plore-folders>`, a header comment saying who writes it. |
+| 0.2 | `y_plore::folders` | ✅ | The model, `parse`, `to_xml` (`xml::Writer`), `path()` (next to `y-plore.xml`), and `update(path, change)`: read, parse, change, compare the bytes on disk, write atomically, retry. A file that does not parse is never written (D0.5). Tests: concurrent updates lose nothing; a broken file is left alone. **As built:** `src/folders.rs` (`Folders`, `parse`, `to_xml`, `load_from`, `path`, `update`), 8 tests in `src/folders/tests.rs`: round trip and the same bytes twice; a second writer between the read and the write (its change kept); a file with a mistake, or not parsing, left alone. **Stricter than planned:** `update` refuses a file with *any* warning, not only one that does not parse (rewriting would drop what could not be read, and a wrong trust entry would lose its `<allow>`s); the error says what to fix. What would be written is parsed back and must equal the model. The edits are methods: `add_favourite` (takes the folder's look from `<looks>`), `remove_favourite` (gives it back: a folder keeps its look), `set_look`, `change_trust` (all or none). |
+| 0.3 | y-plore writes there | 👁 | `Ctrl+D`, a folder's look (favourite or not), the git dialog: each through `folders::update`. `favourites::add`, `remove`, `set_look`, `git::set_folder`, `remove_folder` (the text patches) are removed. **As built:** `ui/app/side.rs` (`toggle_favourite`, `on_look_chosen`: every look now goes to the file, a non-favourite's too; the window shows it at once), `ui/app/git.rs` (`git_write`); `settings::git::apply` replaces the text patches; `favourites.rs` lost its text functions and gained `Keys::text` (any key written so that it reads back). **Live check:** `Ctrl+D` on and off; a look on a favourite and on another folder, then the default look; trusting a repository, *show by default*, *remove trust*. |
+| 0.3b | *Stop remembering folders* opens the settings | 👁 | D0.3: `with_recent_keep` and `edit_recent_keep` are removed; the start page's item calls `open_settings(Screen::General)`: `y-plore-config.exe --config <path> --screen general` from next to `y-plore.exe`, else the XML opened with a note saying to set `<recent keep="0">`. The same `open_settings` serves *Settings…* in Phase 2. **As built:** `ui/settings_app.rs` (`open(Screen, hint)`, `CONFIG_EXE`; Phase 2 moves the name to `ipc`); the menu item reads *Stop remembering folders…*; nothing is forgotten until `<recent keep="0">` is saved. Without the app: the XML opens (or its folder, if there is no file), with the note in the status bar. **Live check:** the item, with no `y-plore-config.exe` next to `y-plore.exe`. |
+| 0.4 | y-plore reads there | 👁 | `Settings` gets the favourites and the git folders from the folders file; the watcher watches both (same folder). The looks leave the state file (D0.2): an old state file's looks are moved into the folders file once, then no longer written there. **As built:** `Settings::load`, `load_from`, `parse_both` read both files; `Settings` gained `looks`; `settings_watch` compares both files' bytes and posts one result; `toplevel` takes the looks from the settings (`set_folder_looks`) and writes none to the state file. A folders file that does not parse gives no favourite, look or trust, and says so (D0.5). A one-time move of the old entries into the folders file was built, run once by the user (2026-12-04), then **removed at the user's request**: no code reads the old places any more. The state file no longer has `look` lines (an old one's are skipped as unknown lines). |
+| 0.5 | The old elements | 👁 | D0.4: `<favourites>` and `<git><folder>` in `y-plore.xml` are reported as moved and ignored; `rsc/y-plore.xml` loses them and their comments point to the new file; a shipped `rsc/y-plore-folders.xml` is not needed (no file is no entry). **As built:** one warning for `<favourites>`, one for all the `<folder>`s of a `<git>`; `rsc/y-plore.xml`'s header says who writes which file. **By hand, once checked:** remove `<favourites>` and the `<folder>`s of `<git>` from your `y-plore.xml` to silence the warnings. |
+| 0.6 | Docs | ✅ | `configuration.md` and the user manual: the two files, who writes which. **As built:** `configuration.md` ("Two files", and "`y-plore-folders.xml`" with `<favourites>`, `<looks>`, `<git-trust>`), the user manual (where trust is kept, the troubleshooting row); the docs' examples test reads a folders example as that file. |
 
 **Done when** y-plore runs with no write to `y-plore.xml` anywhere in its code
 (a search for the writers finds only the folders file and the state file), and
@@ -246,12 +252,12 @@ and the git dialog passes.
 
 | # | Item | Status | Notes |
 | --- | --- | --- | --- |
-| 1.1 | Where `Kept` lives | ⬜ | D9. |
-| 1.2 | Comments and unknown content | ⬜ | File notes, attached comments, list tails, blank lines; unknown attributes kept and still warned; a rejected element kept as a comment of its XML and listed. |
-| 1.3 | `to_xml` on `xml::Writer` | ⬜ | The shipped file's attribute order; every setting written as the shipped file does. |
-| 1.4 | Golden tests | ⬜ | The shipped file → `Settings` → `to_xml` → `parse`: no warnings, equal values and comments; two saves give identical bytes; unknown and rejected content survives. |
-| 1.5 | Safe save | ⬜ | `store::write_atomically` and one `.bak` per run. |
-| 1.6 | Edits | ⬜ | Add, remove, move, duplicate for file types, icons, colours, `<state>`s; renaming an icon or colour reports the places using it in both files; ranges and words from the reader. |
+| 1.1 | Where `Kept` lives | ✅ | D9. **As built (the user chose to lift it):** the pieces are `y_core::xml::kept` (`Note`, `Part`, `Section`, `walk`, `notes_of`, `inner_notes`, `element_xml`, `open_entry`, `write_extra`, `write_notes`), with a doc example; y-coustic's `kept.rs` keeps only its shape (`Kept`, `GroupPart`) and re-exports them, its reader uses `kept::walk`; its 141 tests pass unchanged. **Found on the way, fixed in `y_core::xml`:** a comment opened by `<!--` alone on its line lost the extra indentation of its later lines (the first line did not count in the shared indentation); y-pop and y-coustic had it too. Test `a_comment_opened_alone_keeps_the_step_of_its_later_lines`. **Live check for y-coustic:** a Save in y-coustic-config looks as before, a comment with indented lines keeping them. |
+| 1.2 | Comments and unknown content | ✅ | File notes, attached comments, list tails, blank lines; unknown attributes kept and still warned; a rejected element kept as a comment of its XML and listed. **As built:** `settings/kept.rs` (`Kept` in `Loaded`, **not** in `Settings`: the running y-plore never writes the file, so its windows do not carry the comments); `keep()` in `settings.rs` for the root (an unknown section, a second copy, a `<favourites>` that moved: a comment); the list readers (`<icons>`, `<colors>`, `<file-types>`, `<marks>`, `<git>`'s `<state>`s and old `<folder>`s) on `kept::walk`. **Simplification:** `<mark>`s and `<state>`s are written in a fixed order (cut then copy; the states' order of urgency), each with its comments. |
+| 1.3 | `to_xml` on `xml::Writer` | ✅ | The shipped file's attribute order; every setting written as the shipped file does. **As built:** `settings/write.rs`. The attributes the shipped file writes are always written; the rest of `<git>` only when not the default; a `<state>` if the file had it or it changes something; a `<mark>` as the ready-made style it differs least from plus its changes. An enum's word is found by asking the reader which word gives the value (`word()`): one table of words. The shipped file's hand wrapping and aligned columns become plain on the first Save (D1's known cost). |
+| 1.4 | Golden tests | ✅ | The shipped file → `Settings` → `to_xml` → `parse`: no warnings, equal values and comments; two saves give identical bytes; unknown and rejected content survives. **As built:** `settings/write/tests.rs`: the shipped file (values, every comment, `Kept` equal, the blank lines, a comment's inner indentation); two saves, same bytes (shipped, empty, every setting changed); every setting away from its default; what y-plore does not read or cannot use. |
+| 1.5 | Safe save | ✅ | `store::write_atomically` and one `.bak` per run. **As built:** `settings::save` (`y-plore.xml.bak` on the first save of a process, as y-coustic), tested. |
+| 1.6 | Edits | ✅ | Add, remove, move, duplicate for file types, icons, colours, `<state>`s; renaming an icon or colour reports the places using it in both files; ranges and words from the reader. **As built:** `settings/edit.rs`: `Draft` (settings + kept, `From<Loaded>`, `to_xml`, `save`); insert, remove, move, duplicate for `List::{FileTypes, Icons, Colors}` (a copy gets a free name, `star 2`; a file type's copy starts with no extension); `set_state` (the default one removes the `<state>`); `rename_icon`/`rename_color` change the entry only, `uses_of_icon`/`uses_of_color` list the places in both files. Ranges shared with the readers: `QUICK_JUMP_MAX`, `GIT_TIMEOUT`, `MARK_OPACITY`; words: `SHAPE_WORDS`, `STATE_WORDS`. Whether a rename also changes the uses is for Phase 6 (the screen) to decide. |
 
 ## Phase 2 — Talking to y-plore
 
@@ -342,7 +348,7 @@ and the git dialog passes.
 | --- | --- | --- |
 | 0 | `y-plore` | the folders file; three writers move there, *Stop remembering folders* opens the settings; the text patches removed; the watcher reads both; the looks out of the state file (D0.2) |
 | 1 | `y-plore` (lib) | the settings keep comments; writer; safe save; edits |
-| 1 | `y-core`, `y-coustic` | only if D9 lifts `Kept` (asked first) |
+| 1 | `y-core`, `y-coustic` | `y_core::xml::kept` lifted, y-coustic on it (decided by the user, built 2026-12-04); a comment's inner indentation fixed in `y_core::xml` |
 | 2 | `y-plore` | `ipc`; *Settings…*; `--screen` entries in the sidebar's menus |
 | 6 | `ui-kit` | the glyph grid picker; the icon-file picker if lifted |
 | 3 | root `Cargo.toml` | the new workspace member |

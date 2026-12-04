@@ -55,8 +55,8 @@ struct Registry {
     recent_keep: usize,
     /// The shelf: one for the whole process (D5), kept with the session.
     shelf: Vec<String>,
-    /// The folders given a look of their own (D11), kept whatever the start;
-    /// and the looks the favourites have in `y-plore.xml`, which come first.
+    /// The folders given a look of their own (D11), and the looks the
+    /// favourites have, which come first: both from `y-plore-folders.xml`.
     looks: Looks,
     favourite_looks: Vec<(String, Look)>,
     /// The columns of the file list the user hid (the header's menu), by
@@ -126,7 +126,6 @@ impl Registry {
             },
             previous: self.previous.clone(),
             recent: self.recent.clone(),
-            looks: self.looks.clone(),
             hidden_columns: self.hidden_columns.clone(),
         };
         if !self.keep_trees {
@@ -144,7 +143,6 @@ pub fn begin_session(state: State, recent_keep: usize, writer: Writer) {
     REGISTRY.with_borrow_mut(|r| {
         r.closed = state.session.closed;
         r.shelf = state.session.shelf;
-        r.looks = state.looks;
         r.hidden_columns = state.hidden_columns;
         r.previous = state.previous;
         r.recent = state.recent;
@@ -300,8 +298,8 @@ pub fn set_hidden_columns(hidden: Vec<String>) {
     }
 }
 
-/// The look `folder` has: the one `y-plore.xml` gives it as a favourite, else
-/// its own from the session's, else none (the default look).
+/// The look `folder` has: the one it has as a favourite, else its own, else
+/// none (the default look).
 pub fn look_for(folder: &str) -> Look {
     REGISTRY.with_borrow(|r| {
         if y_plore::model::is_start(folder) {
@@ -324,16 +322,11 @@ pub fn looks_in(dir: &str) -> std::collections::HashMap<String, Look> {
     })
 }
 
-/// `folder` (not a favourite: that is `y-plore.xml`'s) given `look`, kept
-/// whatever the start. The windows are told.
+/// `folder` (not a favourite) given `look` at once, before the folders'
+/// file says so (the picker's click shows without waiting for the write and
+/// the watcher). The windows are told.
 pub fn set_look(folder: &str, look: Look) -> bool {
-    let changed = REGISTRY.with_borrow_mut(|r| {
-        let changed = r.looks.set(folder, look);
-        if changed {
-            r.save();
-        }
-        changed
-    });
+    let changed = REGISTRY.with_borrow_mut(|r| r.looks.set(folder, look));
     if changed {
         looks_changed();
     }
@@ -378,6 +371,20 @@ pub fn set_keep_trees(keep: bool) {
             r.save();
         }
     });
+}
+
+/// The looks of the folders that are not favourites, as the folders' file
+/// gives them now (see `settings_watch`): the windows are told if one
+/// changed.
+pub fn set_folder_looks(looks: &Looks) {
+    let changed = REGISTRY.with_borrow_mut(|r| {
+        let changed = r.looks != *looks;
+        r.looks = looks.clone();
+        changed
+    });
+    if changed {
+        looks_changed();
+    }
 }
 
 /// The looks of the favourites, as the settings give them now (see

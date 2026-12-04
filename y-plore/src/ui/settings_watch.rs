@@ -1,10 +1,10 @@
-//! `y-plore.xml` read again when it changes on disk (phase 4, slice 6): a
-//! favourite added from the app, or the file edited by hand, reaches every
-//! window without a restart.
+//! `y-plore.xml` and `y-plore-folders.xml` read again when either changes on
+//! disk (phase 4, slice 6): a favourite added from the app or the settings
+//! app, or a file edited by hand, reaches every window without a restart.
 //!
-//! A thread waits on the file's folder (`FindFirstChangeNotificationW`),
-//! reads the file when something there changes, and, if its bytes are not
-//! the ones read last, parses it and posts the result to the receiving
+//! A thread waits on the files' folder (`FindFirstChangeNotificationW`; the
+//! two are next to each other), reads them when something there changes,
+//! and, if their bytes are not the ones read last, parses them and posts the result to the receiving
 //! window ([`WM_SETTINGS_READ`]), which hands it to every window
 //! ([`WM_SETTINGS_APPLY`], see `toplevel::settings_read`). The receiver is
 //! the most recently active window, kept in an atomic the thread can read
@@ -57,6 +57,7 @@ pub fn apply_process_wide(loaded: &mut Loaded) {
     crate::ui::toplevel::set_keep_trees(loaded.settings.session_tree);
     sidebar::set_favourites(&loaded.settings.favourites);
     crate::ui::toplevel::set_favourite_looks(&loaded.settings.favourites);
+    crate::ui::toplevel::set_folder_looks(&loaded.settings.looks);
     // `<recent keep>` now, not only at the next start: 0 forgets them at once.
     crate::ui::toplevel::set_recent_keep(loaded.settings.recent_keep);
     let start = &loaded.settings.start_page;
@@ -84,23 +85,36 @@ pub fn apply_process_wide(loaded: &mut Loaded) {
     loaded.warnings.extend(warnings);
 }
 
-/// Starts watching `file`.
-pub fn start(file: PathBuf) {
+/// The two files watched: the settings, and the folders' file next to it.
+struct Files {
+    settings: PathBuf,
+    folders: PathBuf,
+}
+
+/// Starts watching `settings` and `folders` (in the same folder).
+pub fn start(settings: PathBuf, folders: PathBuf) {
+    let files = Files { settings, folders };
     let _ = std::thread::Builder::new()
         .name("settings-watch".into())
-        .spawn(move || watch(&file));
+        .spawn(move || watch(&files));
 }
 
-fn read(file: &Path) -> Option<Vec<u8>> {
-    std::fs::read(file).ok()
+/// Both files' bytes (`None`: not there).
+type Bytes = (Option<Vec<u8>>, Option<Vec<u8>>);
+
+fn read(files: &Files) -> Bytes {
+    (
+        std::fs::read(&files.settings).ok(),
+        std::fs::read(&files.folders).ok(),
+    )
 }
 
-fn watch(file: &Path) {
-    let folder = match file.parent() {
+fn watch(files: &Files) {
+    let folder = match files.settings.parent() {
         Some(parent) if !parent.as_os_str().is_empty() => parent.to_path_buf(),
         _ => PathBuf::from("."),
     };
-    let mut last = read(file);
+    let mut last = read(files);
     let wide: Vec<u16> = folder
         .as_os_str()
         .to_string_lossy()
@@ -119,7 +133,7 @@ fn watch(file: &Path) {
         let Ok(handle) = handle else {
             std::thread::sleep(LOOK_AGAIN);
             // The folder may have been made, and the file with it.
-            check(file, &mut last);
+            check(files, &mut last);
             continue;
         };
         loop {
@@ -128,7 +142,7 @@ fn watch(file: &Path) {
                 break;
             }
             std::thread::sleep(SETTLE);
-            check(file, &mut last);
+            check(files, &mut last);
             // SAFETY: our own change handle.
             if unsafe { FindNextChangeNotification(handle) }.is_err() {
                 break;
@@ -140,16 +154,20 @@ fn watch(file: &Path) {
     }
 }
 
-/// Reads the file; if it is not what was read last, parses it and posts it.
-fn check(file: &Path, last: &mut Option<Vec<u8>>) {
-    let now = read(file);
+/// Reads the files; if they are not what was read last, parses them and
+/// posts the result.
+fn check(files: &Files, last: &mut Bytes) {
+    let now = read(files);
     if now == *last {
         return;
     }
-    let loaded = match &now {
-        Some(bytes) => Settings::parse(&String::from_utf8_lossy(bytes)),
-        None => Loaded::default(),
+    let text = |bytes: &Option<Vec<u8>>| {
+        bytes
+            .as_ref()
+            .map(|b| String::from_utf8_lossy(b).into_owned())
     };
+    let (settings, folders) = (text(&now.0), text(&now.1));
+    let loaded = Settings::parse_both(settings.as_deref(), folders.as_deref());
     *last = now;
     // A window closing just now: the next one becomes the receiver. Not
     // delivered after that, the settings are dropped.

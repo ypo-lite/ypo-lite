@@ -92,7 +92,8 @@ and registers with `Fallback::HookOnly`; with `plain="windows"` the expansion
 leaves the bare media keys out, so they stay Windows'.
 
 **The round trip.** `Settings` keeps the typed values the application reads and,
-beside them, a `kept::Kept`: the comments of the file, the attributes no one
+beside them, a `kept::Kept` (built from the pieces of `y_core::xml::kept`, shared
+with y-plore): the comments of the file, the attributes no one
 reads and the elements no one can use, which `to_xml` (on `y_core::xml::Writer`)
 writes back. `Kept`'s lists are parallel to the typed ones, so every change to a
 list goes through `edit.rs` (`insert_*`, `remove_entry`, `move_entry_up/down`,

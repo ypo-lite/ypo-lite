@@ -270,25 +270,20 @@ pub fn show_change(list: &TrustList, root: &str, show: bool) -> Change {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::settings::Settings;
-    use crate::settings::git::{remove_folder, set_folder};
+    use crate::folders::{Folders, parse, to_xml};
     use crate::vcs::testing::{git, repository};
     use crate::vcs::trust::{Verdict, check};
 
     /// `list` as the file would give it after the changes.
     fn after(list: &TrustList, changes: &[Change]) -> TrustList {
-        let mut text = "<y-plore>\n</y-plore>\n".to_string();
-        for entry in &list.0 {
-            text = set_folder(&text, entry).expect("written");
-        }
-        for change in changes {
-            text = match change {
-                Change::Set(entry) => set_folder(&text, entry),
-                Change::Remove(path) => remove_folder(&text, path),
-            }
-            .expect("changed");
-        }
-        Settings::parse(&text).settings.git.folders
+        let mut folders = Folders {
+            trust: list.clone(),
+            ..Folders::default()
+        };
+        folders.change_trust(changes).expect("changed");
+        let loaded = parse(&to_xml(&folders));
+        assert!(loaded.warnings.is_empty(), "{:?}", loaded.warnings);
+        loaded.folders.trust
     }
 
     fn finding(risk: Risk, value: &str) -> Finding {

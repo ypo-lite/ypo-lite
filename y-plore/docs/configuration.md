@@ -1,27 +1,30 @@
 # y-plore — configuration reference
 
-> **This reference covers `<git>` and `<marks>` only, for now.** The other elements of
-> `y-plore.xml` are described by the comments of
-> [`rsc/y-plore.xml`](../rsc/y-plore.xml).
+> **This reference covers `<git>`, `<marks>` and `y-plore-folders.xml` only,
+> for now.** The other elements of `y-plore.xml` are described by the
+> comments of [`rsc/y-plore.xml`](../rsc/y-plore.xml).
 
 How to use git is in the [user manual](user-manual.md).
 
-## Where the file is
+## Two files
 
-The one given with `--config <path>`; else `y-plore.xml` next to the program;
-else `%APPDATA%\Ypo-Lite\y-plore.xml`. It is read again whenever it changes. A
-file that cannot be read as XML changes nothing while y-plore runs; at start,
-the defaults apply, so **nothing is trusted**.
+| File | Holds | Written by |
+| --- | --- | --- |
+| `y-plore.xml` | the settings: how y-plore behaves and looks | you, or y-plore-config. **Never by y-plore** |
+| `y-plore-folders.xml` | what is said about given folders: the [favourites](#favourites), the [looks](#looks) given to folders, [where git may run](#git-trust--where-git-may-run) | y-plore (`Ctrl+D`, *Folder look…*, the git dialog) and y-plore-config, each change at once |
 
-A value that is not understood is reported and ignored: the default stays
-(`program` and `<folder>` have rules of their own, below).
+`y-plore.xml` is the one given with `--config <path>`; else the one next to
+the program; else `%APPDATA%\Ypo-Lite\y-plore.xml`. `y-plore-folders.xml` is
+next to it. Both are read again whenever they change.
+
+A `y-plore.xml` that cannot be read as XML changes nothing while y-plore runs;
+at start, the defaults apply. A value that is not understood is reported and
+ignored: the default stays (`program` has rules of its own, below).
 
 ## `<git>`
 
 ```xml
-<git enabled="yes">
-  <folder path="C:\Dev" trust="yes" subfolders="yes" show="yes"/>
-</git>
+<git enabled="yes"/>
 ```
 
 ### Running
@@ -160,19 +163,88 @@ A colour name that `<colors>` does not have is reported, and the accent is used.
 With high contrast the system's colours are used: the bar and the fill take
 the selection's colour, the name keeps its own.
 
-## `<folder>` — where git may run
+## `y-plore-folders.xml`
 
-**Git runs nowhere unless a `<folder>` says so.** y-plore writes these entries
-when you answer its dialog; you can write them too.
+What is said about given folders. y-plore writes it as you use it, and so does
+y-plore-config; each change is made at once, on the file as it is on disk, so
+neither loses what the other wrote.
 
 ```xml
-<git enabled="yes">
+<?xml version="1.0" encoding="utf-8"?>
+<y-plore-folders>
+  <favourites>
+    <folder path="C:\Dev" name="Dev" key="Alt+1" icon="code" color="blue"/>
+  </favourites>
+  <looks>
+    <folder path="D:\Photos" icon="photo" color="orange"/>
+  </looks>
+  <git-trust>
+    <folder path="C:\Dev" trust="yes" subfolders="yes" show="yes"/>
+  </git-trust>
+</y-plore-folders>
+```
+
+* The programs write the whole file each time, in their own layout:
+  **comments added to it are not kept**. You can edit it by hand.
+* A file with **anything wrong in it** (a mistake reported in the status bar)
+  is **not changed** by either program until it is fixed: rewriting it would
+  drop what could not be read. A file that cannot be read as XML gives no
+  favourite, no look and no trust.
+* `<favourites>`, or `<folder>` entries inside `<git>`, left in `y-plore.xml`
+  are not read there: y-plore says so. They belong here.
+
+### `<favourites>`
+
+The sidebar's favourites, in order. `Ctrl+D` adds or removes the current
+folder.
+
+```xml
+<favourites>
+  <folder path="C:\Dev" name="Dev" icon="code" color="blue"/>
+  <folder path="D:\Photos" icon="photo" color="orange" key="Ctrl+Alt+P"/>
+  <folder path="D:\Music" color="purple"/>
+</favourites>
+```
+
+| Attribute | What it does |
+| --- | --- |
+| `path` | The folder. Required |
+| `name` | The name shown; by default the folder's |
+| `key` | Its shortcut, as `Ctrl+Alt+D`; without one, the first nine get `Alt+1` to `Alt+9` |
+| `icon` | A name of `<icons>` (in `y-plore.xml`) |
+| `color` | A name of `<colors>` (only a glyph takes a colour) |
+
+### `<looks>`
+
+The looks given to folders that are not favourites (*Folder look…*, on a tab
+or a folder of the sidebar). A folder has one look: a favourite's is on its
+own line, and a folder that stops being a favourite keeps its look here.
+
+```xml
+<looks>
+  <folder path="D:\Photos" icon="photo" color="orange"/>
+  <folder path="E:\Music" color="purple"/>
+</looks>
+```
+
+| Attribute | What it does |
+| --- | --- |
+| `path` | The folder. Required |
+| `icon`, `color` | As for a favourite; at least one |
+
+### `<git-trust>` — where git may run
+
+**Git runs nowhere unless a `<folder>` here says so.** y-plore writes these
+entries when you answer its dialog; you can write them too.
+
+```xml
+<git-trust>
   <folder path="C:\Dev" trust="yes" subfolders="yes" show="yes"/>
   <folder path="C:\Dev\downloads" trust="no" subfolders="yes"/>
   <folder path="C:\Dev\tool" trust="yes">
     <allow in=".git/config" key="core.fsmonitor" value="watch.sh"/>
   </folder>
-</git>
+</git-trust>
 ```
 
 | Attribute | Values | What it does |
@@ -194,5 +266,3 @@ when you answer its dialog; you can write them too.
   folder: if it is wrong, a trusted parent applies.
 * A repository reached through a link or junction needs the folder it really is
   in to be trusted too.
-* For y-plore to change the entries itself, keep each `<folder>` alone on its
-  own lines.

@@ -33,6 +33,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
     DispatchMessageW, GA_ROOT, GetAncestor, GetMessageW, MSG, PostMessageW, TranslateMessage,
 };
 use windows::core::Result;
+use y_plore::folders;
 use y_plore::model::Tab;
 use y_plore::model::tabs::TabSet;
 use y_plore::settings::{Loaded, Settings};
@@ -75,12 +76,13 @@ fn start_folder(given: Option<String>) -> String {
 /// or one on the folder given (or the profile). The first window says what
 /// was wrong in the configuration and the state files.
 fn open_windows(stats: Option<Stats>) -> Result<()> {
-    let mut loaded = Settings::load();
-    // The favourites (sidebar, keys), and the file watched from now on.
-    settings_watch::apply_process_wide(&mut loaded);
-    settings_watch::start(y_plore::settings::path());
     let path = store::path();
     let (state, notice) = store::load(&path);
+    let (settings_file, folders_file) = (y_plore::settings::path(), folders::path());
+    let mut loaded = Settings::load_from(&settings_file, &folders_file);
+    // The favourites (sidebar, keys), and the files watched from now on.
+    settings_watch::apply_process_wide(&mut loaded);
+    settings_watch::start(settings_file, folders_file);
     loaded.warnings.extend(notice);
     let given = folder_argument();
     let (session, state) = state::at_start(state, loaded.settings.restore, given.is_some());
@@ -95,6 +97,7 @@ fn open_windows(stats: Option<Stats>) -> Result<()> {
         settings: settings.clone(),
         warnings: warnings.take().unwrap_or_default(),
         malformed: false,
+        kept: Default::default(),
     };
     let mut opened = false;
     // The most recently active last: it comes out on top.

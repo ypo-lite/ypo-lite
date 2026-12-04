@@ -1,5 +1,6 @@
-//! The user's settings, from `y-plore.xml` (and the favourites,
-//! `favourites.rs`): read at start and again when the file changes,
+//! The user's settings, from `y-plore.xml`, with what `y-plore-folders.xml`
+//! says about given folders (favourites, looks, git trust; see
+//! [`crate::folders`]): read at start and again when the file changes,
 //! defaults when the file is absent, and the suite's severity split when it is not right: a
 //! document that cannot be parsed is reported with its line and the defaults
 //! are used, anything recognized-but-wrong (an unknown attribute, a value
@@ -18,9 +19,6 @@
 //!   <quick-jump sources="tabs favourites shelf recent drives history" max="12"
 //!               icons="windows"/>
 //!   <path-bar icons="windows"/>
-//!   <favourites>
-//!     <folder path="C:\Dev" name="Dev" key="Alt+1"/>
-//!   </favourites>
 //!   <icons>…</icons>  <colors>…</colors>     (see `catalog.rs`)
 //!   <list icons="windows" folder-color="yellow" program-icons="yes"
 //!         layout="details" size="16" spacing="compact"/>
@@ -31,19 +29,28 @@
 //! ```
 //!
 //! The file is looked for, in order: `--config <path>`, next to the
-//! executable (a portable copy), then `%APPDATA%\Ypo-Lite\y-plore.xml`.
+//! executable (a portable copy), then `%APPDATA%\Ypo-Lite\y-plore.xml`;
+//! `y-plore-folders.xml` is next to it. **y-plore never writes
+//! `y-plore.xml`**: the settings app does, or a person.
 
 mod catalog;
+pub mod edit;
 pub mod favourites;
 pub mod git;
+pub mod kept;
 mod list;
 pub mod marks;
+mod write;
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use y_core::xml::Document;
+use y_core::xml::kept::{Note, Part, Section, inner_notes, notes_of};
 
-use crate::look::{Catalog, ListIcons, ListStyle};
+pub use kept::Kept;
+pub use write::{save, to_xml};
+
+use crate::look::{Catalog, ListIcons, ListStyle, Looks};
 use crate::model::display::Display;
 use crate::quickjump::{QuickJump, Sources};
 use crate::tree::Reveal;
@@ -53,6 +60,13 @@ pub use git::GitSettings;
 pub use marks::MarkStyles;
 
 pub const FILE_NAME: &str = "y-plore.xml";
+
+/// `<quick-jump max>`: how many rows.
+pub const QUICK_JUMP_MAX: std::ops::RangeInclusive<usize> = 1..=100;
+/// `<git timeout>`, in seconds.
+pub const GIT_TIMEOUT: std::ops::RangeInclusive<u16> = 1..=600;
+/// `<mark opacity>`, in %.
+pub const MARK_OPACITY: std::ops::RangeInclusive<u8> = 5..=60;
 
 /// Where Ctrl+T (and the `+` button) opens a new tab.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -164,8 +178,11 @@ pub struct Settings {
     pub path_bar_icons: ListIcons,
     /// `<quick-jump>`: which sources `Ctrl+P` searches, and how many rows.
     pub quick_jump: QuickJump,
-    /// `<favourites>`, in their order.
+    /// `<favourites>` of `y-plore-folders.xml`, in their order.
     pub favourites: Vec<Favourite>,
+    /// `<looks>` of `y-plore-folders.xml`: the looks of the folders that are
+    /// not favourites.
+    pub looks: Looks,
     /// `<icons>` and `<colors>`: what a folder's look is made of.
     pub catalog: Catalog,
     /// `<list>` and `<file-types>`: how the file list draws its icons.
@@ -202,6 +219,7 @@ impl Default for Settings {
             path_bar_icons: ListIcons::Windows,
             quick_jump: QuickJump::default(),
             favourites: Vec::new(),
+            looks: Looks::default(),
             catalog: Catalog::default(),
             list: ListStyle::default(),
             new_tab_display: Display::default(),
@@ -219,21 +237,52 @@ pub struct Loaded {
     /// The file could not be parsed: `settings` are the defaults, which a
     /// running process does not take (it keeps what it has).
     pub malformed: bool,
+    /// What a save gives back besides the values (see [`kept`]); only the
+    /// settings app uses it.
+    pub kept: Kept,
 }
 
 impl Settings {
-    /// Reads the settings from where [`path`] finds the file. No file is no
-    /// warning: the defaults are the configuration.
+    /// Reads the settings from where [`path`] finds the file, and the
+    /// folders' file next to it. No file is no warning: the defaults are the
+    /// configuration, and no folder has anything said about it.
     pub fn load() -> Loaded {
-        let path = path();
-        match std::fs::read_to_string(&path) {
-            Ok(text) => Self::parse(&text),
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Loaded::default(),
-            Err(error) => Loaded {
-                warnings: vec![format!("Cannot read {}: {error}", path.display())],
-                ..Default::default()
-            },
+        Self::load_from(&path(), &crate::folders::path())
+    }
+
+    /// [`load`](Self::load) from these two files.
+    pub fn load_from(settings_file: &Path, folders_file: &Path) -> Loaded {
+        let mut problems = Vec::new();
+        let mut read = |file: &Path| match std::fs::read_to_string(file) {
+            Ok(text) => Some(text),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
+            Err(error) => {
+                problems.push(format!("Cannot read {}: {error}", file.display()));
+                None
+            }
+        };
+        let (settings, folders) = (read(settings_file), read(folders_file));
+        let mut loaded = Self::parse_both(settings.as_deref(), folders.as_deref());
+        problems.append(&mut loaded.warnings);
+        loaded.warnings = problems;
+        loaded
+    }
+
+    /// The settings from the text of `y-plore.xml` and of
+    /// `y-plore-folders.xml` (`None`: no such file). `malformed` is about the
+    /// settings' file: a folders' file that cannot be parsed gives no
+    /// favourite, no look and no trust, and says so.
+    pub fn parse_both(settings: Option<&str>, folders: Option<&str>) -> Loaded {
+        let mut loaded = settings.map(Self::parse).unwrap_or_default();
+        if let Some(text) = folders {
+            let read = crate::folders::parse(text);
+            loaded.warnings.extend(read.warnings);
+            loaded.settings.favourites = read.folders.favourites;
+            loaded.settings.looks = read.folders.looks;
+            loaded.settings.git.folders = read.folders.trust;
         }
+        catalog::check_favourites(&mut loaded);
+        loaded
     }
 
     /// Settings from the text of a configuration file.
@@ -250,6 +299,7 @@ impl Settings {
                 return loaded;
             }
         };
+        keep(&document, &mut loaded.kept);
         let root = document.root();
         if let Some(operations) = root.child("operations") {
             for (name, value) in operations.attributes() {
@@ -398,7 +448,7 @@ impl Settings {
                         )),
                     },
                     "max" => match value.trim().parse::<usize>() {
-                        Ok(max) if (1..=100).contains(&max) => loaded.settings.quick_jump.max = max,
+                        Ok(max) if QUICK_JUMP_MAX.contains(&max) => loaded.settings.quick_jump.max = max,
                         _ => loaded.warnings.push(format!(
                             "{FILE_NAME}: max is a number of rows from 1 to 100, not \"{value}\" (line {})",
                             jump.line()
@@ -419,7 +469,11 @@ impl Settings {
             }
         }
         if let Some(favourites) = root.child("favourites") {
-            favourites::read(favourites, &mut loaded);
+            loaded.warnings.push(format!(
+                "{FILE_NAME}: <favourites> is no longer read here: the favourites are in {} (line {})",
+                crate::folders::FILE_NAME,
+                favourites.line()
+            ));
         }
         if let Some(sidebar) = root.child("sidebar") {
             for (name, value) in sidebar.attributes() {
@@ -517,11 +571,48 @@ impl Settings {
         if let Some(element) = root.child("marks") {
             marks::read(element, &mut loaded);
         }
-        catalog::check_favourites(&mut loaded);
+        catalog::check_start_page(&mut loaded);
         list::check_names(&mut loaded, folder_color, types);
         marks::check_names(&mut loaded);
         loaded
     }
+}
+
+/// Collects what a save gives back besides the values: the comments around
+/// and between the sections, the attributes no one reads, the comments inside
+/// a section without entries, and the elements no one can use (unknown, a
+/// second copy, `<favourites>` that moved), which become comments. Run before
+/// the sections are read; the lists' readers add their entries' parts.
+fn keep(document: &Document, kept: &mut Kept) {
+    kept.prolog = notes_of(document.prolog_comments());
+    kept.epilog = notes_of(document.epilog_comments());
+    let mut pending: Vec<Note> = Vec::new();
+    for node in document.root().children_with_comments() {
+        let element = match node {
+            y_core::xml::Node::Comment(comment) => {
+                pending.push(Note::of(comment));
+                continue;
+            }
+            y_core::xml::Node::Element(element) => element,
+        };
+        let name = element.name();
+        if !kept::SECTIONS.contains(&name) || kept.section(name).is_some() {
+            pending.push(Note::of_element(element));
+            continue;
+        }
+        let part = Part::of(
+            element,
+            std::mem::take(&mut pending),
+            write::attributes(name),
+        );
+        let tail = if kept::LISTS.contains(&name) {
+            Vec::new()
+        } else {
+            inner_notes(element)
+        };
+        *kept.section_mut(name) = Section { part, tail };
+    }
+    kept.root_tail = pending;
 }
 
 /// Reads the setting `name`, a style of icons, into `slot`: a wrong word
@@ -576,19 +667,36 @@ mod tests {
     }
 
     #[test]
-    fn the_app_can_edit_the_favourites_of_the_shipped_file() {
-        let added = favourites::add(SHIPPED, r"C:\Dev", "Dev").expect("added");
-        let look = crate::look::Look::parse(Some("code"), Some("blue"));
-        let dressed = favourites::set_look(&added, r"C:\Dev", &look).expect("dressed");
-        let loaded = Settings::parse(&dressed);
-        assert!(loaded.warnings.is_empty(), "{:?}", loaded.warnings);
-        assert_eq!(loaded.settings.favourites.len(), 1);
-        assert_eq!(loaded.settings.favourites[0].look, look);
-        let removed = favourites::remove(&dressed, r"C:\Dev").expect("removed");
-        assert_eq!(
-            removed.lines().collect::<Vec<_>>(),
-            SHIPPED.lines().collect::<Vec<_>>()
+    fn favourites_left_in_the_settings_are_said_to_have_moved() {
+        let loaded = Settings::parse(
+            r#"<y-plore><favourites><folder path="C:\Dev"/></favourites></y-plore>"#,
         );
+        assert!(loaded.settings.favourites.is_empty());
+        assert_eq!(loaded.warnings.len(), 1, "{:?}", loaded.warnings);
+        assert!(loaded.warnings[0].contains("y-plore-folders.xml"));
+    }
+
+    #[test]
+    fn both_files_make_the_settings() {
+        let loaded = Settings::parse_both(
+            Some(r#"<y-plore><git enabled="yes"/></y-plore>"#),
+            Some(
+                r#"<y-plore-folders>
+  <favourites><folder path="C:\Dev" icon="code"/></favourites>
+  <looks><folder path="D:\Photos" color="orange"/></looks>
+  <git-trust><folder path="C:\Dev" trust="yes"/></git-trust>
+</y-plore-folders>"#,
+            ),
+        );
+        assert!(loaded.warnings.is_empty(), "{:?}", loaded.warnings);
+        let settings = loaded.settings;
+        assert!(settings.git.enabled && settings.git.folders.is_trusted(r"C:\Dev"));
+        assert_eq!(settings.favourites[0].path, r"C:\Dev");
+        assert!(settings.looks.get(r"D:\Photos").is_some());
+        let broken = Settings::parse_both(None, Some("<y-plore-folders><looks>"));
+        assert!(!broken.malformed, "the settings are not the broken file");
+        assert_eq!(broken.warnings.len(), 1, "{:?}", broken.warnings);
+        assert!(broken.settings.git.folders.0.is_empty());
     }
 
     #[test]

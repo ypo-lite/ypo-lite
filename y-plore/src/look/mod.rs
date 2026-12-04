@@ -5,8 +5,9 @@
 //! colours. The look is **per folder**: wherever the folder shows (a tab,
 //! the shelf, a favourite, a quick-jump row) it has that look.
 //!
-//! A favourite's look is written in `y-plore.xml`, `<folder path="…"
-//! icon="star" color="red"/>`; any other folder's is kept in the state file.
+//! Every look is kept in `y-plore-folders.xml` (see [`crate::folders`]): a
+//! favourite's on its line, `<folder path="…" icon="star" color="red"/>`,
+//! any other folder's in `<looks>`.
 //! Both write a look as the same two names, [`Look::icon_text`] and
 //! [`Look::color_text`], and read it back with [`Look::parse`].
 //!
@@ -86,9 +87,9 @@ pub fn looks_in<'a>(
     found
 }
 
-/// The folders that have a look of their own and are not favourites (a
-/// favourite's is in `y-plore.xml`), in the order they were given: kept in
-/// the state file. A default look is never kept.
+/// The folders that have a look of their own and are not favourites, in the
+/// order they were given: `<looks>` of `y-plore-folders.xml`. A default look
+/// is never kept.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Looks {
     pub list: Vec<(String, Look)>,
@@ -135,30 +136,6 @@ impl Looks {
                 true
             }
         }
-    }
-
-    /// One state-file line's value for each look: `icon`, `color` and the
-    /// folder, tab-separated, `-` for what is not there.
-    pub fn lines(&self) -> impl Iterator<Item = String> + '_ {
-        self.list.iter().map(|(folder, look)| {
-            format!(
-                "{}\t{}\t{folder}",
-                look.icon_text().unwrap_or("-"),
-                look.color_text().unwrap_or("-")
-            )
-        })
-    }
-
-    /// Reads what [`Looks::lines`] wrote (one value); a line that is not one
-    /// is skipped.
-    pub fn read_line(&mut self, value: &str) {
-        let mut parts = value.splitn(3, '\t');
-        let (Some(icon), Some(color), Some(folder)) = (parts.next(), parts.next(), parts.next())
-        else {
-            return;
-        };
-        let none = |text| if text == "-" { None } else { Some(text) };
-        self.set(folder, Look::parse(none(icon), none(color)));
     }
 }
 
@@ -232,22 +209,5 @@ mod tests {
         }
         assert_eq!(looks.list.len(), Looks::KEEP);
         assert!(looks.get(r"C:\0").is_none() && looks.get(r"C:\502").is_some());
-    }
-
-    #[test]
-    fn looks_survive_the_trip_through_state_lines() {
-        let mut looks = Looks::default();
-        looks.set(r"C:\My Docs", look(Some("book"), Some("teal")));
-        looks.set(r"D:\", look(None, Some("pink")));
-        looks.set(r"E:\x", look(Some("my own icon"), None));
-        let mut back = Looks::default();
-        for line in looks.lines() {
-            back.read_line(&line);
-        }
-        assert_eq!(back, looks);
-        for bad in ["", "star", "star\tred", "-\t-\tC:\\x", "\t\t"] {
-            back.read_line(bad);
-        }
-        assert_eq!(back, looks, "lines that are not looks are skipped");
     }
 }

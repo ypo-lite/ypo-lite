@@ -308,6 +308,7 @@ impl App {
             settings: self.settings.clone(),
             warnings: Vec::new(),
             malformed: false,
+            kept: Default::default(),
         };
         // It opens with this window's sidebar.
         let pane = self.sidebar.as_ref().map_or(self.pane, Sidebar::pane);
@@ -494,6 +495,7 @@ impl App {
             settings: self.settings.clone(),
             warnings: Vec::new(),
             malformed: false,
+            kept: Default::default(),
         };
         if let Err(error) =
             toplevel::open_restored(tabs, window.place, self.stats, loaded, window.pane)

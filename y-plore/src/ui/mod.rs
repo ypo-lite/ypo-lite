@@ -21,6 +21,7 @@ pub mod ownlist;
 pub mod paint;
 pub mod popup;
 pub mod rename;
+pub mod settings_app;
 pub mod settings_watch;
 pub mod sidebar;
 pub mod startpage;

@@ -11,7 +11,7 @@
 
 use std::sync::Arc;
 
-use y_core::xml::Element;
+use y_core::xml::{Element, kept};
 
 use super::{FILE_NAME, Loaded};
 
@@ -156,7 +156,7 @@ pub(super) fn read(marks: Element<'_>, loaded: &mut Loaded) {
             marks.line(),
         );
     }
-    for element in marks.children() {
+    let (items, tail) = kept::walk(marks, |element| {
         let line = element.line();
         if element.name() != "mark" {
             warn(
@@ -164,7 +164,7 @@ pub(super) fn read(marks: Element<'_>, loaded: &mut Loaded) {
                 format!("<{}> is not expected in <marks>, <mark> is", element.name()),
                 line,
             );
-            continue;
+            return None;
         }
         let cut = match element.attr("kind").map(str::trim) {
             Some("cut") => true,
@@ -178,7 +178,7 @@ pub(super) fn read(marks: Element<'_>, loaded: &mut Loaded) {
                     ),
                     line,
                 );
-                continue;
+                return None;
             }
         };
         // The style first, wherever it is written; the attributes change it.
@@ -225,7 +225,7 @@ pub(super) fn read(marks: Element<'_>, loaded: &mut Loaded) {
                 "background" => mark.background = color(value),
                 "text-color" => mark.text = color(value),
                 "opacity" => match value.parse::<u8>() {
-                    Ok(opacity @ 5..=60) => mark.opacity = opacity,
+                    Ok(opacity) if super::MARK_OPACITY.contains(&opacity) => mark.opacity = opacity,
                     _ => warn(loaded, format!("opacity is 5 to 60, not \"{value}\""), line),
                 },
                 "icon" => match value {
@@ -250,8 +250,23 @@ pub(super) fn read(marks: Element<'_>, loaded: &mut Loaded) {
         } else {
             loaded.settings.marks.copied = mark;
         }
-    }
+        Some((cut, MARK_ATTRS))
+    });
+    loaded.kept.marks = items;
+    loaded.kept.section_mut("marks").tail = tail;
 }
+
+/// What `<mark>` reads: the rest is kept as it is written.
+pub(super) const MARK_ATTRS: &[&str] = &[
+    "kind",
+    "style",
+    "bar",
+    "color",
+    "background",
+    "opacity",
+    "text-color",
+    "icon",
+];
 
 /// The colour names `<marks>` uses that `<colors>` does not have: they are
 /// drawn in the accent colour. Once the catalog is read.

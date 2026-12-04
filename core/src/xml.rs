@@ -42,8 +42,11 @@
 //! editor that must write a file back reads them with
 //! [`Element::children_with_comments`] and [`Document::prolog_comments`], and
 //! writes them again with [`Writer`].
+//! [`kept`] ties them to the entries they go with, for such an editor.
 
 use std::fmt;
+
+pub mod kept;
 
 /// How deep elements may nest before the file is rejected.
 ///
@@ -591,12 +594,28 @@ fn ends_in_empty_line(gap: &str) -> bool {
 }
 
 /// A comment's text as the editor wants it: trimmed, line breaks as `\n`, and
-/// the indentation shared by the lines after the first removed.
+/// the indentation shared by the lines after the first removed. When `<!--`
+/// is alone on its line, the first line of text is indented as the others
+/// are, and counts with them: a later line indented deeper keeps its step.
 fn tidy_comment(raw: &str) -> String {
     let raw = raw.replace("\r\n", "\n");
-    let mut lines = raw.trim().split('\n');
-    let first = lines.next().unwrap_or("");
-    let rest: Vec<&str> = lines.collect();
+    let opens_alone = raw
+        .split('\n')
+        .next()
+        .is_some_and(|line| line.trim().is_empty())
+        && !raw.trim().is_empty();
+    let (first, rest): (&str, Vec<&str>) = if opens_alone {
+        let mut lines = raw
+            .trim_end()
+            .split('\n')
+            .skip_while(|line| line.trim().is_empty());
+        let first = lines.next().unwrap_or("");
+        (first, std::iter::once(first).chain(lines).collect())
+    } else {
+        let mut lines = raw.trim().split('\n');
+        let first = lines.next().unwrap_or("");
+        (first, lines.collect())
+    };
 
     // The longest run of blanks every non-empty later line starts with.
     let mut indent: Option<&str> = None;
@@ -616,9 +635,15 @@ fn tidy_comment(raw: &str) -> String {
     }
     let indent = indent.unwrap_or("");
 
-    let mut tidy = first.trim_end().to_owned();
-    for line in rest {
-        tidy.push('\n');
+    // Opened alone, `first` is `rest[0]`, dedented with the others.
+    let mut tidy = String::new();
+    if !opens_alone {
+        tidy.push_str(first.trim_end());
+    }
+    for (at, line) in rest.iter().enumerate() {
+        if at > 0 || !opens_alone {
+            tidy.push('\n');
+        }
         tidy.push_str(
             line.strip_prefix(indent)
                 .unwrap_or(line.trim_start())
@@ -1012,6 +1037,23 @@ mod tests {
             panic!("expected a comment");
         };
         assert_eq!(comment.text(), "line one\n  indented\n\nline three");
+    }
+
+    #[test]
+    fn a_comment_opened_alone_keeps_the_step_of_its_later_lines() {
+        let document =
+            Document::parse("<a>\n  <!--\n    title\n      deeper\n      deeper too\n  -->\n</a>")
+                .expect("valid");
+        let Some(Node::Comment(comment)) = document.root().children_with_comments().next() else {
+            panic!("expected a comment");
+        };
+        assert_eq!(comment.text(), "title\n  deeper\n  deeper too");
+        // On one line with its delimiters, the first line does not count.
+        let document = Document::parse("<a><!-- title\n      next --></a>").expect("valid");
+        let Some(Node::Comment(comment)) = document.root().children_with_comments().next() else {
+            panic!("expected a comment");
+        };
+        assert_eq!(comment.text(), "title\nnext");
     }
 
     #[test]

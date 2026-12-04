@@ -12,13 +12,13 @@ use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
 use windows::Win32::Graphics::Gdi::InvalidateRect;
 use windows::Win32::UI::WindowsAndMessaging::{IsIconic, KillTimer, PostMessageW, SetTimer};
 use y_core::window::{self, client_size, post_box, take_box};
+use y_plore::folders;
 use y_plore::model::tabs::ViewMemory;
 use y_plore::msgs::{
     WM_FAVOURITE_DONE, WM_GIT_ANSWER, WM_GIT_CHANGED, WM_GIT_LOCATED, WM_GIT_LOOKED,
     WM_GIT_PROPOSAL, WM_GIT_READING,
 };
-use y_plore::settings;
-use y_plore::settings::git::{Change, edit_file};
+use y_plore::settings::git::Change;
 use y_plore::state::Pane;
 use y_plore::treewatch::TreeWatcher;
 use y_plore::vcs::ask::{self, Proposal};
@@ -617,15 +617,15 @@ impl App {
         );
         // Trusting shows it, whatever the default.
         toplevel::set_git_choice(&chosen.proposal.root, Some(true));
-        self.git_write(hwnd, changes, "git: trust saved in y-plore.xml");
+        self.git_write(hwnd, changes, "git: trust saved in y-plore-folders.xml");
     }
 
-    /// Writes `changes` in `y-plore.xml` on a worker; the settings' watcher
+    /// Writes `changes` in `y-plore-folders.xml` on a worker; the settings' watcher
     /// then brings the file back to every window.
     fn git_write(&mut self, hwnd: HWND, changes: Vec<Change>, done: &'static str) {
         let window = hwnd.0 as isize;
         std::thread::spawn(move || {
-            let said = match edit_file(&settings::path(), &changes) {
+            let said = match folders::update(&folders::path(), |f| f.change_trust(&changes)) {
                 Ok(()) => done.to_string(),
                 Err(error) => error,
             };
@@ -671,7 +671,11 @@ impl App {
         let change = ask::show_change(&self.settings.git.folders, &root, show);
         // What is asked for by default is also what is wanted now.
         toplevel::set_git_choice(&root, Some(show));
-        self.git_write(hwnd, vec![change], "git: default saved in y-plore.xml");
+        self.git_write(
+            hwnd,
+            vec![change],
+            "git: default saved in y-plore-folders.xml",
+        );
     }
 
     pub(super) fn git_untrust(&mut self, hwnd: HWND) {
@@ -681,7 +685,11 @@ impl App {
         match ask::untrust_change(&self.settings.git.folders, &root) {
             Some(change) => {
                 toplevel::set_git_choice(&root, None);
-                self.git_write(hwnd, vec![change], "git: trust removed in y-plore.xml");
+                self.git_write(
+                    hwnd,
+                    vec![change],
+                    "git: trust removed in y-plore-folders.xml",
+                );
             }
             None => self.git_say(hwnd, "git: there is no trust to remove"),
         }

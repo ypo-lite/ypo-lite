@@ -11,6 +11,7 @@ use windows::core::PCWSTR;
 use y_core::menu::PopupMenu;
 use y_core::monitor::cursor_position;
 use y_core::window::{self, post_box};
+use y_plore::folders;
 use y_plore::look::Look;
 use y_plore::model::tabs::TabSet;
 use y_plore::msgs::{WM_FAVOURITE_DONE, WM_SIDEBAR_COMMAND};
@@ -358,19 +359,22 @@ impl App {
         );
     }
 
-    /// A choice in the picker: a favourite's look goes in `y-plore.xml` (a
-    /// worker edits the file, the watcher brings it back; the windows show
-    /// it at once meanwhile), any other folder's in the session.
+    /// A choice in the picker: the look goes in `y-plore-folders.xml`, on the
+    /// favourite's line or in `<looks>` (a worker changes the file, the
+    /// watcher brings it back; the windows show it at once meanwhile).
     pub(super) fn on_look_chosen(&mut self, hwnd: HWND, folder: &str, look: Look) {
-        if !self.is_favourite(folder) {
-            toplevel::set_look(folder, look);
-            return;
+        if self.is_favourite(folder) {
+            toplevel::set_favourite_look(folder, look.clone());
+        } else {
+            toplevel::set_look(folder, look.clone());
         }
-        toplevel::set_favourite_look(folder, look.clone());
         let (folder, window) = (folder.to_string(), hwnd.0 as isize);
         std::thread::spawn(move || {
-            let file = y_plore::settings::path();
-            if let Err(error) = favourites::edit_look(&file, &folder, &look) {
+            let changed = folders::update(&folders::path(), |f| {
+                f.set_look(&folder, look.clone());
+                Ok(())
+            });
+            if let Err(error) = changed {
                 let _ = post_box(HWND(window as _), WM_FAVOURITE_DONE, WPARAM(0), error);
             }
         });
@@ -399,15 +403,20 @@ impl App {
     }
 
     /// Ctrl+D, the menus: `folder` added to the favourites, or removed. The
-    /// file is changed on a worker (`WM_FAVOURITE_DONE` says how it went);
+    /// folders' file is changed on a worker (`WM_FAVOURITE_DONE` says how it went);
     /// the watcher then reads it again, for every window.
     pub(super) fn toggle_favourite(&mut self, hwnd: HWND, folder: &str) {
         let add = !self.is_favourite(folder);
         let folder = folder.to_string();
         let window = hwnd.0 as isize;
         std::thread::spawn(move || {
-            let file = y_plore::settings::path();
-            let said = match favourites::edit_file(&file, &folder, add) {
+            let said = match folders::update(&folders::path(), |f| {
+                if add {
+                    f.add_favourite(&folder)
+                } else {
+                    f.remove_favourite(&folder)
+                }
+            }) {
                 Ok(()) if add => format!("{folder} added to the favourites"),
                 Ok(()) => format!("{folder} removed from the favourites"),
                 Err(error) => error,

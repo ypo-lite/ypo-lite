@@ -1,0 +1,342 @@
+//! Changing `y-plore.xml`'s lists the way the settings app does: add, remove,
+//! move, duplicate (Phase 1.6 of `y-plore-config/docs/design/plan.md`). The
+//! typed lists and their [`Part`]s (comments, unknown attributes) change
+//! together, so a comment stays with its entry through every move; the
+//! comments of a removed entry go with it.
+//!
+//! Nothing here knows about a window: a function takes an index and answers
+//! with what happened (the new index, or `false`/`None` when there was nothing
+//! to do), which is what a settings app needs to select the right row and say
+//! what it did. An Undo clones the [`Draft`] first.
+//!
+//! Renaming an icon or a colour changes its entry only: the places that use
+//! the old name, in either file, are **reported** ([`Draft::uses_of_icon`],
+//! [`Draft::uses_of_color`]), for the app to show or change.
+//!
+//! The ranges and words a screen offers are the reader's: [`QUICK_JUMP_MAX`],
+//! [`GIT_TIMEOUT`], [`MARK_OPACITY`], `BadgeLook::SIZES`, `Layout::sizes`,
+//! [`SHAPE_WORDS`], [`STATE_WORDS`], `marks::STYLES`.
+
+use std::path::Path;
+
+use super::kept::{Kept, Part};
+use super::{Loaded, Settings};
+use crate::folders::Folders;
+use crate::look::{ColorDef, FileType, IconDef};
+use crate::vcs::status::State;
+use crate::vcs::style::{StateStyle, Symbol};
+
+pub use super::write::{SHAPE_WORDS, STATE_WORDS};
+pub use super::{GIT_TIMEOUT, MARK_OPACITY, QUICK_JUMP_MAX};
+
+/// What the settings app edits: the values and what goes with them.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Draft {
+    pub settings: Settings,
+    pub kept: Kept,
+}
+
+impl From<Loaded> for Draft {
+    fn from(loaded: Loaded) -> Self {
+        Draft {
+            settings: loaded.settings,
+            kept: loaded.kept,
+        }
+    }
+}
+
+/// The lists an editor changes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum List {
+    /// `<file-types>`.
+    FileTypes,
+    /// `<icons>`.
+    Icons,
+    /// `<colors>`.
+    Colors,
+}
+
+/// Parts are parallel to the values; a list changed without them is short
+/// of some: they read as empty.
+fn aligned<T>(values: &[T], parts: &mut Vec<Part>) {
+    parts.resize(values.len(), Part::default());
+}
+
+fn insert<T>(values: &mut Vec<T>, parts: &mut Vec<Part>, index: usize, value: T) -> usize {
+    aligned(values, parts);
+    let index = index.min(values.len());
+    values.insert(index, value);
+    parts.insert(index, Part::default());
+    index
+}
+
+fn remove<T>(values: &mut Vec<T>, parts: &mut Vec<Part>, index: usize) -> bool {
+    aligned(values, parts);
+    if index >= values.len() {
+        return false;
+    }
+    values.remove(index);
+    parts.remove(index);
+    true
+}
+
+/// Swaps `index` with the one before it (`down` false) or after it.
+fn step<T>(values: &mut [T], parts: &mut Vec<Part>, index: usize, down: bool) -> Option<usize> {
+    aligned(values, parts);
+    let other = if down {
+        index.checked_add(1)?
+    } else {
+        index.checked_sub(1)?
+    };
+    if index >= values.len() || other >= values.len() {
+        return None;
+    }
+    values.swap(index, other);
+    parts.swap(index, other);
+    Some(other)
+}
+
+/// A copy of `index` right after it, without its comments (they are about
+/// the first), with what [`Part::extra`] it had.
+fn duplicate<T: Clone>(
+    values: &mut Vec<T>,
+    parts: &mut Vec<Part>,
+    index: usize,
+    rename: impl FnOnce(&mut T),
+) -> Option<usize> {
+    aligned(values, parts);
+    let mut copy = values.get(index)?.clone();
+    rename(&mut copy);
+    let extra = parts[index].extra.clone();
+    let at = insert(values, parts, index + 1, copy);
+    parts[at].extra = extra;
+    Some(at)
+}
+
+/// `name` made free among `taken` (case does not count): `name 2`, `name 3`…
+fn free_name<'a>(name: &str, taken: impl Iterator<Item = &'a str> + Clone) -> String {
+    let free = |candidate: &str| !taken.clone().any(|t| t.eq_ignore_ascii_case(candidate));
+    (2..)
+        .map(|n| format!("{name} {n}"))
+        .find(|candidate| free(candidate))
+        .unwrap_or_default()
+}
+
+impl Draft {
+    /// The text of the file.
+    pub fn to_xml(&self) -> String {
+        super::to_xml(&self.settings, &self.kept)
+    }
+
+    /// Saves it (see [`super::save`]).
+    pub fn save(&self, path: &Path) -> std::io::Result<()> {
+        super::save(path, &self.settings, &self.kept)
+    }
+
+    pub fn len_of(&self, list: List) -> usize {
+        match list {
+            List::FileTypes => self.settings.list.types.len(),
+            List::Icons => self.settings.catalog.icons.len(),
+            List::Colors => self.settings.catalog.colors.len(),
+        }
+    }
+
+    pub fn insert_file_type(&mut self, index: usize, rule: FileType) -> usize {
+        insert(
+            &mut self.settings.list.types,
+            &mut self.kept.file_types,
+            index,
+            rule,
+        )
+    }
+
+    pub fn insert_icon(&mut self, index: usize, icon: IconDef) -> usize {
+        insert(
+            &mut self.settings.catalog.icons,
+            &mut self.kept.icons,
+            index,
+            icon,
+        )
+    }
+
+    pub fn insert_color(&mut self, index: usize, color: ColorDef) -> usize {
+        insert(
+            &mut self.settings.catalog.colors,
+            &mut self.kept.colors,
+            index,
+            color,
+        )
+    }
+
+    pub fn remove_entry(&mut self, list: List, index: usize) -> bool {
+        let (s, k) = (&mut self.settings, &mut self.kept);
+        match list {
+            List::FileTypes => remove(&mut s.list.types, &mut k.file_types, index),
+            List::Icons => remove(&mut s.catalog.icons, &mut k.icons, index),
+            List::Colors => remove(&mut s.catalog.colors, &mut k.colors, index),
+        }
+    }
+
+    /// Moves the entry one place up (`down` false) or down: its new index.
+    pub fn move_entry(&mut self, list: List, index: usize, down: bool) -> Option<usize> {
+        let (s, k) = (&mut self.settings, &mut self.kept);
+        match list {
+            List::FileTypes => step(&mut s.list.types, &mut k.file_types, index, down),
+            List::Icons => step(&mut s.catalog.icons, &mut k.icons, index, down),
+            List::Colors => step(&mut s.catalog.colors, &mut k.colors, index, down),
+        }
+    }
+
+    /// A copy right after the entry: its index. An icon's or a colour's copy
+    /// gets a free name (`star 2`); a file type's has no extension yet (two
+    /// rules for one extension: the first counts), so it starts empty.
+    pub fn duplicate_entry(&mut self, list: List, index: usize) -> Option<usize> {
+        let (s, k) = (&mut self.settings, &mut self.kept);
+        match list {
+            List::FileTypes => duplicate(&mut s.list.types, &mut k.file_types, index, |rule| {
+                rule.extensions.clear()
+            }),
+            List::Icons => {
+                let names: Vec<String> =
+                    s.catalog.icons.iter().map(|i| i.name.to_string()).collect();
+                duplicate(&mut s.catalog.icons, &mut k.icons, index, |icon| {
+                    icon.name = free_name(&icon.name, names.iter().map(String::as_str)).into();
+                })
+            }
+            List::Colors => {
+                let names: Vec<String> = s
+                    .catalog
+                    .colors
+                    .iter()
+                    .map(|c| c.name.to_string())
+                    .collect();
+                duplicate(&mut s.catalog.colors, &mut k.colors, index, |color| {
+                    color.name = free_name(&color.name, names.iter().map(String::as_str)).into();
+                })
+            }
+        }
+    }
+
+    /// Gives `state` its own look (`<state>`); the default one takes the
+    /// `<state>` away, with its comments.
+    pub fn set_state(&mut self, state: State, style: StateStyle) {
+        if style == StateStyle::default() {
+            self.kept.states.retain(|(s, _)| *s != state);
+        }
+        *self.settings.git.style.of_mut(state) = style;
+    }
+
+    /// Renames the icon at `index`. The places that use the old name are not
+    /// changed: see [`Draft::uses_of_icon`], asked before.
+    pub fn rename_icon(&mut self, index: usize, name: &str) -> bool {
+        match self.settings.catalog.icons.get_mut(index) {
+            Some(icon) if &*icon.name != name => {
+                icon.name = name.into();
+                true
+            }
+            _ => false,
+        }
+    }
+
+    /// Renames the colour at `index`; see [`Draft::rename_icon`].
+    pub fn rename_color(&mut self, index: usize, name: &str) -> bool {
+        match self.settings.catalog.colors.get_mut(index) {
+            Some(color) if &*color.name != name => {
+                color.name = name.into();
+                true
+            }
+            _ => false,
+        }
+    }
+
+    /// Where the icon `name` is used, in this file and in `folders` (the
+    /// other file), each as a short text: `the start page`, `the file type
+    /// "rs toml"`, `the git state "modified"`, `the favourite "Dev"`, `the
+    /// look of C:\Photos`.
+    pub fn uses_of_icon(&self, name: &str, folders: &Folders) -> Vec<String> {
+        let same = |text: Option<&str>| text.is_some_and(|t| t.eq_ignore_ascii_case(name));
+        let s = &self.settings;
+        let mut uses = Vec::new();
+        if same(s.start_page.look.icon_text()) {
+            uses.push("the start page".to_string());
+        }
+        for rule in &s.list.types {
+            if same(rule.look.icon_text()) {
+                uses.push(format!("the file type \"{}\"", rule.extensions.join(" ")));
+            }
+        }
+        for state in State::ALL {
+            if let Some(Symbol::Icon(icon)) = &s.git.style.of(state).symbol
+                && same(Some(icon))
+            {
+                uses.push(format!(
+                    "the git state \"{}\"",
+                    super::write::state_word(state)
+                ));
+            }
+        }
+        uses.extend(folder_uses(folders, |look| same(look.icon_text())));
+        uses
+    }
+
+    /// Where the colour `name` is used; see [`Draft::uses_of_icon`].
+    pub fn uses_of_color(&self, name: &str, folders: &Folders) -> Vec<String> {
+        use super::marks::MarkColor;
+        let same = |text: Option<&str>| text.is_some_and(|t| t.eq_ignore_ascii_case(name));
+        let s = &self.settings;
+        let mut uses = Vec::new();
+        if same(s.start_page.look.color_text()) {
+            uses.push("the start page".to_string());
+        }
+        if same(s.list.folder.color_text()) {
+            uses.push("the folders' colour of the list".to_string());
+        }
+        for rule in &s.list.types {
+            if same(rule.look.color_text()) {
+                uses.push(format!("the file type \"{}\"", rule.extensions.join(" ")));
+            }
+        }
+        for (kind, mark) in [("cut", &s.marks.cut), ("copy", &s.marks.copied)] {
+            let named = [
+                Some(&mark.color),
+                mark.background.as_ref(),
+                mark.text.as_ref(),
+            ]
+            .into_iter()
+            .flatten()
+            .any(|color| matches!(color, MarkColor::Named(n) if same(Some(n))));
+            if named {
+                uses.push(format!("the {kind} mark"));
+            }
+        }
+        for state in State::ALL {
+            if same(s.git.style.of(state).color.as_deref()) {
+                uses.push(format!(
+                    "the git state \"{}\"",
+                    super::write::state_word(state)
+                ));
+            }
+        }
+        uses.extend(folder_uses(folders, |look| same(look.color_text())));
+        uses
+    }
+}
+
+/// The favourites and the folder looks of `folders` whose look `uses`.
+fn folder_uses(folders: &Folders, uses: impl Fn(&crate::look::Look) -> bool) -> Vec<String> {
+    let favourites = folders
+        .favourites
+        .iter()
+        .filter(|f| uses(&f.look))
+        .map(|f| format!("the favourite \"{}\"", f.name));
+    let looks = folders
+        .looks
+        .list
+        .iter()
+        .filter(|(_, look)| uses(look))
+        .map(|(folder, _)| format!("the look of {folder}"));
+    favourites.chain(looks).collect()
+}
+
+#[cfg(test)]
+mod tests;

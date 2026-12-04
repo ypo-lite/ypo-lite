@@ -19,6 +19,7 @@ use crate::ui::contextmenu::{self as menu, items as menu_items};
 use crate::ui::filecache;
 use crate::ui::gitstyle;
 use crate::ui::navbar::NavBar;
+use crate::ui::settings_app;
 use crate::ui::sidebar;
 use crate::ui::startpage::TileMenu;
 use crate::ui::toplevel;
@@ -295,26 +296,14 @@ impl App {
         true
     }
 
-    /// "Stop remembering folders": forgotten at once, in every window, and
-    /// `<recent keep="0">` written to `y-plore.xml` (on a worker; its watcher
-    /// then reads it again), so it stays so. Turned back on in the file.
+    /// "Stop remembering folders…": a setting, `<recent keep>` of
+    /// `y-plore.xml`, which y-plore never writes: the settings app opens on
+    /// it. Once saved there as 0, the watcher brings it back and the recent
+    /// folders are forgotten in every window.
     fn stop_remembering(&mut self, hwnd: HWND) {
-        toplevel::set_recent_keep(0);
-        let window = hwnd.0 as isize;
-        std::thread::spawn(move || {
-            let file = y_plore::settings::path();
-            let said = match y_plore::settings::favourites::edit_recent_keep(&file, 0) {
-                Ok(()) => "Folders are no longer remembered (<recent keep=\"0\"> in y-plore.xml)"
-                    .to_string(),
-                Err(error) => format!("Forgotten until y-plore closes; {error}"),
-            };
-            let _ = post_box(
-                HWND(window as _),
-                y_plore::msgs::WM_FAVOURITE_DONE,
-                WPARAM(0),
-                said,
-            );
-        });
+        let said = settings_app::open(settings_app::Screen::General, "<recent keep=\"0\">");
+        self.notice = Some(said);
+        self.update_status(hwnd);
     }
 
     /// An entry of our menu was chosen: the same as the key that does it.

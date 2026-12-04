@@ -1,33 +1,32 @@
 //! `<git>` of `y-plore.xml` (`docs/design/git-plan.md`, G19): whether git is
-//! on, and where it may run.
+//! on and how it shows; and `<git-trust>` of `y-plore-folders.xml`: where it
+//! may run.
 //!
 //! ```xml
 //! <git enabled="yes" program="" overlay="yes" badge-size="8"
-//!      badge-edge="window" folder-badge="smaller" view="both">
+//!      badge-edge="window" folder-badge="smaller" view="both"/>
+//!
+//! <git-trust>
 //!   <folder path="C:\Dev" trust="yes" subfolders="yes" show="yes"/>
 //!   <folder path="C:\Dev\downloads" trust="no" subfolders="yes"/>
 //!   <folder path="C:\Dev\tool" trust="yes">
 //!     <allow in=".git/config" key="core.fsmonitor" value="watch.sh"/>
 //!   </folder>
-//! </git>
+//! </git-trust>
 //! ```
 //!
 //! **What is wrong never grants trust**: a `<folder>` with anything not
 //! understood is read as not trusted, and a folder written twice too.
 //!
-//! The app writes these entries as text, as it does the favourites; and
-//! before it saves, it reads its own work back and checks that the entry says
-//! what was meant and that nothing else changed.
+//! The app changes the entries through [`apply`], in
+//! [`crate::folders::update`], which reads the file back before it saves.
 
-use std::path::Path;
+use y_core::xml::{Element, kept};
 
-use y_core::xml::{Document, Element};
-
-use super::favourites::{escape, indent_of, join, lines, parsed};
 use super::{FILE_NAME, Loaded};
 use crate::vcs::badge::{BadgeLook, DeletedFade, Edge, FolderBadge};
 use crate::vcs::git::EngineChoice;
-use crate::vcs::status::Priority;
+use crate::vcs::status::{Priority, State};
 use crate::vcs::style::{GitStyle, Symbol, state_named};
 use crate::vcs::trust::{Allowed, Entry, TrustList, same_folder};
 
@@ -198,7 +197,12 @@ pub(super) fn read(git: Element<'_>, loaded: &mut Loaded) {
                     ),
                 }
             }
-            "timeout" => match value.trim().parse().ok().filter(|s| (1..=600).contains(s)) {
+            "timeout" => match value
+                .trim()
+                .parse()
+                .ok()
+                .filter(|s| super::GIT_TIMEOUT.contains(s))
+            {
                 Some(seconds) => loaded.settings.git.timeout = seconds,
                 None => warn(
                     loaded,
@@ -278,54 +282,69 @@ pub(super) fn read(git: Element<'_>, loaded: &mut Loaded) {
             ),
         }
     }
-    let mut folders: Vec<Entry> = Vec::new();
-    for element in git.children() {
-        if element.name() == "state" {
-            state(element, loaded);
-            continue;
+    let mut moved = None;
+    let (items, tail) = kept::walk(git, |element| match element.name() {
+        "state" => state(element, loaded).map(|state| (state, STATE_ATTRS)),
+        // Where git may run is in y-plore-folders.xml now: kept as a comment.
+        "folder" => {
+            moved.get_or_insert(element.line());
+            None
         }
-        if element.name() != "folder" {
+        other => {
             warn(
                 loaded,
-                format!(
-                    "<{}> is not expected in <git>, <folder> and <state> are",
-                    element.name()
-                ),
+                format!("<{other}> is not expected in <git>, <state> is"),
                 element.line(),
             );
-            continue;
+            None
         }
-        let Some(entry) = folder(element, loaded) else {
-            continue;
-        };
-        match folders
-            .iter_mut()
-            .find(|other| same_folder(&other.path, &entry.path))
-        {
-            Some(first) => {
-                warn(
-                    loaded,
-                    format!(
-                        "{} is written twice in <git>: it is not trusted",
-                        entry.path
-                    ),
-                    element.line(),
-                );
-                first.trust = Some(false);
-                first.allow.clear();
-            }
-            None => folders.push(entry),
-        }
+    });
+    loaded.kept.states = items;
+    loaded.kept.section_mut("git").tail = tail;
+    if let Some(line) = moved {
+        warn(
+            loaded,
+            format!(
+                "<folder> of <git> is no longer read here: where git may run is in {}",
+                crate::folders::FILE_NAME
+            ),
+            line,
+        );
     }
-    loaded.settings.git.folders = TrustList(folders);
 }
 
 const SHAPES: &str = "a shape is dot, square, ring, triangle, plus, minus, check, question, \
                       diamond, dotted or none";
 const STATES: &str = "conflict, deleted, modified, renamed, staged, untracked and ignored";
 
-/// One `<state>`: what it changes of one state.
-fn state(element: Element<'_>, loaded: &mut Loaded) {
+/// What `<git>` and `<state>` read, in the order the settings app writes
+/// them; the rest is kept as it is written. `<git>`'s first two are always
+/// written (as the shipped file has them), the others when they are not the
+/// default.
+pub(super) const GIT_ATTRS: &[&str] = &[
+    "enabled",
+    "program",
+    "engine",
+    "show-deleted",
+    "deleted-fade",
+    "shape",
+    "priority",
+    "name-color",
+    "column",
+    "status-text",
+    "folders",
+    "ignored",
+    "timeout",
+    "view",
+    "overlay",
+    "badge-size",
+    "badge-edge",
+    "folder-badge",
+];
+pub(super) const STATE_ATTRS: &[&str] = &["name", "shape", "icon", "color", "show"];
+
+/// One `<state>`: what it changes of one state; `None` if it names none.
+fn state(element: Element<'_>, loaded: &mut Loaded) -> Option<State> {
     let line = element.line();
     let name = element.attr("name").unwrap_or("");
     let Some(state) = state_named(name) else {
@@ -334,7 +353,7 @@ fn state(element: Element<'_>, loaded: &mut Loaded) {
             format!("the name of a <state> is one of {STATES}, not \"{name}\""),
             line,
         );
-        return;
+        return None;
     };
     let mut style = loaded.settings.git.style.of(state).clone();
     let mut faults = Vec::new();
@@ -370,6 +389,7 @@ fn state(element: Element<'_>, loaded: &mut Loaded) {
         warn(loaded, fault, line);
     }
     *loaded.settings.git.style.of_mut(state) = style;
+    Some(state)
 }
 
 /// Whether `path` starts at a drive's root or is a share's.
@@ -379,8 +399,70 @@ fn is_full_path(path: &str) -> bool {
         || path.starts_with(r"\\")
 }
 
+/// Reads the `<folder>` entries of `<git-trust>` (in the file `file`) into
+/// `list`. **What is wrong never grants trust**: an entry with anything not
+/// understood is read as not trusted, and a folder written twice too.
+pub(crate) fn read_trust(
+    element: Element<'_>,
+    file: &str,
+    list: &mut TrustList,
+    warnings: &mut Vec<String>,
+) {
+    for (name, _) in element.attributes() {
+        warnings.push(format!(
+            "{file}: unknown setting \"{name}\" in <{}> (line {})",
+            element.name(),
+            element.line()
+        ));
+    }
+    let mut entries = Vec::new();
+    for child in element.children() {
+        if child.name() == "folder" {
+            entries.push(child);
+        } else {
+            warnings.push(format!(
+                "{file}: <{}> is not expected in <{}>, <folder> is (line {})",
+                child.name(),
+                element.name(),
+                child.line()
+            ));
+        }
+    }
+    read_trust_entries(entries, file, list, warnings);
+}
+
+/// Reads `<folder>` elements, entries of where git may run, into `list`.
+fn read_trust_entries<'a>(
+    entries: impl IntoIterator<Item = Element<'a>>,
+    file: &str,
+    list: &mut TrustList,
+    warnings: &mut Vec<String>,
+) {
+    for child in entries {
+        let Some(entry) = folder(child, file, warnings) else {
+            continue;
+        };
+        match list
+            .0
+            .iter_mut()
+            .find(|other| same_folder(&other.path, &entry.path))
+        {
+            Some(first) => {
+                warnings.push(format!(
+                    "{file}: {} is written twice: it is not trusted (line {})",
+                    entry.path,
+                    child.line()
+                ));
+                first.trust = Some(false);
+                first.allow.clear();
+            }
+            None => list.0.push(entry),
+        }
+    }
+}
+
 /// One `<folder>`; `None` if it names no folder.
-fn folder(element: Element<'_>, loaded: &mut Loaded) -> Option<Entry> {
+fn folder(element: Element<'_>, file: &str, warnings: &mut Vec<String>) -> Option<Entry> {
     let line = element.line();
     let mut entry = Entry::default();
     let mut faults = Vec::new();
@@ -398,14 +480,10 @@ fn folder(element: Element<'_>, loaded: &mut Loaded) -> Option<Entry> {
         }
     }
     if !is_full_path(&entry.path) || entry.path.split('\\').any(|part| part == "..") {
-        warn(
-            loaded,
-            format!(
-                "a <folder> of <git> needs a full path, not \"{}\"",
-                entry.path
-            ),
-            line,
-        );
+        warnings.push(format!(
+            "{file}: a <folder> of where git may run needs a full path, not \"{}\" (line {line})",
+            entry.path
+        ));
         return None;
     }
     for child in element.children() {
@@ -427,11 +505,10 @@ fn folder(element: Element<'_>, loaded: &mut Loaded) -> Option<Entry> {
     }
     if !faults.is_empty() {
         for fault in faults {
-            warn(
-                loaded,
-                format!("{fault}: {} is not trusted", entry.path),
-                line,
-            );
+            warnings.push(format!(
+                "{file}: {fault}: {} is not trusted (line {line})",
+                entry.path
+            ));
         }
         // The closest entry wins: this one says no.
         entry.trust = Some(false);
@@ -446,196 +523,7 @@ fn warn(loaded: &mut Loaded, what: String, line: u32) {
         .push(format!("{FILE_NAME}: {what} (line {line})"));
 }
 
-// --- Editing the file as text ------------------------------------------------
-
-/// An attribute's value, line breaks kept.
-fn attribute(value: &str) -> String {
-    escape(value)
-        .replace('\r', "&#13;")
-        .replace('\n', "&#10;")
-        .replace('\t', "&#9;")
-}
-
-fn block(indent: &str, entry: &Entry) -> Vec<String> {
-    let yes = |on: bool| if on { "yes" } else { "no" };
-    let mut open = format!("{indent}<folder path=\"{}\"", attribute(&entry.path));
-    if let Some(trust) = entry.trust {
-        open += &format!(" trust=\"{}\"", yes(trust));
-    }
-    if entry.subfolders {
-        open += " subfolders=\"yes\"";
-    }
-    if let Some(show) = entry.show {
-        open += &format!(" show=\"{}\"", yes(show));
-    }
-    if entry.allow.is_empty() {
-        return vec![open + "/>"];
-    }
-    let mut block = vec![open + ">"];
-    for allowed in &entry.allow {
-        block.push(format!(
-            "{indent}  <allow in=\"{}\" key=\"{}\" value=\"{}\"/>",
-            attribute(&allowed.file),
-            attribute(&allowed.key),
-            attribute(&allowed.value)
-        ));
-    }
-    block.push(format!("{indent}</folder>"));
-    block
-}
-
-fn not_changed(why: &str) -> String {
-    format!("{FILE_NAME}: {why}; change it in the file")
-}
-
-/// The lines of the `<folder>` element starting at line `at`: its own, alone.
-fn lines_of(lines: &[&str], at: usize) -> Result<std::ops::RangeInclusive<usize>, String> {
-    let first = lines.get(at).map_or("", |line| line.trim());
-    let refused = || {
-        not_changed(&format!(
-            "the <folder> at line {} is not alone on its lines",
-            at + 1
-        ))
-    };
-    if !first.starts_with("<folder") || !first.ends_with('>') || first.matches('<').count() != 1 {
-        return Err(refused());
-    }
-    if first.ends_with("/>") {
-        return Ok(at..=at);
-    }
-    (at + 1..lines.len())
-        .find(|&i| lines[i].trim() == "</folder>")
-        .map(|end| at..=end)
-        .ok_or_else(refused)
-}
-
-/// The line of the `<folder>` of `<git>` for `path`.
-fn line_of(document: &Document, path: &str) -> Option<usize> {
-    document
-        .root()
-        .child("git")?
-        .children()
-        .find(|folder| {
-            folder.name() == "folder"
-                && folder
-                    .attr("path")
-                    .is_some_and(|p| same_folder(&p.trim().replace('/', "\\"), path))
-        })
-        .map(|folder| folder.line() as usize - 1)
-}
-
-/// `text` with the lines of `<git>`'s end made room for: `block` is put in.
-fn with_new_block(text: &str, document: &Document, entry: &Entry) -> Result<Vec<String>, String> {
-    let (lines, _) = lines(text);
-    let mut out: Vec<String> = lines.iter().map(|line| line.to_string()).collect();
-    let Some(git) = document.root().child("git") else {
-        let close = lines
-            .iter()
-            .rposition(|line| line.trim() == "</y-plore>")
-            .ok_or_else(|| not_changed("</y-plore> is not alone on its line"))?;
-        let indent = format!("{}  ", indent_of(lines[close]));
-        let mut new = vec![format!("{indent}<git>")];
-        new.extend(block(&format!("{indent}  "), entry));
-        new.push(format!("{indent}</git>"));
-        out.splice(close..close, new);
-        return Ok(out);
-    };
-    let open = git.line() as usize - 1;
-    let first = lines.get(open).map_or("", |line| line.trim());
-    let indent = indent_of(lines.get(open).copied().unwrap_or("")).to_string();
-    if first.ends_with("/>") && first.starts_with("<git") && first.matches('<').count() == 1 {
-        // `<git enabled="yes"/>` opens up.
-        let mut new = vec![format!(
-            "{indent}{}>",
-            first.trim_end_matches("/>").trim_end()
-        )];
-        new.extend(block(&format!("{indent}  "), entry));
-        new.push(format!("{indent}</git>"));
-        out.splice(open..=open, new);
-        return Ok(out);
-    }
-    let close = (open + 1..lines.len())
-        .find(|&i| lines[i].trim() == "</git>")
-        .ok_or_else(|| not_changed("</git> is not alone on its line"))?;
-    out.splice(close..close, block(&format!("{indent}  "), entry));
-    Ok(out)
-}
-
-/// The settings `text` gives.
-fn settings_of(text: &str) -> GitSettings {
-    super::Settings::parse(text).settings.git
-}
-
-/// `text` (the whole file, empty if there is none) with the entry of
-/// `entry.path` written, or taken out if `remove`. An error says why the file
-/// is left alone.
-fn changed(text: &str, entry: &Entry, remove: bool) -> Result<String, String> {
-    let text = if text.trim().is_empty() {
-        "<y-plore>\n</y-plore>\n"
-    } else {
-        text
-    };
-    let document = parsed(text)?;
-    let (all, newline) = lines(text);
-    let out = match line_of(&document, &entry.path) {
-        Some(at) => {
-            let old = lines_of(&all, at)?;
-            let new = if remove {
-                Vec::new()
-            } else {
-                block(indent_of(all[at]), entry)
-            };
-            let mut out: Vec<String> = all.iter().map(|line| line.to_string()).collect();
-            out.splice(old, new);
-            out
-        }
-        None if remove => {
-            return Err(format!("{} has no entry in {FILE_NAME}", entry.path));
-        }
-        None => with_new_block(text, &document, entry)?,
-    };
-    let result = join(&out, newline);
-
-    // Trust is at stake: read back what was written.
-    let before = settings_of(text);
-    let after = settings_of(&result);
-    let others = |settings: &GitSettings| {
-        settings
-            .folders
-            .0
-            .iter()
-            .filter(|other| !same_folder(&other.path, &entry.path))
-            .cloned()
-            .collect::<Vec<_>>()
-    };
-    let written = after.folders.entry(&entry.path);
-    let right = if remove {
-        written.is_none()
-    } else {
-        written == Some(entry)
-    };
-    if right && others(&before) == others(&after) && before.enabled == after.enabled {
-        Ok(result)
-    } else {
-        Err(not_changed("the app cannot make this change safely"))
-    }
-}
-
-/// `text` with the entry for `entry.path` set to `entry`.
-pub fn set_folder(text: &str, entry: &Entry) -> Result<String, String> {
-    changed(text, entry, false)
-}
-
-/// `text` without the entry for `path`.
-pub fn remove_folder(text: &str, path: &str) -> Result<String, String> {
-    let entry = Entry {
-        path: path.to_string(),
-        ..Entry::default()
-    };
-    changed(text, &entry, true)
-}
-
-/// One change to the entries.
+/// One change to where git may run.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Change {
     /// This folder's entry is to be this one.
@@ -644,29 +532,33 @@ pub enum Change {
     Remove(String),
 }
 
-/// Makes the changes in the file at `file`, all or none: read, changed as
-/// text, written atomically. Disk work: on a worker. The error says why
-/// nothing changed.
-pub fn edit_file(file: &Path, changes: &[Change]) -> Result<(), String> {
-    // One edit at a time, so that two never start from the same text.
-    static ONE_AT_A_TIME: std::sync::Mutex<()> = std::sync::Mutex::new(());
-    let _turn = ONE_AT_A_TIME
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner());
-    let adds = changes.iter().all(|c| matches!(c, Change::Set(_)));
-    let mut text = match std::fs::read_to_string(file) {
-        Ok(text) => text,
-        Err(error) if adds && error.kind() == std::io::ErrorKind::NotFound => String::new(),
-        Err(error) => return Err(format!("Cannot read {}: {error}", file.display())),
-    };
-    for change in changes {
-        text = match change {
-            Change::Set(entry) => set_folder(&text, entry)?,
-            Change::Remove(path) => remove_folder(&text, path)?,
-        };
+/// `list` with `change` made: an entry replaced in its place or added last,
+/// or taken out. The error says why nothing changed.
+pub fn apply(list: &mut TrustList, change: &Change) -> Result<(), String> {
+    match change {
+        Change::Set(entry) => {
+            match list
+                .0
+                .iter_mut()
+                .find(|other| same_folder(&other.path, &entry.path))
+            {
+                Some(other) => *other = entry.clone(),
+                None => list.0.push(entry.clone()),
+            }
+            Ok(())
+        }
+        Change::Remove(path) => {
+            let before = list.0.len();
+            list.0.retain(|other| !same_folder(&other.path, path));
+            if list.0.len() == before {
+                return Err(format!(
+                    "{path} has no entry in {}",
+                    crate::folders::FILE_NAME
+                ));
+            }
+            Ok(())
+        }
     }
-    crate::state::store::write_atomically(file, &text)
-        .map_err(|error| format!("Cannot write {}: {error}", file.display()))
 }
 
 #[cfg(test)]
@@ -687,22 +579,44 @@ mod tests {
         assert!(warnings.is_empty());
     }
 
+    /// Where git may run, from a folders file holding `inside` in its
+    /// `<git-trust>`.
+    fn trust(inside: &str) -> (TrustList, Vec<String>) {
+        let loaded = crate::folders::parse(&format!(
+            "<y-plore-folders><git-trust>{inside}</git-trust></y-plore-folders>"
+        ));
+        (loaded.folders.trust, loaded.warnings)
+    }
+
     #[test]
     fn the_folders_and_what_was_accepted_are_read() {
-        let (git, warnings) = load(
-            r#"<y-plore><git enabled="yes">
+        let (folders, warnings) = trust(
+            r#"
   <folder path="C:/Dev" trust="yes" subfolders="yes" show="yes"/>
   <folder path="C:\Dev\tool" trust="yes">
     <allow in=".git/config" key="core.fsmonitor" value="a &quot;b&quot;&#10;c"/>
   </folder>
-</git></y-plore>"#,
+"#,
         );
         assert!(warnings.is_empty(), "{warnings:?}");
-        assert!(git.enabled);
-        assert!(git.folders.is_trusted(r"C:\Dev\x"));
-        assert!(git.folders.is_shown(r"C:\Dev\tool"));
-        let tool = git.folders.entry(r"C:\Dev\tool").expect("its entry");
+        assert!(folders.is_trusted(r"C:\Dev\x"));
+        assert!(folders.is_shown(r"C:\Dev\tool"));
+        let tool = folders.entry(r"C:\Dev\tool").expect("its entry");
         assert_eq!(tool.allow[0].value, "a \"b\"\nc");
+    }
+
+    #[test]
+    fn a_folder_left_in_git_is_said_to_have_moved_and_grants_nothing() {
+        let (git, warnings) = load(
+            r#"<y-plore><git enabled="yes">
+  <folder path="C:\Dev" trust="yes"/>
+  <folder path="D:\" trust="yes"/>
+  <state name="staged" shape="dot"/>
+</git></y-plore>"#,
+        );
+        assert_eq!(warnings.len(), 1, "once: {warnings:?}");
+        assert!(warnings[0].contains("y-plore-folders.xml"), "{warnings:?}");
+        assert!(git.enabled && git.folders.0.is_empty());
     }
 
     #[test]
@@ -756,7 +670,6 @@ mod tests {
               <state name="staged" shape="diamond"/>
               <state name="modified" icon="star" color="purple"/>
               <state name="ignored" show="no"/>
-              <folder path="C:\Dev" trust="yes"/>
             </git></y-plore>"#,
         );
         assert!(warnings.is_empty(), "{warnings:?}");
@@ -772,7 +685,6 @@ mod tests {
             [State::Untracked, State::Modified]
         );
         assert!(git.ignored && git.timeout == 30);
-        assert!(git.folders.is_trusted(r"C:\Dev"), "beside the states");
         // How it looks is not how it runs; what git is asked is.
         let mut looks = git.clone();
         looks.style = GitStyle::default();
@@ -815,6 +727,9 @@ mod tests {
     }
 
     /// What the documents tell users to write is read without a warning.
+    /// What the documents tell users to write is read without a warning: an
+    /// example of `y-plore-folders.xml` (it has `<git-trust>`,
+    /// `<favourites>` or `<looks>`) as that file, any other as `y-plore.xml`.
     #[test]
     fn the_documents_examples_are_right() {
         for (name, text) in [
@@ -828,10 +743,29 @@ mod tests {
             let mut examples = 0;
             for block in text.split("```xml\n").skip(1) {
                 let example = block.split("\n```").next().expect("its end");
-                let (git, warnings) = load(&format!("<y-plore>\n{example}\n</y-plore>"));
-                assert!(warnings.is_empty(), "{name}: {warnings:?}\n{example}");
-                if example.contains("<git") {
-                    assert!(git.enabled, "{name}: an example of <git>\n{example}");
+                if ["<git-trust", "<favourites", "<looks"]
+                    .iter()
+                    .any(|tag| example.contains(tag))
+                {
+                    // A whole file as it is; a part, inside its root.
+                    let loaded = if example.contains("<y-plore-folders") {
+                        crate::folders::parse(example)
+                    } else {
+                        crate::folders::parse(&format!(
+                            "<y-plore-folders>\n{example}\n</y-plore-folders>"
+                        ))
+                    };
+                    assert!(
+                        loaded.warnings.is_empty(),
+                        "{name}: {:?}\n{example}",
+                        loaded.warnings
+                    );
+                } else {
+                    let (git, warnings) = load(&format!("<y-plore>\n{example}\n</y-plore>"));
+                    assert!(warnings.is_empty(), "{name}: {warnings:?}\n{example}");
+                    if example.contains("<git") {
+                        assert!(git.enabled, "{name}: an example of <git>\n{example}");
+                    }
                 }
                 examples += 1;
             }
@@ -897,21 +831,19 @@ mod tests {
             r#"<folder path="C:\Dev\a" trust="yes"/><folder path="c:\dev\A\" trust="yes"/>"#,
         ] {
             // Under a trusted folder: the faulty entry still says no.
-            let (git, warnings) = load(&format!(
-                r#"<y-plore><git><folder path="C:\Dev" trust="yes" subfolders="yes"/>{wrong}</git></y-plore>"#
+            let (folders, warnings) = trust(&format!(
+                r#"<folder path="C:\Dev" trust="yes" subfolders="yes"/>{wrong}"#
             ));
             assert!(!warnings.is_empty(), "{wrong}");
-            assert!(!git.folders.is_trusted(r"C:\Dev\a"), "{wrong}");
+            assert!(!folders.is_trusted(r"C:\Dev\a"), "{wrong}");
         }
         for nowhere in ["", "Dev", r"C:Dev", r"C:\Dev\..\x"] {
-            let (git, warnings) = load(&format!(
-                r#"<y-plore><git><folder path="{nowhere}" trust="yes"/></git></y-plore>"#
-            ));
+            let (folders, warnings) = trust(&format!(r#"<folder path="{nowhere}" trust="yes"/>"#));
             assert_eq!(warnings.len(), 1, "{nowhere}");
-            assert!(git.folders.0.is_empty(), "{nowhere}");
+            assert!(folders.0.is_empty(), "{nowhere}");
         }
-        let (git, _) = load("<y-plore><git><folder");
-        assert_eq!(git, GitSettings::default(), "a file that cannot be read");
+        let loaded = crate::folders::parse("<y-plore-folders><git-trust><folder");
+        assert!(loaded.malformed && loaded.folders.trust.0.is_empty());
     }
 
     fn accepted() -> Entry {
@@ -929,49 +861,21 @@ mod tests {
     }
 
     #[test]
-    fn an_entry_is_added_replaced_and_removed_leaving_the_rest() {
-        let start = "<y-plore>\n  <!-- mine -->\n  <git enabled=\"yes\"/>\n\
-                     \x20 <favourites>\n    <folder path=\"C:\\Dev\\tool\"/>\n  </favourites>\n\
-                     </y-plore>\n";
-        let added = set_folder(start, &accepted()).expect("added");
-        assert!(added.contains("<!-- mine -->"));
-        assert_eq!(settings_of(&added).folders.0, [accepted()]);
-        assert!(settings_of(&added).enabled);
-
+    fn an_entry_is_added_replaced_in_its_place_and_removed() {
+        let mut list = TrustList::default();
+        apply(&mut list, &Change::Set(accepted())).expect("added");
         let mut other = accepted();
         other.path = r"C:\Other".into();
         other.allow.clear();
-        let two = set_folder(&added, &other).expect("a second");
+        apply(&mut list, &Change::Set(other.clone())).expect("a second");
         let mut hidden = accepted();
+        hidden.path = r"c:\dev\TOOL\".into();
         hidden.allow.clear();
         hidden.trust = Some(false);
-        let replaced = set_folder(&two, &hidden).expect("replaced");
-        assert_eq!(settings_of(&replaced).folders.0, [hidden, other.clone()]);
-
-        let removed = remove_folder(&replaced, r"c:\dev\TOOL").expect("removed");
-        assert_eq!(settings_of(&removed).folders.0, [other]);
-        // The favourite of the same name is another thing.
-        assert!(removed.contains("<favourites>\n    <folder path=\"C:\\Dev\\tool\"/>"));
-        assert!(remove_folder(&removed, r"C:\Nowhere").is_err());
-    }
-
-    #[test]
-    fn an_entry_goes_into_a_file_without_git_or_without_anything() {
-        for start in ["", "<y-plore>\r\n  <recent keep=\"7\"/>\r\n</y-plore>\r\n"] {
-            let added = set_folder(start, &accepted()).expect("added");
-            assert_eq!(settings_of(&added).folders.0, [accepted()], "{start:?}");
-            assert!(!settings_of(&added).enabled, "not switched on by itself");
-        }
-    }
-
-    #[test]
-    fn a_file_written_another_way_is_left_alone() {
-        for start in [
-            "<y-plore><git/></y-plore>",
-            "<y-plore>\n<git><folder path=\"C:\\Dev\\tool\" trust=\"yes\"/></git>\n</y-plore>",
-            "<y-plore>\n  <git>\n    <folder\n      path=\"C:\\Dev\\tool\"/>\n  </git>\n</y-plore>",
-        ] {
-            assert!(set_folder(start, &accepted()).is_err(), "{start}");
-        }
+        apply(&mut list, &Change::Set(hidden.clone())).expect("replaced");
+        assert_eq!(list.0, [hidden, other.clone()], "in its place");
+        apply(&mut list, &Change::Remove(r"C:\Dev\tool".into())).expect("removed");
+        assert_eq!(list.0, [other]);
+        assert!(apply(&mut list, &Change::Remove(r"C:\Nowhere".into())).is_err());
     }
 }

@@ -7,7 +7,6 @@
 //! y-plore state 1
 //! recent C:\Dev\ypo-lite
 //! recent D:\Photos
-//! look star<TAB>red<TAB>C:\Dev\ypo-lite
 //! hide-column size
 //! session
 //! ended 1795625400
@@ -38,9 +37,7 @@
 //! …
 //! ```
 //!
-//! `recent` are the recent folders, the latest first (see `recent`); `look`
-//! a folder's own look (icon, colour, folder; see `look`), kept whatever the
-//! start; `hide-column` a column of the file list the user hid (`git`,
+//! `recent` are the recent folders, the latest first (see `recent`); `hide-column` a column of the file list the user hid (`git`,
 //! `modified`, `size`; the header's menu), for every window, kept whatever the
 //! start;
 //! `session` is what is open; `closed` a window closed in it (to be
@@ -51,8 +48,9 @@
 //! those of the tabs carried between windows (`model::tabs::write_entry`);
 //! the `open` ones (a folder open in the tree: its root, then it) are written
 //! with `<session tree="yes">` only ([`Session::drop_trees`]).
-//! Lines that are not known are skipped, so what later slices add (folder
-//! looks) does not break an older build.
+//! Lines that are not known are skipped, so what later slices add does not
+//! break an older build (and the `look` lines of earlier builds are dropped:
+//! the looks are in `y-plore-folders.xml`).
 //!
 //! This module has no disk and no window (unit tested): `history` keeps the
 //! sessions and closed windows and names them for the menu, `store` reads
@@ -63,7 +61,6 @@ pub mod recent;
 pub mod shelf;
 pub mod store;
 
-use crate::look::Looks;
 use crate::model::tabs::{Entry, EntryReader, TabLine, write_entry};
 use crate::settings::Restore;
 use crate::tree::TabTree;
@@ -144,9 +141,6 @@ pub struct State {
     pub previous: Vec<Session>,
     /// The recent folders, the latest first (see [`recent`]).
     pub recent: Vec<String>,
-    /// The folders given a look of their own that are not favourites (see
-    /// [`crate::look`]); kept whatever the start, as the recent folders are.
-    pub looks: Looks,
     /// The columns of the file list the user hid, by their word (`size`): one
     /// choice for every window, never per folder; kept whatever the start.
     pub hidden_columns: Vec<String>,
@@ -223,7 +217,6 @@ pub fn at_start(state: State, restore: Restore, folder_given: bool) -> (Session,
         session,
         mut previous,
         recent,
-        looks,
         hidden_columns,
     } = state;
     let open = if folder_given {
@@ -249,7 +242,6 @@ pub fn at_start(state: State, restore: Restore, folder_given: bool) -> (Session,
             session: next,
             previous,
             recent,
-            looks,
             hidden_columns,
         },
     )
@@ -260,9 +252,6 @@ pub fn encode(state: &State) -> String {
     let mut out = format!("{HEADER}\n");
     for folder in &state.recent {
         out.push_str(&format!("recent {folder}\n"));
-    }
-    for line in state.looks.lines() {
-        out.push_str(&format!("look {line}\n"));
     }
     for column in &state.hidden_columns {
         out.push_str(&format!("hide-column {column}\n"));
@@ -366,10 +355,6 @@ pub fn decode(text: &str) -> Result<State, String> {
                 state.recent.push(value.to_string());
                 continue;
             }
-            "look" => {
-                state.looks.read_line(value);
-                continue;
-            }
             "hide-column" if !value.is_empty() => {
                 state.hidden_columns.push(value.to_string());
                 continue;
@@ -471,7 +456,6 @@ pub fn decode(text: &str) -> Result<State, String> {
 mod tests {
     use super::*;
     use crate::listing::SortKey;
-    use crate::look::Look;
     use crate::model::Tab;
     use crate::model::tabs::ViewMemory;
     use crate::tree::Branch;
@@ -566,15 +550,6 @@ mod tests {
             },
             previous: vec![older(r"E:\", 1_795_539_000), older(r"G:\", 1_795_400_000)],
             recent: vec![r"C:\Dev\ypo-lite".into(), r"\\server\share\a b".into()],
-            looks: Looks {
-                list: vec![
-                    (
-                        r"C:\My Docs".into(),
-                        Look::parse(Some("book"), Some("teal")),
-                    ),
-                    (r"D:\".into(), Look::parse(None, Some("pink"))),
-                ],
-            },
             hidden_columns: vec!["git".into(), "size".into()],
         }
     }
@@ -779,11 +754,14 @@ mod tests {
             kept.recent, state.recent,
             "the recent folders go on whatever the start"
         );
-        assert_eq!(kept.looks, state.looks, "so do the folders' looks");
+        assert_eq!(
+            kept.hidden_columns, state.hidden_columns,
+            "so do the hidden columns"
+        );
         for (restore, folder_given) in [(Restore::No, false), (Restore::Yes, true)] {
             let (_, kept) = at_start(state.clone(), restore, folder_given);
             assert_eq!(
-                kept.looks, state.looks,
+                kept.hidden_columns, state.hidden_columns,
                 "{restore:?}, folder given: {folder_given}"
             );
         }

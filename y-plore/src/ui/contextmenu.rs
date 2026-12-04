@@ -51,7 +51,7 @@ pub const ID_START_OPEN_TAB: u32 = 41;
 /// Remove this folder from the recent ones.
 pub const ID_RECENT_REMOVE: u32 = 42;
 pub const ID_RECENT_CLEAR: u32 = 43;
-/// Stop remembering folders: `<recent keep="0">`, and the list forgotten.
+/// Stop remembering folders: opens the settings app on `<recent keep>`.
 pub const ID_RECENT_OFF: u32 = 44;
 
 /// The menu of a start page's tile: open it here or in a tab; for a recent
@@ -86,7 +86,7 @@ pub fn start_items(recent: bool) -> Vec<Item> {
         menu.push(entry(
             ID_RECENT_OFF,
             '\u{E8F8}',
-            "Stop remembering folders",
+            "Stop remembering folders…",
             "",
             false,
         ));
