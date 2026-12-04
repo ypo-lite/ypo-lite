@@ -267,6 +267,20 @@ follows a change of layout at once; a **Show git here** check box under the
 hidden files, where `Ctrl+G` switches something, doing what `Ctrl+G` does
 (`App::git_switch`, `git_toggle`).
 
+**Memory that did not come back** (found by the user, 2026-12-04): our own
+lists were freed, but the system's 48 and 256 px lists, which the types'
+pictures were copied from, **keep every image they are asked for until the
+process ends** (probe `probe_memory_of_the_types_through_the_sizes`: 5.2 MB
+for 36 types at 256, never given back). A type's picture above the small size
+is now **loaded by us** from where its type's `DefaultIcon` says
+(`icons::type_icon_location`, `AssocQueryStringW`; the folder's from the
+shell) with `SHDefExtractIconW`, and freed with our list. Only a type with no
+such place (a Store app's resource, `%1`, a handler: 7 of 36 here) still
+comes from the system's lists. Left for good after a first visit of every
+size: about 1.4 MB instead of 5.7; later visits add nothing. To check by
+eye: a type's large picture is the one Explorer shows (a `DefaultIcon` may
+differ from what an icon handler draws).
+
 Not done in this step:
 
 * **The selected item's name opening to more than two lines**, over the cell

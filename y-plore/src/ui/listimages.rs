@@ -49,7 +49,7 @@ use windows::Win32::UI::Controls::{
 };
 use windows::core::PCWSTR;
 use y_core::icon::Icon;
-use y_plore::icons::{Larger, system_image_list, system_image_list_small};
+use y_plore::icons::{self, Larger, system_image_list, system_image_list_small};
 use y_plore::look::{ListIcons, Look, Source};
 use y_plore::vcs::badge::{self, BadgeLook};
 use y_plore::vcs::status::State;
@@ -321,6 +321,14 @@ pub fn let_go(size: i32) {
     }
 }
 
+/// The sizes that have a list now, smallest first.
+#[cfg(test)]
+pub fn alive_sizes() -> Vec<i32> {
+    let mut sizes: Vec<i32> = IMAGES.with_borrow(|lists| lists.keys().copied().collect());
+    sizes.sort_unstable();
+    sizes
+}
+
 /// Whether a list shows `size` now.
 pub fn is_held(size: i32) -> bool {
     size == base() || HELD.with_borrow(|held| held.contains_key(&size))
@@ -381,12 +389,21 @@ pub fn count() -> i32 {
     IMAGES.with_borrow(|lists| lists.values().map(|images| images.count).sum())
 }
 
-/// Where the image of a type is: `system` is its index in the system list.
-pub fn of_type(size: i32, system: i32) -> i32 {
+/// Where the image of a type is: `system` is its index in the system list,
+/// `name` and `folder` the item's (only its extension counts), to find where
+/// the type's icon comes from.
+///
+/// Above the small size the picture is **loaded from that place at the size
+/// wanted**, and freed with our list; the system's larger lists are only for
+/// a type whose icon has no such place, as they keep what they were asked for
+/// as long as the process lives.
+pub fn of_type(size: i32, system: i32, name: &str, folder: bool) -> i32 {
     with(size, |images| {
         images
             .slot(Key::Type(system), |size| {
-                copy_of_system(system, size).map(Rc::new)
+                loaded_type(name, folder, size)
+                    .or_else(|| copy_of_system(system, size))
+                    .map(Rc::new)
             })
             .unwrap_or(NO_IMAGE)
     })
@@ -454,6 +471,17 @@ fn copy_of_system(index: i32, size: i32) -> Option<Icon> {
         return Some(icon);
     }
     Icon::from_pixels(size, &resize(&pixels, native as usize, size as usize))
+}
+
+/// A type's icon at `size`, loaded from where the type says it is; `None`
+/// for the small size (the system's small list is the one every part of the
+/// window uses already) or a type with no such place.
+fn loaded_type(name: &str, folder: bool, size: i32) -> Option<Icon> {
+    if size == base() {
+        return None;
+    }
+    let (file, index) = icons::type_icon_location(name, folder)?;
+    Icon::extract(&file, index, size)
 }
 
 /// Whether a picture of `side`² pixels shows nothing outside its top left
@@ -578,7 +606,7 @@ pub fn of_row(
     }
     let style = looks::list_style();
     if style.icons == ListIcons::Windows {
-        return of_type(size, system);
+        return of_type(size, system, name, folder);
     }
     let (bare, look) = if folder {
         (FOLDER_SHAPE, Some(&style.folder))
@@ -596,7 +624,7 @@ pub fn of_row(
         })
     })
     .or_else(|| of_glyph(size, bare, theme.text))
-    .unwrap_or_else(|| of_type(size, system))
+    .unwrap_or_else(|| of_type(size, system, name, folder))
 }
 
 /// Where the image of `look` is; `bare` is the glyph of a look that is a
@@ -784,6 +812,52 @@ mod tests {
             let icon = copy_of_system(0, size).expect("copied");
             let pixels = icon.to_straight_pixels(size).expect("drawn");
             assert!(pixels.iter().any(|p| p >> 24 != 0), "something shows at {size}");
+        }
+    }
+
+    /// A probe (run alone, `--nocapture`): the types' images at every size,
+    /// each size let go after, three times; the memory after each round.
+    #[test]
+    #[ignore = "a probe of memory: run alone"]
+    fn probe_memory_of_the_types_through_the_sizes() {
+        use y_plore::listing::icons::IconIndex;
+        let kinds = [
+            "txt", "rs", "png", "pdf", "zip", "md", "toml", "json", "html", "css", "js", "jpg",
+            "gif", "mp3", "mp4", "doc", "docx", "xls", "xlsx", "ppt", "csv", "xml", "bat",
+            "ps1", "py", "c", "h", "cpp", "ini", "log", "svg", "wav", "7z", "iso", "msi", "dll",
+        ];
+        let mut index = IconIndex::new(false);
+        let systems: Vec<i32> = kinds
+            .iter()
+            .map(|k| {
+                let name: Vec<u16> = format!("file.{k}").encode_utf16().collect();
+                index.index(&[], &name, 0x80)
+            })
+            .collect();
+        let mb = |bytes: usize| bytes as f64 / 1_048_576.0;
+        let now = || y_plore::metrics::memory().private_bytes;
+        eprintln!("start: {:.1} MB, {} types", mb(now()), index.distinct());
+        let located: Vec<_> = kinds
+            .iter()
+            .map(|k| icons::type_icon_location(&format!("file.{k}"), false))
+            .collect();
+        eprintln!(
+            "located: {} of {}; {:?}",
+            located.iter().flatten().count(),
+            kinds.len(),
+            located.iter().take(6).collect::<Vec<_>>()
+        );
+        for round in 1..=3 {
+            for size in [20, 24, 32, 48, 64, 96, 128, 256] {
+                hold(size);
+                for (&system, kind) in systems.iter().zip(kinds) {
+                    of_type(size, system, &format!("file.{kind}"), false);
+                }
+                let held = mb(now());
+                let_go(size);
+                eprintln!("  round {round} at {size}: {held:.1} MB, then {:.1} MB", mb(now()));
+            }
+            eprintln!("round {round}: {:.1} MB, lists {:?}", mb(now()), alive_sizes());
         }
     }
 

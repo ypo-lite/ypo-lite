@@ -1987,3 +1987,46 @@ fn the_grid_lays_cells_across_and_the_arrows_go_both_ways() {
     assert!(shown(header_of(list)));
     let_go(&fixture);
 }
+
+/// A probe (run alone, `--nocapture`): the display goes through every size of
+/// both layouts and back to details at 16, three times. Which image lists are
+/// left, and the memory after each round.
+#[test]
+#[ignore = "a probe of memory: run alone"]
+fn probe_memory_through_the_sizes() {
+    use crate::ui::listimages;
+    use y_plore::model::display::{Display, Layout};
+    let kinds = [
+        "txt", "rs", "png", "pdf", "zip", "md", "toml", "json", "html", "css", "js", "jpg",
+        "gif", "mp3", "mp4", "doc", "docx", "xls", "xlsx", "ppt", "csv", "xml", "bat", "ps1",
+        "py", "c", "h", "cpp", "ini", "log", "svg", "wav", "7z", "iso", "msi", "dll",
+    ];
+    let names: Vec<String> = kinds.iter().map(|k| format!("file.{k}")).collect();
+    let names: Vec<&str> = names.iter().map(String::as_str).collect();
+    let fixture = own_list_with(&names);
+    let mut fixture = fixture;
+    let list = fixture.view.hwnd();
+    let _ = painted(list);
+    let mb = |bytes: usize| bytes as f64 / 1_048_576.0;
+    let start = y_plore::metrics::memory();
+    eprintln!("start: private {:.1} MB", mb(start.private_bytes));
+    for round in 1..=3 {
+        for layout in [Layout::Grid, Layout::Details] {
+            for &size in layout.sizes() {
+                let mut display = Display::default().with_layout(layout);
+                display.set_size(size);
+                fixture.view.set_display(display);
+                let _ = painted(list);
+            }
+        }
+        fixture.view.set_display(Display::default());
+        let _ = painted(list);
+        let now = y_plore::metrics::memory();
+        eprintln!(
+            "round {round}: private {:.1} MB, lists {:?}, images {}",
+            mb(now.private_bytes),
+            listimages::alive_sizes(),
+            listimages::count()
+        );
+    }
+}
