@@ -19,6 +19,7 @@
 //! | `settings` | The user's settings, `y-plore.xml` (y-plore never writes it) |
 //! | `folders` | What is said about given folders, `y-plore-folders.xml`: favourites, looks, git trust; written by y-plore and the settings app |
 //! | `state` | The session and the state file, `y-plore-state.txt` |
+//! | `ipc` | The names y-plore and its settings app share: the executable, the screens, the window class |
 //!
 //! The modules are also reachable by their short names (`y_plore::lister`,
 //! `y_plore::ui`, …) because the spikes were written against them.
@@ -27,6 +28,7 @@ pub mod browser;
 pub mod controls;
 pub mod folders;
 pub mod imagecache;
+pub mod ipc;
 pub mod listing;
 pub mod look;
 pub mod metrics;

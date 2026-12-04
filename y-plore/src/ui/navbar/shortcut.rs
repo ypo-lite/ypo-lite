@@ -2,8 +2,8 @@
 //! control sees them: the go-to box, history, and the tabs.
 
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    GetKeyState, VK_CONTROL, VK_ESCAPE, VK_F4, VK_F6, VK_LEFT, VK_MENU, VK_NEXT, VK_PRIOR,
-    VK_RIGHT, VK_SHIFT, VK_TAB, VK_UP,
+    GetKeyState, VK_CONTROL, VK_ESCAPE, VK_F4, VK_F6, VK_LEFT, VK_MENU, VK_NEXT, VK_OEM_COMMA,
+    VK_PRIOR, VK_RIGHT, VK_SHIFT, VK_TAB, VK_UP,
 };
 use windows::Win32::UI::WindowsAndMessaging::{MSG, WM_KEYDOWN, WM_SYSKEYDOWN};
 
@@ -61,9 +61,11 @@ pub enum Shortcut {
     GitPanel,
     /// `Alt+V`: the view menu (the status bar's View button).
     ViewMenu,
+    /// `Ctrl+,`: the settings app.
+    Settings,
 }
 
-const ALL: [Shortcut; 32] = [
+const ALL: [Shortcut; 33] = [
     Shortcut::GoBox,
     Shortcut::Back,
     Shortcut::Forward,
@@ -96,6 +98,7 @@ const ALL: [Shortcut; 32] = [
     Shortcut::Git,
     Shortcut::GitPanel,
     Shortcut::ViewMenu,
+    Shortcut::Settings,
 ];
 
 /// `WM_NAV_SHORTCUT` values from here on are favourites: this plus its
@@ -147,6 +150,7 @@ fn decide(ctrl: bool, alt: bool, shift: bool, dragging: bool, key: u16) -> Optio
         (true, false, true) if letter(b'E') => Some(Shortcut::SidebarView),
         (true, false, false) if letter(b'G') => Some(Shortcut::Git),
         (true, false, true) if letter(b'G') => Some(Shortcut::GitPanel),
+        (true, false, false) if key == VK_OEM_COMMA.0 => Some(Shortcut::Settings),
         (false, false, false) if key == VK_F6.0 => Some(Shortcut::NextPane),
         (false, false, true) if key == VK_F6.0 => Some(Shortcut::PrevPane),
         (true, false, false) if key == VK_TAB.0 || key == VK_NEXT.0 => Some(Shortcut::NextTab),
@@ -294,6 +298,10 @@ mod tests {
             decide(true, false, false, false, key(b'Q')),
             None,
             "Ctrl+Q alone is nothing"
+        );
+        assert_eq!(
+            decide(true, false, false, false, VK_OEM_COMMA.0),
+            Some(Shortcut::Settings)
         );
         assert_eq!(
             decide(true, false, false, false, key(b'B')),

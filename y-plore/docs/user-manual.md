@@ -1,6 +1,6 @@
 # y-plore — user manual
 
-> **This manual covers git and choosing the display only, for now.** The rest
+> **This manual covers the settings, git and choosing the display only, for now.** The rest
 > of y-plore is not written up here yet.
 >
 > Git support is new: not all of what follows has been checked in the running
@@ -8,6 +8,28 @@
 
 All the settings named here are in
 [`configuration.md`](configuration.md).
+
+## Settings
+
+The settings are in two files, described in
+[`configuration.md`](configuration.md): `y-plore.xml`, which y-plore only
+reads, and `y-plore-folders.xml`, which it writes as you use it (favourites,
+folder looks, where git may run).
+
+The settings app, `y-plore-config.exe`, edits both. y-plore opens it, next to
+`y-plore.exe`, on the right screen:
+
+| From | Opens |
+| --- | --- |
+| *Settings…* in the window menu (right-click the title bar), or `Ctrl+,` | the general settings |
+| *Manage favourites…* in a place's menu in the sidebar | the favourites |
+| *Manage folder looks…* in the same menu | the looks given to folders |
+| *Stop remembering folders…* in a recent folder's menu on the start page | the general settings, where `recent keep` is |
+
+Without the settings app, the file is opened in the program Windows gives
+`.xml` files, and the status bar says what to change in it. The settings app
+saves `y-plore.xml`; y-plore sees the file change and takes the new settings
+at once, in every window.
 
 ## Choosing the display
 

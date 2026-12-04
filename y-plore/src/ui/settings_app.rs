@@ -1,35 +1,26 @@
 //! Opening the settings app, `y-plore-config.exe`, on one of its screens
-//! (`y-plore-config/docs/design/plan.md`, D0.3 and D4). y-plore never writes
-//! `y-plore.xml`: a setting the user asks to change from y-plore (*Stop
-//! remembering folders*) is changed there.
+//! (`y-plore-config/docs/design/plan.md`, D0.3 and D4): *Settings…* in the
+//! window menu and `Ctrl+,`, *Manage favourites…* and *Manage folder looks…*
+//! in the sidebar's menu, *Stop remembering folders…* on the start page.
+//! y-plore never writes `y-plore.xml`: a setting the user asks to change from
+//! y-plore is changed there.
 //!
-//! The app is looked for next to `y-plore.exe`. Without it, `y-plore.xml` is
-//! opened (in the program Windows gives `.xml` files) with a note of what to
-//! change; without that file either, its folder.
+//! The app is looked for next to `y-plore.exe` and given the files in use
+//! (`--config`) and the screen (`--screen`, see [`Screen`]). Without it, the
+//! file the screen edits is opened (in the program Windows gives `.xml`
+//! files), with a note of what to change; without that file either, its
+//! folder.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-/// The settings app's executable, next to `y-plore.exe`.
-pub const CONFIG_EXE: &str = "y-plore-config.exe";
-
-/// A screen of the settings app, as its `--screen` names it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Screen {
-    General,
-}
-
-impl Screen {
-    fn word(self) -> &'static str {
-        match self {
-            Screen::General => "general",
-        }
-    }
-}
+use y_plore::ipc::CONFIG_EXE;
+pub use y_plore::ipc::Screen;
 
 /// Opens the settings app on `screen` for the `y-plore.xml` in use. `hint`
-/// says what to change there, as in the file (`<recent keep="0">`) for when
-/// it is opened as a file. What to tell the user.
+/// says what to change, as in the file (`<recent keep="0">`), for when the
+/// file is opened instead; empty: nothing in particular. What to tell the
+/// user.
 pub fn open(screen: Screen, hint: &str) -> String {
     let settings = y_plore::settings::path();
     if let Some(app) = beside_us(CONFIG_EXE) {
@@ -39,23 +30,34 @@ pub fn open(screen: Screen, hint: &str) -> String {
             .arg("--screen")
             .arg(screen.word())
             .spawn();
-        match started {
-            Ok(_) => return "The settings are open".to_string(),
-            Err(error) => {
-                return format!("Cannot start {}: {error}", app.display());
-            }
-        }
+        return match started {
+            Ok(_) => "The settings are open".to_string(),
+            Err(error) => format!("Cannot start {}: {error}", app.display()),
+        };
     }
-    if settings.is_file() {
-        y_core::shell::open(&settings);
-        format!("{CONFIG_EXE} is not installed: y-plore.xml is open, set {hint} there")
+    let file = if screen.is_folders() {
+        settings.with_file_name(y_plore::folders::FILE_NAME)
     } else {
-        if let Some(folder) = settings.parent().filter(|f| f.is_dir()) {
+        settings
+    };
+    let name = file
+        .file_name()
+        .map_or_else(String::new, |n| n.to_string_lossy().into_owned());
+    let what = if hint.is_empty() {
+        String::new()
+    } else {
+        format!(", set {hint} there")
+    };
+    if file.is_file() {
+        y_core::shell::open(&file);
+        format!("{CONFIG_EXE} is not installed: {name} is open{what}")
+    } else {
+        if let Some(folder) = file.parent().filter(|f| f.is_dir()) {
             y_core::shell::open(folder);
         }
         format!(
-            "{CONFIG_EXE} is not installed and there is no {}: write {hint} in it (rsc\\y-plore.xml is an example)",
-            settings.display()
+            "{CONFIG_EXE} is not installed and there is no {}{what} (rsc\\y-plore.xml is an example)",
+            file.display()
         )
     }
 }

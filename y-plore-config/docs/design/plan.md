@@ -19,13 +19,13 @@ Status: ⬜ todo · 🔨 in progress · ✅ done · 👁 done, verify live
 
 ## Where we are
 
-**Phases 0 and 1 built 2026-12-04**, in y-plore's library: the split, then
-an editable `Settings` (comments kept, the writer, safe save, edits); tests
-and clippy pass. Phase 0's live check is partly done (the user's: the first
+**Phases 0, 1 and 2 built 2026-12-04**, in y-plore: the split, an editable
+`Settings` (comments kept, the writer, safe save, edits), and what y-plore
+and the editor share (`ipc`, *Settings…*, `Ctrl+,`); tests and clippy pass. Phase 0's live check is partly done (the user's: the first
 start wrote the folders file; Ctrl+D, a look, the git dialog and *Stop
 remembering folders* remain). Phase 1 has no live check: its golden tests
-are the check. Nothing of the editor is built. **Next: Phase 2**, talking to
-y-plore.
+are the check. Phase 2's live check is the user's (row 2.2). Nothing of the editor is
+built. **Next: Phase 3**, the crate and its shell.
 
 - **Two files, decided** (the user, 2026-12-04): `y-plore.xml` for the
   settings, which only the editor (or a person) writes, and
@@ -263,9 +263,9 @@ and the git dialog passes.
 
 | # | Item | Status | Notes |
 | --- | --- | --- | --- |
-| 2.1 | `y_plore::ipc` | ⬜ | `CONFIG_EXE`, `CONFIG_INSTANCE`, `CONFIG_TITLE` (`y-plore — Settings`), `is_running`. No reload message. |
-| 2.2 | *Settings…* in y-plore | ⬜ | D4, on Phase 0.3b's `open_settings`. |
-| 2.3 | The paths | ⬜ | The editor takes `--config` (and `--screen`), else `settings::path()`; the folders file next to it. |
+| 2.1 | `y_plore::ipc` | ✅ | `CONFIG_EXE`, `CONFIG_INSTANCE`, `CONFIG_TITLE` (`y-plore — Settings`), `is_running`. No reload message. **As built:** `src/ipc.rs`, with `CLASS` (y-plore's window class, moved from `ui::toplevel`, which now takes it from here): `is_running` looks for a window of it, as y-plore has no mutex. `Screen` (the eleven, `word`, `parse`, `is_folders`) is here too, so `--screen` has one table. |
+| 2.2 | *Settings…* in y-plore | 👁 | D4, on Phase 0.3b's `open_settings`. **As built:** *Settings…* `Ctrl+,` in the window menu, above *Exit y-plore* (`SC_SETTINGS`); `Shortcut::Settings` (`Ctrl+,`, tested); *Manage favourites…* and *Manage folder looks…* at the end of a place's menu in the sidebar (`--screen favourites`, `looks`); all through `App::open_settings`, the status bar saying what happened. Without the app, `settings_app::open` opens the file the screen edits (`y-plore-folders.xml` for the folders screens). User manual: a *Settings* section. **Live check:** each of the four entries with no `y-plore-config.exe`: the right file opens, the status bar says so. |
+| 2.3 | The paths | ✅ | The editor takes `--config` (and `--screen`), else `settings::path()`; the folders file next to it. **As built:** `ipc::ConfigArgs` (`parse`, `files`), tested; the editor calls it in Phase 3. |
 
 ## Phase 3 — The crate and its shell
 

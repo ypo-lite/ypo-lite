@@ -59,6 +59,8 @@ mod layout;
 /// session): posted as `WM_SYSCOMMAND` for the window to handle. A system
 /// command of our own: below `0xF000`, a multiple of 16.
 pub const SC_EXIT: u32 = 0x0010;
+/// The system menu's *Settings…*: the settings app (see `settings_app`).
+pub const SC_SETTINGS: u32 = 0x0020;
 
 pub use carry::WM_TAB_HOVER;
 pub use layout::{Arrow, Button, Hit, Layout, Opts, Tool};
@@ -884,8 +886,15 @@ impl Frame {
             let _ = SetMenuDefaultItem(menu, SC_CLOSE, 0);
             // Ours, after Close, added to the window's copy of the menu once.
             if GetMenuState(menu, SC_EXIT, MF_BYCOMMAND) == u32::MAX {
+                let settings = wide("Settings…\tCtrl+,");
                 let text = wide("Exit y-plore\tCtrl+Shift+Q");
                 let _ = AppendMenuW(menu, MF_SEPARATOR, 0, PCWSTR::null());
+                let _ = AppendMenuW(
+                    menu,
+                    MF_STRING,
+                    SC_SETTINGS as usize,
+                    PCWSTR(settings.as_ptr()),
+                );
                 let _ = AppendMenuW(menu, MF_STRING, SC_EXIT as usize, PCWSTR(text.as_ptr()));
             }
             // The menu closes by a click elsewhere only if its window is the

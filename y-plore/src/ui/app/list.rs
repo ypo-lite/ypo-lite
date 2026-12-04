@@ -301,7 +301,13 @@ impl App {
     /// it. Once saved there as 0, the watcher brings it back and the recent
     /// folders are forgotten in every window.
     fn stop_remembering(&mut self, hwnd: HWND) {
-        let said = settings_app::open(settings_app::Screen::General, "<recent keep=\"0\">");
+        self.open_settings(hwnd, settings_app::Screen::General, "<recent keep=\"0\">");
+    }
+
+    /// The settings app on `screen` (*Settings…*, `Ctrl+,`, the sidebar's
+    /// *Manage…* items), what happened said in the status bar.
+    pub(super) fn open_settings(&mut self, hwnd: HWND, screen: settings_app::Screen, hint: &str) {
+        let said = settings_app::open(screen, hint);
         self.notice = Some(said);
         self.update_status(hwnd);
     }

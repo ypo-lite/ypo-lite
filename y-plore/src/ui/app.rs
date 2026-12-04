@@ -65,7 +65,7 @@ use y_plore::ui::local_minutes as list_local_minutes;
 use y_plore::watch::Watcher;
 
 use crate::ui::filecache;
-use crate::ui::frame::{ANIM_TIMER, Frame, SC_EXIT, WM_TAB_HOVER, carry};
+use crate::ui::frame::{ANIM_TIMER, Frame, SC_EXIT, SC_SETTINGS, WM_TAB_HOVER, carry};
 use crate::ui::instance;
 use crate::ui::lookpicker;
 use crate::ui::looks;
@@ -76,6 +76,7 @@ use crate::ui::navbar::{
 use crate::ui::paint::fill_dc;
 use crate::ui::popup::WM_NAV_PICK;
 use crate::ui::rename::WM_RENAME_KEY;
+use crate::ui::settings_app::Screen;
 use crate::ui::settings_watch::{self, WM_SETTINGS_APPLY, WM_SETTINGS_READ};
 use crate::ui::sidebar::{self, Sidebar, TreeListed, TreeOptions, WM_PLACES, WM_TREE_LISTED};
 use crate::ui::startpage::{StartPage, TileMenu, WM_START_MENU, WM_START_OPEN};
@@ -723,6 +724,7 @@ impl App {
             Some(Shortcut::CancelDrag) => self.frame.cancel_drag(hwnd),
             Some(Shortcut::NewWindow) => self.new_window(hwnd),
             Some(Shortcut::Exit) => toplevel::exit(),
+            Some(Shortcut::Settings) => self.open_settings(hwnd, Screen::General, ""),
             Some(Shortcut::Sidebar) => self.toggle_sidebar(hwnd),
             Some(Shortcut::NextPane) => self.cycle_focus(hwnd, true),
             Some(Shortcut::PrevPane) => self.cycle_focus(hwnd, false),
@@ -1565,6 +1567,10 @@ impl WindowHandler for App {
             }
             WM_SYSCOMMAND if (wparam.0 & 0xFFF0) as u32 == SC_EXIT => {
                 toplevel::exit();
+                Some(LRESULT(0))
+            }
+            WM_SYSCOMMAND if (wparam.0 & 0xFFF0) as u32 == SC_SETTINGS => {
+                self.open_settings(hwnd, Screen::General, "");
                 Some(LRESULT(0))
             }
             // Windows ends the session (shut down, restart, log off): every

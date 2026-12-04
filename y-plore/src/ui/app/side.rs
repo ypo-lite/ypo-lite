@@ -19,6 +19,7 @@ use y_plore::settings::favourites;
 use y_plore::ui::wide;
 
 use crate::ui::navbar::NavBar;
+use crate::ui::settings_app::Screen;
 use crate::ui::sidebar::{self, Event as SideEvent, Sidebar};
 use crate::ui::view::Event as ViewEvent;
 use crate::ui::{drivetip, lookpicker, toplevel};
@@ -195,6 +196,9 @@ impl App {
                 },
             ),
             (6, "Folder look…"),
+            (0, ""),
+            (9, "Manage favourites…"),
+            (10, "Manage folder looks…"),
         ];
         command_menu(hwnd, path, at, &items);
     }
@@ -270,6 +274,8 @@ impl App {
                 self.update_status(hwnd);
             }
             8 => self.show_properties(hwnd, &path),
+            9 => self.open_settings(hwnd, Screen::Favourites, ""),
+            10 => self.open_settings(hwnd, Screen::Looks, ""),
             6 => {
                 let anchor = self.sidebar.as_ref().and_then(|s| s.anchor_for(&path));
                 self.open_look_picker(hwnd, &path, anchor);

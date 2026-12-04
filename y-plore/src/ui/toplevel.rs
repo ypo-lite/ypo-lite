@@ -39,7 +39,7 @@ use crate::ui::stats::Stats;
 
 /// The class of a y-plore window: how a dragged tab finds a strip to drop on,
 /// in this process or another.
-pub const CLASS: &str = "YpoLite.YPlore.Main";
+pub const CLASS: &str = y_plore::ipc::CLASS;
 
 /// The windows open and what each last reported, the most recently active
 /// last; the windows closed in the session; the previous sessions; the
