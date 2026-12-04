@@ -13,6 +13,10 @@
 //! the old name, in either file, are **reported** ([`Draft::uses_of_icon`],
 //! [`Draft::uses_of_color`]), for the app to show or change.
 //!
+//! What makes a name or a glyph's code wrong is the reader's too
+//! ([`name_problem`], [`glyph_of`]), and so is a list's default
+//! ([`Draft::reset_list`]).
+//!
 //! The ranges and words a screen offers are the reader's: [`QUICK_JUMP_MAX`],
 //! [`GIT_TIMEOUT`], [`MARK_OPACITY`], `BadgeLook::SIZES`, `Layout::sizes`,
 //! [`SHAPE_WORDS`], [`STATE_WORDS`], `marks::STYLES`.
@@ -22,12 +26,14 @@ use std::path::Path;
 use super::kept::{Kept, Part};
 use super::{Loaded, Settings};
 use crate::folders::Folders;
-use crate::look::{ColorDef, FileType, IconDef};
+use crate::look::{Catalog, ColorDef, FileType, IconDef, ListStyle};
 use crate::vcs::status::State;
 use crate::vcs::style::{StateStyle, Symbol};
 
+pub use super::catalog::glyph_of;
+pub use super::git::is_full_path;
 pub use super::write::{SHAPE_WORDS, STATE_WORDS};
-pub use super::{GIT_TIMEOUT, MARK_OPACITY, QUICK_JUMP_MAX};
+pub use super::{GIT_TIMEOUT, MARK_OPACITY, QUICK_JUMP_MAX, RECENT_KEEP, TREE_MAX_FOLDERS};
 
 /// What the settings app edits: the values and what goes with them.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -114,12 +120,24 @@ fn duplicate<T: Clone>(
 }
 
 /// `name` made free among `taken` (case does not count): `name 2`, `name 3`…
-fn free_name<'a>(name: &str, taken: impl Iterator<Item = &'a str> + Clone) -> String {
+pub fn free_name<'a>(name: &str, taken: impl Iterator<Item = &'a str> + Clone) -> String {
     let free = |candidate: &str| !taken.clone().any(|t| t.eq_ignore_ascii_case(candidate));
     (2..)
         .map(|n| format!("{name} {n}"))
         .find(|candidate| free(candidate))
         .unwrap_or_default()
+}
+
+/// Why `name` cannot name an entry of `list` (`taken`: an earlier entry has
+/// it), as y-plore says it: `needs a name`, `cannot be called "-"`, `called
+/// "star" is there already: the first one is used`. File types have no name.
+pub fn name_problem(list: List, name: &str, taken: bool) -> Option<String> {
+    let reserved: &[&str] = match list {
+        List::Icons => &["folder", "-"],
+        List::Colors => &["-"],
+        List::FileTypes => return None,
+    };
+    super::catalog::bad_name(name.trim(), reserved, taken)
 }
 
 impl Draft {
@@ -215,6 +233,104 @@ impl Draft {
                 })
             }
         }
+    }
+
+    /// Puts back the list y-plore uses when the file has none (the 25 glyphs,
+    /// the 8 colours, the default file types); the entries' comments go with
+    /// them. Whether anything changed.
+    pub fn reset_list(&mut self, list: List) -> bool {
+        let (s, k) = (&mut self.settings, &mut self.kept);
+        let had_parts = |parts: &[Part]| parts.iter().any(|part| *part != Part::default());
+        match list {
+            List::FileTypes => {
+                let types = ListStyle::default().types;
+                let changed = s.list.types != types || had_parts(&k.file_types);
+                s.list.types = types;
+                k.file_types.clear();
+                changed
+            }
+            List::Icons => {
+                let icons = Catalog::default().icons;
+                let changed = s.catalog.icons != icons || had_parts(&k.icons);
+                s.catalog.icons = icons;
+                k.icons.clear();
+                changed
+            }
+            List::Colors => {
+                let colors = Catalog::default().colors;
+                let changed = s.catalog.colors != colors || had_parts(&k.colors);
+                s.catalog.colors = colors;
+                k.colors.clear();
+                changed
+            }
+        }
+    }
+
+    /// The icon names used in this file or in `folders` that no icon has,
+    /// each with where it is used (see [`Draft::uses_of_icon`]), in the order
+    /// first met. What a rename or a removal left behind.
+    pub fn unknown_icons(&self, folders: &Folders) -> Vec<(String, Vec<String>)> {
+        let s = &self.settings;
+        let mut names: Vec<&str> = Vec::new();
+        names.extend(s.start_page.look.icon_text());
+        names.extend(s.list.types.iter().filter_map(|t| t.look.icon_text()));
+        for state in State::ALL {
+            if let Some(Symbol::Icon(icon)) = &s.git.style.of(state).symbol {
+                names.push(icon);
+            }
+        }
+        names.extend(folders.favourites.iter().filter_map(|f| f.look.icon_text()));
+        names.extend(folders.looks.list.iter().filter_map(|(_, l)| l.icon_text()));
+        unknown(
+            names,
+            |name| s.catalog.icon(name).is_some(),
+            |name| self.uses_of_icon(name, folders),
+        )
+    }
+
+    /// The colour names used that no colour has; see [`Draft::unknown_icons`].
+    pub fn unknown_colors(&self, folders: &Folders) -> Vec<(String, Vec<String>)> {
+        use super::marks::MarkColor;
+        let s = &self.settings;
+        let mut names: Vec<&str> = Vec::new();
+        names.extend(s.start_page.look.color_text());
+        names.extend(s.list.folder.color_text());
+        names.extend(s.list.types.iter().filter_map(|t| t.look.color_text()));
+        for mark in [&s.marks.cut, &s.marks.copied] {
+            for color in [
+                Some(&mark.color),
+                mark.background.as_ref(),
+                mark.text.as_ref(),
+            ]
+            .into_iter()
+            .flatten()
+            {
+                if let MarkColor::Named(name) = color {
+                    names.push(name);
+                }
+            }
+        }
+        for state in State::ALL {
+            names.extend(s.git.style.of(state).color.as_deref());
+        }
+        names.extend(
+            folders
+                .favourites
+                .iter()
+                .filter_map(|f| f.look.color_text()),
+        );
+        names.extend(
+            folders
+                .looks
+                .list
+                .iter()
+                .filter_map(|(_, l)| l.color_text()),
+        );
+        unknown(
+            names,
+            |name| s.catalog.color(name).is_some(),
+            |name| self.uses_of_color(name, folders),
+        )
     }
 
     /// Gives `state` its own look (`<state>`); the default one takes the
@@ -320,6 +436,24 @@ impl Draft {
         uses.extend(folder_uses(folders, |look| same(look.color_text())));
         uses
     }
+}
+
+/// Of `names`, those `known` says no, each once (case does not count), with
+/// their `uses`.
+fn unknown(
+    names: Vec<&str>,
+    known: impl Fn(&str) -> bool,
+    uses: impl Fn(&str) -> Vec<String>,
+) -> Vec<(String, Vec<String>)> {
+    let mut seen: Vec<&str> = Vec::new();
+    for name in names {
+        if !known(name) && !seen.iter().any(|s| s.eq_ignore_ascii_case(name)) {
+            seen.push(name);
+        }
+    }
+    seen.into_iter()
+        .map(|name| (name.to_string(), uses(name)))
+        .collect()
 }
 
 /// The favourites and the folder looks of `folders` whose look `uses`.

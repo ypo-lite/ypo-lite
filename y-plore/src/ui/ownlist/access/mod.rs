@@ -187,10 +187,8 @@ fn row_rect(s: &State, row: usize, column: Option<usize>) -> (i32, i32, i32, i32
     if !s.has_columns() {
         // A cell or a full row; neither has columns.
         let cell = g.cell(row).unwrap_or_default();
-        let out = cell.bottom <= g.top
-            || cell.top >= g.height
-            || cell.right <= 0
-            || cell.left >= g.width;
+        let out =
+            cell.bottom <= g.top || cell.top >= g.height || cell.right <= 0 || cell.left >= g.width;
         return (cell.left, cell.top, cell.right - cell.left, g.row, out);
     }
     let top = g.row_top(row);

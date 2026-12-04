@@ -341,7 +341,11 @@ mod tests {
         assert_eq!(g.row_at(110, 26 + 10, g.content), Some(4));
         assert_eq!(g.row_at(710, 26 + 160, g.content), None, "under the last");
         assert_eq!(g.shown(), 0..20);
-        assert_eq!(g.scroll_to_show(25), 200, "its column (600 to 700) at the right edge");
+        assert_eq!(
+            g.scroll_to_show(25),
+            200,
+            "its column (600 to 700) at the right edge"
+        );
         assert_eq!(g.scroll_to_top(9), 200);
         assert_eq!(g.step(1, Arrow::Down, 0), Some(2));
         assert_eq!(g.step(1, Arrow::Right, 0), Some(5));
@@ -379,7 +383,10 @@ mod tests {
         assert_eq!(g.row_at(215, 105, 500), None, "past the last item");
         assert_eq!(g.row_top(5), 50);
         let cell = g.cell(6).unwrap();
-        assert_eq!((cell.left, cell.top, cell.right, cell.bottom), (210, 50, 310, 100));
+        assert_eq!(
+            (cell.left, cell.top, cell.right, cell.bottom),
+            (210, 50, 310, 100)
+        );
         assert_eq!(g.cells_touched(50, 20, 160, 60), vec![0, 1, 4, 5]);
         assert_eq!(g.step(1, Arrow::Down, 1), Some(5));
         assert_eq!(g.step(3, Arrow::Right, 3), Some(4), "on to the next lane");

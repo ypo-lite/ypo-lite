@@ -186,7 +186,8 @@ impl App {
         // Opened from the list: shown as it is.
         let display = self.tabs.active().display();
         for folder in folders.iter().rev() {
-            self.tabs.open(Tab::new(folder).with_display(display), false);
+            self.tabs
+                .open(Tab::new(folder).with_display(display), false);
         }
         if foreground {
             self.switch_to_tab(hwnd, first);

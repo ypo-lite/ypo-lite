@@ -3,7 +3,7 @@
 use super::{save_to, to_xml};
 use crate::settings::{Loaded, Settings};
 
-const SHIPPED: &str = include_str!("../../../rsc/y-plore.xml");
+const SHIPPED: &str = crate::settings::DEFAULT_XML;
 
 fn saved(loaded: &Loaded) -> String {
     to_xml(&loaded.settings, &loaded.kept)

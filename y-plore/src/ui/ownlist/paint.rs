@@ -13,11 +13,9 @@ use windows::Win32::Graphics::Gdi::{
     AC_SRC_OVER, AlphaBlend, BLENDFUNCTION, BeginPaint, BitBlt, COLOR_3DLIGHT, COLOR_BTNFACE,
     COLOR_HIGHLIGHT, COLOR_HIGHLIGHTTEXT, COLOR_WINDOW, CreateCompatibleBitmap, CreateCompatibleDC,
     CreateSolidBrush, DT_CENTER, DT_EDITCONTROL, DT_END_ELLIPSIS, DT_LEFT, DT_NOPREFIX, DT_RIGHT,
-    DT_SINGLELINE, DT_VCENTER, DT_WORDBREAK, HFONT,
-    DeleteDC, DeleteObject, DrawFocusRect, DrawTextW, EndPaint, FillRect, FrameRect, GetSysColor,
-    InvalidateRect,
-    HBITMAP, HDC, HGDIOBJ, PAINTSTRUCT, SRCCOPY, SelectObject, SetBkMode, SetTextColor,
-    SetViewportOrgEx, TRANSPARENT,
+    DT_SINGLELINE, DT_VCENTER, DT_WORDBREAK, DeleteDC, DeleteObject, DrawFocusRect, DrawTextW,
+    EndPaint, FillRect, FrameRect, GetSysColor, HBITMAP, HDC, HFONT, HGDIOBJ, InvalidateRect,
+    PAINTSTRUCT, SRCCOPY, SelectObject, SetBkMode, SetTextColor, SetViewportOrgEx, TRANSPARENT,
 };
 use windows::Win32::UI::Controls::{
     DrawThemeBackground, ILD_BLEND50, ILD_TRANSPARENT, IMAGE_LIST_DRAW_STYLE, ImageList_Draw,
@@ -334,7 +332,14 @@ fn row(s: &mut State, rows: &Rows, hdc: HDC, row: usize, area: RECT, paint: &Pai
     }
     let mark = marked(s, rows, hdc, (index, entry), whole, area, paint, selected);
     let top = area.top + (area.bottom - area.top - metrics.picture) / 2;
-    picture(s, rows, hdc, (row, index, entry), mark, (metrics.indent, top));
+    picture(
+        s,
+        rows,
+        hdc,
+        (row, index, entry),
+        mark,
+        (metrics.indent, top),
+    );
     let pad = scale(6, s.dpi);
     let cell = |left: i32, right: i32| RECT {
         left,
@@ -591,7 +596,15 @@ fn content_row(s: &mut State, rows: &Rows, hdc: HDC, row: usize, area: RECT, pai
     let selected = s.picker.selection.has(index);
     let dropping = s.drop == Some(row);
     let hot = s.hover == Some(row) || dropping;
-    highlight(s, hdc, whole, selected || dropping, hot, active || dropping, palette);
+    highlight(
+        s,
+        hdc,
+        whole,
+        selected || dropping,
+        hot,
+        active || dropping,
+        palette,
+    );
     if s.picker.focus == Some(row) && active && !selected {
         // SAFETY: the DC we paint on.
         let _ = unsafe { DrawFocusRect(hdc, &whole) };
@@ -609,7 +622,14 @@ fn content_row(s: &mut State, rows: &Rows, hdc: HDC, row: usize, area: RECT, pai
     let mark = marked(s, rows, hdc, (index, entry), whole, whole, paint, selected);
     let metrics = s.metrics();
     let top = area.top + (area.bottom - area.top - metrics.picture) / 2;
-    picture(s, rows, hdc, (row, index, entry), mark, (places.picture, top));
+    picture(
+        s,
+        rows,
+        hdc,
+        (row, index, entry),
+        mark,
+        (places.picture, top),
+    );
     let (color, font) = name_look(rows, row, mark, palette, selected && active, hdc);
     let large = if font == rows.struck {
         s.large.struck
@@ -651,7 +671,9 @@ fn content_row(s: &mut State, rows: &Rows, hdc: HDC, row: usize, area: RECT, pai
         rows.push_cell(entry, COLUMN_MODIFIED, out)
     });
     text(hdc, &mut units, places.right_first, dim, false);
-    labelled(&mut units, "Size: ", |out| rows.push_cell(entry, COLUMN_SIZE, out));
+    labelled(&mut units, "Size: ", |out| {
+        rows.push_cell(entry, COLUMN_SIZE, out)
+    });
     text(hdc, &mut units, places.right_second, dim, false);
     s.units = units;
     if let Some(band) = paint.band {
@@ -883,7 +905,15 @@ fn open_name(
         bottom: height,
     };
     fill(surface.dc, local, palette.background);
-    highlight(s, surface.dc, local, true, s.hover == Some(row), active, palette);
+    highlight(
+        s,
+        surface.dc,
+        local,
+        true,
+        s.hover == Some(row),
+        active,
+        palette,
+    );
     let (color, _) = name_look(rows, row, None, palette, active, surface.dc);
     let Some((index, _)) = rows.listing.row(row) else {
         return;

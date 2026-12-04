@@ -106,12 +106,7 @@ impl StatusBar {
         let button_w = (inner + icon_size + gap + word_width + gap + chevron_size + inner).ceil();
         let button_x = (width as f32 - pad / 2.0 - button_w).max(0.0);
         self.button_at = (button_x as i32, button_w as i32);
-        let face = Rect::new(
-            button_x,
-            3.0 * scale,
-            button_w,
-            height as f32 - 6.0 * scale,
-        );
+        let face = Rect::new(button_x, 3.0 * scale, button_w, height as f32 - 6.0 * scale);
         if self.open {
             p.fill(face, 4.0 * scale, colors.selection.with_alpha(120));
         } else if self.hover {
@@ -147,7 +142,12 @@ impl StatusBar {
         );
         // The text, cut before the button, never under it.
         p.text(
-            Rect::new(pad, 1.0, (button_x - 2.0 * pad).max(0.0), height as f32 - 1.0),
+            Rect::new(
+                pad,
+                1.0,
+                (button_x - 2.0 * pad).max(0.0),
+                height as f32 - 1.0,
+            ),
             &self.text,
             Font::Ui,
             12.0 * scale,

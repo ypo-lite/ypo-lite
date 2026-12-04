@@ -24,8 +24,32 @@ Status: ⬜ todo · 🔨 in progress · ✅ done · 👁 done, verify live
 and the editor share (`ipc`, *Settings…*, `Ctrl+,`); tests and clippy pass. Phase 0's live check is partly done (the user's: the first
 start wrote the folders file; Ctrl+D, a look, the git dialog and *Stop
 remembering folders* remain). Phase 1 has no live check: its golden tests
-are the check. Phase 2's live check is the user's (row 2.2). Nothing of the editor is
-built. **Next: Phase 3**, the crate and its shell.
+are the check. Phase 2's live check is the user's (row 2.2). **Phase 3 built
+2026-12-04**: the `y-plore-config` crate, its shell (two navigation groups,
+banner, bar, both paths), the D2 handling of a hand edit, both files watched,
+the placeholders; 14 tests. Its live check is the user's (`ui-checklist.md`,
+Shell). **Phase 4 built the same day**: General, Tabs, and Sidebar and
+navigation edit their settings (`edit.rs`, `simple.rs`); 20 tests; live check
+the user's (`ui-checklist.md`, General, Tabs, Sidebar). **Phase 5 built the same
+day**: File list and Cut and copy (`list_view.rs`, `marks_view.rs`), and the
+bar's one-level Undo; 28 tests; live check the user's (`ui-checklist.md`, File
+list, Cut and copy). **Phase 6 built the same day**: Icons and colours
+(`catalog_view.rs`), the pickers by name on Tabs and File list (`pickers.rs`),
+file icons read in the background (`file_icons.rs`), the glyph grid in
+`ui-kit` over `y_core::font`; 36 tests; live check the user's
+(`ui-checklist.md`, Icons and colours, Pickers by name). **Phase 7 built the
+same day**: Git (`git_view.rs`); 39 tests; live check the user's
+(`ui-checklist.md`, Git). Every settings screen is built. **Phase 8 built the
+same day**: Favourites, Folder looks, Git trust, written at once with Undo
+(`folders_view.rs`, `folders_edit.rs`, `favourite_key.rs`); y-plore's shortcut
+table moved into its library (`y_plore::shortcuts`) to judge a favourite's key;
+46 tests; live check the user's (`ui-checklist.md`, Favourites, Folder looks,
+Git trust). The three screens reworked as lists of lines that open on a click
+(the user, 2026-12-05). **Phase 9 built 2026-12-05**: the check in the library
+(`y_plore::folders::check`), the marks on the lines, the Missing folders screen;
+every screen exists, the placeholders are gone; 50 tests; live check the
+user's (`ui-checklist.md`, Missing folders). **Next: Phase 11** (polish, docs,
+live pass), Phase 10 (real previews) being optional.
 
 - **Two files, decided** (the user, 2026-12-04): `y-plore.xml` for the
   settings, which only the editor (or a person) writes, and
@@ -271,61 +295,61 @@ and the git dialog passes.
 
 | # | Item | Status | Notes |
 | --- | --- | --- | --- |
-| 3.1 | Scaffold | ⬜ | Workspace member; `windows`, `windows-reactor`, `y-core`, `ui-kit`, `y-plore` (lib); `build.rs`, `rsc/` (version info only); single instance. Installer and `release.ps1` untouched (the user's call). |
-| 3.2 | App state | ⬜ | `ConfigApp` with the settings (held, Save) and the folders (read, never held dirty); `Screen` with eleven variants (seven settings, four folders); a missing settings file starts from the shipped text. |
-| 3.3 | Shell | ⬜ | `NavigationView` in two groups (*Settings*, *Folders*), the banner, both paths in the pane footer, placeholders. |
-| 3.4 | Action bar | ⬜ | Save, Reload, one-level Undo, on the settings screens; on the folders screens Undo only (the reverse write), and a line *changes are saved at once*. |
-| 3.5 | Watching | ⬜ | Both files: the folders file read again on every change (y-plore's `Ctrl+D` shows up at once); the settings file per D2. |
-| 3.6 | Prefs and tests | ⬜ | `y-plore-config.ini`; `test_app` and the usual tests, with temp folders. |
+| 3.1 | Scaffold | 👁 | Workspace member; `windows`, `windows-reactor`, `y-core`, `ui-kit`, `y-plore` (lib); `build.rs`, `rsc/` (version info only); single instance. Installer and `release.ps1` untouched (the user's call). **As built:** no `.ico` in `rsc/` (version info only, as `config-apps.md` says). `y_plore::settings::DEFAULT_XML` added for a missing file. |
+| 3.2 | App state | ✅ | `ConfigApp` with the settings (held, Save) and the folders (read, never held dirty); `Screen` with eleven variants (seven settings, four folders); a missing settings file starts from the shipped text. **As built:** the `Screen` is `y_plore::ipc::Screen` itself (one table with `--screen`); titles, symbols and ledes in `screens.rs`. The settings come from `Settings::parse` alone, so the cross-file checks (a favourite's icon missing from the catalog) are not in the banner yet: with the problem markers (Phase 11). |
+| 3.3 | Shell | 👁 | `NavigationView` in two groups (*Settings*, *Folders*), the banner, both paths in the pane footer, placeholders. **As built:** a group is an expanded parent that does not select (no header item in `windows-reactor`), as in `y-pop-config`. General already has *Open folder* and *Edit XML…*. |
+| 3.4 | Action bar | 👁 | Save, Reload, one-level Undo, on the settings screens; on the folders screens Undo only (the reverse write), and a line *changes are saved at once*. **As built:** one bar on every screen (Save stays, since settings changed on another screen can be saved from anywhere); on a folders screen the status says changes are written at once. **Undo is not wired yet:** nothing removes anything before Phase 5 (file types); the folders' reverse write comes with Phase 8's first edit. **Wired in Phase 5** for the settings: a file type removed, a mark set to a ready-made style over its own parts. |
+| 3.5 | Watching | 👁 | Both files: the folders file read again on every change (y-plore's `Ctrl+D` shows up at once); the settings file per D2. **As built:** `watch.rs` polls the two files' size and write time every 500 ms on the thread pool; the bytes decide. D2: clean → read again (*read again* in the status); dirty → the bar offers *Reload* or *Keep mine*, and Save refuses while the disk differs from what was read. A second launch brings the window forward but does not change its screen (noted in `development.md`). |
+| 3.6 | Prefs and tests | ✅ | `y-plore-config.ini`; `test_app` and the usual tests, with temp folders. **As built:** 14 tests (a missing file, two saves equal, not XML, folders read again, the hand edit cases, reload, status, screen from `--screen` or prefs, navigation, prefs, watch). |
 
 ## Phase 4 — General, Tabs, Sidebar and navigation
 
 | # | Item | Status | Notes |
 | --- | --- | --- | --- |
-| 4.1 | General | ⬜ | Two switches, `instance` and `restore` as `segmented`, `tree` switch, `recent keep` as `range_input` (0 to the reader's maximum) with *0: none, and those remembered are forgotten at once*; Open folder, Edit XML…. |
-| 4.2 | Tabs | ⬜ | `new-tab` + path (⚠ when gone), `close-button`, `icons`; the start page card (icon and colour pickers from Phase 6, combos until then). |
-| 4.3 | Sidebar and navigation | ⬜ | Tree reveal (local, network), `tree-max-folders` (0 = no limit), dot folders; quick-jump chips and `max`; the five icon styles. |
+| 4.1 | General | 👁 | Two switches, `instance` and `restore` as `segmented`, `tree` switch, `recent keep` as `range_input` (0 to the reader's maximum) with *0: none, and those remembered are forgotten at once*; Open folder, Edit XML…. **As built:** *recent keep* goes 0 to 1000: `RECENT_KEEP` (and `TREE_MAX_FOLDERS`, 0 to 10000) added to the library, and the reader now refuses a value beyond it with a warning, so the editor and y-plore agree. Grouped in *Deleting*, *Starting*, *Recent folders*, *The file*. |
+| 4.2 | Tabs | 👁 | `new-tab` + path (⚠ when gone), `close-button`, `icons`; the start page card (icon and colour pickers from Phase 6, combos until then). **As built:** *A folder* starts at the user's folder and keeps a folder typed through a change of kind; the ⚠ says a new tab then opens in the user's folder. The start page's three fields are disabled with the reason unless *Start page* is chosen; icon and colour are combos of the catalog's names until Phase 6. |
+| 4.3 | Sidebar and navigation | 👁 | Tree reveal (local, network), `tree-max-folders` (0 = no limit), dot folders; quick-jump chips and `max`; the five icon styles. **As built:** four of the five icon styles here (places, tree, quick jump, path bar), the tabs' on Tabs where they belong; the six sources as chips, any may be off (the reader takes none). `tree-max-folders` slides by 10. |
 
 ## Phase 5 — File list, Cut and copy
 
 | # | Item | Status | Notes |
 | --- | --- | --- | --- |
-| 5.1 | List | ⬜ | Icons, folder colour, program icons; layout, size and spacing for a new tab. |
-| 5.2 | File types | ⬜ | Table ↑ ↓ ✕; a duplicate extension marked (*the first line wins*); `*` last. |
-| 5.3 | Cut and copy | ⬜ | Two cards; style, then the overrides; preview per D5. |
+| 5.1 | List | 👁 | Icons, folder colour, program icons; layout, size and spacing for a new tab. **As built:** `list_view.rs`; the folder colour is greyed with Windows icons; the sizes offered are the chosen layout's (`Layout::sizes`), a size the layout has not becomes the nearest (`Display::set_size`). |
+| 5.2 | File types | 👁 | Table ↑ ↓ ✕; a duplicate extension marked (*the first line wins*); `*` last. **As built:** edits through the library's `Draft` (`insert_file_type`, `remove_entry`, `move_entry`), so a line's comment moves and goes with it; ✕ offers Undo. Each line says under it what y-plore would do: a word that is not an extension (left out), an extension of an earlier line (*line N*, which counts), no extension or no look (skipped). *`*` last* as: a new line goes before the `*` line; moving is free (the `*` line's place changes nothing in y-plore). The box being typed keeps its text (`ConfigApp::typing`), since the model holds the extensions read from it. Greyed with the reason while the list uses Windows icons. Icon and colour are catalog combos until Phase 6.3. |
+| 5.3 | Cut and copy | 👁 | Two cards; style, then the overrides; preview per D5. **As built:** `marks_view.rs`; *Start from* lights the ready-made style the mark is exactly (an Explorer copy is also *none*: *Explorer* lights); choosing one over your own parts offers Undo. The parts: bar and its colour (greyed with no bar), fill, opacity (greyed with no fill), name colour, icon. The preview is WinUI's: a dashed or dotted bar as short bars, the catalog colour of the current theme, the accent WinUI's. |
 
 ## Phase 6 — Icons and colours
 
 | # | Item | Status | Notes |
 | --- | --- | --- | --- |
-| 6.1 | Colours | ⬜ | Name, one value or light + dark, swatches and an inline `ColorPicker`; reset to the 8 defaults with Undo. |
-| 6.2 | Icons | ⬜ | Name, picture, *glyph* or *file*; a glyph grid picker or the code typed; a file with *Browse…* and its index chosen among its icons; reset to the 25 defaults with Undo. |
-| 6.3 | Pickers by name | ⬜ | For Tabs, File list, Git, Favourites, Folder looks. |
+| 6.1 | Colours | 👁 | Name, one value or light + dark, swatches and an inline `ColorPicker`; reset to the 8 defaults with Undo. **As built:** two swatches per row (light, dark), each opening the picker under the row: it changes the colour as it moves, Cancel puts back the colour as it was, *Use for both themes* makes one value (the writer then writes `value=`). ↑ ↓ ✕ (Undo), *Add a colour* (grey, a free name), *Put back the 8 colours* (Undo, the library's `Draft::reset_list`). |
+| 6.2 | Icons | 👁 | Name, picture, *glyph* or *file*; a glyph grid picker or the code typed; a file with *Browse…* and its index chosen among its icons; reset to the 25 defaults with Undo. **As built:** the glyph grid is `ui-kit`'s (`glyphs.rs`), over the font's own list asked of GDI (`y_core::font::has_glyphs`: 1574 glyphs in Segoe Fluent Icons), a page of 120 at a time; the file's sources: *Browse…*, imageres, shell32, ddores; its icons and their count read on the thread pool (`file_icons.rs`), a page of 60. Each entry says where its name is used (both files) and what y-plore would say (`name_problem`, `glyph_of`: the reader's rules, now public). **Rename and removal do not change the uses** (decided here, as plan 1.6 left it to this phase): the names used that no entry has are listed above each table (`Draft::unknown_icons`, `unknown_colors`, added to the library). **Not lifted:** the icon-file pickers of y-pop-config and y-snap-config stay theirs (each is bound to its app's model). **Limit:** a glyph cannot be coloured in this `windows-reactor` (no foreground on `FontIcon`): a swatch goes beside it. |
+| 6.3 | Pickers by name | 👁 | For Tabs, File list, Git, Favourites, Folder looks. **As built:** `pickers.rs`: a field button with the picture and the name (⚠ for a name the catalog has not), opening a grid of the catalog's entries under the field, *None* first; choosing closes it. On Tabs (start page) and File list (folder colour, file types); Git and the folders screens use it in Phases 7 and 8. The marks keep their combos (they also offer *Accent*). |
 
 ## Phase 7 — Git (settings)
 
 | # | Item | Status | Notes |
 | --- | --- | --- | --- |
-| 7.1 | Running | ⬜ | `enabled`, `program` (*Browse…*, ⚠ when not full or not there), `engine`, `timeout`, `ignored`. |
-| 7.2 | Where it shows, badges | ⬜ | `view`, `overlay`, `column`, `status-text`, `name-color`, `folders`, `show-deleted`, `deleted-fade`, `badge-size`, `badge-edge`, `folder-badge`. |
-| 7.3 | States | ⬜ | Seven rows: shape (or the one `shape`), icon, colour, show; `priority` reorderable. |
+| 7.1 | Running | 👁 | `enabled`, `program` (*Browse…*, ⚠ when not full or not there), `engine`, `timeout`, `ignored`. **As built:** `git_view.rs`; the program is kept as the reader keeps it (trimmed, `/` as `\`), the box keeps what is typed; *not full* from the library's `is_full_path` (made public), *not there* looked at only for a drive path (a share could hang the window). A note says git runs nowhere without Git trust. |
+| 7.2 | Where it shows, badges | 👁 | `view`, `overlay`, `column`, `status-text`, `name-color`, `folders`, `show-deleted`, `deleted-fade`, `badge-size`, `badge-edge`, `folder-badge`. **As built:** the deleted rows' fading shows only with the rows, the badge's three settings only with badges. No preview: the badges are y-plore's painting (Phase 10). |
+| 7.3 | States | 👁 | Seven rows: shape (or the one `shape`), icon, colour, show; `priority` reorderable. **As built:** the rows *are* the order of urgency, ↑ ↓ on each; the shape a combo (*As all: …*, the ten, *Nothing*), the icon and colour the pickers by name of Phase 6.3 (an icon replaces the shape: one `symbol` in the model); each change through `Draft::set_state`, so a state back to its default loses its `<state>`. |
 
 ## Phase 8 — The folders screens (live)
 
 | # | Item | Status | Notes |
 | --- | --- | --- | --- |
-| 8.1 | Favourites | ⬜ | Path (folder dialog), name, key (`key_field`, `KeyRules` from `favourites::Keys`; the implied `Alt+1`…`Alt+9` greyed; a key used twice marked), icon, colour; ↑ ↓ ✕, Add. Each change one `folders::update`. |
-| 8.2 | Folder looks | ⬜ | D0.2: path, icon, colour, ✕. |
-| 8.3 | Git trust | ⬜ | D8: path, trust (yes, no, as above), subfolders, show, *N allowed* opening the `<allow>`s with ✕ each. |
-| 8.4 | Undo | ⬜ | The reverse change through `update`, one level, refused with a note if the entry changed since. |
+| 8.1 | Favourites | 👁 | Path (folder dialog), name, key (`key_field`, `KeyRules` from `favourites::Keys`; the implied `Alt+1`…`Alt+9` greyed; a key used twice marked), icon, colour; ↑ ↓ ✕, Add. Each change one `folders::update`. **As built:** `folders_view.rs`, each change a `FolderEdit` naming its row by path (`folders_edit.rs`), written at once and the file read again. The key in a dialog (`favourite_key.rs`, as y-coustic-config's): Ctrl, Alt, Shift and any key; what y-plore would refuse said under it by y-plore's own table, **moved into the library** for this (`y_plore::shortcuts`: `decide`, `favourite_keys`; the window keeps the keys held), plus a key without Ctrl or Alt (typing would trigger it). A favourite renamed by its folder follows a new folder; removed, its look goes to `<looks>` (the library's rule). **Reworked after review (the user, 2026-12-05):** a list of previews (picture, colour dot, name, folder, key) with ↑ ↓ ✕ on the line, a click opening that favourite's fields under it (one at a time), so the list stays readable; Phase 9's red mark goes on the preview. |
+| 8.2 | Folder looks | 👁 | D0.2: path, icon, colour, ✕. **As built:** plus *Give a folder a look…* (the folder dialog; the catalog's first icon to start with, a look needing one); neither icon nor colour removes the look. A folder that is a favourite is refused (its look is there). **Reworked as Favourites (the user, 2026-12-05):** a line per look (icon, colour dot, name, folder, ✕), its fields open under it on a click. |
+| 8.3 | Git trust | 👁 | D8: path, trust (yes, no, as above), subfolders, show, *N allowed* opening the `<allow>`s with ✕ each. **As built:** plus *Trust a folder…*; adding trust or setting *Yes* waits for the question (y-plore's sentence, Cancel first, *every folder under it* for a new one); taking trust away is written at once. The path is not editable (a new entry is a new decision). **Reworked as Favourites (the user, 2026-12-05):** a line per entry (check, cross or folder; name, folder; a summary *Git may run · and under it · shown · 2 accepted*; ✕), its three fields and its accepted settings open under it on a click. |
+| 8.4 | Undo | 👁 | The reverse change through `update`, one level, refused with a note if the entry changed since. **As built:** every folders change can be undone (one level, shared with the settings' Undo: the last edit's); the file before and after are kept and *before* written back only while the file says *after* — the **whole file**, not the entry (simpler; refuses after any change by y-plore). A typed name's writes merge into one Undo. A file with a warning is never written (`update`'s rule): the screens grey and say so. |
 
 ## Phase 9 — Missing folders
 
 | # | Item | Status | Notes |
 | --- | --- | --- | --- |
-| 9.1 | The check | ⬜ | In the library, no window: each path of `y-plore-folders.xml` gets *there*, *not found* or *cannot be reached* with the reason (drive letter not mounted, share or WSL not answering within the limit, access refused). The root (drive, share) is tried first and once per root, so a missing disk is one wait, not one per entry. Pure parts tested (the root of a path, the verdict from what was tried); the disk part with a temp folder. |
-| 9.2 | The state on the rows | ⬜ | Favourites, Folder looks, Git trust: a state column (nothing shown when *there*; ⚠ *not found*; a distinct mark *cannot be reached*, the reason as tooltip). Filled as the worker answers; *Check again*. |
-| 9.3 | Missing folders screen | ⬜ | D6: every entry not *there*, grouped by state, then by kind; *Remove* per row, a selection for several (*cannot be reached* never preselected), one Undo for the last removal. Each removal one `folders::update`. |
+| 9.1 | The check | 👁 | In the library, no window: each path of `y-plore-folders.xml` gets *there*, *not found* or *cannot be reached* with the reason (drive letter not mounted, share or WSL not answering within the limit, access refused). The root (drive, share) is tried first and once per root, so a missing disk is one wait, not one per entry. Pure parts tested (the root of a path, the verdict from what was tried); the disk part with a temp folder. **As built:** `y-plore/src/folders/check.rs`, `check(paths, limit)`: a thread per root (a hung share is left to Windows, the answer is *did not answer within N s*), the limit again for its folders; a file where the folder was is *not found*. The app gives 5 s. |
+| 9.2 | The state on the rows | 👁 | Favourites, Folder looks, Git trust: a mark on the line (the user's wish; nothing shown when *there*; a red mark *not found*; a distinct mark *cannot be reached*, the reason as tooltip). Filled as the worker answers; *Check again*. **As built:** a red or amber ⚠ before the picture, and *— not found* or the reason after the path, in its colour; checked when the app opens and for any path that appears since; *Check again* is on the Missing folders screen. |
+| 9.3 | Missing folders screen | 👁 | D6: every entry not *there*, grouped by state, then by kind; *Remove* per row, a selection for several (*cannot be reached* never preselected), one Undo for the last removal. Each removal one `folders::update`. **As built:** two sections (*Not found*, *Cannot be reached*), each in the file's order (favourites, looks, trust) with the kind on the line; nothing preselected, *Select every one not found* ticks the first; ✕ and *Remove the selected* are one `RemoveEntries` each (one write, one Undo). A favourite removed here takes its look with it (the screens' ✕ moves it to `<looks>`; for a folder that is gone that would only leave another missing entry). |
 
 ## Phase 10 — Optional: real previews
 
@@ -350,8 +374,13 @@ and the git dialog passes.
 | 1 | `y-plore` (lib) | the settings keep comments; writer; safe save; edits |
 | 1 | `y-core`, `y-coustic` | `y_core::xml::kept` lifted, y-coustic on it (decided by the user, built 2026-12-04); a comment's inner indentation fixed in `y_core::xml` |
 | 2 | `y-plore` | `ipc`; *Settings…*; `--screen` entries in the sidebar's menus |
-| 6 | `ui-kit` | the glyph grid picker; the icon-file picker if lifted |
+| 6 | `ui-kit`, `y-core` | the glyph grid (`ui-kit/src/glyphs.rs`) over `y_core::font::has_glyphs` (which characters a font draws); the icon-file picker not lifted |
+| 8 | `y-plore` (lib and window) | `shortcuts.rs`: the shortcut table (`Shortcut`, `decide`, `favourite_keys`) moved from `ui/navbar/shortcut.rs`, its tests with it; its warning now names `y-plore-folders.xml` (it said `y-plore.xml`) |
+| 7 | `y-plore` (lib) | `settings::git::is_full_path` public, re-exported by `settings::edit` |
+| 6 | `y-plore` (lib) | `Draft::reset_list`, `unknown_icons`, `unknown_colors`; `edit::name_problem`, `glyph_of` and `free_name` public |
 | 3 | root `Cargo.toml` | the new workspace member |
+| 3 | `y-plore` (lib) | `settings::DEFAULT_XML`, the shipped file, which the tests now use too |
+| 4 | `y-plore` (lib) | `RECENT_KEEP`, `TREE_MAX_FOLDERS`: upper limits the reader now checks (said in the shipped file) |
 
 ## Risks
 

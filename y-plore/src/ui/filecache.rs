@@ -253,13 +253,15 @@ pub fn received(mut arrived: Arrived) {
     let pixels = wanted.pixels;
     // A size no list shows any more: its image list is gone, and so is the
     // folder in the cache.
-    let picture = icon.filter(|_| listimages::is_held(pixels)).and_then(|(icon, of_type)| {
-        listimages::add(pixels, &icon).map(|slot| Picture {
-            slot,
-            pixels,
-            of_type,
-        })
-    });
+    let picture = icon
+        .filter(|_| listimages::is_held(pixels))
+        .and_then(|(icon, of_type)| {
+            listimages::add(pixels, &icon).map(|slot| Picture {
+                slot,
+                pixels,
+                of_type,
+            })
+        });
     let rows = STATE.with_borrow_mut(|s| {
         let freed = s
             .cache

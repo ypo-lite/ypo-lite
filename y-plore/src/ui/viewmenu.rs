@@ -33,7 +33,8 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
 use windows::Win32::UI::WindowsAndMessaging::{
     DestroyWindow, GetClientRect, HWND_TOP, SWP_SHOWWINDOW, SetForegroundWindow, SetWindowPos,
     WA_INACTIVE, WINDOW_EX_STYLE, WM_ACTIVATE, WM_ERASEBKGND, WM_GETDLGCODE, WM_KEYDOWN,
-    WM_LBUTTONDOWN, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_NCDESTROY, WM_PAINT, WS_BORDER, WS_EX_TOOLWINDOW, WS_POPUP,
+    WM_LBUTTONDOWN, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_NCDESTROY, WM_PAINT, WS_BORDER,
+    WS_EX_TOOLWINDOW, WS_POPUP,
 };
 use y_core::monitor::Monitor;
 use y_core::window::{self, WindowHandler, WindowSpec, hiword, loword, lparam_point, post_box};
@@ -78,9 +79,14 @@ enum Item {
 
 /// The sort keys the menu offers, git's only where there is a git column.
 fn sort_keys(git: bool) -> impl Iterator<Item = SortKey> {
-    [SortKey::Name, SortKey::Modified, SortKey::Size, SortKey::Git]
-        .into_iter()
-        .filter(move |&key| git || key != SortKey::Git)
+    [
+        SortKey::Name,
+        SortKey::Modified,
+        SortKey::Size,
+        SortKey::Git,
+    ]
+    .into_iter()
+    .filter(move |&key| git || key != SortKey::Git)
 }
 
 fn sort_title(key: SortKey) -> &'static str {
@@ -501,7 +507,11 @@ impl Menu {
             k if ctrl && k == u16::from(b'G') && self.shown.git_shown.is_some() => {
                 self.choose(hwnd, Item::Git);
             }
-            k if [VK_LEFT.0, VK_RIGHT.0, VK_UP.0, VK_DOWN.0, VK_HOME.0, VK_END.0].contains(&k) => {
+            k if [
+                VK_LEFT.0, VK_RIGHT.0, VK_UP.0, VK_DOWN.0, VK_HOME.0, VK_END.0,
+            ]
+            .contains(&k) =>
+            {
                 self.focus = self.grid.step(self.focus, k);
                 Self::invalidate(hwnd);
             }
@@ -555,12 +565,7 @@ impl Menu {
             label(p, rows[2], "Spacing");
         } else {
             p.text(
-                Rect::new(
-                    s(PAD),
-                    s(rows[0] + TITLE_H),
-                    s(WIDTH - 2.0 * PAD),
-                    s(ROW_H),
-                ),
+                Rect::new(s(PAD), s(rows[0] + TITLE_H), s(WIDTH - 2.0 * PAD), s(ROW_H)),
                 "Details only, with --legacy-list",
                 Font::Ui,
                 s(12.0),
@@ -579,7 +584,12 @@ impl Menu {
         for (item, rect) in items {
             let area = to_px(rect);
             let current = shown.is_current(item);
-            let face = Rect::new(area.x + s(1.0), area.y + s(1.0), area.w - s(2.0), area.h - s(2.0));
+            let face = Rect::new(
+                area.x + s(1.0),
+                area.y + s(1.0),
+                area.w - s(2.0),
+                area.h - s(2.0),
+            );
             if current && !is_check(item) {
                 p.fill(face, s(5.0), colors.selection);
             } else if hover == Some(item) {
@@ -620,15 +630,30 @@ impl Menu {
                         Align::Center,
                     );
                 }
-                Item::Size(size) => {
-                    p.text(area, &size.to_string(), Font::Ui, s(12.0), text, Align::Center)
-                }
-                Item::Spacing(spacing) => {
-                    p.text(area, spacing.title(), Font::Ui, s(12.0), text, Align::Center)
-                }
-                Item::Sort(key) => {
-                    p.text(area, sort_title(key), Font::Ui, s(12.0), text, Align::Center)
-                }
+                Item::Size(size) => p.text(
+                    area,
+                    &size.to_string(),
+                    Font::Ui,
+                    s(12.0),
+                    text,
+                    Align::Center,
+                ),
+                Item::Spacing(spacing) => p.text(
+                    area,
+                    spacing.title(),
+                    Font::Ui,
+                    s(12.0),
+                    text,
+                    Align::Center,
+                ),
+                Item::Sort(key) => p.text(
+                    area,
+                    sort_title(key),
+                    Font::Ui,
+                    s(12.0),
+                    text,
+                    Align::Center,
+                ),
                 Item::Direction => {
                     let arrow = if shown.sort.1 {
                         glyph::ARROW_DOWN
@@ -787,7 +812,10 @@ mod tests {
             let grid = Grid::new(git, displays, Layout::Details.sizes(), git);
             let (w, h) = grid.size;
             for (n, (item, (x, y, iw, ih))) in grid.items.iter().enumerate() {
-                assert!(*x >= 0.0 && *y >= 0.0 && x + iw <= w && y + ih <= h, "{item:?}");
+                assert!(
+                    *x >= 0.0 && *y >= 0.0 && x + iw <= w && y + ih <= h,
+                    "{item:?}"
+                );
                 for (other, (ox, oy, ow, oh)) in &grid.items[n + 1..] {
                     let apart = x + iw <= *ox || ox + ow <= *x || y + ih <= *oy || oy + oh <= *y;
                     assert!(apart, "{item:?} and {other:?}");
@@ -806,7 +834,10 @@ mod tests {
                 .iter()
                 .all(|(i, _)| !matches!(i, Item::Layout(_) | Item::Spacing(_)))
         );
-        assert!(grid.rect(Item::Sort(SortKey::Git)).is_none(), "no git column");
+        assert!(
+            grid.rect(Item::Sort(SortKey::Git)).is_none(),
+            "no git column"
+        );
         assert!(
             Grid::new(true, true, Layout::Details.sizes(), false)
                 .rect(Item::Sort(SortKey::Git))
@@ -831,18 +862,28 @@ mod tests {
         assert_eq!(sizes(&details), Layout::Details.sizes());
         let grid = details.chosen(Item::Layout(Layout::Grid));
         assert_eq!(sizes(&grid), Layout::Grid.sizes());
-        assert_eq!(grid_for(&grid).size, grid_for(&details).size, "the same size");
+        assert_eq!(
+            grid_for(&grid).size,
+            grid_for(&details).size,
+            "the same size"
+        );
     }
 
     #[test]
     fn the_buttons_tip_says_the_sort_where_there_is_no_header() {
         use y_plore::model::display::Display;
         let details = Display::default();
-        assert_eq!(button_tip(details, (SortKey::Name, false)), "16 px, compact");
+        assert_eq!(
+            button_tip(details, (SortKey::Name, false)),
+            "16 px, compact"
+        );
         let grid = Display::default().with_layout(Layout::Grid);
         assert_eq!(
             button_tip(grid, (SortKey::Modified, true)),
-            format!("{} px, compact\nSorted by modified, newest first", grid.size())
+            format!(
+                "{} px, compact\nSorted by modified, newest first",
+                grid.size()
+            )
         );
     }
 
@@ -852,16 +893,32 @@ mod tests {
         let details = Item::Layout(Layout::Details);
         let down = grid.step(details, VK_DOWN.0);
         assert_eq!(down, Item::Size(16), "the nearest of the line below");
-        assert!(matches!(grid.step(down, VK_UP.0), Item::Layout(_)), "the nearest above");
+        assert!(
+            matches!(grid.step(down, VK_UP.0), Item::Layout(_)),
+            "the nearest above"
+        );
         assert_eq!(grid.step(Item::Size(16), VK_RIGHT.0), Item::Size(20));
-        assert!(matches!(grid.step(Item::Size(48), VK_DOWN.0), Item::Spacing(_)));
+        assert!(matches!(
+            grid.step(Item::Size(48), VK_DOWN.0),
+            Item::Spacing(_)
+        ));
         let compact = Item::Spacing(Spacing::Compact);
-        assert_eq!(grid.step(compact, VK_RIGHT.0), Item::Spacing(Spacing::Normal));
+        assert_eq!(
+            grid.step(compact, VK_RIGHT.0),
+            Item::Spacing(Spacing::Normal)
+        );
         assert_eq!(grid.step(compact, VK_LEFT.0), compact, "first on its line");
         let name = Item::Sort(SortKey::Name);
         assert_eq!(grid.step(name, VK_DOWN.0), Item::Hidden);
-        assert_eq!(grid.step(Item::Hidden, VK_DOWN.0), Item::Hidden, "last line");
-        assert_eq!(grid.step(Item::Sort(SortKey::Git), VK_RIGHT.0), Item::Direction);
+        assert_eq!(
+            grid.step(Item::Hidden, VK_DOWN.0),
+            Item::Hidden,
+            "last line"
+        );
+        assert_eq!(
+            grid.step(Item::Sort(SortKey::Git), VK_RIGHT.0),
+            Item::Direction
+        );
         assert_eq!(grid.cycle(Item::Hidden, false), details, "Tab goes round");
         assert_eq!(grid.cycle(details, true), Item::Hidden);
     }
@@ -871,8 +928,15 @@ mod tests {
         let start = shown(true, true);
         let by_date = start.chosen(Item::Sort(SortKey::Modified));
         assert_eq!(by_date.sort, (SortKey::Modified, true), "newest first");
-        assert_eq!(by_date.chosen(Item::Sort(SortKey::Modified)), by_date, "again: no change");
-        assert_eq!(by_date.chosen(Item::Direction).sort, (SortKey::Modified, false));
+        assert_eq!(
+            by_date.chosen(Item::Sort(SortKey::Modified)),
+            by_date,
+            "again: no change"
+        );
+        assert_eq!(
+            by_date.chosen(Item::Direction).sort,
+            (SortKey::Modified, false)
+        );
         assert_eq!(start.chosen(Item::Size(32)).display.size(), 32);
         let normal = start.chosen(Item::Spacing(Spacing::Normal));
         assert_eq!(normal.display.spacing, Spacing::Normal);
@@ -885,7 +949,10 @@ mod tests {
         assert_eq!(start.chosen(Item::Git).git_shown, None, "nothing to switch");
         assert!(grid_for(&start).rect(Item::Git).is_none());
         let with_git = grid_for(&in_repository);
-        let (hidden, git) = (with_git.rect(Item::Hidden).unwrap(), with_git.rect(Item::Git).unwrap());
+        let (hidden, git) = (
+            with_git.rect(Item::Hidden).unwrap(),
+            with_git.rect(Item::Git).unwrap(),
+        );
         assert!(git.1 > hidden.1, "under the hidden files");
         assert_eq!(with_git.step(Item::Hidden, VK_DOWN.0), Item::Git);
     }

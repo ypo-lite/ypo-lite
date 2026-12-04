@@ -32,9 +32,9 @@ use windows::Win32::UI::Controls::{EM_POSFROMCHAR, EM_SETSEL};
 use windows::Win32::UI::Input::KeyboardAndMouse::{SetFocus, VK_ESCAPE, VK_RETURN};
 use windows::Win32::UI::Shell::{DefSubclassProc, RemoveWindowSubclass, SetWindowSubclass};
 use windows::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DestroyWindow, ES_AUTOHSCROLL, ES_CENTER, GetWindowTextLengthW, GetWindowTextW,
-    MoveWindow, SendMessageW, SetWindowTextW, WINDOW_EX_STYLE, WINDOW_STYLE, WM_CHAR, WM_KEYDOWN,
-    WM_KILLFOCUS, WM_NCDESTROY, WM_SETFONT, WS_BORDER, WS_CHILD, WS_VISIBLE,
+    CreateWindowExW, DestroyWindow, ES_AUTOHSCROLL, ES_CENTER, GetWindowTextLengthW,
+    GetWindowTextW, MoveWindow, SendMessageW, SetWindowTextW, WINDOW_EX_STYLE, WINDOW_STYLE,
+    WM_CHAR, WM_KEYDOWN, WM_KILLFOCUS, WM_NCDESTROY, WM_SETFONT, WS_BORDER, WS_CHILD, WS_VISIBLE,
 };
 use windows::core::{PCWSTR, w};
 use y_plore::ui::{scale, wide};
@@ -211,7 +211,14 @@ pub(super) fn start(core: &Core, row: usize) -> Option<HWND> {
         let rows = s.rows.try_borrow().ok()?;
         let (entry, _) = rows.listing.row(row)?;
         let name = rows.name(entry);
-        Some((s.hwnd, entry, s.generation, name, s.name_font(rows.font), s.dpi))
+        Some((
+            s.hwnd,
+            entry,
+            s.generation,
+            name,
+            s.name_font(rows.font),
+            s.dpi,
+        ))
     })
     .flatten()?;
     let grid = with(core, |s| s.grid()) == Some(true);
@@ -374,7 +381,14 @@ pub(super) fn fit(core: &Core) {
         let y = (first >> 16) as i16 as i32;
         // SAFETY: our own box.
         let _ = unsafe {
-            MoveWindow(place.edit, left, top + (want_y - (top + BORDER + y)), width, height, true)
+            MoveWindow(
+                place.edit,
+                left,
+                top + (want_y - (top + BORDER + y)),
+                width,
+                height,
+                true,
+            )
         };
         return;
     }

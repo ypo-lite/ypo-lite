@@ -88,6 +88,8 @@ pub mod dialog;
 #[cfg(feature = "win")]
 pub mod file_info;
 #[cfg(feature = "win")]
+pub mod font;
+#[cfg(feature = "win")]
 pub mod hotkey;
 #[cfg(feature = "win")]
 pub mod icon;

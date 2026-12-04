@@ -392,8 +392,9 @@ fn state(element: Element<'_>, loaded: &mut Loaded) -> Option<State> {
     Some(state)
 }
 
-/// Whether `path` starts at a drive's root or is a share's.
-fn is_full_path(path: &str) -> bool {
+/// Whether `path` starts at a drive's root (`C:\`) or is a share's
+/// (`\\server`), as `program` must.
+pub fn is_full_path(path: &str) -> bool {
     let bytes = path.as_bytes();
     (bytes.len() >= 3 && bytes[0].is_ascii_alphabetic() && &bytes[1..3] == b":\\")
         || path.starts_with(r"\\")

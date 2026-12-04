@@ -206,9 +206,7 @@ mod tests {
         for layout in Layout::ALL {
             for spacing in Spacing::ALL {
                 for &size in layout.sizes() {
-                    let mut display = Display::default()
-                        .with_layout(layout)
-                        .with_spacing(spacing);
+                    let mut display = Display::default().with_layout(layout).with_spacing(spacing);
                     display.set_size(size);
                     assert_eq!(Display::from_words(&display.words()), display);
                 }
@@ -235,7 +233,11 @@ mod tests {
         assert_eq!(display.size(), 48);
         display.step_size(true);
         assert_eq!(display.size(), 48, "the largest already");
-        assert_eq!(Display::from_words("details:22").size(), 20, "a tie: the smaller");
+        assert_eq!(
+            Display::from_words("details:22").size(),
+            20,
+            "a tie: the smaller"
+        );
     }
 
     #[test]

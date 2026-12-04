@@ -1940,7 +1940,9 @@ fn the_grid_lays_cells_across_and_the_arrows_go_both_ways() {
     assert!(!shown(header_of(list)), "no header");
     assert!(painted(list) != details, "drawn otherwise");
     let name = |row| fixture.view.list.name_rect(row).expect("an item");
-    let per = (0..30).take_while(|&row| name(row).top == name(0).top).count();
+    let per = (0..30)
+        .take_while(|&row| name(row).top == name(0).top)
+        .count();
     assert!(per > 2, "{per} to a lane");
     assert!(name(1).left > name(0).right - 4, "beside");
     assert!(name(per).top > name(0).bottom, "the next lane under");
@@ -1979,7 +1981,10 @@ fn the_grid_lays_cells_across_and_the_arrows_go_both_ways() {
     // A screen reader reads named items, with no columns.
     if let Some(read) = read_by_a_client(list) {
         assert!(read.contains("file 00.txt"), "{read}");
-        assert!(!read.contains("grid:") && !read.contains("column headers"), "{read}");
+        assert!(
+            !read.contains("grid:") && !read.contains("column headers"),
+            "{read}"
+        );
     }
 
     // Back to details: the header again.
@@ -1997,9 +2002,9 @@ fn probe_memory_through_the_sizes() {
     use crate::ui::listimages;
     use y_plore::model::display::{Display, Layout};
     let kinds = [
-        "txt", "rs", "png", "pdf", "zip", "md", "toml", "json", "html", "css", "js", "jpg",
-        "gif", "mp3", "mp4", "doc", "docx", "xls", "xlsx", "ppt", "csv", "xml", "bat", "ps1",
-        "py", "c", "h", "cpp", "ini", "log", "svg", "wav", "7z", "iso", "msi", "dll",
+        "txt", "rs", "png", "pdf", "zip", "md", "toml", "json", "html", "css", "js", "jpg", "gif",
+        "mp3", "mp4", "doc", "docx", "xls", "xlsx", "ppt", "csv", "xml", "bat", "ps1", "py", "c",
+        "h", "cpp", "ini", "log", "svg", "wav", "7z", "iso", "msi", "dll",
     ];
     let names: Vec<String> = kinds.iter().map(|k| format!("file.{k}")).collect();
     let names: Vec<&str> = names.iter().map(String::as_str).collect();
@@ -2109,7 +2114,9 @@ fn the_list_flows_down_then_across_and_scrolls_sideways() {
         .set_display(Display::default().with_layout(Layout::List));
     assert!(!shown(header_of(list)), "no header");
     let name = |row| fixture.view.list.name_rect(row).expect("an item");
-    let per = (0..80).take_while(|&row| name(row).left == name(0).left).count();
+    let per = (0..80)
+        .take_while(|&row| name(row).left == name(0).left)
+        .count();
     assert!(per > 3, "{per} to a column");
     assert!(name(1).top >= name(0).bottom - 1, "the next under it");
     let width = name(per).left - name(0).left;
@@ -2133,7 +2140,12 @@ fn the_list_flows_down_then_across_and_scrolls_sideways() {
     assert!(name(0).left >= 0, "back at the left");
 
     // The wheel scrolls sideways.
-    send(list, WM_MOUSEWHEEL, (-120i32 as u16 as usize) << 16, point(10, 10));
+    send(
+        list,
+        WM_MOUSEWHEEL,
+        (-120i32 as u16 as usize) << 16,
+        point(10, 10),
+    );
     assert!(name(0).left < 0, "the wheel went right");
     key(VK_HOME.0);
 
@@ -2158,7 +2170,9 @@ fn a_rectangle_in_the_list_selects_across_columns() {
         .view
         .set_display(Display::default().with_layout(Layout::List));
     let name = |row| fixture.view.list.name_rect(row).expect("an item");
-    let per = (0..30).take_while(|&row| name(row).left == name(0).left).count();
+    let per = (0..30)
+        .take_while(|&row| name(row).left == name(0).left)
+        .count();
     let last = name(29);
     assert!(last.right < WIDE - 40, "room right of the last column");
     // From the empty right, at the first item's height, to the second item
@@ -2255,7 +2269,10 @@ fn a_long_name_selected_in_the_grid_opens_over_the_cell_below() {
     // opens, nothing there (not on its picture: the cell's space above).
     let at = ((below.left + below.right) / 2, name(&fixture, 0).bottom + 4);
     painted(list);
-    assert_ne!(fixture.view.list.row_at(POINT { x: at.0, y: at.1 }), Some(0));
+    assert_ne!(
+        fixture.view.list.row_at(POINT { x: at.0, y: at.1 }),
+        Some(0)
+    );
     // Selected: it opens, once painted.
     let first = name(&fixture, 0);
     let (x, y) = ((first.left + first.right) / 2, first.top - 10);
@@ -2263,13 +2280,19 @@ fn a_long_name_selected_in_the_grid_opens_over_the_cell_below() {
     release(list, x, y);
     assert_eq!(fixture.focused().as_deref(), Some(names[0]));
     painted(list);
-    assert_eq!(fixture.view.list.row_at(POINT { x: at.0, y: at.1 }), Some(0));
+    assert_eq!(
+        fixture.view.list.row_at(POINT { x: at.0, y: at.1 }),
+        Some(0)
+    );
     // Another selected: closed again.
     let other = name(&fixture, 1);
     let (x, y) = ((other.left + other.right) / 2, other.top - 10);
     click(list, x, y, 0);
     release(list, x, y);
     painted(list);
-    assert_ne!(fixture.view.list.row_at(POINT { x: at.0, y: at.1 }), Some(0));
+    assert_ne!(
+        fixture.view.list.row_at(POINT { x: at.0, y: at.1 }),
+        Some(0)
+    );
     let_go(&fixture);
 }

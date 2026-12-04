@@ -22,8 +22,8 @@ use windows::Win32::Storage::FileSystem::{
 };
 use windows::Win32::UI::Controls::HIMAGELIST;
 use windows::Win32::UI::Shell::{
-    SHFILEINFOW, SHGFI_ICONLOCATION, SHGFI_SMALLICON, SHGFI_SYSICONINDEX,
-    SHGFI_USEFILEATTRIBUTES, SHGetFileInfoW,
+    SHFILEINFOW, SHGFI_ICONLOCATION, SHGFI_SMALLICON, SHGFI_SYSICONINDEX, SHGFI_USEFILEATTRIBUTES,
+    SHGetFileInfoW,
 };
 use windows::core::PCWSTR;
 
@@ -167,20 +167,32 @@ mod tests {
     #[test]
     fn a_default_icon_value_names_a_file_and_an_icon() {
         let read = |text| parse_icon_location(text);
-        assert_eq!(read(r#""C:\a b\x.dll",-67"#), Some((r"C:\a b\x.dll".into(), -67)));
+        assert_eq!(
+            read(r#""C:\a b\x.dll",-67"#),
+            Some((r"C:\a b\x.dll".into(), -67))
+        );
         assert_eq!(read(r"C:\b.exe,5"), Some((r"C:\b.exe".into(), 5)));
         assert_eq!(read(r"C:\c.ico"), Some((r"C:\c.ico".into(), 0)));
-        assert_eq!(read(r"%SystemRoot%\x.dll, 3"), Some((r"%SystemRoot%\x.dll".into(), 3)));
+        assert_eq!(
+            read(r"%SystemRoot%\x.dll, 3"),
+            Some((r"%SystemRoot%\x.dll".into(), 3))
+        );
         assert_eq!(read("%1"), None, "the file's own");
         assert_eq!(read(r#""%1""#), None);
-        assert_eq!(read("@{Microsoft.WindowsNotepad?ms-resource://x.png}"), None);
+        assert_eq!(
+            read("@{Microsoft.WindowsNotepad?ms-resource://x.png}"),
+            None
+        );
         assert_eq!(read(""), None);
     }
 
     #[test]
     fn a_type_has_a_name_and_a_folder_too() {
         assert!(!super::type_name("notes.TXT", false).is_empty());
-        assert_eq!(super::type_name("a.txt", false), super::type_name("b.txt", false));
+        assert_eq!(
+            super::type_name("a.txt", false),
+            super::type_name("b.txt", false)
+        );
         assert!(!super::type_name("x", true).is_empty());
     }
 }
@@ -359,4 +371,3 @@ impl IconIndex {
         if ok == 0 { 0 } else { info.iIcon }
     }
 }
-

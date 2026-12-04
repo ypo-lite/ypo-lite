@@ -23,8 +23,8 @@ use windows::Win32::Graphics::Gdi::{
 };
 use windows::Win32::Storage::FileSystem::{FILE_ATTRIBUTE_DIRECTORY, FILE_ATTRIBUTE_NORMAL};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    GetFocus, GetKeyState, SetFocus, VK_BACK, VK_CONTROL, VK_DELETE, VK_ESCAPE, VK_F2, VK_F5,
-    VK_ADD, VK_F9, VK_OEM_MINUS, VK_OEM_PLUS, VK_RETURN, VK_SHIFT, VK_SUBTRACT,
+    GetFocus, GetKeyState, SetFocus, VK_ADD, VK_BACK, VK_CONTROL, VK_DELETE, VK_ESCAPE, VK_F2,
+    VK_F5, VK_F9, VK_OEM_MINUS, VK_OEM_PLUS, VK_RETURN, VK_SHIFT, VK_SUBTRACT,
 };
 use windows::Win32::UI::WindowsAndMessaging::{IsWindow, MoveWindow};
 use windows::core::Result;
@@ -36,16 +36,16 @@ use y_plore::lister::WM_LISTED;
 use y_plore::lister::{Lister, Update, take};
 use y_plore::listing::{Collation, Listing, Method, SortKey};
 use y_plore::model;
-use y_plore::model::names::{self, NameError};
 use y_plore::model::display::Display;
+use y_plore::model::names::{self, NameError};
 use y_plore::model::tabs::ViewMemory;
 use y_plore::ui::{format_size, group_digits, message_font};
 use y_plore::vcs::badge::{BadgeLook, DeletedFade};
 use y_plore::vcs::marks::RowStates;
 
 use crate::ui::filecache;
-use crate::ui::listimages;
 use crate::ui::gitstyle;
+use crate::ui::listimages;
 use crate::ui::rename;
 use crate::ui::toplevel;
 
@@ -368,7 +368,11 @@ impl View {
                 (rows.dir.clone(), rows.local)
             };
             // The files' own icons of that size.
-            filecache::show(self.hwnd(), (local && !dir.is_empty()).then_some(&*dir), pixels);
+            filecache::show(
+                self.hwnd(),
+                (local && !dir.is_empty()).then_some(&*dir),
+                pixels,
+            );
             listimages::let_go(before);
         }
         self.list.set_display(display);

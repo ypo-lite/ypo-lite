@@ -26,7 +26,8 @@
 //! A folder has one look: becoming a favourite takes its look from `<looks>`,
 //! and ceasing to be one gives it back.
 //!
-//! No window (unit tested); [`update`] reads and writes the disk.
+//! No window (unit tested); [`update`] reads and writes the disk; [`check`]
+//! says which folders are still there.
 
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -400,6 +401,8 @@ fn read_bytes(file: &Path) -> Result<Option<Vec<u8>>, String> {
         Err(error) => Err(format!("Cannot read {}: {error}", file.display())),
     }
 }
+
+pub mod check;
 
 #[cfg(test)]
 mod tests;

@@ -52,8 +52,8 @@ mod tip;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
-use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows::Win32::Foundation::SIZE;
+use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows::Win32::Graphics::Gdi::{
     CreateFontIndirectW, DeleteObject, GetDC, GetObjectW, GetTextExtentPoint32W, GetTextMetricsW,
     HFONT, InvalidateRect, LOGFONTW, ReleaseDC, SelectObject, TEXTMETRICW, UpdateWindow,
@@ -63,9 +63,9 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
     VK_DOWN, VK_END, VK_HOME, VK_LEFT, VK_NEXT, VK_PRIOR, VK_RETURN, VK_RIGHT, VK_SPACE, VK_UP,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    MoveWindow, SB_HORZ, SB_VERT, SCROLLINFO, SIF_PAGE, SIF_POS, SIF_RANGE, SW_HIDE,
-    SW_INVALIDATE, SW_SHOW, ScrollWindowEx, SendMessageW, ShowWindow, WINDOW_EX_STYLE, WM_NOTIFY, WM_THEMECHANGED, WS_CHILD,
-    WS_CLIPCHILDREN, WS_HSCROLL, WS_TABSTOP, WS_VISIBLE, WS_VSCROLL,
+    MoveWindow, SB_HORZ, SB_VERT, SCROLLINFO, SIF_PAGE, SIF_POS, SIF_RANGE, SW_HIDE, SW_INVALIDATE,
+    SW_SHOW, ScrollWindowEx, SendMessageW, ShowWindow, WINDOW_EX_STYLE, WM_NOTIFY, WM_THEMECHANGED,
+    WS_CHILD, WS_CLIPCHILDREN, WS_HSCROLL, WS_TABSTOP, WS_VISIBLE, WS_VSCROLL,
 };
 use windows::core::{PCWSTR, Result};
 use y_core::window::{self, WindowSpec};
@@ -81,10 +81,10 @@ use crate::ui::view::rows::{SharedRows, colors};
 pub use columns::Column;
 use columns::Columns;
 use geometry::{Cells, Geometry, key_target};
-use place::Arrow;
 use gesture::{Gesture, between};
 use handler::Handler;
 use input::{DoubleClick, Typed};
+use place::Arrow;
 use select::{Keys, Order, Picker};
 
 const CLASS: &str = "YpoLite.YPlore.OwnList";
@@ -495,7 +495,11 @@ impl State {
             height,
             scroll: self.scroll,
             // The list scrolls sideways along its columns.
-            scroll_x: if columns || list.is_some() { self.scroll_x } else { 0 },
+            scroll_x: if columns || list.is_some() {
+                self.scroll_x
+            } else {
+                0
+            },
             content: if columns { self.columns.total() } else { width },
             rows: self.count,
             grid,
@@ -915,7 +919,13 @@ fn layout(core: &Core) {
 fn place_header(core: &Core) {
     let Some((header, left, width, top, grid)) = with(core, |s| {
         let g = s.geometry();
-        (s.header, -g.scroll_x, g.width.max(g.content), g.top, !s.has_columns())
+        (
+            s.header,
+            -g.scroll_x,
+            g.width.max(g.content),
+            g.top,
+            !s.has_columns(),
+        )
     }) else {
         return;
     };
@@ -1391,7 +1401,9 @@ impl ListControl for OwnList {
     }
 
     fn scroll_pixels(&mut self, by: i32) {
-        match with(&self.core, |s| (s.geometry().sideways(), s.scroll, s.scroll_x)) {
+        match with(&self.core, |s| {
+            (s.geometry().sideways(), s.scroll, s.scroll_x)
+        }) {
             Some((true, _, x)) => scroll_x_to(&self.core, x + by),
             Some((false, y, _)) => scroll_to(&self.core, y + by),
             None => {}

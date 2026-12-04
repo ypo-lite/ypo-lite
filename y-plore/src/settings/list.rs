@@ -272,7 +272,8 @@ mod tests {
         assert_eq!(loaded.settings.new_tab_display.size_of(Layout::Details), 16);
         let loaded = Settings::parse(r#"<y-plore><list layout="grid" size="24"/></y-plore>"#);
         assert_eq!(loaded.warnings.len(), 1, "not a grid's size");
-        let loaded = Settings::parse(r#"<y-plore><list layout="tiles" spacing="roomy"/></y-plore>"#);
+        let loaded =
+            Settings::parse(r#"<y-plore><list layout="tiles" spacing="roomy"/></y-plore>"#);
         assert_eq!(loaded.settings.new_tab_display, Display::default());
         assert_eq!(loaded.warnings.len(), 2, "{:?}", loaded.warnings);
     }

@@ -103,6 +103,7 @@ such as page padding. A component that knows its own minimum width should use
 | Key combo display | `keycaps(&labels, large)` | Joined by `+`. Labels from `key_picker::combo_labels` / `keys::label`. |
 | A key that can be changed | `key_field(shown, tooltip, on_open, clear)` | `keycaps` on a filling button; the ✕ stays aligned down a list, greyed when there is nothing to clear. |
 | Choosing a key | `key_picker`, or `key_picker_with` for less than a hotkey can hold | `KeyRules` limits the modifiers and keys on offer; `problem` is a line under the combination. Keys are chosen, never typed. |
+| Choosing a glyph of the icon font | `glyph_grid(icon_font_glyphs(), selected, page, viewport, GlyphGridEvents { on_pick, on_page })` | The font's own list (asked of GDI once, `y_core::font`), a page of `GLYPH_PAGE` at a time; the caller holds the page (`glyph_page_of` to open on the chosen one). Tooltips are the codes (`glyph_code`). |
 | Card / panel / note / section | `card()`, `panel(title, trailing, body)`, `note(text)`, `section(title, body)` | `card()` returns the `Border` builder, so `.opacity()` etc. still chain. |
 | Text | `text::title/lede/body/strong/caption/section_title/single_line/placeholder` | They return `TextBlock`, so you can still chain. |
 | Place a `View` in a `Grid` cell | `cell(view, row, column)` | `.grid_row()` only exists on native builders, so this wraps the view in a `Border`. |
@@ -203,7 +204,8 @@ documented defaults; confirm them on a live run if one looks off.
 | A controlled `ToggleButton` clicked while already checked unchecks itself natively; the model says "still checked", so the diff sends nothing | The screen and the model disagree | "Selected" is shown with `ButtonStyle::Accent` (key picker, palette swatches), which is re-rendered from state every time |
 | `Slider`/`NumberBox` report a value when it's first set, not only on user input | Opening a screen marks it "Unsaved changes" | In `update`, only write and set `dirty` when the value differs from the current one (see `MinButtonDelayChanged`) |
 | `NumberBox` coerces an out-of-range value to min/max and fires `ValueChanged` | Rendering a screen marks it dirty | Pass `None` (an empty box) for "unset" instead of an out-of-range sentinel (see `desktop`). Watch for this with any `minimum` above a value the config can hold. |
-| `TextBox` ends a line with ``; a lone `
+| `TextBox` ends a line with `
+`; a lone `
 | `windows-reactor` sets a `TextBox`'s `Text` *before* `AcceptsReturn` when it creates one, and a still-single-line WinUI `TextBox` keeps only the first line of the text it is given | A multi-line note shows as its first line, and the box then reports that truncated line as if the user had typed it, so a handler that trusts it **loses the rest** | Create a `text_area` empty and give it its text one render later (see `ConfigApp::notes_ready` in `y-pop-config`: a message queued from `view`, reset whenever the box is remounted), and ignore what it reports until then |
 ` shows as no break | A multi-line note renders as its first line only | `text_area()` converts both ways, so app code keeps `
 ` |
@@ -234,5 +236,8 @@ documented defaults; confirm them on a live run if one looks off.
   layout/size-changed event on elements. If WinUI chrome changes size (a
   different `NavigationView` template, a wider scrollbar), adjust
   `shell::CHROME_ALLOWANCE` / pane constants, not the screens.
+- **A glyph cannot be coloured.** `FontIcon` takes no foreground and no
+  `TextBlock` takes a font family in this `windows-reactor`, so a glyph is
+  drawn in the text's colour; put a swatch beside it where its colour matters.
 - **No hover states.** `Border` has pointer-enter/exit events, but a re-render
   per pointer move isn't worth it for row hover. Revisit if a design needs it.

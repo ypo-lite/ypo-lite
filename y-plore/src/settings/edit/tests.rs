@@ -152,3 +152,60 @@ fn a_rename_reports_where_the_old_name_is_used_in_both_files() {
     assert_eq!(red.len(), 2, "{red:?}");
     assert!(red[0].contains("zip") && red[1].contains("favourite"));
 }
+
+#[test]
+fn a_reset_list_is_the_default_one_without_its_comments() {
+    let mut draft = draft();
+    assert!(draft.reset_list(List::Icons));
+    assert_eq!(
+        draft.settings.catalog.icons,
+        crate::look::Catalog::default().icons
+    );
+    assert!(draft.kept.icons.is_empty());
+    assert!(!draft.reset_list(List::Icons), "nothing left to change");
+    assert!(!draft.reset_list(List::Colors), "the file has no <colors>");
+    let again = Settings::parse(&draft.to_xml());
+    assert!(again.warnings.is_empty(), "{:?}", again.warnings);
+    assert_eq!(again.settings.catalog, draft.settings.catalog);
+}
+
+#[test]
+fn a_renamed_icon_leaves_its_uses_naming_one_that_is_not_there() {
+    let mut draft = draft();
+    let mut folders = Folders::default();
+    folders.favourites.push(crate::settings::Favourite {
+        look: Look::parse(Some("Star"), Some("mauve")),
+        ..crate::settings::Favourite::new(r"C:\Dev")
+    });
+    // The default file types name icons this short list has not.
+    let before = draft.unknown_icons(&folders);
+    assert!(before.iter().any(|(name, _)| name == "document"));
+    assert!(
+        !before
+            .iter()
+            .any(|(name, _)| name.eq_ignore_ascii_case("star"))
+    );
+    assert!(draft.rename_icon(0, "sun"));
+    let after = draft.unknown_icons(&folders);
+    let star: Vec<_> = after
+        .iter()
+        .filter(|(name, _)| name.eq_ignore_ascii_case("star"))
+        .collect();
+    assert_eq!(star.len(), 1, "once, whatever its case: {after:?}");
+    assert_eq!(star[0].0, "star", "as first met");
+    assert_eq!(star[0].1.len(), 2, "the git state and the favourite");
+    let colors = draft.unknown_colors(&folders);
+    assert_eq!(colors.len(), 1, "{colors:?}");
+    assert_eq!(colors[0].0, "mauve");
+}
+
+#[test]
+fn names_and_glyphs_are_judged_as_the_reader_judges_them() {
+    use super::{glyph_of, name_problem};
+    assert!(name_problem(List::Icons, "folder", false).is_some());
+    assert!(name_problem(List::Colors, "folder", false).is_none());
+    assert!(name_problem(List::Colors, " ", false).is_some());
+    assert!(name_problem(List::Colors, "red", true).is_some());
+    assert_eq!(glyph_of("U+E734"), Some('\u{E734}'));
+    assert_eq!(glyph_of("E73G"), None);
+}

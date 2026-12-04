@@ -166,14 +166,8 @@ impl Rows {
         let name = self.name(index);
         // A deleted file has no icon of its own to read.
         if entry.ghost {
-            let image = listimages::of_row(
-                self.pixels,
-                &name,
-                folder,
-                None,
-                entry.icon.max(0),
-                theme,
-            );
+            let image =
+                listimages::of_row(self.pixels, &name, folder, None, entry.icon.max(0), theme);
             return if self.deleted == Some(DeletedFade::Own) {
                 listimages::faded(self.pixels, image)
             } else {

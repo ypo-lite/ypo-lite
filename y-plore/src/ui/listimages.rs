@@ -487,10 +487,11 @@ fn loaded_type(name: &str, folder: bool, size: i32) -> Option<Icon> {
 /// Whether a picture of `side`² pixels shows nothing outside its top left
 /// `corner`² (the jumbo list's way of holding a smaller image).
 fn in_corner(pixels: &[u32], side: usize, corner: usize) -> bool {
-    pixels
-        .chunks(side)
-        .enumerate()
-        .all(|(y, line)| line.iter().enumerate().all(|(x, p)| (x < corner && y < corner) || p >> 24 == 0))
+    pixels.chunks(side).enumerate().all(|(y, line)| {
+        line.iter()
+            .enumerate()
+            .all(|(x, p)| (x < corner && y < corner) || p >> 24 == 0)
+    })
 }
 
 /// A picture of `from`² pixels in the middle of an empty one of `to`².
@@ -797,7 +798,10 @@ mod tests {
             .collect();
         let two = resize(&line, 3, 2);
         assert_eq!(two.len(), 4);
-        assert!(two.iter().all(|&p| p >> 24 == 0xFF && p & 0xFF > 0 && p & 0xFF < 0xFF));
+        assert!(
+            two.iter()
+                .all(|&p| p >> 24 == 0xFF && p & 0xFF > 0 && p & 0xFF < 0xFF)
+        );
         assert_eq!(resize(&red, 32, 32), red);
     }
 
@@ -806,12 +810,18 @@ mod tests {
         let (_, large) = larger(Larger::Large).expect("the 32 px list");
         let (_, extra) = larger(Larger::ExtraLarge).expect("the 48 px list");
         let (_, jumbo) = larger(Larger::Jumbo).expect("the 256 px list");
-        assert!(large >= 32 && extra >= large && jumbo >= 256, "{large} {extra} {jumbo}");
+        assert!(
+            large >= 32 && extra >= large && jumbo >= 256,
+            "{large} {extra} {jumbo}"
+        );
         // Image 0 of the system lists is always there (a document's).
         for size in [20, 24, 32, 48, 72, 96, 128, 256] {
             let icon = copy_of_system(0, size).expect("copied");
             let pixels = icon.to_straight_pixels(size).expect("drawn");
-            assert!(pixels.iter().any(|p| p >> 24 != 0), "something shows at {size}");
+            assert!(
+                pixels.iter().any(|p| p >> 24 != 0),
+                "something shows at {size}"
+            );
         }
     }
 
@@ -823,8 +833,8 @@ mod tests {
         use y_plore::listing::icons::IconIndex;
         let kinds = [
             "txt", "rs", "png", "pdf", "zip", "md", "toml", "json", "html", "css", "js", "jpg",
-            "gif", "mp3", "mp4", "doc", "docx", "xls", "xlsx", "ppt", "csv", "xml", "bat",
-            "ps1", "py", "c", "h", "cpp", "ini", "log", "svg", "wav", "7z", "iso", "msi", "dll",
+            "gif", "mp3", "mp4", "doc", "docx", "xls", "xlsx", "ppt", "csv", "xml", "bat", "ps1",
+            "py", "c", "h", "cpp", "ini", "log", "svg", "wav", "7z", "iso", "msi", "dll",
         ];
         let mut index = IconIndex::new(false);
         let systems: Vec<i32> = kinds
@@ -855,9 +865,16 @@ mod tests {
                 }
                 let held = mb(now());
                 let_go(size);
-                eprintln!("  round {round} at {size}: {held:.1} MB, then {:.1} MB", mb(now()));
+                eprintln!(
+                    "  round {round} at {size}: {held:.1} MB, then {:.1} MB",
+                    mb(now())
+                );
             }
-            eprintln!("round {round}: {:.1} MB, lists {:?}", mb(now()), alive_sizes());
+            eprintln!(
+                "round {round}: {:.1} MB, lists {:?}",
+                mb(now()),
+                alive_sizes()
+            );
         }
     }
 

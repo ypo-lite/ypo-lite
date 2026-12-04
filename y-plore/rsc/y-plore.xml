@@ -70,7 +70,8 @@
   <instance open="auto"/>
 
   <!--
-    How many recent folders are remembered (quick jump, the start page).
+    How many recent folders are remembered (quick jump, the start page), up
+    to 1000.
     "0": none, and those remembered are forgotten at once. "Stop remembering
     folders..." on a recent folder of the start page opens the settings here.
     One is removed with its menu on the start page, or Shift+Delete in quick
@@ -95,7 +96,7 @@
                                   read until you open it
       tree-network      the same, for shares, network drives and WSL
       tree-max-folders  a folder with more subfolders than this is not listed
-                        in full; "0": no limit
+                        in full (up to 10000); "0": no limit
       tree-dot-folders  "hide": a folder as .git shows only when you go into
                         it; or "show"
   -->

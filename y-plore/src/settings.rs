@@ -61,12 +61,21 @@ pub use marks::MarkStyles;
 
 pub const FILE_NAME: &str = "y-plore.xml";
 
+/// The shipped `y-plore.xml`, every setting at its default with its
+/// explanation: what the settings app starts from when there is no file, so
+/// its first Save writes a file that explains itself.
+pub const DEFAULT_XML: &str = include_str!("../rsc/y-plore.xml");
+
 /// `<quick-jump max>`: how many rows.
 pub const QUICK_JUMP_MAX: std::ops::RangeInclusive<usize> = 1..=100;
 /// `<git timeout>`, in seconds.
 pub const GIT_TIMEOUT: std::ops::RangeInclusive<u16> = 1..=600;
 /// `<mark opacity>`, in %.
 pub const MARK_OPACITY: std::ops::RangeInclusive<u8> = 5..=60;
+/// `<recent keep>`: how many recent folders; 0, none.
+pub const RECENT_KEEP: std::ops::RangeInclusive<usize> = 0..=1000;
+/// `<sidebar tree-max-folders>`; 0, no limit.
+pub const TREE_MAX_FOLDERS: std::ops::RangeInclusive<usize> = 0..=10_000;
 
 /// Where Ctrl+T (and the `+` button) opens a new tab.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -424,9 +433,10 @@ impl Settings {
             for (name, value) in recent.attributes() {
                 match name {
                     "keep" => match value.trim().parse::<usize>() {
-                        Ok(keep) => loaded.settings.recent_keep = keep,
-                        Err(_) => loaded.warnings.push(format!(
-                            "{FILE_NAME}: keep is a number of folders (0 for none), not \"{value}\" (line {})",
+                        Ok(keep) if RECENT_KEEP.contains(&keep) => loaded.settings.recent_keep = keep,
+                        _ => loaded.warnings.push(format!(
+                            "{FILE_NAME}: keep is a number of folders from 0 (none) to {}, not \"{value}\" (line {})",
+                            RECENT_KEEP.end(),
                             recent.line()
                         )),
                     },
@@ -479,9 +489,10 @@ impl Settings {
             for (name, value) in sidebar.attributes() {
                 match name {
                     "tree-max-folders" => match value.trim().parse::<usize>() {
-                        Ok(max) => loaded.settings.tree_max_folders = max,
-                        Err(_) => loaded.warnings.push(format!(
-                            "{FILE_NAME}: tree-max-folders is a number of folders (0 for no limit), not \"{value}\" (line {})",
+                        Ok(max) if TREE_MAX_FOLDERS.contains(&max) => loaded.settings.tree_max_folders = max,
+                        _ => loaded.warnings.push(format!(
+                            "{FILE_NAME}: tree-max-folders is a number of folders from 0 (no limit) to {}, not \"{value}\" (line {})",
+                            TREE_MAX_FOLDERS.end(),
                             sidebar.line()
                         )),
                     },
@@ -656,7 +667,7 @@ mod tests {
 
     /// `rsc/y-plore.xml` documents every setting at its default: it must say
     /// what the code does.
-    const SHIPPED: &str = include_str!("../rsc/y-plore.xml");
+    const SHIPPED: &str = super::DEFAULT_XML;
 
     #[test]
     fn the_shipped_file_is_the_defaults() {

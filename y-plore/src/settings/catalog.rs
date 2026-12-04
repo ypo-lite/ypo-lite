@@ -246,7 +246,7 @@ fn unknown(attribute: &str, tag: &str, line: u32, loaded: &mut Loaded) {
 }
 
 /// Why `name` cannot name an entry.
-fn bad_name(name: &str, reserved: &[&str], taken: bool) -> Option<String> {
+pub(super) fn bad_name(name: &str, reserved: &[&str], taken: bool) -> Option<String> {
     if name.is_empty() {
         Some("needs a name".to_string())
     } else if reserved.iter().any(|r| name.eq_ignore_ascii_case(r)) || name.contains(['\t', '\n']) {
@@ -261,7 +261,7 @@ fn bad_name(name: &str, reserved: &[&str], taken: bool) -> Option<String> {
 }
 
 /// `E734`, `U+E734` or `0xE734`.
-fn glyph_of(text: &str) -> Option<char> {
+pub fn glyph_of(text: &str) -> Option<char> {
     let digits = ["U+", "u+", "0x", "0X"]
         .iter()
         .find_map(|prefix| text.strip_prefix(prefix))

@@ -779,7 +779,12 @@ mod tests {
                 },
             )
         };
-        for plan in [rows(&empty), across(&empty), none(Flow::Down), none(Flow::Across)] {
+        for plan in [
+            rows(&empty),
+            across(&empty),
+            none(Flow::Down),
+            none(Flow::Across),
+        ] {
             assert_eq!(plan.visible(0, 100), (0..0, None));
             assert_eq!(plan.hit(0, 0), None);
             assert_eq!(plan.step(0, Arrow::Down, 0), None);

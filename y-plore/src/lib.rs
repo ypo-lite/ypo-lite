@@ -19,6 +19,7 @@
 //! | `settings` | The user's settings, `y-plore.xml` (y-plore never writes it) |
 //! | `folders` | What is said about given folders, `y-plore-folders.xml`: favourites, looks, git trust; written by y-plore and the settings app |
 //! | `state` | The session and the state file, `y-plore-state.txt` |
+//! | `shortcuts` | y-plore's window-wide keys as a table, and the keys a favourite can have (no window) |
 //! | `ipc` | The names y-plore and its settings app share: the executable, the screens, the window class |
 //!
 //! The modules are also reachable by their short names (`y_plore::lister`,
@@ -38,6 +39,7 @@ pub mod places;
 pub mod quickjump;
 pub mod settings;
 pub mod shell;
+pub mod shortcuts;
 pub mod startpage;
 pub mod state;
 pub mod tree;
