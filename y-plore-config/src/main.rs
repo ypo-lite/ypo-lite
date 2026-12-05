@@ -56,6 +56,7 @@ mod file_icons;
 mod folders_edit;
 mod folders_view;
 mod git_view;
+mod keys_view;
 mod list_view;
 mod marks_view;
 mod pickers;
@@ -157,6 +158,8 @@ struct ConfigApp {
     problems: problems::Problems,
     /// The key dialog of a favourite, while open.
     key_edit: favourite_key::KeyEditUi,
+    /// The Keys screen's dialog, while open.
+    keys_ui: keys_view::KeysUi,
     /// An edit that gives git trust, waiting for the confirming sentence (D8).
     confirm_trust: Option<folders_edit::FolderEdit>,
     /// The folders screens: the line whose fields are open, by its folder.
@@ -220,6 +223,8 @@ enum Msg {
     ChangeFolder(folders_view::FolderList, String),
     /// The key dialog of a favourite.
     Key(favourite_key::KeyMsg),
+    /// The Keys screen's dialog.
+    Keys(keys_view::KeysMsg),
     /// The confirming sentence answered.
     ConfirmTrust(bool),
     /// Trusting a new folder: with its subfolders or not.
@@ -421,9 +426,16 @@ impl Component for ConfigApp {
         let window = Viewport::new(self.window_width);
         let modal = match &self.confirm_trust {
             Some(edit) => Some(folders_view::trust_modal(edit, window, context)),
-            None => {
-                favourite_key::key_modal(&self.folders.folders, &self.key_edit, window, context)
-            }
+            None => favourite_key::key_modal(
+                &draft.key_table(),
+                &self.folders.folders,
+                &self.key_edit,
+                window,
+                context,
+            )
+            .or_else(|| {
+                keys_view::keys_modal(draft, &self.folders.folders, &self.keys_ui, window, context)
+            }),
         };
         let mut layers = vec![("app", app)];
         if let Some(modal) = modal {
@@ -471,6 +483,11 @@ impl ConfigApp {
                     favourite_key::settle(&self.folders.folders, &mut self.key_edit, message)
                 {
                     self.write_folder(edit, None);
+                }
+            }
+            Msg::Keys(message) => {
+                if let Some(edit) = keys_view::settle(&mut self.keys_ui, message) {
+                    self.apply_edit(edit);
                 }
             }
             Msg::ConfirmTrust(accepted) => {
@@ -590,6 +607,7 @@ impl ConfigApp {
             dark: false,
             problems: problems::Problems::default(),
             key_edit: favourite_key::KeyEditUi::default(),
+            keys_ui: keys_view::KeysUi::default(),
             confirm_trust: None,
             open_row: None,
             folder_states: HashMap::new(),
@@ -707,6 +725,7 @@ impl ConfigApp {
                 context,
             ),
             Screen::Marks => marks_view::marks_view(settings, viewport, context),
+            Screen::Keys => keys_view::keys_view(draft, &self.problems, viewport, context),
             Screen::Favourites | Screen::Looks | Screen::GitTrust | Screen::Missing => {
                 let with = folders_view::FoldersContext {
                     settings,
@@ -892,6 +911,7 @@ impl ConfigApp {
         self.picking = None;
         self.catalog_ui = catalog_view::CatalogUi::default();
         self.key_edit = favourite_key::KeyEditUi::default();
+        self.keys_ui = keys_view::KeysUi::default();
         self.confirm_trust = None;
         self.open_row = None;
         self.missing_selected.clear();

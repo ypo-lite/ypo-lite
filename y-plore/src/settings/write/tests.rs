@@ -95,6 +95,11 @@ const ALL_CHANGED: &str = r##"<y-plore>
     <state name="untracked" icon="star"/>
     <state name="ignored" show="no"/>
   </git>
+  <keys>
+    <key action="copy-to-other" keys="F5"/>
+    <key action="settings" keys=""/>
+    <key action="go-box" keys="Ctrl+L, Ctrl+,"/>
+  </keys>
 </y-plore>"##;
 
 #[test]
@@ -110,6 +115,7 @@ fn every_setting_away_from_its_default_comes_back() {
     assert_ne!(s.new_tab_display, d.new_tab_display);
     assert_ne!(s.quick_jump, d.quick_jump);
     assert_ne!(s.list, d.list);
+    assert_ne!(s.keys, d.keys);
     assert!(
         written.contains("<state name=\"ignored\" show=\"no\"/>"),
         "{written}"

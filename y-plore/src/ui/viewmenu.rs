@@ -635,9 +635,15 @@ impl Menu {
                 }
                 Item::Hidden | Item::Git => {
                     let (on, label, keys) = if item == Item::Git {
-                        (shown.git_shown == Some(true), "Show git here", "Ctrl+G")
+                        let key = crate::ui::navbar::key_text(crate::ui::navbar::Shortcut::Git);
+                        (shown.git_shown == Some(true), "Show git here", key)
                     } else {
-                        (shown.hidden_shown, "Show hidden files", "Ctrl+H")
+                        // A key of the list's own, not in `<keys>`.
+                        (
+                            shown.hidden_shown,
+                            "Show hidden files",
+                            "Ctrl+H".to_string(),
+                        )
                     };
                     let check = if on {
                         glyph::CHECKBOX_ON
@@ -663,7 +669,7 @@ impl Menu {
                     );
                     p.text(
                         Rect::new(area.x + area.w - s(60.0), area.y, s(52.0), area.h),
-                        keys,
+                        &keys,
                         Font::Ui,
                         s(11.0),
                         colors.dim,

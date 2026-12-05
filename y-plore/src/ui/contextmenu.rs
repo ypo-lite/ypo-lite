@@ -6,6 +6,8 @@
 use y_plore::controls::popmenu::{Button, Entry, Item};
 use y_plore::shell::menuhost::ID_MORE;
 
+use crate::ui::navbar::{Shortcut, key_text};
+
 use crate::ui::view::control::Column;
 
 pub const ID_CUT: u32 = 1;
@@ -221,7 +223,7 @@ fn git_entries(git: GitMenu) -> Vec<Item> {
             ID_GIT_TRUST,
             '\u{E8D7}',
             "Git: trust this repository…",
-            "Ctrl+G",
+            &key_text(Shortcut::Git),
             false,
         ));
     }
@@ -231,7 +233,13 @@ fn git_entries(git: GitMenu) -> Vec<Item> {
         } else {
             ('\u{E7B3}', "Git: show")
         };
-        entries.push(entry(ID_GIT_TOGGLE, glyph, label, "Ctrl+G", false));
+        entries.push(entry(
+            ID_GIT_TOGGLE,
+            glyph,
+            label,
+            &key_text(Shortcut::Git),
+            false,
+        ));
     }
     if let Some(by_default) = git.by_default {
         let label = if by_default {
@@ -307,7 +315,7 @@ pub fn items(
                 ID_FAVOURITE,
                 '\u{E735}',
                 "Remove from favourites",
-                "Ctrl+D",
+                &key_text(Shortcut::ToggleFavourite),
                 false,
             )
         } else {
@@ -315,16 +323,18 @@ pub fn items(
                 ID_FAVOURITE,
                 '\u{E734}',
                 "Add to favourites",
-                "Ctrl+D",
+                &key_text(Shortcut::ToggleFavourite),
                 false,
             )
         }
     };
     let shelf = || {
         if shelved {
-            entry(ID_SHELF, '\u{E738}', "Take off shelf", "Ctrl+S", false)
+            let key = key_text(Shortcut::ToggleShelf);
+            entry(ID_SHELF, '\u{E738}', "Take off shelf", &key, false)
         } else {
-            entry(ID_SHELF, '\u{E838}', "Put on shelf", "Ctrl+S", false)
+            let key = key_text(Shortcut::ToggleShelf);
+            entry(ID_SHELF, '\u{E838}', "Put on shelf", &key, false)
         }
     };
     if selection == 0 {
@@ -419,8 +429,20 @@ pub fn add_other_pane(menu: &mut Vec<Item>) {
     menu.splice(
         at..at,
         [
-            entry(ID_COPY_OTHER, '\u{E8C8}', "Copy to other pane", "F7", false),
-            entry(ID_MOVE_OTHER, '\u{E8DE}', "Move to other pane", "F8", false),
+            entry(
+                ID_COPY_OTHER,
+                '\u{E8C8}',
+                "Copy to other pane",
+                &key_text(Shortcut::CopyToOther),
+                false,
+            ),
+            entry(
+                ID_MOVE_OTHER,
+                '\u{E8DE}',
+                "Move to other pane",
+                &key_text(Shortcut::MoveToOther),
+                false,
+            ),
         ],
     );
 }

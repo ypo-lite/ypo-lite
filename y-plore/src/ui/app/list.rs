@@ -190,6 +190,9 @@ impl App {
             )
         };
         let mut items = items;
+        if !self.settings.second_pane_enabled {
+            items.retain(|item| !matches!(item, y_plore::controls::popmenu::Item::Entry(entry) if entry.id == menu::ID_OPEN_SECOND));
+        }
         if !deleted && !paths.is_empty() && self.shows_folder(side.other()) {
             menu::add_other_pane(&mut items);
         }

@@ -96,6 +96,20 @@ Status: ⬜ to check · ✅ checked · ✗ wrong (say what)
 | R6 | Narrow: the states' table becomes cards, nothing clipped at 560 px | ⬜ |
 | R7 | Save, then in a trusted repository: a changed colour or shape, the column off, the panel only — each as chosen | ⬜ |
 
+## Keys
+
+| # | Check | Status |
+| --- | --- | --- |
+| K1 | Opening the screen does not mark the file *Unsaved*; each action shows y-plore's keys (go-box: Ctrl+L, Alt+D, F4) | ⬜ |
+| K2 | A click on a key opens the dialog on it; OK with another key replaces it; Cancel changes nothing | ⬜ |
+| K3 | *Add a key…* then F6 for *Move to the other pane*: the dialog warns *it will lose it*; after OK, *Next part of the window* has no key | ⬜ |
+| K4 | ✕ removes a key; the last one gone, *No key*; ↺ (greyed until then) puts the own keys back | ⬜ |
+| K5 | Undo after each of K2–K4 gives the keys back | ⬜ |
+| K6 | Save, then in y-plore: the new keys work at once, the old ones no more, and the menus show the new ones | ⬜ |
+| K7 | Narrow (560 px): each group's table becomes cards, nothing clipped; maximized: nothing stretched absurdly | ⬜ |
+| K8 | A favourite's key that is now an action's: its dialog on Favourites says it is one of y-plore's own | ⬜ |
+| K9 | A `<keys>` problem written by hand (an unknown action) shows on Keys, and the pane counts it | ⬜ |
+
 ## Pickers by name
 
 | # | Check | Status |

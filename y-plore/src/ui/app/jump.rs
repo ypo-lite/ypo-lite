@@ -22,8 +22,9 @@ impl App {
     pub(super) fn open_quick_jump(&mut self, hwnd: HWND) {
         let items = self.quick_jump_items(hwnd);
         let settings = self.settings.quick_jump;
+        self.pair_picker = None;
         if let Some(navbar) = &mut self.navbar {
-            navbar.open_jump(items, settings);
+            navbar.open_jump(items, settings, None);
         }
     }
 
@@ -170,6 +171,14 @@ impl App {
         let Some((item, alt)) = self.navbar.as_mut().and_then(NavBar::take_choice) else {
             return;
         };
+        // The pair picker's choice: a tab to pair with.
+        if let Some(into_other) = self.pair_picker.take() {
+            if let JumpTarget::Tab { index, .. } = item.target {
+                self.on_pair_picked(hwnd, index, into_other, alt);
+            }
+            self.focus_list();
+            return;
+        }
         match item.target {
             JumpTarget::Tab { window, index } if !alt => self.go_to_tab(hwnd, window, index, false),
             JumpTarget::SecondPane { window, index } if !alt => {

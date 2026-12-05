@@ -33,6 +33,7 @@ pub enum Screen {
     Marks,
     Catalog,
     Git,
+    Keys,
     Favourites,
     Looks,
     GitTrust,
@@ -40,9 +41,9 @@ pub enum Screen {
 }
 
 impl Screen {
-    /// In the navigation pane's order: the seven of `y-plore.xml`, then the
+    /// In the navigation pane's order: the eight of `y-plore.xml`, then the
     /// four of `y-plore-folders.xml`.
-    pub const ALL: [Screen; 11] = [
+    pub const ALL: [Screen; 12] = [
         Screen::General,
         Screen::Tabs,
         Screen::Sidebar,
@@ -50,6 +51,7 @@ impl Screen {
         Screen::Marks,
         Screen::Catalog,
         Screen::Git,
+        Screen::Keys,
         Screen::Favourites,
         Screen::Looks,
         Screen::GitTrust,
@@ -66,6 +68,7 @@ impl Screen {
             Screen::Marks => "marks",
             Screen::Catalog => "icons",
             Screen::Git => "git",
+            Screen::Keys => "keys",
             Screen::Favourites => "favourites",
             Screen::Looks => "looks",
             Screen::GitTrust => "git-trust",

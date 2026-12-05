@@ -9,6 +9,10 @@
 //! What acts on which pane (its own keys and menu, the focus pane) comes with
 //! steps 4 and 5.
 
+use y_plore::quickjump::{Item as JumpItem, Source as JumpSource, Target as JumpTarget};
+use y_plore::settings::favourites;
+
+use crate::ui::toplevel;
 use std::time::Instant;
 
 use windows::Win32::Foundation::{HWND, RECT};
@@ -48,6 +52,9 @@ fn contains(rect: &RECT, x: i32, y: i32) -> bool {
     x >= rect.left && x < rect.right && y >= rect.top && y < rect.bottom
 }
 
+/// What a pair command says with two panes switched off.
+const PAIRS_OFF: &str = "Two panes are off: <second-pane enabled> in y-plore.xml";
+
 impl App {
     /// Whether the tab shown has a second pane.
     pub(super) fn paired(&self) -> bool {
@@ -57,7 +64,9 @@ impl App {
     /// What the menu of tab `index` offers of the second pane (DP3).
     pub(super) fn pair_menu(&self, index: usize) -> PairMenu {
         let active = self.tabs.active_index();
-        if index != active {
+        if !self.settings.second_pane_enabled {
+            PairMenu::None
+        } else if index != active {
             if self.tabs.can_pair(active, index) {
                 PairMenu::Candidate
             } else {
@@ -103,6 +112,129 @@ impl App {
             self.sync_strip(hwnd);
             self.show_second(hwnd, true);
         }
+    }
+
+    /// A pair command by its key (`<keys>`), on the tab shown: what its
+    /// menu entry does, or, where the menu would not offer it, why not.
+    pub(super) fn pair_shortcut(&mut self, hwnd: HWND, command: TabCommand) {
+        let active = self.tabs.active_index();
+        let refused = if !self.settings.second_pane_enabled {
+            Some(PAIRS_OFF)
+        } else if self.tabs.owner_of(active).is_some() {
+            Some("This tab is shown in another tab's second pane")
+        } else {
+            match (command, self.paired()) {
+                (TabCommand::OpenSecondHere, true) => Some("This tab has a second pane already"),
+                (TabCommand::SplitPair | TabCommand::CloseSecond, false) => {
+                    Some("This tab has no second pane")
+                }
+                _ => None,
+            }
+        };
+        if let Some(why) = refused {
+            self.notice = Some(why.to_string());
+            self.update_status(hwnd);
+            return;
+        }
+        self.on_pair_command(hwnd, command, active);
+        self.session_changed(hwnd);
+    }
+
+    /// `Ctrl+Alt+P` (`into_other` false: a tab picked goes into this tab's
+    /// second pane) and `Ctrl+Alt+O` (true: this tab goes into the second
+    /// pane of a tab picked): quick jump's box, over the tabs of this window
+    /// that can pair so (keys plan, step 6). Enter displays, Alt+Enter moves
+    /// in.
+    pub(super) fn pick_tab_to_pair(&mut self, hwnd: HWND, into_other: bool) {
+        let refused = |app: &mut App, why: &str| {
+            app.notice = Some(why.to_string());
+            app.update_status(hwnd);
+        };
+        if !self.settings.second_pane_enabled {
+            return refused(self, PAIRS_OFF);
+        }
+        let me = self.tabs.active_index();
+        let items: Vec<JumpItem> = (0..self.tabs.len())
+            .filter(|&other| {
+                if into_other {
+                    self.tabs.can_pair(other, me)
+                } else {
+                    self.tabs.can_pair(me, other)
+                }
+            })
+            .map(|index| {
+                let path = self.tabs.entries()[index].tab.location();
+                let name = if y_plore::model::is_start(path) {
+                    toplevel::start_title()
+                } else {
+                    favourites::default_name(path)
+                };
+                JumpItem {
+                    source: JumpSource::Tab,
+                    name,
+                    folder: path.to_string(),
+                    target: JumpTarget::Tab {
+                        window: hwnd.0 as isize,
+                        index,
+                    },
+                }
+            })
+            .collect();
+        if items.is_empty() {
+            return refused(
+                self,
+                if self.tabs.owner_of(me).is_some() {
+                    "This tab is shown in another tab's second pane"
+                } else {
+                    "No other tab can pair with this one"
+                },
+            );
+        }
+        let words = if into_other {
+            (
+                "Show this tab in the second pane of…",
+                "This tab into the second pane of   ·   Enter: display   ·   Alt+Enter: move in",
+            )
+        } else {
+            (
+                "Show in this tab's second pane…",
+                "Into this tab's second pane   ·   Enter: display   ·   Alt+Enter: move in",
+            )
+        };
+        self.pair_picker = Some(into_other);
+        let settings = self.settings.quick_jump;
+        if let Some(navbar) = &mut self.navbar {
+            navbar.open_jump(items, settings, Some(words));
+        }
+    }
+
+    /// The pair picker chose tab `index`: it becomes the second pane of the
+    /// tab shown, or the tab shown its (`into_other`); moved in with Alt.
+    /// The pair is shown, on its main pane.
+    pub(super) fn on_pair_picked(&mut self, hwnd: HWND, index: usize, into_other: bool, alt: bool) {
+        self.remember_active_view();
+        let me = self.tabs.active_index();
+        let (owner, partner) = if into_other { (index, me) } else { (me, index) };
+        let Some(owner_id) = self.tabs.entries().get(owner).map(|entry| entry.id) else {
+            return;
+        };
+        if !self.tabs.pair(owner, partner, alt) {
+            self.notice = Some("These two tabs cannot pair any more".to_string());
+            self.update_status(hwnd);
+            return;
+        }
+        let Some(owner) = self
+            .tabs
+            .entries()
+            .iter()
+            .position(|entry| entry.id == owner_id)
+        else {
+            return;
+        };
+        self.tabs.set_second_off(owner, false);
+        self.tabs.activate(owner);
+        self.show_active_tab(hwnd);
+        self.session_changed(hwnd);
     }
 
     /// *Open in second pane* on a folder of the list: the second pane goes
@@ -440,6 +572,9 @@ impl App {
     /// pane hidden or shown by hand; the pair stays, and so does the choice,
     /// in the session.
     pub(super) fn toggle_second(&mut self, hwnd: HWND) {
+        if !self.paired() {
+            return;
+        }
         let active = self.tabs.active_index();
         let off = !self.tabs.entries()[active].second_off;
         if !self.tabs.set_second_off(active, off) {

@@ -14,6 +14,8 @@ use windows::Win32::UI::WindowsAndMessaging::{
 use windows::core::PCWSTR;
 use y_plore::controls::text::wide;
 
+use crate::ui::navbar::{Shortcut, with_key};
+
 /// Doubles the `&` of a text: in a menu it would mark a mnemonic.
 fn escape(text: &str) -> String {
     text.replace('&', "&&")
@@ -311,7 +313,11 @@ pub fn context(owner: HWND, at: POINT, enabled: &Enabled) -> Option<TabCommand> 
             let flags = if on { MF_STRING } else { MF_STRING | MF_GRAYED };
             let _ = AppendMenuW(menu, flags, command.id(), PCWSTR(text.as_ptr()));
         };
-        add(TabCommand::Close, "Close tab\tCtrl+W", enabled.close);
+        add(
+            TabCommand::Close,
+            &with_key("Close tab", Shortcut::CloseTab),
+            enabled.close,
+        );
         add(TabCommand::CloseOthers, "Close other tabs", enabled.others);
         add(
             TabCommand::CloseRight,
@@ -331,26 +337,32 @@ pub fn context(owner: HWND, at: POINT, enabled: &Enabled) -> Option<TabCommand> 
         add(TabCommand::Duplicate, "Duplicate tab", true);
         add(
             TabCommand::Favourite,
-            if enabled.favourite {
-                "Remove from favourites\tCtrl+D"
-            } else {
-                "Add to favourites\tCtrl+D"
-            },
+            &with_key(
+                if enabled.favourite {
+                    "Remove from favourites"
+                } else {
+                    "Add to favourites"
+                },
+                Shortcut::ToggleFavourite,
+            ),
             true,
         );
         add(
             TabCommand::Shelf,
-            if enabled.shelved {
-                "Take off shelf\tCtrl+S"
-            } else {
-                "Put on shelf\tCtrl+S"
-            },
+            &with_key(
+                if enabled.shelved {
+                    "Take off shelf"
+                } else {
+                    "Put on shelf"
+                },
+                Shortcut::ToggleShelf,
+            ),
             true,
         );
         add(TabCommand::Look, "Folder look…", true);
         add(
             TabCommand::Reopen,
-            "Reopen closed tab\tCtrl+Shift+T",
+            &with_key("Reopen closed tab", Shortcut::ReopenTab),
             enabled.reopen,
         );
         let _ = AppendMenuW(menu, MF_SEPARATOR, 0, PCWSTR::null());
@@ -362,7 +374,11 @@ pub fn context(owner: HWND, at: POINT, enabled: &Enabled) -> Option<TabCommand> 
                 let _ = AppendMenuW(menu, MF_SEPARATOR, 0, PCWSTR::null());
             }
             PairMenu::CanOpen => {
-                add(TabCommand::OpenSecondHere, "Open second pane here", true);
+                add(
+                    TabCommand::OpenSecondHere,
+                    &with_key("Open second pane here", Shortcut::SecondPaneHere),
+                    true,
+                );
                 let _ = AppendMenuW(menu, MF_SEPARATOR, 0, PCWSTR::null());
             }
             PairMenu::Owner { inside } => {
@@ -371,8 +387,16 @@ pub fn context(owner: HWND, at: POINT, enabled: &Enabled) -> Option<TabCommand> 
                 } else {
                     add(TabCommand::HideSecondTab, "Hide second pane's tab", true);
                 }
-                add(TabCommand::SplitPair, "Split into two tabs", true);
-                add(TabCommand::CloseSecond, "Close second pane", true);
+                add(
+                    TabCommand::SplitPair,
+                    &with_key("Split into two tabs", Shortcut::SplitPair),
+                    true,
+                );
+                add(
+                    TabCommand::CloseSecond,
+                    &with_key("Close second pane", Shortcut::CloseSecond),
+                    true,
+                );
                 let _ = AppendMenuW(menu, MF_SEPARATOR, 0, PCWSTR::null());
             }
         }

@@ -24,9 +24,11 @@
 use std::path::Path;
 
 use super::kept::{Kept, Part};
+use super::keys::Keys;
 use super::{Loaded, Settings};
 use crate::folders::Folders;
 use crate::look::{Catalog, ColorDef, FileType, IconDef, ListStyle};
+use crate::shortcuts::{DEFAULTS, KeyEntry, KeyTable, Shortcut};
 use crate::vcs::status::State;
 use crate::vcs::style::{StateStyle, Symbol};
 
@@ -393,6 +395,74 @@ impl Draft {
         }
         uses.extend(folder_uses(folders, |look| same(look.icon_text())));
         uses
+    }
+
+    /// The keys in use: the defaults with `<keys>` over them.
+    pub fn key_table(&self) -> KeyTable {
+        KeyTable::new(&self.settings.keys).0
+    }
+
+    /// Gives `action` exactly `keys` (keys plan, step 7): each is taken from
+    /// any other `<key>` that has it, so no key is given twice; its default
+    /// keys, the action needs no `<key>` (it goes, with its comments).
+    /// Whether anything changed.
+    pub fn set_action_keys(&mut self, action: Shortcut, keys: &[Keys]) -> bool {
+        let before = self.settings.keys.clone();
+        let mut wanted: Vec<Keys> = Vec::new();
+        for key in keys {
+            if !wanted.contains(key) {
+                wanted.push(*key);
+            }
+        }
+        for entry in &mut self.settings.keys {
+            if entry.action != action {
+                entry.keys.retain(|key| !wanted.contains(key));
+            }
+        }
+        let defaults: Vec<Keys> = DEFAULTS
+            .iter()
+            .filter(|(_, s)| *s == action)
+            .map(|(key, _)| *key)
+            .collect();
+        let same_as_defaults =
+            wanted.len() == defaults.len() && wanted.iter().all(|key| defaults.contains(key));
+        let at = self
+            .settings
+            .keys
+            .iter()
+            .position(|entry| entry.action == action);
+        match at {
+            Some(at) if same_as_defaults => {
+                self.settings.keys.remove(at);
+                if at < self.kept.keys.len() {
+                    self.kept.keys.remove(at);
+                }
+            }
+            Some(at) => self.settings.keys[at].keys = wanted,
+            None if same_as_defaults => {}
+            None => {
+                self.settings.keys.push(KeyEntry {
+                    action,
+                    keys: wanted,
+                });
+                // Parallel to the entries: a new one has nothing kept.
+                let parts = self.settings.keys.len() - 1;
+                self.kept.keys.resize(parts, Part::default());
+                self.kept.keys.push(Part::default());
+            }
+        }
+        self.settings.keys != before
+    }
+
+    /// `action` back to its default keys, taken back from any `<key>` that
+    /// had them.
+    pub fn reset_action_keys(&mut self, action: Shortcut) -> bool {
+        let defaults: Vec<Keys> = DEFAULTS
+            .iter()
+            .filter(|(_, s)| *s == action)
+            .map(|(key, _)| *key)
+            .collect();
+        self.set_action_keys(action, &defaults)
     }
 
     /// Where the colour `name` is used; see [`Draft::uses_of_icon`].

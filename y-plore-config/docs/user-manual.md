@@ -28,7 +28,7 @@ Only one window opens at a time: a second launch brings the open one forward
 The navigation pane has two groups, one per file.
 
 - **Settings** (`y-plore.xml`): General, Tabs, Sidebar and navigation, File list,
-  Cut and copy, Icons and colours, Git. Changes wait for **Save**.
+  Cut and copy, Icons and colours, Git, Keys. Changes wait for **Save**.
 - **Folders** (`y-plore-folders.xml`): Favourites, Folder looks, Git trust,
   Missing folders. Changes are written at once, since y-plore writes this file
   too.
@@ -115,6 +115,10 @@ picks it up once it is fixed.
 
 ## File list
 
+- **Two panes**: whether a tab can show a second tab beside it (off by
+  default; switched off, y-plore splits every pair into two tabs), and what
+  hides first when the window is too narrow for the sidebar and both panes:
+  the sidebar, the second pane, or nothing.
 - **Icons**: the usual Windows icons or glyphs in the list; with glyphs, the
   colour of a folder that has no look of its own (greyed with Windows icons);
   whether programs, icons and shortcuts show their own icon. The colour is
@@ -185,6 +189,30 @@ a repository.
   only one can show. Each state: its shape (*As all* follows the one above), an
   icon of *Icons and colours* (it wins over the shape; a glyph takes the
   state's colour), its colour, and whether the list marks it at all.
+
+## Keys
+
+y-plore's window-wide shortcuts (`<keys>`), by group: Navigation, Tabs,
+Window, Sidebar, Folders, Git, Two panes. Each action shows the keys it has
+now, its name in the file under its title.
+
+- **A click on a key** changes it, in the key dialog: Ctrl, Alt, Shift and a
+  key. **✕** removes it. **Add a key…** gives the action one more. An action
+  with no key left says *No key*.
+- **A key another action has** is taken from it: the dialog says so before
+  OK (*F6 is the key of "Next part of the window": it will lose it*), and so
+  it does for a favourite that has the key. A key without Ctrl or Alt (other
+  than F1–F24) is taken from typing everywhere in y-plore: the dialog says so
+  too.
+- **↺** puts the action's own keys back (taken back from any action that had
+  them). It is greyed while the action has its own.
+- With two panes off, the *Two panes* group says its keys do nothing until
+  they are on (File list).
+
+Every change can be undone (**Undo** on the bar) and waits for **Save**. The
+keys of the list itself (`Tab`, `Enter`, `F2`, `Del`…) are not here. The
+actions and their default keys are in y-plore's [configuration
+reference](../../y-plore/docs/configuration.md#keys).
 
 ## Favourites
 

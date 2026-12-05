@@ -182,7 +182,21 @@ pub fn file_list_view(
         )
         .child("settings", new_tab);
 
-    let two_panes = Stack::vertical(space::S).child(
+    let two_panes = Stack::vertical(space::S)
+        .child(
+            "enabled",
+            switch_setting(
+                "Two panes",
+                "A tab can show a second tab beside it, for copying and moving between two folders: the \
+                 tab menu's pair entries and Open in second pane. Off, the pairs of a session are split \
+                 into tabs.",
+                settings.second_pane_enabled,
+                viewport,
+                context,
+                Edit::SecondPaneEnabled,
+            ),
+        )
+        .child(
         "narrow",
         setting(
             "In a narrow window, hide first",
@@ -195,9 +209,9 @@ pub fn file_list_view(
     );
 
     let body = Stack::vertical(space::XL)
+        .child("two-panes", section("Two panes", two_panes))
         .child("icons", section("Icons", icons))
         .child("new-tab", section("A new tab", new_tab))
-        .child("two-panes", section("Two panes", two_panes))
         .child(
             "types",
             section(

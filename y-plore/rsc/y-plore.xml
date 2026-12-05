@@ -188,8 +188,14 @@
   </file-types>
 
   <!--
-    Two panes side by side (a tab with a second pane). When the window is too
-    narrow for the sidebar and both panes, what gives way first:
+    Two panes side by side (a tab with a second pane).
+
+      enabled  "yes" or "no": whether a tab can have a second pane (the tab
+               menu's pair entries, Open in second pane). Off, the pairs of
+               a session are split into tabs.
+
+    When the window is too narrow for the sidebar and both panes, what gives
+    way first:
 
       narrow   "sidebar"  the sidebar hides; then the second pane, if that is
                           not enough
@@ -199,7 +205,21 @@
     Only for lack of room: when the window is wide again, it is back. The
     navbar's Second pane button hides and shows a pair's second pane by hand.
   -->
-  <second-pane narrow="sidebar"/>
+  <second-pane enabled="no" narrow="sidebar"/>
+
+  <!--
+    Keys: a <key> gives an action other keys than its own.
+
+      <key action="copy-to-other" keys="F5"/>        F5 instead of F7
+      <key action="go-box" keys="Ctrl+L, Alt+G"/>    several, with commas
+      <key action="settings" keys=""/>               no key at all
+
+    The keys are written as "Ctrl+Alt+N", "Shift+F6", "Ctrl+PageUp",
+    "Ctrl+,". A key given here is taken from the action that had it. The
+    actions and their keys are in docs/configuration.md (<keys>).
+  -->
+  <keys>
+  </keys>
 
   <!--
     How the file list marks the files cut (Ctrl+X) or copied (Ctrl+C) while

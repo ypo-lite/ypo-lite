@@ -1,6 +1,6 @@
 # y-plore — user manual
 
-> **This manual covers the settings, git and choosing the display only, for now.** The rest
+> **This manual covers the settings, the keys, two panes, git and choosing the display only, for now.** The rest
 > of y-plore is not written up here yet.
 >
 > Git support is new: not all of what follows has been checked in the running
@@ -34,6 +34,29 @@ Without the settings app, the file is opened in the program Windows gives
 `.xml` files, and the status bar says what to change in it. The settings app
 saves `y-plore.xml`; y-plore sees the file change and takes the new settings
 at once, in every window.
+
+## Keys
+
+The keys that work everywhere in the window (not only in the list) can be
+changed: on the settings app's **Keys** screen, or with `<keys>` in
+`y-plore.xml` ([`configuration.md`](configuration.md#keys) has every action,
+its name in the file and its default keys). The menus show the key each
+command has now.
+
+| Group | Default keys |
+| --- | --- |
+| Navigation | the go-to box `Ctrl+L`, `Alt+D`, `F4`; back `Alt+←`, forward `Alt+→`, up `Alt+↑` |
+| Tabs | new `Ctrl+T`, close `Ctrl+W`, reopen `Ctrl+Shift+T`; next `Ctrl+Tab` or `Ctrl+PageDown`, previous `Ctrl+Shift+Tab` or `Ctrl+PageUp`; `Ctrl+1` … `Ctrl+8` that tab, `Ctrl+9` the last |
+| Window | new window `Ctrl+N`, exit `Ctrl+Shift+Q`, settings `Ctrl+,`, View menu `Alt+V`; next and previous part of the window `F6`, `Shift+F6` |
+| Sidebar | shown or hidden `Ctrl+B`, its other view `Ctrl+Shift+E` |
+| Folders | favourite `Ctrl+D`, shelf `Ctrl+S`, quick jump `Ctrl+P`, filter `Ctrl+F` |
+| Git | git here `Ctrl+G`, the git panel `Ctrl+Shift+G` |
+| Two panes | copy and move to the other pane `F7`, `F8`; second pane here `Ctrl+Alt+N`, another tab here `Ctrl+Alt+P`, this tab into another `Ctrl+Alt+O` (see [Two panes](#with-the-keyboard)) |
+
+An action can have several keys, or none. A key given to an action is taken
+from the one that had it. A favourite's key (`Alt+1` … by its place, or its
+own) never takes one of these. The keys of the list itself (`Tab`, `Enter`,
+`F2`, `Del`, `Ctrl+C`…) cannot be changed yet.
 
 ## Choosing the display
 
@@ -88,6 +111,10 @@ copying and moving between two folders. The second pane *is* that other tab,
 shown in another place: what it shows (a folder, or the start page), its
 history, its sort and its display are that tab's own.
 
+Two panes are **off by default**: switch them on with `<second-pane
+enabled="yes"/>` in `y-plore.xml`, or *Two panes* on the settings app's File
+list screen. Switched off again, every pair is split into two tabs.
+
 ### Making a pair
 
 Right-click a tab:
@@ -106,6 +133,24 @@ opens it there (and makes the pair if there was none).
 
 A tab has one second pane at most, and a tab shown as another's second pane
 has none of its own.
+
+### With the keyboard
+
+| Keys | What it does |
+| --- | --- |
+| `Ctrl+Alt+N` | *Open second pane here*, on the tab shown |
+| `Ctrl+Alt+P` | **Another tab here**: pick a tab to show in this tab's second pane |
+| `Ctrl+Alt+O` | **This tab into another**: pick a tab whose second pane shows this one |
+
+The last two open **the tab picker**: quick jump's box, listing only this
+window's tabs that can make a pair with this one (not a tab that already has
+a second pane or is one). Type to narrow the list, then **`Enter`** to
+*display* the tab (it stays in the strip) or **`Alt+Enter`** to *move it in*
+(it leaves the strip); `Esc` gives up. The pair then shows, with both panes.
+
+*Split into two tabs*, *Close second pane* and the *Second pane* button have
+no key, but can be given one (see [Keys](#keys)). With two panes off, these
+keys only say so in the status bar.
 
 ### Working with two panes
 

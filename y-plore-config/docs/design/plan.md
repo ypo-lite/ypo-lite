@@ -337,6 +337,12 @@ and the git dialog passes.
 | 7.2 | Where it shows, badges | 👁 | `view`, `overlay`, `column`, `status-text`, `name-color`, `folders`, `show-deleted`, `deleted-fade`, `badge-size`, `badge-edge`, `folder-badge`. **As built:** the deleted rows' fading shows only with the rows, the badge's three settings only with badges. No preview: the badges are y-plore's painting (Phase 10). |
 | 7.3 | States | 👁 | Seven rows: shape (or the one `shape`), icon, colour, show; `priority` reorderable. **As built:** the rows *are* the order of urgency, ↑ ↓ on each; the shape a combo (*As all: …*, the ten, *Nothing*), the icon and colour the pickers by name of Phase 6.3 (an icon replaces the shape: one `symbol` in the model); each change through `Draft::set_state`, so a state back to its default loses its `<state>`. |
 
+## The Keys screen (y-plore's keys plan, step 7)
+
+| # | Item | Status | Notes |
+| --- | --- | --- | --- |
+| K.1 | Keys | 👁 | `<keys>` (y-plore's `docs/design/keys-plan.md`), decided with the user 2026-12-05: each key a field (click: change, ✕: remove), *Add a key…*, ↺ back to the own keys; a key another action has is **taken**, warned first; the actions **by group**. **As built:** `keys_view.rs` (`GROUPS` with the screen's words, `key_problem`, the dialog `KeysUi`/`KeysMsg` on `favourite_key`'s rules); `Edit::{SetKey, RemoveKey, ResetKeys}` over the library's `Draft::{key_table, set_action_keys, reset_action_keys}` (a key given is taken from any other `<key>`; an action back to its defaults loses its `<key>`); all three undo. `Screen::Keys` (`--screen keys`) in `y_plore::ipc`; `<keys>` problems mapped there. The favourites' key check now uses the keys being edited. |
+
 ## Phase 8 — The folders screens (live)
 
 | # | Item | Status | Notes |

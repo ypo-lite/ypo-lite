@@ -23,7 +23,8 @@
 //!   <list icons="windows" folder-color="yellow" program-icons="yes"
 //!         layout="details" size="16" spacing="compact"/>
 //!   <file-types>…</file-types>                (see `list.rs`)
-//!   <second-pane narrow="sidebar"/>
+//!   <second-pane enabled="no" narrow="sidebar"/>
+//!   <keys>…</keys>                            (see `keys.rs`)
 //!   <git enabled="no">…</git>                 (see `git.rs`)
 //!   <marks>…</marks>                          (see `marks.rs`)
 //! </y-plore>
@@ -39,6 +40,7 @@ pub mod edit;
 pub mod favourites;
 pub mod git;
 pub mod kept;
+pub mod keys;
 mod list;
 pub mod marks;
 pub mod problems;
@@ -49,6 +51,7 @@ use std::path::{Path, PathBuf};
 use y_core::xml::Document;
 use y_core::xml::kept::{Note, Part, Section, inner_notes, notes_of};
 
+use crate::shortcuts::KeyEntry;
 pub use kept::Kept;
 pub use write::{save, to_xml};
 
@@ -219,8 +222,14 @@ pub struct Settings {
     pub git: GitSettings,
     /// `<marks>`: how the list marks the files cut or copied.
     pub marks: MarkStyles,
+    /// `<second-pane enabled>`: whether a tab can have a second pane (off by
+    /// default; off, the pairs of a session are split into tabs).
+    pub second_pane_enabled: bool,
     /// `<second-pane narrow>`: what hides first in a narrow window.
     pub second_pane_narrow: Narrow,
+    /// `<keys>`: the actions whose keys the file gives, in its order
+    /// (`shortcuts::KeyTable::new` lays them over the defaults).
+    pub keys: Vec<KeyEntry>,
 }
 
 impl Default for Settings {
@@ -252,7 +261,9 @@ impl Default for Settings {
             new_tab_display: Display::default(),
             git: GitSettings::default(),
             marks: MarkStyles::default(),
+            second_pane_enabled: false,
             second_pane_narrow: Narrow::Sidebar,
+            keys: Vec::new(),
         }
     }
 }
@@ -584,9 +595,19 @@ impl Settings {
         if let Some(colors) = root.child("colors") {
             catalog::read_colors(colors, &mut loaded);
         }
+        if let Some(list) = root.child("keys") {
+            keys::read(list, &mut loaded);
+        }
         if let Some(second) = root.child("second-pane") {
             for (name, value) in second.attributes() {
                 match name {
+                    "enabled" => match second.attr_bool(name) {
+                        Some(on) => loaded.settings.second_pane_enabled = on,
+                        None => loaded.warnings.push(format!(
+                            "{FILE_NAME}: \"{value}\" is not yes or no for enabled in <second-pane> (line {})",
+                            second.line()
+                        )),
+                    },
                     "narrow" => match value.trim() {
                         "sidebar" => loaded.settings.second_pane_narrow = Narrow::Sidebar,
                         "second" => loaded.settings.second_pane_narrow = Narrow::Second,
@@ -706,6 +727,16 @@ mod tests {
     /// `rsc/y-plore.xml` documents every setting at its default: it must say
     /// what the code does.
     const SHIPPED: &str = super::DEFAULT_XML;
+
+    #[test]
+    fn the_second_pane_is_off_unless_enabled() {
+        assert!(!Settings::default().second_pane_enabled);
+        let loaded = Settings::parse(r#"<y-plore><second-pane enabled="yes"/></y-plore>"#);
+        assert!(loaded.settings.second_pane_enabled);
+        let loaded = Settings::parse(r#"<y-plore><second-pane enabled="maybe"/></y-plore>"#);
+        assert!(!loaded.settings.second_pane_enabled);
+        assert_eq!(loaded.warnings.len(), 1);
+    }
 
     #[test]
     fn the_second_pane_gives_way_as_said_and_the_sidebar_by_default() {

@@ -40,6 +40,7 @@ fn screen_of(place: &[Step]) -> Screen {
         (Some("list" | "file-types" | "second-pane"), _) => Screen::FileList,
         (Some("marks"), _) => Screen::Marks,
         (Some("icons" | "colors"), _) => Screen::Catalog,
+        (Some("keys"), _) => Screen::Keys,
         (Some("git"), Some("folder")) => Screen::GitTrust,
         (Some("git"), _) => Screen::Git,
         (Some("favourites"), _) => Screen::Favourites,

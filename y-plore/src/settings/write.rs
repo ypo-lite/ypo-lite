@@ -23,6 +23,7 @@ use y_core::xml::kept::{open_entry, write_extra, write_notes};
 
 use super::git::{GIT_ATTRS, GitView};
 use super::kept::{Kept, SECTIONS};
+use super::keys::{KEY_ATTRS, key_list_text};
 use super::marks::{Bar, MARK_ATTRS, MarkColor, MarkIcon, MarkStyle, STYLES};
 use super::{CloseButton, InstanceOpen, Narrow, NewTab, Restore, Settings};
 use crate::look::{ListIcons, Source};
@@ -65,7 +66,7 @@ pub(super) fn attributes(section: &str) -> &'static [&'static str] {
             "spacing",
         ],
         "git" => GIT_ATTRS,
-        "second-pane" => &["narrow"],
+        "second-pane" => &["enabled", "narrow"],
         _ => &[],
     }
 }
@@ -236,6 +237,7 @@ fn values(s: &Settings, name: &str) -> Vec<(&'static str, String)> {
                 Narrow::Second => "second",
                 Narrow::Nothing => "nothing",
             };
+            out.push(("enabled", yes(s.second_pane_enabled)));
             out.push(("narrow", narrow.to_string()));
         }
         "list" => {
@@ -366,6 +368,16 @@ fn git_values(s: &Settings, out: &mut Vec<(&'static str, String)>) {
 /// The children of section `name`, each with its part.
 fn entries(w: &mut Writer, s: &Settings, kept: &Kept, name: &str) {
     match name {
+        "keys" => {
+            for (at, entry) in s.keys.iter().enumerate() {
+                let part = kept.keys.get(at);
+                open_entry(w, "key", part);
+                w.attr(KEY_ATTRS[0], entry.action.name().unwrap_or_default());
+                w.attr(KEY_ATTRS[1], &key_list_text(&entry.keys));
+                write_extra(w, part);
+                w.close();
+            }
+        }
         "file-types" => {
             for (at, rule) in s.list.types.iter().enumerate() {
                 let part = kept.file_types.get(at);

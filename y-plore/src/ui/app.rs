@@ -198,6 +198,10 @@ pub struct App {
     menu_side: Side,
     /// The second pane is on screen (`show_second`).
     second_visible: bool,
+    /// Quick jump is open as the pair picker (`Ctrl+Alt+P`: false, a tab
+    /// into this one's second pane; `Ctrl+Alt+O`: true, this tab into a
+    /// tab's).
+    pair_picker: Option<bool>,
     /// The second pane hides for lack of room (`<second-pane narrow>`).
     narrow_second: bool,
     /// The focus pane (dual pane): what selection commands, the filter box
@@ -249,7 +253,11 @@ fn count(n: usize) -> String {
 }
 
 impl App {
-    pub fn new(tabs: TabSet, stats: Option<Stats>, loaded: Loaded, pane: Pane) -> Self {
+    pub fn new(mut tabs: TabSet, stats: Option<Stats>, loaded: Loaded, pane: Pane) -> Self {
+        // The second pane switched off: the session's pairs are tabs again.
+        if !loaded.settings.second_pane_enabled {
+            tabs.split_all();
+        }
         // What was wrong in the configuration file is said once, in the
         // status line, until the first navigation.
         let notice = (!loaded.warnings.is_empty()).then(|| loaded.warnings.join("  ·  "));
@@ -270,6 +278,7 @@ impl App {
             start_menu_second: false,
             menu_side: Side::Main,
             second_visible: false,
+            pair_picker: None,
             narrow_second: false,
             focus: Side::Main,
             status: StatusBar::new(),
@@ -771,6 +780,12 @@ impl App {
         if !loaded.malformed {
             let git_changed = !self.settings.git.runs_as(&loaded.settings.git);
             self.settings = loaded.settings;
+            // The second pane switched off: every pair is split into tabs.
+            if !self.settings.second_pane_enabled && self.tabs.split_all() {
+                self.show_second(hwnd, true);
+                self.sync_strip(hwnd);
+                self.session_changed(hwnd);
+            }
             if git_changed {
                 // Where git may run may have changed: nothing of before holds.
                 self.git_forget(hwnd);
@@ -836,6 +851,11 @@ impl App {
             Some(Shortcut::NextPane) => self.cycle_focus(hwnd, true),
             Some(Shortcut::PrevPane) => self.cycle_focus(hwnd, false),
             Some(Shortcut::SecondPane) => self.toggle_second(hwnd),
+            Some(Shortcut::SecondPaneHere) => self.pair_shortcut(hwnd, TabCommand::OpenSecondHere),
+            Some(Shortcut::SplitPair) => self.pair_shortcut(hwnd, TabCommand::SplitPair),
+            Some(Shortcut::CloseSecond) => self.pair_shortcut(hwnd, TabCommand::CloseSecond),
+            Some(Shortcut::PairOtherHere) => self.pick_tab_to_pair(hwnd, false),
+            Some(Shortcut::PairIntoOther) => self.pick_tab_to_pair(hwnd, true),
             Some(Shortcut::CopyToOther) => self.send_to_other_pane(hwnd, self.focus_side(), false),
             Some(Shortcut::MoveToOther) => self.send_to_other_pane(hwnd, self.focus_side(), true),
             Some(Shortcut::NextTab) | Some(Shortcut::PrevTab) => {

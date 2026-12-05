@@ -180,6 +180,10 @@ impl App {
             first.get_or_insert(self.tabs.active_id());
             next = Some(placed + 1);
         }
+        // A pair from a window of before the switch: tabs here.
+        if !self.settings.second_pane_enabled {
+            self.tabs.split_all();
+        }
         if let Some(index) =
             first.and_then(|id| self.tabs.entries().iter().position(|e| e.id == id))
         {

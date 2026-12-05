@@ -209,3 +209,57 @@ fn names_and_glyphs_are_judged_as_the_reader_judges_them() {
     assert_eq!(glyph_of("U+E734"), Some('\u{E734}'));
     assert_eq!(glyph_of("E73G"), None);
 }
+
+#[test]
+fn an_action_s_keys_are_set_taken_from_others_and_reset() {
+    use crate::settings::keys::Keys;
+    use crate::shortcuts::Shortcut;
+    use windows::Win32::UI::Input::KeyboardAndMouse::{VK_F5, VK_F6, VK_F7, VK_F9};
+    let loaded = Settings::parse(
+        r#"<y-plore><keys>
+            <!-- mine -->
+            <key action="filter" keys="F5, F9"/>
+        </keys></y-plore>"#,
+    );
+    assert!(loaded.warnings.is_empty(), "{:?}", loaded.warnings);
+    let mut draft = Draft::from(loaded);
+    let (f5, f6, f7, f9) = (
+        Keys::plain(VK_F5.0),
+        Keys::plain(VK_F6.0),
+        Keys::plain(VK_F7.0),
+        Keys::plain(VK_F9.0),
+    );
+    // F5 is filter's, F6 next-part's by default: both taken.
+    assert!(draft.set_action_keys(Shortcut::CopyToOther, &[f5, f6, f5]));
+    let table = draft.key_table();
+    assert_eq!(table.find(f5), Some(Shortcut::CopyToOther));
+    assert_eq!(table.find(f6), Some(Shortcut::CopyToOther));
+    assert_eq!(table.find(f7), None, "copy-to-other's own is gone");
+    assert_eq!(table.keys_of(Shortcut::Filter).collect::<Vec<_>>(), [f9]);
+    assert_eq!(table.keys_of(Shortcut::NextPane).count(), 0);
+    assert_eq!(draft.settings.keys.len(), 2);
+    assert_eq!(draft.kept.keys.len(), 2);
+    assert!(
+        !draft.set_action_keys(Shortcut::CopyToOther, &[f5, f6]),
+        "the same again"
+    );
+    // Back to the defaults: the entry goes, its key F7 is its again.
+    assert!(draft.reset_action_keys(Shortcut::CopyToOther));
+    assert_eq!(draft.key_table().find(f7), Some(Shortcut::CopyToOther));
+    assert_eq!(draft.settings.keys.len(), 1);
+    assert!(
+        draft.to_xml().contains("<!-- mine -->"),
+        "{}",
+        draft.to_xml()
+    );
+    assert!(!draft.reset_action_keys(Shortcut::CopyToOther));
+    // No key at all is an entry too.
+    assert!(draft.set_action_keys(Shortcut::Settings, &[]));
+    assert!(
+        draft
+            .to_xml()
+            .contains(r#"<key action="settings" keys=""/>"#),
+        "{}",
+        draft.to_xml()
+    );
+}

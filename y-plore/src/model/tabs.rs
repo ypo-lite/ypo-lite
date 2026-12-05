@@ -718,6 +718,18 @@ impl TabSet {
         }
     }
 
+    /// Every pair ends, as *Split into two tabs* (the second pane switched
+    /// off). Whether there was any.
+    pub fn split_all(&mut self) -> bool {
+        let mut any = false;
+        let mut index = 0;
+        while index < self.entries.len() {
+            any |= self.split_pair(index);
+            index += 1;
+        }
+        any
+    }
+
     /// *Close second pane*: the pair of tab `owner` ends. A partner moved in
     /// is closed (*Reopen closed tab* brings it back as a tab of its own); a
     /// displayed one keeps its tab (DP3). Whether `owner` had a partner.
@@ -1763,6 +1775,18 @@ mod tests {
         assert_eq!(places(&tabs), [r"C:\a", r"C:\c", r"C:\b"]);
         assert_eq!(partners(&tabs), ["-", "-", "-"]);
         assert!(!tabs.split_pair(0));
+    }
+
+    #[test]
+    fn switching_the_second_pane_off_splits_every_pair_into_tabs() {
+        let mut tabs = set(&[r"C:", r"C:", r"C:\c", r"C:\d"]);
+        tabs.pair(0, 1, true);
+        tabs.pair(1, 2, false);
+        assert_eq!(places(&tabs), [r"C:", r"C:\c", r"C:\d"]);
+        assert!(tabs.split_all());
+        assert_eq!(places(&tabs), [r"C:", r"C:", r"C:\c", r"C:\d"]);
+        assert_eq!(partners(&tabs), ["-", "-", "-", "-"]);
+        assert!(!tabs.split_all());
     }
 
     #[test]

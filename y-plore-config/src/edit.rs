@@ -18,9 +18,11 @@ use y_plore::settings::edit::{
     Draft, GIT_TIMEOUT, List, MARK_OPACITY, QUICK_JUMP_MAX, RECENT_KEEP, TREE_MAX_FOLDERS,
     free_name, glyph_of,
 };
+use y_plore::settings::favourites::Keys;
 use y_plore::settings::git::GitView;
 use y_plore::settings::marks::{Bar, MarkColor, MarkIcon, MarkStyle};
 use y_plore::settings::{CloseButton, InstanceOpen, Narrow, NewTab, Restore, Settings};
+use y_plore::shortcuts::Shortcut;
 use y_plore::tree::Reveal;
 use y_plore::vcs::badge::{BadgeLook, DeletedFade, Edge, FolderBadge};
 use y_plore::vcs::git::EngineChoice;
@@ -240,6 +242,19 @@ pub enum Edit {
     Layout(Layout),
     Size(i32),
     Spacing(Spacing),
+    /// `<second-pane enabled>`.
+    SecondPaneEnabled(bool),
+    /// `<keys>`: `action` gets `new`, in place of `old` or besides its keys;
+    /// another action that had `new` loses it.
+    SetKey {
+        action: Shortcut,
+        old: Option<Keys>,
+        new: Keys,
+    },
+    /// `<keys>`: `action` loses this key.
+    RemoveKey(Shortcut, Keys),
+    /// `<keys>`: `action` back to its own keys.
+    ResetKeys(Shortcut),
     /// `<second-pane narrow>`: what gives way in a narrow window.
     SecondPaneNarrow(Narrow),
     /// A file type's extensions, as typed (see [`extensions`]).
@@ -353,6 +368,21 @@ impl Edit {
     /// it would change nothing).
     pub fn undo_label(&self, settings: &Settings) -> Option<String> {
         match self {
+            // A key given may be taken from another action: all three undo.
+            Edit::SetKey { action, new, .. } => Some(format!(
+                "Gave {} to {}",
+                new.label(),
+                crate::keys_view::title(*action)
+            )),
+            Edit::RemoveKey(action, gone) => Some(format!(
+                "Removed {} from {}",
+                gone.label(),
+                crate::keys_view::title(*action)
+            )),
+            Edit::ResetKeys(action) => Some(format!(
+                "Put back the keys of {}",
+                crate::keys_view::title(*action)
+            )),
             Edit::RemoveType(index) => settings.list.types.get(*index).map(|rule| {
                 let extensions = rule.extensions.join(" ");
                 if extensions.is_empty() {
@@ -462,6 +492,23 @@ fn clamp(value: usize, range: &std::ops::RangeInclusive<usize>) -> usize {
 /// Applies `edit`; whether anything changed.
 pub fn apply(draft: &mut Draft, edit: Edit) -> bool {
     match edit {
+        Edit::SetKey { action, old, new } => {
+            let mut keys: Vec<Keys> = draft.key_table().keys_of(action).collect();
+            match old.and_then(|old| keys.iter().position(|k| *k == old)) {
+                Some(at) => keys[at] = new,
+                None => keys.push(new),
+            }
+            draft.set_action_keys(action, &keys)
+        }
+        Edit::RemoveKey(action, gone) => {
+            let keys: Vec<Keys> = draft
+                .key_table()
+                .keys_of(action)
+                .filter(|k| *k != gone)
+                .collect();
+            draft.set_action_keys(action, &keys)
+        }
+        Edit::ResetKeys(action) => draft.reset_action_keys(action),
         Edit::AddType => {
             let types = &draft.settings.list.types;
             // Before the line for the other files, which reads best last.
@@ -610,7 +657,10 @@ fn mark(settings: &mut Settings, kind: MarkKind, change: impl FnOnce(&mut MarkSt
 fn apply_to(settings: &mut Settings, edit: Edit) -> bool {
     match edit {
         // The lists' edits: [`apply`]'s.
-        Edit::AddType
+        Edit::SetKey { .. }
+        | Edit::RemoveKey(..)
+        | Edit::ResetKeys(_)
+        | Edit::AddType
         | Edit::RemoveType(_)
         | Edit::MoveType(..)
         | Edit::AddIcon
@@ -752,6 +802,7 @@ fn apply_to(settings: &mut Settings, edit: Edit) -> bool {
             let display = settings.new_tab_display.with_spacing(spacing);
             set(&mut settings.new_tab_display, display)
         }
+        Edit::SecondPaneEnabled(on) => set(&mut settings.second_pane_enabled, on),
         Edit::SecondPaneNarrow(narrow) => set(&mut settings.second_pane_narrow, narrow),
         Edit::TypeExtensions(index, text) => match settings.list.types.get_mut(index) {
             Some(rule) => set(&mut rule.extensions, extensions(&text).0),
@@ -967,6 +1018,19 @@ mod tests {
             Edit::Layout(Layout::Grid),
             Edit::Size(128),
             Edit::Spacing(Spacing::Normal),
+            Edit::SecondPaneEnabled(true),
+            Edit::SetKey {
+                action: Shortcut::CopyToOther,
+                old: None,
+                new: Keys::plain(0x74),
+            },
+            Edit::SetKey {
+                action: Shortcut::GoBox,
+                old: Some(Keys::plain(0x73)),
+                new: Keys::ctrl_alt(u16::from(b'G')),
+            },
+            Edit::RemoveKey(Shortcut::Settings, Keys::ctrl(0xBC)),
+            Edit::ResetKeys(Shortcut::CopyToOther),
             Edit::SecondPaneNarrow(Narrow::Nothing),
             Edit::AddType,
             Edit::TypeExtensions(7, "log .out".into()),

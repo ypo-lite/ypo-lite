@@ -135,6 +135,36 @@ step made [`design/dual-pane-plan.md`](design/dual-pane-plan.md).
   lists). `Ctrl+G` and the menus take the focus pane's (`menu_side` for the
   list menu); the panel the main pane's.
 
+## Keys
+
+Plan [`design/keys-plan.md`](design/keys-plan.md) (roadmap slice 17).
+
+- **The table** (`src/shortcuts.rs`): `Shortcut` is every window-wide
+  action, `name`/`from_name` its word in `<keys>` (`CancelDrag` has none:
+  `Esc` during a drag is not a key one can move). `DEFAULTS` is the one list
+  of default keys; `KeyTable::new(&[KeyEntry])` lays `<keys>` over it (an
+  entry replaces all of its action's keys and takes a key from another
+  action's default; a key two entries give stays with the first, a `Clash`).
+  `decide` is a lookup in the table, done per key press without allocating.
+- **Reading and writing** (`settings/keys.rs`): key names (`parse_keys`,
+  `parse_key_list`, `Keys::label`/`text`), `<keys>` read with its warnings,
+  written back by `settings/write.rs` with the comments kept (`Kept::keys`).
+  The settings app edits it through `Draft::{key_table, set_action_keys,
+  reset_action_keys}`: a key given is taken from any other `<key>`, so the
+  file never says a key twice; an action back to its defaults loses its
+  `<key>`.
+- **In the window**: the table is a `thread_local!` of `ui/navbar/shortcut.rs`
+  (the keyboard hook path reads it, never a lock), set by `set_key_table` in
+  `apply_process_wide` before the favourites' keys, which are checked against
+  it (`favourite_keys`). Menus write their key with `navbar::key_text` /
+  `with_key`, so they follow `<keys>`; the window menu is changed in place
+  (`ModifyMenuW`).
+- **The pair commands** (`ui/app/second.rs`): `pair_shortcut` runs the tab
+  menu's command on the tab shown or says why not; `pick_tab_to_pair` opens
+  quick jump over the tabs that `can_pair` (`NavBar::open_jump`'s own words),
+  `App::pair_picker` remembers which way, and `on_jump_chosen` hands the
+  choice to `on_pair_picked` instead of navigating.
+
 ## Git
 
 The design and every decision are in

@@ -40,7 +40,9 @@ use windows::Win32::UI::WindowsAndMessaging::{
     WM_SYSCOMMAND,
 };
 
-use windows::Win32::UI::WindowsAndMessaging::{AppendMenuW, GetMenuState, MF_SEPARATOR, MF_STRING};
+use windows::Win32::UI::WindowsAndMessaging::{
+    AppendMenuW, GetMenuState, MF_SEPARATOR, MF_STRING, ModifyMenuW,
+};
 use windows::core::PCWSTR;
 use y_core::monitor::cursor_position;
 use y_core::overlay::Overlay;
@@ -49,6 +51,7 @@ use y_plore::controls::text::wide;
 use y_plore::settings::CloseButton;
 
 use crate::ui::looks;
+use crate::ui::navbar::{Shortcut, with_key};
 use crate::ui::sidebar;
 use y_plore::controls::paint::{Align, Font, Gdi, Rect, Rgba, glyph};
 
@@ -953,10 +956,17 @@ impl Frame {
             let _ = EnableMenuItem(menu, SC_MINIMIZE, state(!iconic));
             let _ = EnableMenuItem(menu, SC_MAXIMIZE, state(!zoomed));
             let _ = SetMenuDefaultItem(menu, SC_CLOSE, 0);
-            // Ours, after Close, added to the window's copy of the menu once.
-            if GetMenuState(menu, SC_EXIT, MF_BYCOMMAND) == u32::MAX {
-                let settings = wide("Settings…\tCtrl+,");
-                let text = wide("Exit y-plore\tCtrl+Shift+Q");
+            // Ours, after Close, added to the window's copy of the menu once;
+            // their keys are the ones in use, which `<keys>` may change.
+            let settings = wide(&with_key("Settings…", Shortcut::Settings));
+            let text = wide(&with_key("Exit y-plore", Shortcut::Exit));
+            if GetMenuState(menu, SC_EXIT, MF_BYCOMMAND) != u32::MAX {
+                let by = MF_BYCOMMAND | MF_STRING;
+                let ours = [(SC_SETTINGS, &settings), (SC_EXIT, &text)];
+                for (command, text) in ours {
+                    let _ = ModifyMenuW(menu, command, by, command as usize, PCWSTR(text.as_ptr()));
+                }
+            } else {
                 let _ = AppendMenuW(menu, MF_SEPARATOR, 0, PCWSTR::null());
                 let _ = AppendMenuW(
                     menu,

@@ -72,7 +72,7 @@ Each slice's live checks are listed under it in the plan.
 | 14 | Start page (`new-tab="start"`) | **First version built 2026-12-02** (simple: the places and recent folders as tiles, drives with their space; `<start-page title icon color>`; a tile's menu removes a recent folder, clears them or stops remembering them (`<recent keep="0">` written); `Shift+Delete` in quick jump; live check pending); later: drops, a tile's menu, type-ahead, `<start-page sections>`, a scroll bar |
 | 15 | Folder tree (then [folder-tree.md](design/folder-tree.md)) | To check |
 | 16 | **First version**: README, user manual, configuration reference, measures | **In progress**: manual and reference cover git only; no README |
-| 17 | Configurable shortcuts (`<keys>`) | **Draft** (proposed) |
+| 17 | Configurable shortcuts (`<keys>`) | Built 2026-12-05 ([keys-plan.md](design/keys-plan.md)): every window-wide action in `<keys>`, the menus showing the keys in use, the pair commands `Ctrl+Alt+N/P/O` with the tab picker, the settings app's *Keys* screen. The list's own keys (`Tab`, `Enter`, `F2`…) later. Live checks pending |
 | 18 | Mouse back and forward | To check |
 | 19 | Cleanup | In progress, see below |
 

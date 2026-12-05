@@ -14,71 +14,11 @@
 //! `icon` and `color` give the folder a look (see [`crate::look`]): names of
 //! the catalog of icons and colours (`catalog.rs`).
 
-use windows::Win32::UI::Input::KeyboardAndMouse::HOT_KEY_MODIFIERS;
-use windows::Win32::UI::Input::KeyboardAndMouse::{
-    MOD_ALT, MOD_CONTROL, MOD_SHIFT, MOD_WIN, VIRTUAL_KEY,
-};
-use y_core::hotkey::Hotkey;
 use y_core::xml::Element;
 
+pub use super::keys::Keys;
+use super::keys::parse_keys;
 use crate::look::Look;
-
-/// A key combination for a favourite (as the window's shortcuts see one).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Keys {
-    pub ctrl: bool,
-    pub alt: bool,
-    pub shift: bool,
-    /// The virtual-key code.
-    pub key: u16,
-}
-
-impl Keys {
-    /// `Alt+n`, for n in 1…9.
-    pub fn alt_digit(n: usize) -> Keys {
-        Keys {
-            ctrl: false,
-            alt: true,
-            shift: false,
-            key: u16::from(b'0') + n as u16,
-        }
-    }
-
-    /// As shown: "Ctrl+Alt+F", "Alt+1".
-    pub fn label(&self) -> String {
-        let mut text = String::new();
-        for (on, name) in [
-            (self.ctrl, "Ctrl+"),
-            (self.alt, "Alt+"),
-            (self.shift, "Shift+"),
-        ] {
-            if on {
-                text.push_str(name);
-            }
-        }
-        match self.key {
-            k @ (0x30..=0x39 | 0x41..=0x5A) => text.push(char::from(k as u8)),
-            k @ 0x70..=0x87 => text.push_str(&format!("F{}", k - 0x6F)),
-            k => text.push_str(&format!("#{k}")),
-        }
-        text
-    }
-
-    /// As written in the file, for any key: what [`parse_keys`] reads back.
-    pub fn text(&self) -> String {
-        let mut modifiers = 0;
-        for (on, modifier) in [
-            (self.ctrl, MOD_CONTROL),
-            (self.alt, MOD_ALT),
-            (self.shift, MOD_SHIFT),
-        ] {
-            if on {
-                modifiers |= modifier.0;
-            }
-        }
-        Hotkey::new(HOT_KEY_MODIFIERS(modifiers), VIRTUAL_KEY(self.key)).to_string()
-    }
-}
 
 /// One favourite folder.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -185,21 +125,6 @@ pub(crate) fn read(
         }
         list.push(favourite);
     }
-}
-
-/// A key as written; the Windows key is not one a window can have.
-fn parse_keys(text: &str) -> Option<Keys> {
-    let hotkey = Hotkey::parse(text)?;
-    let modifiers = hotkey.modifiers.0;
-    if modifiers & MOD_WIN.0 != 0 {
-        return None;
-    }
-    Some(Keys {
-        ctrl: modifiers & MOD_CONTROL.0 != 0,
-        alt: modifiers & MOD_ALT.0 != 0,
-        shift: modifiers & MOD_SHIFT.0 != 0,
-        key: hotkey.key.0,
-    })
 }
 
 /// Each favourite's key: its own, else `Alt+1`…`Alt+9` for the first nine

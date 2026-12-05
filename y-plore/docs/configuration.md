@@ -133,11 +133,58 @@ Two panes side by side (a tab with a second pane).
 
 | Attribute | Values | Default |
 | --- | --- | --- |
+| `enabled` | `yes` or `no`: whether a tab can have a second pane (the tab menu's pair entries, *Open in second pane*). Off, the pairs of a session, or of a tab dragged in from another window, are split into tabs | `no` |
 | `narrow` | what gives way first when the window is too narrow for the sidebar and both panes: `sidebar` (it hides; then the second pane, if that is not enough), `second` (the second pane hides; the sidebar only shrinks), or `nothing` (both panes stop at their least) | `sidebar` |
 
 Only for lack of room: when the window is wide again, what hid is back. The
 navbar's **Second pane** button hides and shows a pair's second pane by hand;
 each pair keeps that choice, across restarts.
+
+### `<keys>`
+
+The window-wide shortcuts. A `<key>` gives an action other keys than its own;
+the actions not named keep theirs.
+
+```xml
+<keys>
+  <key action="copy-to-other" keys="F5"/>
+  <key action="go-box" keys="Ctrl+L, Alt+G"/>
+  <key action="settings" keys=""/>
+</keys>
+```
+
+| Attribute | Values |
+| --- | --- |
+| `action` | an action of the table below |
+| `keys` | its keys, separated by commas; empty: none. Written as `Ctrl+Alt+N`, `Shift+F6`, `Ctrl+PageUp`, `Ctrl+,` (Ctrl, Alt and Shift; not the Windows key) |
+
+A key given to an action is taken from the action that had it by default. A
+key given to two actions stays with the first `<key>`; a warning says so. An
+unknown action or a key that cannot be read is a warning too, and the
+action keeps its own keys. The list's own keys (`Tab`, `Enter`, `F2`, `Del`…)
+are not here.
+
+| Action | Default keys | What it does |
+| --- | --- | --- |
+| `go-box` | `Ctrl+L`, `Alt+D`, `F4` | The go-to box |
+| `back`, `forward`, `up` | `Alt+Left`, `Alt+Right`, `Alt+Up` | History and the parent folder |
+| `new-tab`, `close-tab`, `reopen-tab` | `Ctrl+T`, `Ctrl+W`, `Ctrl+Shift+T` | |
+| `next-tab` | `Ctrl+Tab`, `Ctrl+PageDown` | |
+| `previous-tab` | `Ctrl+Shift+Tab`, `Ctrl+PageUp` | |
+| `tab-1` … `tab-9` | `Ctrl+1` … `Ctrl+9` | That tab; `tab-9` the last one |
+| `new-window`, `exit` | `Ctrl+N`, `Ctrl+Shift+Q` | `exit` closes every window, kept in the session |
+| `sidebar`, `sidebar-view` | `Ctrl+B`, `Ctrl+Shift+E` | The sidebar shown or hidden; its other view |
+| `next-part`, `previous-part` | `F6`, `Shift+F6` | The keyboard to the next part of the window |
+| `favourite`, `shelf` | `Ctrl+D`, `Ctrl+S` | The folder added to the favourites or the shelf, or removed |
+| `quick-jump`, `filter` | `Ctrl+P`, `Ctrl+F` | |
+| `git`, `git-panel` | `Ctrl+G`, `Ctrl+Shift+G` | |
+| `view-menu`, `settings` | `Alt+V`, `Ctrl+,` | |
+| `copy-to-other`, `move-to-other` | `F7`, `F8` | Two panes: the selection copied or moved to the other pane |
+| `second-pane` | none | Two panes: the second pane hidden or shown |
+| `second-pane-here` | `Ctrl+Alt+N` | Two panes: *Open second pane here* on the tab shown |
+| `pair-other-here` | `Ctrl+Alt+P` | Two panes: pick a tab to show in this tab's second pane |
+| `pair-into-other` | `Ctrl+Alt+O` | Two panes: pick a tab whose second pane shows this one |
+| `split-pair`, `close-second` | none | Two panes: *Split into two tabs*, *Close second pane* on the tab shown |
 
 ### `<file-types>`
 

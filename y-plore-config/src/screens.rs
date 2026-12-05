@@ -21,6 +21,7 @@ pub fn title(screen: Screen) -> &'static str {
         Screen::Marks => "Cut and copy",
         Screen::Catalog => "Icons and colours",
         Screen::Git => "Git",
+        Screen::Keys => "Keys",
         Screen::Favourites => "Favourites",
         Screen::Looks => "Folder looks",
         Screen::GitTrust => "Git trust",
@@ -37,6 +38,7 @@ pub fn symbol(screen: Screen) -> Symbol {
         Screen::Marks => Symbol::Cut,
         Screen::Catalog => Symbol::FontColor,
         Screen::Git => Symbol::Sync,
+        Screen::Keys => Symbol::Keyboard,
         Screen::Favourites => Symbol::Favorite,
         Screen::Looks => Symbol::Pictures,
         Screen::GitTrust => Symbol::Permissions,
@@ -57,7 +59,7 @@ pub fn lede(screen: Screen) -> &'static str {
             "The folder tree, quick jump, and the icons of the places, the tree, the tabs and the path bar."
         }
         Screen::FileList => {
-            "What a new tab's list looks like, and the colours and icons of file types."
+            "Two panes side by side, what a new tab's list looks like, and the colours and icons of file types."
         }
         Screen::Marks => "How a file that was cut or copied is marked in the list.",
         Screen::Catalog => {
@@ -66,6 +68,7 @@ pub fn lede(screen: Screen) -> &'static str {
         Screen::Git => {
             "Whether y-plore shows git status, the git it runs, and how each state is drawn."
         }
+        Screen::Keys => "The keys of y-plore's commands: change, add or remove them.",
         Screen::Favourites => {
             "The folders in the sidebar's favourites: their names, keys, icons and colours."
         }

@@ -45,7 +45,10 @@ mod shortcut;
 mod worker;
 
 use shortcut::key_down;
-pub use shortcut::{FAVOURITE_BASE, Shortcut, favourite_for, set_favourite_keys, shortcut_for};
+pub use shortcut::{
+    FAVOURITE_BASE, Shortcut, favourite_for, key_text, set_favourite_keys, set_key_table,
+    shortcut_for, with_key,
+};
 
 use crumbs::{Hit, crumb_parts};
 use worker::Job;
@@ -129,6 +132,9 @@ struct JumpBox {
     hits: Vec<JumpHit>,
     selected: usize,
     max: usize,
+    /// A picker's own header over the rows (keys plan, step 6), else quick
+    /// jump's.
+    header: Option<String>,
 }
 
 impl NavBar {
@@ -754,7 +760,14 @@ impl NavBar {
 
     /// Opens quick jump over `items` (the box takes the go-to box's place):
     /// the first rows are shown for an empty query.
-    pub fn open_jump(&mut self, items: Vec<JumpItem>, settings: QuickJump) {
+    /// `words`: a picker's own (the cue in the empty box, the header over
+    /// the rows), instead of quick jump's.
+    pub fn open_jump(
+        &mut self,
+        items: Vec<JumpItem>,
+        settings: QuickJump,
+        words: Option<(&str, &str)>,
+    ) {
         self.session += 1;
         self.go = None;
         self.pending_check = None;
@@ -766,8 +779,9 @@ impl NavBar {
             hits,
             selected: 0,
             max: settings.max,
+            header: words.map(|(_, header)| header.to_string()),
         });
-        let cue = wide("Jump to a tab, a folder, a favourite…");
+        let cue = wide(words.map_or("Jump to a tab, a folder, a favourite…", |(cue, _)| cue));
         // SAFETY: our own child; a NUL-terminated text that outlives the call.
         unsafe {
             let _ = ShowWindow(self.edit, SW_SHOW);
@@ -851,7 +865,9 @@ impl NavBar {
                     .hits
                     .get(jump.selected)
                     .is_some_and(|hit| jump.jump.items()[hit.item].source == Source::Recent);
-                if recent {
+                if let Some(header) = &jump.header {
+                    header.clone()
+                } else if recent {
                     "Jump to   ·   Enter: go   ·   Shift+Del: remove from recent".to_string()
                 } else {
                     "Jump to   ·   Enter: go   ·   Alt+Enter: in a new tab".to_string()

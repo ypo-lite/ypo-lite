@@ -13,7 +13,7 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
 use windows_reactor::*;
 use y_plore::folders::Folders;
 use y_plore::settings::favourites::{Favourite, Keys, same_folder};
-use y_plore::shortcuts::{decide, favourite_keys};
+use y_plore::shortcuts::{KeyTable, favourite_keys};
 
 use crate::folders_edit::FolderEdit;
 use crate::ui::editor::modal;
@@ -25,7 +25,7 @@ use crate::ui::prelude::*;
 use crate::{ConfigApp, Msg};
 
 /// A favourite's key holds Ctrl, Alt and Shift: a window gets no Win key.
-const RULES: KeyRules = KeyRules {
+pub(crate) const RULES: KeyRules = KeyRules {
     modifiers: &[
         ("Ctrl", MOD_CONTROL),
         ("Alt", MOD_ALT),
@@ -70,7 +70,7 @@ pub fn parts(keys: Keys) -> (HOT_KEY_MODIFIERS, VIRTUAL_KEY) {
     (HOT_KEY_MODIFIERS(modifiers), VIRTUAL_KEY(keys.key))
 }
 
-fn keys_of(modifiers: HOT_KEY_MODIFIERS, key: VIRTUAL_KEY) -> Keys {
+pub(crate) fn keys_of(modifiers: HOT_KEY_MODIFIERS, key: VIRTUAL_KEY) -> Keys {
     Keys {
         ctrl: modifiers.0 & MOD_CONTROL.0 != 0,
         alt: modifiers.0 & MOD_ALT.0 != 0,
@@ -86,14 +86,20 @@ pub fn labels(keys: Keys) -> Vec<String> {
 }
 
 /// What y-plore would say of `keys` for the favourite `path`, if anything.
-pub fn key_problem(favourites: &[Favourite], path: &str, keys: Keys) -> Option<String> {
+/// `table`: the keys y-plore uses (`<keys>` as being edited).
+pub fn key_problem(
+    table: &KeyTable,
+    favourites: &[Favourite],
+    path: &str,
+    keys: Keys,
+) -> Option<String> {
     let label = labels(keys).join("+");
-    if decide(keys.ctrl, keys.alt, keys.shift, false, keys.key).is_some() {
+    if table.find(keys).is_some() {
         return Some(format!(
             "⚠ {label} is one of y-plore's own keys: it would not be used"
         ));
     }
-    let (effective, _) = favourite_keys(favourites);
+    let (effective, _) = favourite_keys(favourites, table);
     let other = favourites
         .iter()
         .zip(&effective)
@@ -155,6 +161,7 @@ pub fn settle(folders: &Folders, ui: &mut KeyEditUi, message: KeyMsg) -> Option<
 
 /// The dialog, while one is open: over the whole window, bar included.
 pub fn key_modal(
+    table: &KeyTable,
     folders: &Folders,
     ui: &KeyEditUi,
     window: Viewport,
@@ -164,7 +171,7 @@ pub fn key_modal(
     let favourite = folders.favourite(path)?;
     let problem = ui
         .key
-        .and_then(|key| key_problem(&folders.favourites, path, keys_of(ui.modifiers, key)));
+        .and_then(|key| key_problem(table, &folders.favourites, path, keys_of(ui.modifiers, key)));
     let events = KeyPickerEvents {
         on_key: context.callback(|key| Msg::Key(KeyMsg::Key(key))),
         on_modifier: context.callback(|modifier| Msg::Key(KeyMsg::Modifier(modifier))),
@@ -213,7 +220,8 @@ mod tests {
             apply(&mut folders, &FolderEdit::AddFavourite(path.into())).unwrap();
         }
         let favourites = &folders.favourites;
-        let problem = |keys| key_problem(favourites, r"C:\B", keys);
+        let table = KeyTable::default();
+        let problem = |keys| key_problem(&table, favourites, r"C:\B", keys);
         assert!(problem(letter(true, false, b'D')).is_some_and(|p| p.contains("own keys")));
         assert!(
             problem(Keys::alt_digit(1)).is_some_and(|p| p.contains("key of A")),

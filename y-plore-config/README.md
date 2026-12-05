@@ -8,8 +8,8 @@ so the folders screens change it at once. y-plore watches both files and applies
 a change by itself.
 
 **Being built:** the window, Save, Reload and Undo, watching both files, and the
-seven settings screens (General, Tabs, Sidebar and navigation, File list, Cut and
-copy, Icons and colours, Git) and the three folders screens (Favourites, Folder
+eight settings screens (General, Tabs, Sidebar and navigation, File list, Cut and
+copy, Icons and colours, Git, Keys) and the three folders screens (Favourites, Folder
 looks, Git trust, Missing folders) are in place, with problem markers
 (Phases 3 to 9 and 11 of the [plan](docs/design/plan.md)). What remains is the
 live pass with y-plore running beside it, and the optional real previews. The other screens come phase by phase;

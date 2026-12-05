@@ -27,7 +27,7 @@ use y_core::window::post_box;
 
 use y_plore::settings::{Loaded, Settings};
 
-use crate::ui::navbar::set_favourite_keys;
+use crate::ui::navbar::{set_favourite_keys, set_key_table};
 use crate::ui::sidebar;
 
 pub use y_plore::msgs::{WM_SETTINGS_APPLY, WM_SETTINGS_READ};
@@ -81,6 +81,7 @@ pub fn apply_process_wide(loaded: &mut Loaded) {
     if catalog || style || folder_style || git_style || marks {
         crate::ui::toplevel::looks_changed();
     }
+    set_key_table(&loaded.settings.keys);
     let warnings = set_favourite_keys(&loaded.settings.favourites);
     loaded.warnings.extend(warnings);
 }

@@ -19,7 +19,7 @@ use y_plore::ipc::Screen;
 use y_plore::look::{Look, Source};
 use y_plore::settings::Settings;
 use y_plore::settings::favourites::{Favourite, Keys, default_name, same_folder};
-use y_plore::shortcuts::favourite_keys;
+use y_plore::shortcuts::{KeyTable, favourite_keys};
 use y_plore::vcs::trust::Entry;
 
 use crate::edit::{TextField, Typing, shown};
@@ -162,7 +162,8 @@ pub fn favourites_view(
     let enabled = !with.broken;
     let list = &folders.favourites;
     let count = list.len();
-    let (effective, _) = favourite_keys(list);
+    let table = KeyTable::new(&with.settings.keys).0;
+    let (effective, _) = favourite_keys(list, &table);
     let table_viewport = viewport.inset(CARD_INSET);
     let table = Table::new(&FAVOURITE_COLUMNS);
     let detail_viewport = table.detail_viewport(table_viewport);
@@ -441,7 +442,8 @@ fn favourite_editor(
         (Some(keys), Some(_)) => (keycaps(&labels(keys), false), "Choose the key".into()),
         (Some(keys), None) => (
             text::caption(format!("⚠ {} (not used)", labels(keys).join("+"))).into(),
-            key_problem(list, &path, keys).unwrap_or_else(|| "y-plore does not use it".into()),
+            key_problem(&KeyTable::new(&with.settings.keys).0, list, &path, keys)
+                .unwrap_or_else(|| "y-plore does not use it".into()),
         ),
         (None, Some(keys)) => (
             text::caption(format!("{} by its place", labels(keys).join("+")))
