@@ -12,7 +12,7 @@ answered (§7).
 
 | What | Where | Owner |
 | --- | --- | --- |
-| The data: one `Listing` per window | `src/listing/mod.rs` | `View` (`src/ui/view.rs`), one per window |
+| The data: one `Listing` per window | `src/listing.rs` | `View` (`src/ui/view.rs`), one per window |
 | The control: a `SysListView32` with `LVS_OWNERDATA` | `src/controls/list.rs` | `FileList` inside `View` |
 | The reading: one thread per request, batches posted back | `src/listing/lister.rs` | `Lister` inside `View` |
 
@@ -42,8 +42,8 @@ Nothing to change here.
 
 | What | Where |
 | --- | --- |
-| The pure tree (no window, no disk, unit tested) | `src/tree/mod.rs` (`Tree`, `Node`) |
-| Painting, clicks, keys, the listing worker | `src/ui/sidebar/mod.rs` (`Sidebar::tree`, `list_folder`, `tree_listed`) |
+| The pure tree (no window, no disk, unit tested) | `src/tree.rs` (`Tree`, `Node`) |
+| Painting, clicks, keys, the listing worker | `src/ui/sidebar.rs` (`Sidebar::tree`, `list_folder`, `tree_listed`) |
 | The roots (Home, drives, WSL) | `tree_roots()` from the places worker's `SHARED` |
 
 * **One `Tree` per window** (`Sidebar::tree`), not per tab, not per process.
@@ -76,7 +76,7 @@ Nothing to change here.
 ### 1.4 P2 in detail
 
 The sidebar has no list of rows kept somewhere: whenever it needs one, it
-**builds it**. `Sidebar::rows()` (`ui/sidebar/mod.rs:687`) returns a fresh
+**builds it**. `Sidebar::rows()` (`ui/sidebar.rs:687`) returns a fresh
 `Vec<Row>`; in the Folders view, for **each visible row of the tree** (every
 folder whose parent is open, not only those on screen) it makes a
 `NodeRow { name: node.name.clone(), path: node.path.clone(), … }`: two heap
@@ -332,9 +332,9 @@ user before the next.
 1. **P2, P3, P4 in place** (no behaviour change): the screen's rows kept
    (§1.4), the merge, the map. Tests: a 30 000-name listing merged into a
    revealed level.
-   **Built** 2026-11-26: `Screen` in `ui/sidebar/mod.rs` (`screen`,
+   **Built** 2026-11-26: `Screen` in `ui/sidebar.rs` (`screen`,
    `with_row`, `row_of`, `shelf_rows`; `rows()` is gone), `Tree::waiting`
-   and `Tree::merge` in `tree/mod.rs`, 3 new tests (and the
+   and `Tree::merge` in `tree.rs`, 3 new tests (and the
    shelf range test rewritten). It also fixes a bug: when
    Home and the same folder under its drive both waited for a listing,
    only the first got it, the other stayed "loading" for ever.
@@ -344,7 +344,7 @@ user before the next.
    tree, the "N more folders" row; `tree-max-folders` setting.
    **Built** 2026-11-26: `Subfolders` and `subfolders_limited` in
    `model/complete.rs`; `Load::Big`, `Note` (the ghost and the "N more
-   folders" row, in place of `Node::ghost`) in `tree/mod.rs`; the setting
+   folders" row, in place of `Node::ghost`) in `tree.rs`; the setting
    in `settings.rs`; 6 new tests. Until step 4, "the folders the user went
    into" are the one on the current path and the ones left open. A folder
    on the current path is added back when its big parent is folded and
@@ -355,7 +355,7 @@ user before the next.
    merge of a re-listing, sweep, LRU budget, stats); the worker fills it;
    `Node::name`/`path` go.
    **Built** 2026-11-26: `tree/cache.rs` (`FolderCache`), a `thread_local!`
-   in `ui/sidebar/mod.rs` (`FOLDERS`); a tree's `Node` is a slot of the
+   in `ui/sidebar.rs` (`FOLDERS`); a tree's `Node` is a slot of the
    cache. `--stats` logs the cache after each listing and around F9, which
    empties what is unused (brought forward from step 4, as is the sweep: on
    every change of a tree and when a window closes, so the cache is bounded
@@ -382,7 +382,7 @@ user before the next.
    tab/window close, navigation, fold; trim; `--stats`; `<session tree>`
    (open leaves on the tab's line when `yes`).
    **Built** 2026-11-26: `TabTree` (the open folders, and a folded folder
-   of the way) on each tab's `Entry`; `tree/mod.rs` rewritten, its rows made
+   of the way) on each tab's `Entry`; `tree.rs` rewritten, its rows made
    of the cache, the current folder and the shown tab's `TabTree`
    (`Tree::rebuild`, which also says what to list): no nodes, no `auto`, no
    pruning. The `open` lines of a tab (in the state file with
@@ -404,7 +404,7 @@ user before the next.
 5. **Reveal lists the levels** (§2.2), the "… more folders" row for
    levels not listed, and the `tree-reveal`, `tree-network` settings;
    configuration reference and manual.
-   **Built** 2026-11-26: `Reveal` and `Tree::set_reveal` in `tree/mod.rs`
+   **Built** 2026-11-26: `Reveal` and `Tree::set_reveal` in `tree.rs`
    (`Note::ShowAll` is now `Note::Unlisted`, "… more folders"); the two
    settings in `settings.rs`, given to the sidebar with the two others
    (`TreeOptions`); 7 new tests. y-plore has no configuration reference nor
@@ -429,9 +429,9 @@ user before the next.
 
    **Built** 2026-11-26: `complete::probe` (the one call), `Ask`,
    `Tree::recheck`, `shown_folders`, `to_verify`, `after_probe` and
-   `TabTree::drop_gone` in `tree/mod.rs`; `due`, `stamp`, `outdate`, `gone`
+   `TabTree::drop_gone` in `tree.rs`; `due`, `stamp`, `outdate`, `gone`
    in `tree/cache.rs`; the workers and F5's steps (`Verify`) in
-   `ui/sidebar/mod.rs`; `View::take_subfolders` (the list feeds the cache)
+   `ui/sidebar.rs`; `View::take_subfolders` (the list feeds the cache)
    and `GoBox::listings_on`. How it is, where §4 does not say:
    * **FAT and exFAT are not checked but listed again.** §4 counts FAT among
      those that keep a folder's last-write time; as far as is known Windows

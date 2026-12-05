@@ -33,68 +33,15 @@ impl App {
     /// recent folders, the drives, what can be brought back.
     fn quick_jump_items(&self, hwnd: HWND) -> Vec<JumpItem> {
         let sources = self.settings.quick_jump.sources;
-        // The start page's tab has its title, not a folder's name.
-        let name_of = |path: &str| {
-            if y_plore::model::is_start(path) {
-                toplevel::start_title()
-            } else {
-                favourites::default_name(path)
-            }
-        };
         let folder = |source: JumpSource, path: &str| JumpItem {
             source,
-            name: name_of(path),
+            name: jump_name(path),
             folder: path.to_string(),
             target: JumpTarget::Folder(path.to_string()),
         };
         let mut items = Vec::new();
         if sources.tabs {
-            let tab = |window: HWND, index: usize, path: &str| JumpItem {
-                source: JumpSource::Tab,
-                name: name_of(path),
-                folder: path.to_string(),
-                target: JumpTarget::Tab {
-                    window: window.0 as isize,
-                    index,
-                },
-            };
-            // A second pane hidden from the strip (moved in): right after its
-            // owner, said whose it is.
-            let second = |window: HWND, index: usize, owner: &str, path: &str| JumpItem {
-                source: JumpSource::Tab,
-                name: format!("{} (in second pane of {})", name_of(path), name_of(owner)),
-                folder: path.to_string(),
-                target: JumpTarget::SecondPane {
-                    window: window.0 as isize,
-                    index,
-                },
-            };
-            for (index, entry) in self.tabs.entries().iter().enumerate() {
-                if !entry.tab.location().is_empty() {
-                    items.push(tab(hwnd, index, entry.tab.location()));
-                }
-                if self.tabs.partner_index(index).is_none()
-                    && let Some(partner) = self.tabs.partner(index)
-                {
-                    items.push(second(
-                        hwnd,
-                        index,
-                        entry.tab.location(),
-                        partner.tab.location(),
-                    ));
-                }
-            }
-            let hidden = toplevel::other_hidden_seconds(hwnd);
-            for (window, folders) in toplevel::other_tabs(hwnd) {
-                for (index, path) in folders.iter().enumerate().filter(|(_, p)| !p.is_empty()) {
-                    items.push(tab(window, index, path));
-                    for (_, _, owner, partner) in
-                        hidden.iter().filter(|h| h.0 == window && h.1 == index)
-                    {
-                        items.push(second(window, index, owner, partner));
-                    }
-                }
-            }
+            self.tab_items(hwnd, &mut items);
         }
         if sources.favourites {
             for favourite in &self.settings.favourites {
@@ -131,38 +78,98 @@ impl App {
             }
         }
         if sources.history {
-            for (nth, entry) in self.tabs.closed_tabs().enumerate() {
-                items.push(JumpItem {
-                    source: JumpSource::ClosedTab,
-                    name: entry.tab.title(),
-                    folder: entry.tab.location().to_string(),
-                    target: JumpTarget::ClosedTab(nth),
-                });
-            }
-            let (closed_windows, sessions) = toplevel::history();
-            for (nth, window) in closed_windows.iter().enumerate() {
-                let title = window
-                    .tabs
-                    .get(window.active)
-                    .map_or_else(String::new, |e| e.tab.title());
-                items.push(JumpItem {
-                    source: JumpSource::ClosedWindow,
-                    name: format!("Window: {title}"),
-                    folder: history::window_summary(window),
-                    target: JumpTarget::ClosedWindow(nth),
-                });
-            }
-            let now = local_minutes_now();
-            for (nth, session) in sessions.iter().enumerate() {
-                items.push(JumpItem {
-                    source: JumpSource::Session,
-                    name: session_when(session.ended, now),
-                    folder: history::summary(session),
-                    target: JumpTarget::Session(nth),
-                });
-            }
+            self.history_items(&mut items);
         }
         items
+    }
+
+    /// This window's tabs and the other windows', each with its second pane
+    /// when hidden from the strip (moved in), right after its owner.
+    fn tab_items(&self, hwnd: HWND, items: &mut Vec<JumpItem>) {
+        let tab = |window: HWND, index: usize, path: &str| JumpItem {
+            source: JumpSource::Tab,
+            name: jump_name(path),
+            folder: path.to_string(),
+            target: JumpTarget::Tab {
+                window: window.0 as isize,
+                index,
+            },
+        };
+        // A second pane hidden from the strip (moved in): right after its
+        // owner, said whose it is.
+        let second = |window: HWND, index: usize, owner: &str, path: &str| JumpItem {
+            source: JumpSource::Tab,
+            name: format!(
+                "{} (in second pane of {})",
+                jump_name(path),
+                jump_name(owner)
+            ),
+            folder: path.to_string(),
+            target: JumpTarget::SecondPane {
+                window: window.0 as isize,
+                index,
+            },
+        };
+        for (index, entry) in self.tabs.entries().iter().enumerate() {
+            if !entry.tab.location().is_empty() {
+                items.push(tab(hwnd, index, entry.tab.location()));
+            }
+            if self.tabs.partner_index(index).is_none()
+                && let Some(partner) = self.tabs.partner(index)
+            {
+                items.push(second(
+                    hwnd,
+                    index,
+                    entry.tab.location(),
+                    partner.tab.location(),
+                ));
+            }
+        }
+        let hidden = toplevel::other_hidden_seconds(hwnd);
+        for (window, folders) in toplevel::other_tabs(hwnd) {
+            for (index, path) in folders.iter().enumerate().filter(|(_, p)| !p.is_empty()) {
+                items.push(tab(window, index, path));
+                for (_, _, owner, partner) in
+                    hidden.iter().filter(|h| h.0 == window && h.1 == index)
+                {
+                    items.push(second(window, index, owner, partner));
+                }
+            }
+        }
+    }
+
+    /// What can be brought back: closed tabs, closed windows, sessions.
+    fn history_items(&self, items: &mut Vec<JumpItem>) {
+        for (nth, entry) in self.tabs.closed_tabs().enumerate() {
+            items.push(JumpItem {
+                source: JumpSource::ClosedTab,
+                name: entry.tab.title(),
+                folder: entry.tab.location().to_string(),
+                target: JumpTarget::ClosedTab(nth),
+            });
+        }
+        let (closed_windows, sessions) = toplevel::history();
+        for (nth, window) in closed_windows.iter().enumerate() {
+            let title = window
+                .tabs
+                .get(window.active)
+                .map_or_else(String::new, |e| e.tab.title());
+            items.push(JumpItem {
+                source: JumpSource::ClosedWindow,
+                name: format!("Window: {title}"),
+                folder: history::window_summary(window),
+                target: JumpTarget::ClosedWindow(nth),
+            });
+        }
+        let now = local_minutes_now();
+        for (nth, session) in sessions.iter().enumerate() {
+            items.push(JumpItem {
+                source: JumpSource::Session,
+                name: session_when(session.ended, now),
+                folder: history::summary(session),
+                target: JumpTarget::Session(nth),
+            });
+        }
     }
 
     /// Quick jump chose a row (`WM_NAV_JUMP`): go there; with Alt a folder
@@ -235,5 +242,15 @@ impl App {
             let _ = SetForegroundWindow(hwnd);
         }
         self.focus_list();
+    }
+}
+
+/// A folder's name in quick jump: the start page's tab has its title, not a
+/// folder's name.
+fn jump_name(path: &str) -> String {
+    if y_plore::model::is_start(path) {
+        toplevel::start_title()
+    } else {
+        favourites::default_name(path)
     }
 }

@@ -12,8 +12,7 @@ use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
-use windows::Win32::Graphics::Gdi::InvalidateRect;
-use windows::Win32::UI::WindowsAndMessaging::{IsIconic, KillTimer, PostMessageW, SetTimer};
+use windows::Win32::UI::WindowsAndMessaging::{IsIconic, PostMessageW};
 use y_core::window::{self, client_size, post_box, take_box};
 use y_plore::folders;
 use y_plore::model::tabs::ViewMemory;
@@ -278,14 +277,12 @@ impl App {
         let waits = self.git.screen.waits(Instant::now());
         if let Some(wait) = waits.into_iter().map(|(_, wait)| wait).min() {
             let wait = wait.max(Duration::from_millis(10)).as_millis() as u32;
-            // SAFETY: our own window and timer.
-            let _ = unsafe { SetTimer(Some(hwnd), GIT_TIMER, wait, None) };
+            window::set_timer(hwnd, GIT_TIMER, wait);
         }
     }
 
     pub(super) fn on_git_timer(&mut self, hwnd: HWND) {
-        // SAFETY: our own window and timer.
-        let _ = unsafe { KillTimer(Some(hwnd), GIT_TIMER) };
+        window::kill_timer(hwnd, GIT_TIMER);
         // Nothing is read for a window nobody sees: restoring it does.
         // SAFETY: a query of our own window.
         if unsafe { IsIconic(hwnd) }.as_bool() {
@@ -526,8 +523,7 @@ impl App {
     fn git_panel_changed(&mut self, hwnd: HWND, had_keyboard: bool) {
         self.layout(hwnd);
         self.git_panel_show();
-        // SAFETY: our own window.
-        let _ = unsafe { InvalidateRect(Some(hwnd), None, false) };
+        window::invalidate(hwnd, None);
         if had_keyboard && !self.git.open {
             self.focus_list();
         }

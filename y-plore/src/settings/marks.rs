@@ -198,52 +198,7 @@ pub(super) fn read(marks: Element<'_>, loaded: &mut Loaded) {
             }
         }
         for (name, value) in element.attributes() {
-            let value = value.trim();
-            match name {
-                "kind" | "style" => {}
-                "bar" => match value {
-                    "solid" => mark.bar = Bar::Solid,
-                    "dashed" => mark.bar = Bar::Dashed,
-                    "dotted" => mark.bar = Bar::Dotted,
-                    "none" => mark.bar = Bar::None,
-                    _ => warn(
-                        loaded,
-                        format!(
-                            "bar is \"solid\", \"dashed\", \"dotted\" or \"none\", not \"{value}\""
-                        ),
-                        line,
-                    ),
-                },
-                "color" => match color(value) {
-                    Some(color) => mark.color = color,
-                    None => warn(
-                        loaded,
-                        "color needs a colour; bar=\"none\" takes the bar away".to_string(),
-                        line,
-                    ),
-                },
-                "background" => mark.background = color(value),
-                "text-color" => mark.text = color(value),
-                "opacity" => match value.parse::<u8>() {
-                    Ok(opacity) if super::MARK_OPACITY.contains(&opacity) => mark.opacity = opacity,
-                    _ => warn(loaded, format!("opacity is 5 to 60, not \"{value}\""), line),
-                },
-                "icon" => match value {
-                    "normal" => mark.icon = MarkIcon::Normal,
-                    "faded" => mark.icon = MarkIcon::Faded,
-                    "own" => mark.icon = MarkIcon::Own,
-                    _ => warn(
-                        loaded,
-                        format!("icon is \"normal\", \"faded\" or \"own\", not \"{value}\""),
-                        line,
-                    ),
-                },
-                _ => warn(
-                    loaded,
-                    format!("unknown setting \"{name}\" in <mark>"),
-                    line,
-                ),
-            }
+            mark_attribute(&mut mark, name, value.trim(), line, loaded);
         }
         if cut {
             loaded.settings.marks.cut = mark;
@@ -254,6 +209,54 @@ pub(super) fn read(marks: Element<'_>, loaded: &mut Loaded) {
     });
     loaded.kept.marks = items;
     loaded.kept.section_mut("marks").tail = tail;
+}
+
+/// One attribute of a `<mark>` (at `line`), changing `mark`; `kind` and
+/// `style` are read before.
+fn mark_attribute(mark: &mut MarkStyle, name: &str, value: &str, line: u32, loaded: &mut Loaded) {
+    match name {
+        "kind" | "style" => {}
+        "bar" => match value {
+            "solid" => mark.bar = Bar::Solid,
+            "dashed" => mark.bar = Bar::Dashed,
+            "dotted" => mark.bar = Bar::Dotted,
+            "none" => mark.bar = Bar::None,
+            _ => warn(
+                loaded,
+                format!("bar is \"solid\", \"dashed\", \"dotted\" or \"none\", not \"{value}\""),
+                line,
+            ),
+        },
+        "color" => match color(value) {
+            Some(color) => mark.color = color,
+            None => warn(
+                loaded,
+                "color needs a colour; bar=\"none\" takes the bar away".to_string(),
+                line,
+            ),
+        },
+        "background" => mark.background = color(value),
+        "text-color" => mark.text = color(value),
+        "opacity" => match value.parse::<u8>() {
+            Ok(opacity) if super::MARK_OPACITY.contains(&opacity) => mark.opacity = opacity,
+            _ => warn(loaded, format!("opacity is 5 to 60, not \"{value}\""), line),
+        },
+        "icon" => match value {
+            "normal" => mark.icon = MarkIcon::Normal,
+            "faded" => mark.icon = MarkIcon::Faded,
+            "own" => mark.icon = MarkIcon::Own,
+            _ => warn(
+                loaded,
+                format!("icon is \"normal\", \"faded\" or \"own\", not \"{value}\""),
+                line,
+            ),
+        },
+        _ => warn(
+            loaded,
+            format!("unknown setting \"{name}\" in <mark>"),
+            line,
+        ),
+    }
 }
 
 /// What `<mark>` reads: the rest is kept as it is written.

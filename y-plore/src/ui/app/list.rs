@@ -3,11 +3,12 @@
 
 use std::path::Path;
 
-use windows::Win32::Foundation::{HWND, LPARAM, POINT, WPARAM};
+use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, WPARAM};
+use windows::Win32::UI::Controls::{NMHDR, TTN_GETDISPINFOW};
 use windows::Win32::UI::Input::KeyboardAndMouse::{GetKeyState, VK_ESCAPE, VK_SHIFT};
-use windows::Win32::UI::WindowsAndMessaging::{KillTimer, PostMessageW, SetTimer};
+use windows::Win32::UI::WindowsAndMessaging::PostMessageW;
 use y_core::monitor::cursor_position;
-use y_core::window::{self, lparam_point, post_box};
+use y_core::window::{self, lparam_point, post_box, take_box};
 use y_plore::controls::popmenu::{self, Close, Controller, Outcome};
 use y_plore::listing::lister;
 use y_plore::msgs::{WM_DRAGDONE, WM_FILEOP, WM_MENU_DONE};
@@ -90,20 +91,17 @@ impl App {
     pub(super) fn on_watch_timer(&mut self, hwnd: HWND, side: Side) {
         let timer = side.watch_timer();
         let Some(pane) = self.pane_mut(side) else {
-            // SAFETY: our own window and timer.
-            let _ = unsafe { KillTimer(Some(hwnd), timer) };
+            window::kill_timer(hwnd, timer);
             return;
         };
         let (Some(view), Some(since)) = (&mut pane.view, pane.dirty) else {
-            // SAFETY: our own window and timer.
-            let _ = unsafe { KillTimer(Some(hwnd), timer) };
+            window::kill_timer(hwnd, timer);
             return;
         };
         if view.is_loading() || view.is_editing() {
             return; // the timer fires again
         }
-        // SAFETY: our own window and timer.
-        let _ = unsafe { KillTimer(Some(hwnd), timer) };
+        window::kill_timer(hwnd, timer);
         pane.dirty = None;
         // A listing that began after the change already shows it.
         if view.requested() > since {
@@ -505,19 +503,7 @@ impl App {
         }
         match event {
             Event::HeaderMenu { column, at } => self.on_header_menu(hwnd, side, column, at),
-            Event::Open(row) => {
-                let Some((path, is_dir)) = self.view_of(side).and_then(|v| v.path_of_row(row))
-                else {
-                    return;
-                };
-                if !is_dir {
-                    y_core::shell::open(Path::new(&path));
-                } else if side == Side::Second {
-                    self.navigate_second(hwnd, &path);
-                } else {
-                    self.navigate(hwnd, &path);
-                }
-            }
+            Event::Open(row) => self.open_row(hwnd, side, row),
             Event::Up if side == Side::Second => self.second_moves(hwnd, Tab::up),
             Event::Up => self.go_up(hwnd),
             Event::Refresh if side == Side::Second => {
@@ -526,20 +512,7 @@ impl App {
                 }
                 self.show_second(hwnd, false);
             }
-            Event::Refresh => {
-                // Reading the same folder again: a failure stays here, with
-                // its error in the list's place (nothing to go back to).
-                self.settled = None;
-                self.notice = None;
-                // The tree is verified too, once the list has read.
-                if let Some(sidebar) = &mut self.sidebar {
-                    sidebar.start_verify();
-                }
-                if let Some(view) = &self.main.view {
-                    view.reload_icons();
-                }
-                self.show(hwnd);
-            }
+            Event::Refresh => self.refresh_main(hwnd),
             Event::ToggleHidden => {
                 if let Some(view) = self.view_of_mut(side) {
                     view.toggle_hidden();
@@ -562,18 +535,7 @@ impl App {
                     navbar.set_filter_text("");
                 }
             }
-            Event::Trim => {
-                if let Some(stats) = &self.stats {
-                    stats.log(sidebar::tree_cache_text());
-                    sidebar::trim_tree_cache();
-                    stats.log(sidebar::tree_cache_text());
-                    stats.log(filecache::stats_text());
-                    filecache::trim();
-                    stats.log(filecache::stats_text());
-                    stats.log(stats.trim_line());
-                    self.update_status(hwnd);
-                }
-            }
+            Event::Trim => self.log_trim(hwnd),
             Event::Sort(key) => {
                 let Some(tab) = self.tab_of_mut(side) else {
                     return;
@@ -586,74 +548,17 @@ impl App {
             }
             Event::Zoom(up) => self.zoom(hwnd, side, up),
             Event::Selection => {
-                // SAFETY: our own window and timer.
-                let _ = unsafe { SetTimer(Some(hwnd), STATUS_TIMER, 60, None) };
+                window::set_timer(hwnd, STATUS_TIMER, 60);
             }
             Event::Rename => {
                 if let Some(view) = self.view_of_mut(side) {
                     view.begin_rename();
                 }
             }
-            Event::NewFolder => {
-                let Some(view) = self.view_of_mut(side) else {
-                    return;
-                };
-                let name = view.unused_name("New folder");
-                let dir = view.dir().to_string();
-                view.select_when_listed(&name, true);
-                self.notice = None;
-                self.submit(hwnd, Job::NewFolder { dir, name });
-            }
-            Event::Copy { cut } => {
-                let Some(view) = self.view_of(side) else {
-                    return;
-                };
-                let items = view.selected_paths();
-                if !items.is_empty() && clipfiles::put(hwnd, &items, cut) {
-                    self.notice = Some(format!(
-                        "{} on the clipboard to {}",
-                        count(items.len()),
-                        if cut { "move" } else { "copy" }
-                    ));
-                    self.update_status(hwnd);
-                }
-            }
-            Event::CopyPath => {
-                let Some(view) = self.view_of(side) else {
-                    return;
-                };
-                // Text only, so a deleted row's path can be among them.
-                let mut items = view.selected_path_texts();
-                if items.is_empty() {
-                    items.push(view.dir().to_string());
-                }
-                if y_core::clipboard::set_text(hwnd, &items.join("\r\n")) {
-                    self.notice = Some(if items.len() == 1 {
-                        "Path copied as text".to_string()
-                    } else {
-                        format!("{} paths copied as text", items.len())
-                    });
-                    self.update_status(hwnd);
-                }
-            }
-            Event::Paste => {
-                let Some(dest) = self.view_of(side).map(|v| v.dir().to_string()) else {
-                    return;
-                };
-                let Some((items, cut)) = clipfiles::get() else {
-                    self.notice = Some("Nothing to paste".to_string());
-                    self.update_status(hwnd);
-                    return;
-                };
-                self.notice = None;
-                if cut {
-                    // What was cut moves once: a second paste has nothing.
-                    clipfiles::clear(hwnd);
-                    self.submit(hwnd, Job::Move { items, dest });
-                } else {
-                    self.submit(hwnd, Job::Copy { items, dest });
-                }
-            }
+            Event::NewFolder => self.new_folder(hwnd, side),
+            Event::Copy { cut } => self.copy_selection(hwnd, side, cut),
+            Event::CopyPath => self.copy_paths(hwnd, side),
+            Event::Paste => self.paste(hwnd, side),
             Event::OpenInTabs { foreground } => {
                 let Some(view) = self.view_of(side) else {
                     return;
@@ -661,63 +566,183 @@ impl App {
                 let folders = view.selected_folders();
                 self.open_folders_in_tabs(hwnd, &folders, foreground);
             }
-            Event::Drag => {
-                let Some(view) = self.view_of(side) else {
-                    return;
-                };
-                let items = view.selected_paths();
-                if items.is_empty() {
-                    return;
-                }
-                let dir = view.dir().to_string();
-                let window = hwnd.0 as isize;
-                // The drag is a modal loop: it starts once this handler has
-                // returned, never inside it (`window::defer`).
-                window::defer(move || {
-                    let hwnd = HWND(window as _);
-                    let effect = match dragdrop::drag_out(hwnd, &dir, &items) {
-                        Ok(effect) => effect as usize,
-                        Err(_) => usize::MAX,
-                    };
-                    // SAFETY: posting to our own window.
-                    let _ =
-                        unsafe { PostMessageW(Some(hwnd), WM_DRAGDONE, WPARAM(effect), LPARAM(0)) };
-                });
-            }
-            Event::Delete { permanent } => {
-                let Some(view) = self.view_of(side) else {
-                    return;
-                };
-                let items = view.selected_paths();
-                if items.is_empty() {
-                    return;
-                }
-                let (job, ask) = if permanent {
-                    (Job::Delete(items), self.settings.confirm_permanent_delete)
-                } else {
-                    (Job::Recycle(items), self.settings.confirm_delete)
-                };
-                self.notice = None;
-                self.submit(
-                    hwnd,
-                    Job::Prompt {
-                        job: Box::new(job),
-                        ask,
-                    },
-                );
-            }
-            Event::Renamed { row, name } => {
-                let Some(view) = self.view_of_mut(side) else {
-                    return;
-                };
-                let Some((item, _)) = view.path_of_row(row) else {
-                    return;
-                };
-                view.select_when_listed(&name, false);
-                self.notice = None;
-                self.submit(hwnd, Job::Rename { item, name });
-            }
+            Event::Drag => self.drag_selection(hwnd, side),
+            Event::Delete { permanent } => self.delete_selection(hwnd, side, permanent),
+            Event::Renamed { row, name } => self.on_renamed(hwnd, side, row, name),
         }
+    }
+
+    /// Opens row `row`: a file with its program, a folder in the pane.
+    fn open_row(&mut self, hwnd: HWND, side: Side, row: usize) {
+        let Some((path, is_dir)) = self.view_of(side).and_then(|v| v.path_of_row(row)) else {
+            return;
+        };
+        if !is_dir {
+            y_core::shell::open(Path::new(&path));
+        } else if side == Side::Second {
+            self.navigate_second(hwnd, &path);
+        } else {
+            self.navigate(hwnd, &path);
+        }
+    }
+
+    /// F5 in the main pane: the folder, its icons and the tree read again.
+    fn refresh_main(&mut self, hwnd: HWND) {
+        // Reading the same folder again: a failure stays here, with
+        // its error in the list's place (nothing to go back to).
+        self.settled = None;
+        self.notice = None;
+        // The tree is verified too, once the list has read.
+        if let Some(sidebar) = &mut self.sidebar {
+            sidebar.start_verify();
+        }
+        if let Some(view) = &self.main.view {
+            view.reload_icons();
+        }
+        self.show(hwnd);
+    }
+
+    /// `--stats`: the caches trimmed, and the memory before and after logged.
+    fn log_trim(&mut self, hwnd: HWND) {
+        if let Some(stats) = &self.stats {
+            stats.log(sidebar::tree_cache_text());
+            sidebar::trim_tree_cache();
+            stats.log(sidebar::tree_cache_text());
+            stats.log(filecache::stats_text());
+            filecache::trim();
+            stats.log(filecache::stats_text());
+            stats.log(stats.trim_line());
+            self.update_status(hwnd);
+        }
+    }
+
+    /// A new folder in pane `side`'s folder, selected and renamed once listed.
+    fn new_folder(&mut self, hwnd: HWND, side: Side) {
+        let Some(view) = self.view_of_mut(side) else {
+            return;
+        };
+        let name = view.unused_name("New folder");
+        let dir = view.dir().to_string();
+        view.select_when_listed(&name, true);
+        self.notice = None;
+        self.submit(hwnd, Job::NewFolder { dir, name });
+    }
+
+    /// The selection on the clipboard, to be copied or (`cut`) moved.
+    fn copy_selection(&mut self, hwnd: HWND, side: Side, cut: bool) {
+        let Some(view) = self.view_of(side) else {
+            return;
+        };
+        let items = view.selected_paths();
+        if !items.is_empty() && clipfiles::put(hwnd, &items, cut) {
+            self.notice = Some(format!(
+                "{} on the clipboard to {}",
+                count(items.len()),
+                if cut { "move" } else { "copy" }
+            ));
+            self.update_status(hwnd);
+        }
+    }
+
+    /// The selection's paths (or the folder's) on the clipboard as text.
+    fn copy_paths(&mut self, hwnd: HWND, side: Side) {
+        let Some(view) = self.view_of(side) else {
+            return;
+        };
+        // Text only, so a deleted row's path can be among them.
+        let mut items = view.selected_path_texts();
+        if items.is_empty() {
+            items.push(view.dir().to_string());
+        }
+        if y_core::clipboard::set_text(hwnd, &items.join("\r\n")) {
+            self.notice = Some(if items.len() == 1 {
+                "Path copied as text".to_string()
+            } else {
+                format!("{} paths copied as text", items.len())
+            });
+            self.update_status(hwnd);
+        }
+    }
+
+    /// What the clipboard holds, copied or moved into pane `side`'s folder.
+    fn paste(&mut self, hwnd: HWND, side: Side) {
+        let Some(dest) = self.view_of(side).map(|v| v.dir().to_string()) else {
+            return;
+        };
+        let Some((items, cut)) = clipfiles::get() else {
+            self.notice = Some("Nothing to paste".to_string());
+            self.update_status(hwnd);
+            return;
+        };
+        self.notice = None;
+        if cut {
+            // What was cut moves once: a second paste has nothing.
+            clipfiles::clear(hwnd);
+            self.submit(hwnd, Job::Move { items, dest });
+        } else {
+            self.submit(hwnd, Job::Copy { items, dest });
+        }
+    }
+
+    /// The selection dragged out of the list (after this handler returns).
+    fn drag_selection(&mut self, hwnd: HWND, side: Side) {
+        let Some(view) = self.view_of(side) else {
+            return;
+        };
+        let items = view.selected_paths();
+        if items.is_empty() {
+            return;
+        }
+        let dir = view.dir().to_string();
+        let window = hwnd.0 as isize;
+        // The drag is a modal loop: it starts once this handler has
+        // returned, never inside it (`window::defer`).
+        window::defer(move || {
+            let hwnd = HWND(window as _);
+            let effect = match dragdrop::drag_out(hwnd, &dir, &items) {
+                Ok(effect) => effect as usize,
+                Err(_) => usize::MAX,
+            };
+            // SAFETY: posting to our own window.
+            let _ = unsafe { PostMessageW(Some(hwnd), WM_DRAGDONE, WPARAM(effect), LPARAM(0)) };
+        });
+    }
+
+    /// The selection deleted (`permanent`) or recycled, asked first as set.
+    fn delete_selection(&mut self, hwnd: HWND, side: Side, permanent: bool) {
+        let Some(view) = self.view_of(side) else {
+            return;
+        };
+        let items = view.selected_paths();
+        if items.is_empty() {
+            return;
+        }
+        let (job, ask) = if permanent {
+            (Job::Delete(items), self.settings.confirm_permanent_delete)
+        } else {
+            (Job::Recycle(items), self.settings.confirm_delete)
+        };
+        self.notice = None;
+        self.submit(
+            hwnd,
+            Job::Prompt {
+                job: Box::new(job),
+                ask,
+            },
+        );
+    }
+
+    /// Row `row` renamed `name` in place.
+    fn on_renamed(&mut self, hwnd: HWND, side: Side, row: usize, name: String) {
+        let Some(view) = self.view_of_mut(side) else {
+            return;
+        };
+        let Some((item, _)) = view.path_of_row(row) else {
+            return;
+        };
+        view.select_when_listed(&name, false);
+        self.notice = None;
+        self.submit(hwnd, Job::Rename { item, name });
     }
 
     /// The filter box's text changed: the list shows the names that contain it.
@@ -741,8 +766,7 @@ impl App {
     pub(super) fn on_clipboard(&mut self, hwnd: HWND) {
         match clipmarks::refresh() {
             Refresh::Busy => {
-                // SAFETY: our own window and timer.
-                let _ = unsafe { SetTimer(Some(hwnd), CLIP_TIMER, 100, None) };
+                window::set_timer(hwnd, CLIP_TIMER, 100);
             }
             Refresh::Done => self.repaint_views(),
         }
@@ -772,5 +796,56 @@ impl App {
         if let (Some(navbar), Some(filter)) = (&mut self.navbar, filter) {
             navbar.set_filter_text(&filter);
         }
+    }
+
+    /// `WM_LIST_MIDDLE`: a middle click on a folder of list `lparam` (row
+    /// `wparam`) opens it in a background tab.
+    pub(super) fn on_list_middle(&mut self, hwnd: HWND, wparam: WPARAM, lparam: LPARAM) {
+        // A middle click on a folder opens it in a background tab.
+        let path = self
+            .side_of_list(HWND(lparam.0 as _))
+            .and_then(|side| self.pane(side))
+            .and_then(|pane| pane.view.as_ref())
+            .and_then(|v| v.path_of_row(wparam.0));
+        if let Some((path, true)) = path {
+            // From the list: shown as this tab is.
+            self.open_folders_in_tabs(hwnd, &[path], false);
+        }
+    }
+
+    /// `WM_MENU_DONE`: what the context menu ended with.
+    pub(super) fn on_menu_done(&mut self, hwnd: HWND, lparam: LPARAM) {
+        // SAFETY: posted by the menu's closure for this message, taken once.
+        let result = unsafe { take_box::<MenuResult>(lparam) };
+        match *result {
+            MenuResult::Chose(id) => self.on_menu_choice(hwnd, id),
+            MenuResult::Failed(error) => {
+                self.notice = Some(error);
+                self.update_status(hwnd);
+            }
+            MenuResult::Done => {}
+        }
+    }
+
+    /// `WM_NOTIFY`: the tabs' tooltip, or a list's notification.
+    pub(super) fn on_notify(&mut self, hwnd: HWND, lparam: LPARAM) -> Option<LRESULT> {
+        // SAFETY: WM_NOTIFY always carries an NMHDR.
+        let header = unsafe { &*(lparam.0 as *const NMHDR) };
+        if let Some(tip) = &self.tip
+            && tip.is(header.hwndFrom)
+        {
+            if header.code == TTN_GETDISPINFOW {
+                // SAFETY: the structure that goes with this code.
+                unsafe { tip.answer(lparam) };
+            }
+            return Some(LRESULT(0));
+        }
+        let side = self.side_of_list(header.hwndFrom)?;
+        let view = self.pane_mut(side)?.view.as_mut()?;
+        let (result, event) = view.on_notify(lparam)?;
+        if let Some(event) = event {
+            self.on_event(hwnd, side, event);
+        }
+        Some(result)
     }
 }

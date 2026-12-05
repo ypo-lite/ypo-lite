@@ -7,7 +7,7 @@
 //! the shared rows say then: nothing is kept for a row, and a name that fits
 //! with no note has no tip.
 
-use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM};
+use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, RECT};
 use windows::Win32::UI::Controls::{
     NMHDR, NMTTDISPINFOW, SetWindowTheme, TOOLTIPS_CLASSW, TTF_SUBCLASS, TTM_ADDTOOLW,
     TTM_NEWTOOLRECTW, TTM_POP, TTM_SETMAXTIPWIDTH, TTN_GETDISPINFOW, TTS_ALWAYSTIP, TTS_NOPREFIX,
@@ -19,6 +19,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 use windows::core::{PCWSTR, PWSTR};
 use y_plore::controls::dark::UxDark;
+use y_plore::controls::message::send;
 use y_plore::controls::text::wide;
 
 use super::columns::Column;
@@ -32,11 +33,6 @@ const TOOL: usize = 1;
 /// control's `LPSTR_TEXTCALLBACK`).
 fn on_demand() -> PWSTR {
     PWSTR(-1isize as *mut u16)
-}
-
-fn send(window: HWND, message: u32, wparam: usize, lparam: isize) -> isize {
-    // SAFETY: messages to our own tooltip; what is pointed to lives over the call.
-    unsafe { SendMessageW(window, message, Some(WPARAM(wparam)), Some(LPARAM(lparam))) }.0
 }
 
 /// Makes the tooltip of the list `list`, and gives it to the state.

@@ -10,6 +10,11 @@
 //! file the screen edits is opened (in the program Windows gives `.xml`
 //! files), with a note of what to change; without that file either, its
 //! folder.
+//!
+//! The checks that these are there (`is_file`, `is_dir`) read the disk on the
+//! UI thread, the one exception to that rule: they look at our own folder and
+//! the settings file's, both local, once, on a click of the user, who waits
+//! for that window anyway. A worker would add more than it saves.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -48,6 +53,7 @@ pub fn open(screen: Screen, hint: &str) -> String {
     } else {
         format!(", set {hint} there")
     };
+    // On the UI thread: see the module's comment.
     if file.is_file() {
         y_core::shell::open(&file);
         format!("{CONFIG_EXE} is not installed: {name} is open{what}")
@@ -66,5 +72,6 @@ pub fn open(screen: Screen, hint: &str) -> String {
 fn beside_us(name: &str) -> Option<PathBuf> {
     let exe = std::env::current_exe().ok()?;
     let path = exe.parent().unwrap_or(Path::new("")).join(name);
+    // On the UI thread: see the module's comment.
     path.is_file().then_some(path)
 }

@@ -16,11 +16,8 @@ use crate::ui::toplevel;
 use std::time::Instant;
 
 use windows::Win32::Foundation::{HWND, RECT};
-use windows::Win32::Graphics::Gdi::{InvalidateRect, ScreenToClient};
-use windows::Win32::UI::Input::KeyboardAndMouse::{
-    GetDoubleClickTime, ReleaseCapture, SetCapture, SetFocus,
-};
-use windows::Win32::UI::WindowsAndMessaging::{SW_HIDE, SW_SHOWNA, ShowWindow};
+use windows::Win32::UI::Input::KeyboardAndMouse::{GetDoubleClickTime, ReleaseCapture, SetCapture};
+use windows::Win32::UI::WindowsAndMessaging::{SW_HIDE, SW_SHOWNA};
 use y_plore::model::tabs::{DEFAULT_SPLIT, Entry, Second, ViewMemory};
 use y_plore::model::{Tab, is_start};
 
@@ -31,7 +28,7 @@ use crate::ui::startpage::StartPage;
 use crate::ui::tabmenu::{PairMenu, TabCommand};
 use crate::ui::view::View;
 
-use y_core::window::client_size;
+use y_core::window::{self, client_size};
 
 use super::App;
 use super::pane::{self, ListPane, Side, share_at};
@@ -371,8 +368,7 @@ impl App {
                 start.show(true);
             }
             if let Some(view) = &pane.view {
-                // SAFETY: our own child.
-                let _ = unsafe { ShowWindow(view.hwnd(), SW_HIDE) };
+                window::show(view.hwnd(), SW_HIDE);
             }
         } else {
             if let Some(start) = pane.shown_start() {
@@ -384,8 +380,7 @@ impl App {
                     view.restore(&memory, false);
                 }
                 view.show(&location, sort);
-                // SAFETY: our own child.
-                let _ = unsafe { ShowWindow(view.hwnd(), SW_SHOWNA) };
+                window::show(view.hwnd(), SW_SHOWNA);
             }
             pane.watch(&location);
         }
@@ -468,9 +463,7 @@ impl App {
 
     /// The pane under the mouse pointer, while there are two.
     pub(super) fn pane_under_pointer(&self, hwnd: HWND) -> Option<Side> {
-        let mut at = y_core::monitor::cursor_position().ok()?;
-        // SAFETY: converts for our own window.
-        let _ = unsafe { ScreenToClient(hwnd, &mut at) };
+        let at = window::to_client(hwnd, y_core::monitor::cursor_position().ok()?);
         self.pane_at(at.x, at.y)
     }
 
@@ -535,8 +528,7 @@ impl App {
     pub(super) fn focus_pane_keyboard(&mut self, hwnd: HWND, side: Side) {
         self.set_focus_pane(hwnd, side);
         if let Some(window) = self.pane_window(side) {
-            // SAFETY: our own child.
-            let _ = unsafe { SetFocus(Some(window)) };
+            window::focus(window);
         }
     }
 
@@ -602,8 +594,7 @@ impl App {
         let keyboard = unsafe { windows::Win32::UI::Input::KeyboardAndMouse::GetFocus() };
         let had_keyboard = windows.contains(&Some(keyboard));
         if let Some(view) = &pane.view {
-            // SAFETY: our own child.
-            let _ = unsafe { ShowWindow(view.hwnd(), SW_HIDE) };
+            window::show(view.hwnd(), SW_HIDE);
         }
         if let Some(start) = pane.shown_start() {
             start.show(false);
@@ -636,8 +627,7 @@ impl App {
 
     /// The list area (and the divider) is painted again.
     fn repaint_lists(&self, hwnd: HWND) {
-        // SAFETY: our own window.
-        let _ = unsafe { InvalidateRect(Some(hwnd), None, false) };
+        window::invalidate(hwnd, None);
     }
 
     /// What the second pane's list shows, if it shows the partner of the tab

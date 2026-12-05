@@ -7,10 +7,7 @@
 //! [`read`] is for the places worker. Which icon a path has ([`Icons::of`])
 //! takes no window and no disk (unit tested).
 
-use windows::Win32::System::Com::{
-    CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, CoCreateInstance, CoInitializeEx,
-    CoTaskMemFree, CoUninitialize,
-};
+use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, CoCreateInstance, CoTaskMemFree};
 use windows::Win32::UI::Shell::{
     FOLDERID_Desktop, FOLDERID_Documents, FOLDERID_Downloads, FOLDERID_Music, FOLDERID_Pictures,
     FOLDERID_Videos, IKnownFolderManager, KNOWNFOLDER_DEFINITION, KnownFolderManager,
@@ -118,8 +115,7 @@ pub fn read(
     drives: &[Drive],
     distributions: &[(String, Option<u32>)],
 ) -> Icons {
-    // SAFETY: this thread's own apartment, left below.
-    let com = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) }.is_ok();
+    y_core::com::ensure_apartment();
     let mut icons = Icons {
         folders: roots(drives, distributions),
         files: Vec::new(),
@@ -149,10 +145,6 @@ pub fn read(
     if !distributions.is_empty() {
         let wsl = r"%SystemRoot%\System32\wsl.exe".to_string();
         add(&mut icons, SideIcon::Wsl, Some((wsl, 0)));
-    }
-    if com {
-        // SAFETY: balances the call above; its objects are gone.
-        unsafe { CoUninitialize() };
     }
     icons
 }

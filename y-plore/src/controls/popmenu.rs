@@ -476,7 +476,44 @@ pub fn track(
     let dpi = monitor.dpi;
     let (cells, size) = layout(items, dpi);
     let position = monitor.keep_inside(at, size);
+    let state = State {
+        cells,
+        hot: None,
+        size,
+        dpi,
+        dark,
+        painter: Gdi::new(),
+        started,
+        first_paint: StdCell::new(None),
+    };
+    let popup = open(owner, position, size, state)?;
+    controller.opened();
+    let (close, replay) = run(owner, popup, size, controller);
 
+    // The painter's buffer and fonts go with the state.
+    let first_paint = MENU.with(|menu| {
+        let state = menu.borrow_mut().take();
+        state.and_then(|state| state.first_paint.get())
+    });
+    // SAFETY: our own window, timer and capture.
+    unsafe {
+        let _ = KillTimer(Some(popup), TIMER);
+        let _ = ReleaseCapture();
+        let _ = DestroyWindow(popup);
+    }
+    if let Some(point) = replay {
+        replay_right_click(point);
+    }
+    Ok(Outcome {
+        close: close.unwrap_or(Close::Dismissed("closed")),
+        first_paint,
+        origin: position,
+    })
+}
+
+/// Makes the popup at `position`, keeps its `state`, and shows it with the
+/// mouse captured and the timer running.
+fn open(owner: HWND, position: POINT, size: (i32, i32), state: State) -> Result<HWND> {
     let spec = WindowSpec::new("YpoLite.YPlore.PopMenu", "")
         .with_style(
             WS_POPUP,
@@ -485,25 +522,7 @@ pub fn track(
         .with_bounds((position.x, position.y), size)
         .with_owner(owner);
     let popup = window::create(&spec, Box::new(Popup))?;
-
-    MENU.with(|menu| {
-        *menu.borrow_mut() = Some(State {
-            cells,
-            hot: None,
-            size,
-            dpi,
-            dark,
-            painter: Gdi::new(),
-            started,
-            first_paint: StdCell::new(None),
-        });
-    });
-    let hot_id = |hot: Option<usize>| {
-        MENU.with(|menu| {
-            let menu = menu.borrow();
-            hot.and_then(|i| menu.as_ref().map(|s| s.cells[i].id))
-        })
-    };
+    MENU.with(|menu| *menu.borrow_mut() = Some(state));
 
     // SAFETY: our own popup window; rounded corners are a Windows 11 nicety.
     unsafe {
@@ -518,46 +537,20 @@ pub fn track(
         SetCapture(popup);
         SetTimer(Some(popup), TIMER, 20, None);
     }
-    controller.opened();
+    Ok(popup)
+}
+
+/// The menu's own message loop, until something is chosen or it is
+/// dismissed; with where a right click outside the menu was, to be done
+/// again once the menu is gone.
+fn run(
+    owner: HWND,
+    popup: HWND,
+    size: (i32, i32),
+    controller: &mut dyn Controller,
+) -> (Option<Close>, Option<POINT>) {
     let opened = Instant::now();
-
-    let set_hot = |hot: Option<usize>, controller: &mut dyn Controller| {
-        let changed = MENU.with(|menu| {
-            let mut menu = menu.borrow_mut();
-            let state = menu.as_mut().expect("state set above");
-            let changed = state.hot != hot;
-            state.hot = hot;
-            changed
-        });
-        if changed {
-            // SAFETY: repaint our own popup.
-            let _ = unsafe { InvalidateRect(Some(popup), None, false) };
-            controller.hover(hot_id(hot));
-        }
-    };
-    let cell_at = |x: i32, y: i32| {
-        MENU.with(|menu| {
-            menu.borrow()
-                .as_ref()
-                .and_then(|s| s.cells.iter().position(|c| contains(&c.rect, x, y)))
-        })
-    };
-    let current = || MENU.with(|menu| menu.borrow().as_ref().and_then(|s| s.hot));
-    let with_cells = |f: &dyn Fn(&[Cell]) -> Option<usize>| {
-        MENU.with(|menu| menu.borrow().as_ref().and_then(|s| f(&s.cells)))
-    };
-    let activate = |index: Option<usize>| -> Option<Close> {
-        let index = index?;
-        MENU.with(|menu| {
-            let menu = menu.borrow();
-            let cell = &menu.as_ref()?.cells[index];
-            usable(cell).then_some(Close::Chose(cell.id))
-        })
-    };
-
     let mut close = None;
-    // Where a right click outside the menu was, to be done again once the
-    // menu is gone.
     let mut replay: Option<POINT> = None;
     let mut message = MSG::default();
     while close.is_none() {
@@ -589,7 +582,7 @@ pub fn track(
                 let (x, y) = lparam_point(message.lParam);
                 let hot = cell_at(x, y)
                     .filter(|&i| with_cells(&|cells| usable(&cells[i]).then_some(i)).is_some());
-                set_hot(hot, controller);
+                set_hot(popup, hot, controller);
             }
             WM_LBUTTONUP | WM_RBUTTONUP if message.hwnd == popup => {
                 let (x, y) = lparam_point(message.lParam);
@@ -616,50 +609,7 @@ pub fn track(
                 }
             }
             WM_KEYDOWN | WM_SYSKEYDOWN => {
-                let key = message.wParam.0 as u16;
-                match key {
-                    k if k == VK_ESCAPE.0 => close = Some(Close::Dismissed("Esc")),
-                    k if k == VK_DOWN.0 || k == VK_TAB.0 => {
-                        let hot = current();
-                        set_hot(
-                            with_cells(&|cells| step_vertical(cells, hot, true)),
-                            controller,
-                        );
-                    }
-                    k if k == VK_UP.0 => {
-                        let hot = current();
-                        set_hot(
-                            with_cells(&|cells| step_vertical(cells, hot, false)),
-                            controller,
-                        );
-                    }
-                    k if k == VK_RIGHT.0 || k == VK_LEFT.0 => {
-                        let hot = current();
-                        let right = k == VK_RIGHT.0;
-                        match with_cells(&|cells| step_horizontal(cells, hot, right)) {
-                            Some(next) => set_hot(Some(next), controller),
-                            // Right on an entry with a chevron opens it.
-                            None if right => close = activate(hot).filter(|_| chevron_at(hot)),
-                            None => {}
-                        }
-                    }
-                    k if k == VK_HOME.0 => {
-                        set_hot(
-                            with_cells(&|cells| step_vertical(cells, None, true)),
-                            controller,
-                        );
-                    }
-                    k if k == VK_END.0 => {
-                        set_hot(
-                            with_cells(&|cells| step_vertical(cells, None, false)),
-                            controller,
-                        );
-                    }
-                    k if k == VK_RETURN.0 || k == VK_SPACE.0 => {
-                        close = activate(current());
-                    }
-                    _ => {}
-                }
+                close = on_key(popup, message.wParam.0 as u16, controller);
             }
             // The keyboard belongs to the menu while it is open.
             WM_KEYUP | WM_SYSKEYUP | WM_CHAR | WM_SYSCHAR => {}
@@ -669,25 +619,87 @@ pub fn track(
             }
         }
     }
+    (close, replay)
+}
 
-    // The painter's buffer and fonts go with the state.
-    let first_paint = MENU.with(|menu| {
-        let state = menu.borrow_mut().take();
-        state.and_then(|state| state.first_paint.get())
+/// A key while the menu is open: it moves the lit cell, chooses it, or
+/// dismisses the menu.
+fn on_key(popup: HWND, key: u16, controller: &mut dyn Controller) -> Option<Close> {
+    let hot = current();
+    let step =
+        |down: bool, from: Option<usize>| with_cells(&|cells| step_vertical(cells, from, down));
+    match key {
+        k if k == VK_ESCAPE.0 => return Some(Close::Dismissed("Esc")),
+        k if k == VK_DOWN.0 || k == VK_TAB.0 => set_hot(popup, step(true, hot), controller),
+        k if k == VK_UP.0 => set_hot(popup, step(false, hot), controller),
+        k if k == VK_RIGHT.0 || k == VK_LEFT.0 => {
+            let right = k == VK_RIGHT.0;
+            match with_cells(&|cells| step_horizontal(cells, hot, right)) {
+                Some(next) => set_hot(popup, Some(next), controller),
+                // Right on an entry with a chevron opens it.
+                None if right => return activate(hot).filter(|_| chevron_at(hot)),
+                None => {}
+            }
+        }
+        k if k == VK_HOME.0 => set_hot(popup, step(true, None), controller),
+        k if k == VK_END.0 => set_hot(popup, step(false, None), controller),
+        k if k == VK_RETURN.0 || k == VK_SPACE.0 => return activate(hot),
+        _ => {}
+    }
+    None
+}
+
+/// The id of cell `hot`.
+fn hot_id(hot: Option<usize>) -> Option<u32> {
+    MENU.with(|menu| {
+        let menu = menu.borrow();
+        hot.and_then(|i| menu.as_ref().map(|s| s.cells[i].id))
+    })
+}
+
+/// Lights cell `hot` (or none), repainting and telling the controller if
+/// that changed.
+fn set_hot(popup: HWND, hot: Option<usize>, controller: &mut dyn Controller) {
+    let changed = MENU.with(|menu| {
+        let mut menu = menu.borrow_mut();
+        let state = menu.as_mut().expect("state set by `open`");
+        let changed = state.hot != hot;
+        state.hot = hot;
+        changed
     });
-    // SAFETY: our own window, timer and capture.
-    unsafe {
-        let _ = KillTimer(Some(popup), TIMER);
-        let _ = ReleaseCapture();
-        let _ = DestroyWindow(popup);
+    if changed {
+        // SAFETY: repaint our own popup.
+        let _ = unsafe { InvalidateRect(Some(popup), None, false) };
+        controller.hover(hot_id(hot));
     }
-    if let Some(point) = replay {
-        replay_right_click(point);
-    }
-    Ok(Outcome {
-        close: close.unwrap_or(Close::Dismissed("closed")),
-        first_paint,
-        origin: position,
+}
+
+/// The cell at popup point `x`, `y`.
+fn cell_at(x: i32, y: i32) -> Option<usize> {
+    MENU.with(|menu| {
+        menu.borrow()
+            .as_ref()
+            .and_then(|s| s.cells.iter().position(|c| contains(&c.rect, x, y)))
+    })
+}
+
+/// The lit cell.
+fn current() -> Option<usize> {
+    MENU.with(|menu| menu.borrow().as_ref().and_then(|s| s.hot))
+}
+
+/// `f` on the menu's cells.
+fn with_cells(f: &dyn Fn(&[Cell]) -> Option<usize>) -> Option<usize> {
+    MENU.with(|menu| menu.borrow().as_ref().and_then(|s| f(&s.cells)))
+}
+
+/// Cell `index`'s choice, if it can be chosen.
+fn activate(index: Option<usize>) -> Option<Close> {
+    let index = index?;
+    MENU.with(|menu| {
+        let menu = menu.borrow();
+        let cell = &menu.as_ref()?.cells[index];
+        usable(cell).then_some(Close::Chose(cell.id))
     })
 }
 
@@ -728,10 +740,8 @@ fn chevron_at(hot: Option<usize>) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use windows::Win32::Graphics::Gdi::{
-        BI_RGB, BITMAPINFO, BITMAPINFOHEADER, CreateCompatibleDC, CreateDIBSection, DIB_RGB_COLORS,
-        DeleteDC, DeleteObject, GdiFlush, SelectObject,
-    };
+    use windows::Win32::Graphics::Gdi::GdiFlush;
+    use y_core::gdi::{Dib, MemoryDc, Rows};
 
     fn items() -> Vec<Item> {
         let button = |id, glyph, enabled| Button {
@@ -775,39 +785,23 @@ mod tests {
             started: Instant::now(),
             first_paint: StdCell::new(None),
         };
-        let info = BITMAPINFO {
-            bmiHeader: BITMAPINFOHEADER {
-                biSize: size_of::<BITMAPINFOHEADER>() as u32,
-                biWidth: size.0,
-                biHeight: -size.1,
-                biPlanes: 1,
-                biBitCount: 32,
-                biCompression: BI_RGB.0,
-                ..Default::default()
-            },
-            ..Default::default()
-        };
-        // SAFETY: a DIB section of ours selected in a DC of ours, read after
-        // a flush, and both freed here.
-        unsafe {
-            let dc = CreateCompatibleDC(None);
-            let mut bits: *mut std::ffi::c_void = std::ptr::null_mut();
-            let bitmap =
-                CreateDIBSection(Some(dc), &info, DIB_RGB_COLORS, &mut bits, None, 0).unwrap();
-            let old = SelectObject(dc, bitmap.into());
-            draw(dc, &mut state);
-            let _ = GdiFlush();
-            let pixels =
-                std::slice::from_raw_parts(bits.cast::<u32>(), (size.0 * size.1) as usize).to_vec();
-            SelectObject(dc, old);
-            let _ = DeleteObject(bitmap.into());
-            let _ = DeleteDC(dc);
-            assert!(
-                state.first_paint.get().is_some(),
-                "the first paint is timed"
-            );
-            pixels
+        let image = Dib::new(size.0, size.1, Rows::TopDown).expect("a DIB section");
+        let dc = MemoryDc::new(None).expect("a memory DC");
+        {
+            let _selected = dc.select(image.handle());
+            draw(dc.handle(), &mut state);
+            // SAFETY: no argument; the pixels are read after it.
+            let _ = unsafe { GdiFlush() };
         }
+        assert!(
+            state.first_paint.get().is_some(),
+            "the first paint is timed"
+        );
+        image
+            .bytes()
+            .chunks_exact(4)
+            .map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+            .collect()
     }
 
     #[test]

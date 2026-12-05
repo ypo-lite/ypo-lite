@@ -511,176 +511,207 @@ impl Menu {
         let _ = unsafe { GetClientRect(hwnd, &mut client) };
         let (w, h) = (client.right, client.bottom);
         let colors = self.colors;
-        let scale = self.scale;
-        let s = |v: f32| v * scale;
-        let to_px = |(x, y, w, h): (f32, f32, f32, f32)| {
-            Rect::new(x * scale, y * scale, w * scale, h * scale)
-        };
-        let shown = self.shown;
-        let hover = self.hover;
-        let focus = self.keyboard.then_some(self.focus);
         let rows = self.grid.rows;
         let items = self.grid.items.clone();
-        let p = &mut self.painter;
-        p.begin(w, h, colors.body);
-        p.clear(colors.body);
-        let label = |p: &mut Gdi, y: f32, text: &str| {
-            p.text(
-                Rect::new(s(PAD), s(y), s(LABEL_W), s(ROW_H)),
-                text,
-                Font::Ui,
-                s(12.0),
-                colors.dim,
-                Align::Left,
-            );
+        let mut painter = ItemPainter {
+            p: &mut self.painter,
+            scale: self.scale,
+            colors,
+            shown: self.shown,
+            hover: self.hover,
+            focus: self.keyboard.then_some(self.focus),
         };
-        p.text(
-            Rect::new(s(PAD), s(rows[0]), s(WIDTH - 2.0 * PAD), s(TITLE_H)),
+        painter.p.begin(w, h, colors.body);
+        painter.p.clear(colors.body);
+        painter.labels(&rows);
+        for (item, rect) in items {
+            painter.item(item, rect);
+        }
+        painter.p.end(hdc);
+        // SAFETY: paired with BeginPaint.
+        let _ = unsafe { EndPaint(hwnd, &ps) };
+    }
+}
+
+/// Paints the menu's parts, with what it reads of the menu borrowed beside
+/// the painter.
+struct ItemPainter<'a> {
+    p: &'a mut Gdi,
+    scale: f32,
+    colors: Palette,
+    shown: Shown,
+    hover: Option<Item>,
+    /// The keyboard's item, when the keyboard is in use.
+    focus: Option<Item>,
+}
+
+impl ItemPainter<'_> {
+    fn s(&self, v: f32) -> f32 {
+        v * self.scale
+    }
+
+    fn to_px(&self, (x, y, w, h): (f32, f32, f32, f32)) -> Rect {
+        let scale = self.scale;
+        Rect::new(x * scale, y * scale, w * scale, h * scale)
+    }
+
+    /// The title, the rows' labels and the line between the display and the
+    /// rest; `rows` are the rows' tops.
+    fn labels(&mut self, rows: &[f32]) {
+        let colors = self.colors;
+        self.p.text(
+            Rect::new(
+                self.s(PAD),
+                self.s(rows[0]),
+                self.s(WIDTH - 2.0 * PAD),
+                self.s(TITLE_H),
+            ),
             "Layout",
             Font::Ui,
-            s(11.0),
+            self.s(11.0),
             colors.dim,
             Align::Left,
         );
-        label(p, rows[1], "Size");
-        label(p, rows[2], "Spacing");
-        label(p, rows[3], "Sort by");
+        for (row, text) in [
+            (rows[1], "Size"),
+            (rows[2], "Spacing"),
+            (rows[3], "Sort by"),
+        ] {
+            self.p.text(
+                Rect::new(self.s(PAD), self.s(row), self.s(LABEL_W), self.s(ROW_H)),
+                text,
+                Font::Ui,
+                self.s(12.0),
+                colors.dim,
+                Align::Left,
+            );
+        }
         // A line between the display and the rest.
         let line_y = rows[3] - GAP / 2.0 - 2.0;
-        p.fill(
-            to_px((PAD, line_y, WIDTH - 2.0 * PAD, 1.0 / scale)),
-            0.0,
-            colors.border,
+        let line = self.to_px((PAD, line_y, WIDTH - 2.0 * PAD, 1.0 / self.scale));
+        self.p.fill(line, 0.0, colors.border);
+    }
+
+    /// One item at `rect` (unscaled): its background, then its face.
+    fn item(&mut self, item: Item, rect: (f32, f32, f32, f32)) {
+        let colors = self.colors;
+        let area = self.to_px(rect);
+        let lit = self.shown.is_current(item) && !is_check(item);
+        let face = Rect::new(
+            area.x + self.s(1.0),
+            area.y + self.s(1.0),
+            area.w - self.s(2.0),
+            area.h - self.s(2.0),
         );
-        for (item, rect) in items {
-            let area = to_px(rect);
-            let current = shown.is_current(item);
-            let face = Rect::new(
-                area.x + s(1.0),
-                area.y + s(1.0),
-                area.w - s(2.0),
-                area.h - s(2.0),
-            );
-            if current && !is_check(item) {
-                p.fill(face, s(5.0), colors.selection);
-            } else if hover == Some(item) {
-                p.fill(face, s(5.0), colors.hover);
-            }
-            if focus == Some(item) {
-                // The focus: a ring of the accent colour.
-                p.fill(area, s(6.0), colors.accent);
-                p.fill(face, s(5.0), colors.body);
-                if current && !is_check(item) {
-                    p.fill(face, s(5.0), colors.selection);
-                } else if hover == Some(item) {
-                    p.fill(face, s(5.0), colors.hover);
-                }
-            }
-            let text = if current && !is_check(item) {
-                Rgba::rgb(0xFFFFFF)
-            } else {
-                colors.text
-            };
-            match item {
-                Item::Layout(layout) => {
-                    let (picture, word) = button_face(layout);
-                    p.text(
-                        Rect::new(area.x, area.y + s(6.0), area.w, s(24.0)),
-                        picture,
-                        Font::Icon,
-                        s(18.0),
-                        text,
-                        Align::Center,
-                    );
-                    p.text(
-                        Rect::new(area.x, area.y + s(30.0), area.w, s(18.0)),
-                        word,
-                        Font::Ui,
-                        s(12.0),
-                        text,
-                        Align::Center,
-                    );
-                }
-                Item::Size(size) => p.text(
-                    area,
-                    &size.to_string(),
-                    Font::Ui,
-                    s(12.0),
-                    text,
-                    Align::Center,
-                ),
-                Item::Spacing(spacing) => p.text(
-                    area,
-                    spacing.title(),
-                    Font::Ui,
-                    s(12.0),
-                    text,
-                    Align::Center,
-                ),
-                Item::Sort(key) => p.text(
-                    area,
-                    sort_title(key),
-                    Font::Ui,
-                    s(12.0),
-                    text,
-                    Align::Center,
-                ),
-                Item::Direction => {
-                    let arrow = if shown.sort.1 {
-                        glyph::ARROW_DOWN
-                    } else {
-                        glyph::ARROW_UP
-                    };
-                    p.text(area, arrow, Font::Icon, s(12.0), text, Align::Center);
-                }
-                Item::Hidden | Item::Git => {
-                    let (on, label, keys) = if item == Item::Git {
-                        let key = crate::ui::navbar::key_text(crate::ui::navbar::Shortcut::Git);
-                        (shown.git_shown == Some(true), "Show git here", key)
-                    } else {
-                        // A key of the list's own, not in `<keys>`.
-                        (
-                            shown.hidden_shown,
-                            "Show hidden files",
-                            "Ctrl+H".to_string(),
-                        )
-                    };
-                    let check = if on {
-                        glyph::CHECKBOX_ON
-                    } else {
-                        glyph::CHECKBOX
-                    };
-                    let box_w = s(28.0);
-                    p.text(
-                        Rect::new(area.x + s(4.0), area.y, box_w, area.h),
-                        check,
-                        Font::Icon,
-                        s(14.0),
-                        colors.text,
-                        Align::Center,
-                    );
-                    p.text(
-                        Rect::new(area.x + s(4.0) + box_w + s(4.0), area.y, s(160.0), area.h),
-                        label,
-                        Font::Ui,
-                        s(12.0),
-                        colors.text,
-                        Align::Left,
-                    );
-                    p.text(
-                        Rect::new(area.x + area.w - s(60.0), area.y, s(52.0), area.h),
-                        &keys,
-                        Font::Ui,
-                        s(11.0),
-                        colors.dim,
-                        Align::Left,
-                    );
-                }
-            }
+        let (round, ring) = (self.s(5.0), self.s(6.0));
+        if self.focus == Some(item) {
+            // The focus: a ring of the accent colour.
+            self.p.fill(area, ring, colors.accent);
+            self.p.fill(face, round, colors.body);
         }
-        p.end(hdc);
-        // SAFETY: paired with BeginPaint.
-        let _ = unsafe { EndPaint(hwnd, &ps) };
+        if lit {
+            self.p.fill(face, round, colors.selection);
+        } else if self.hover == Some(item) {
+            self.p.fill(face, round, colors.hover);
+        }
+        let text = if lit {
+            Rgba::rgb(0xFFFFFF)
+        } else {
+            colors.text
+        };
+        match item {
+            Item::Layout(layout) => {
+                let (picture, word) = button_face(layout);
+                let (y6, y30) = (area.y + self.s(6.0), area.y + self.s(30.0));
+                let (h24, h18, big, ui) = (self.s(24.0), self.s(18.0), self.s(18.0), self.s(12.0));
+                self.p.text(
+                    Rect::new(area.x, y6, area.w, h24),
+                    picture,
+                    Font::Icon,
+                    big,
+                    text,
+                    Align::Center,
+                );
+                self.p.text(
+                    Rect::new(area.x, y30, area.w, h18),
+                    word,
+                    Font::Ui,
+                    ui,
+                    text,
+                    Align::Center,
+                );
+            }
+            Item::Size(size) => self.word(area, &size.to_string(), text),
+            Item::Spacing(spacing) => self.word(area, spacing.title(), text),
+            Item::Sort(key) => self.word(area, sort_title(key), text),
+            Item::Direction => {
+                let arrow = if self.shown.sort.1 {
+                    glyph::ARROW_DOWN
+                } else {
+                    glyph::ARROW_UP
+                };
+                let size = self.s(12.0);
+                self.p
+                    .text(area, arrow, Font::Icon, size, text, Align::Center);
+            }
+            Item::Hidden | Item::Git => self.check_row(item, area),
+        }
+    }
+
+    /// A button's word, in its middle.
+    fn word(&mut self, area: Rect, word: &str, color: Rgba) {
+        let size = self.s(12.0);
+        self.p
+            .text(area, word, Font::Ui, size, color, Align::Center);
+    }
+
+    /// A check row (hidden files, git): its box, its label and its key.
+    fn check_row(&mut self, item: Item, area: Rect) {
+        let colors = self.colors;
+        let shown = self.shown;
+        let (on, label, keys) = if item == Item::Git {
+            let key = crate::ui::navbar::key_text(crate::ui::navbar::Shortcut::Git);
+            (shown.git_shown == Some(true), "Show git here", key)
+        } else {
+            // A key of the list's own, not in `<keys>`.
+            (
+                shown.hidden_shown,
+                "Show hidden files",
+                "Ctrl+H".to_string(),
+            )
+        };
+        let check = if on {
+            glyph::CHECKBOX_ON
+        } else {
+            glyph::CHECKBOX
+        };
+        let (s4, box_w) = (self.s(4.0), self.s(28.0));
+        let (s14, s12, s11) = (self.s(14.0), self.s(12.0), self.s(11.0));
+        let (label_w, keys_x, keys_w) = (self.s(160.0), self.s(60.0), self.s(52.0));
+        self.p.text(
+            Rect::new(area.x + s4, area.y, box_w, area.h),
+            check,
+            Font::Icon,
+            s14,
+            colors.text,
+            Align::Center,
+        );
+        self.p.text(
+            Rect::new(area.x + s4 + box_w + s4, area.y, label_w, area.h),
+            label,
+            Font::Ui,
+            s12,
+            colors.text,
+            Align::Left,
+        );
+        self.p.text(
+            Rect::new(area.x + area.w - keys_x, area.y, keys_w, area.h),
+            &keys,
+            Font::Ui,
+            s11,
+            colors.dim,
+            Align::Left,
+        );
     }
 }
 

@@ -24,7 +24,7 @@ use windows::Win32::UI::Shell::{
     FOS_PICKFOLDERS, FileOpenDialog, IFileOpenDialog, IShellItem, SHCreateItemFromParsingName,
     SIGDN_FILESYSPATH,
 };
-use windows::core::{HRESULT, HSTRING, PCWSTR, Result};
+use windows::core::{HSTRING, PCWSTR, Result};
 
 /// What to ask for. All optional.
 #[derive(Default)]
@@ -97,7 +97,7 @@ pub fn open_files(owner: Option<HWND>, options: &OpenOptions<'_>) -> Result<Vec<
 
     match unsafe { dialog.Show(owner) } {
         Ok(()) => {}
-        Err(error) if error.code() == HRESULT::from_win32(ERROR_CANCELLED.0) => {
+        Err(error) if error.code() == ERROR_CANCELLED.to_hresult() => {
             return Ok(Vec::new());
         }
         Err(error) => return Err(error),

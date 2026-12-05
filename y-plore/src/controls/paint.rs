@@ -22,6 +22,7 @@ use windows::Win32::Graphics::Gdi::{
 };
 use windows::Win32::UI::WindowsAndMessaging::{DI_NORMAL, DrawIconEx, HICON};
 use windows::core::PCWSTR;
+use y_core::gdi::{MemoryDc, Owned};
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct Rgba(pub u8, pub u8, pub u8, pub u8);
@@ -167,11 +168,10 @@ pub fn fill_dc(hdc: HDC, left: i32, top: i32, right: i32, bottom: i32, color: Rg
         right,
         bottom,
     };
-    // SAFETY: a brush created and freed here, on a DC the caller gave us.
+    // SAFETY: a brush of ours, deleted on drop, on a DC the caller gave us.
     unsafe {
-        let brush = CreateSolidBrush(colorref(color));
-        FillRect(hdc, &rect, brush);
-        let _ = DeleteObject(brush.into());
+        let brush = Owned::new(CreateSolidBrush(colorref(color)));
+        FillRect(hdc, &rect, *brush);
     }
 }
 
@@ -185,10 +185,11 @@ pub struct Gdi {
     base: Rgba,
     fonts: HashMap<(Font, i32), HFONT>,
     /// A DC of its own to measure text with, made when first needed.
-    measure: HDC,
+    measure: Option<MemoryDc>,
 }
 
-fn colorref(c: Rgba) -> COLORREF {
+/// `c` as GDI takes a colour (its alpha dropped).
+pub fn colorref(c: Rgba) -> COLORREF {
     COLORREF(c.0 as u32 | (c.1 as u32) << 8 | (c.2 as u32) << 16)
 }
 
@@ -208,7 +209,7 @@ impl Gdi {
             size: (0, 0),
             base: Rgba::rgb(0),
             fonts: HashMap::new(),
-            measure: HDC::default(),
+            measure: None,
         }
     }
 
@@ -217,14 +218,13 @@ impl Gdi {
         let font = self.font(font, size);
         let wide: Vec<u16> = text.encode_utf16().collect();
         let mut extent = SIZE::default();
-        // SAFETY: a memory DC of ours with a font of ours selected for the call.
-        unsafe {
-            if self.measure.is_invalid() {
-                self.measure = CreateCompatibleDC(None);
-            }
-            let old = SelectObject(self.measure, font.into());
-            let _ = GetTextExtentPoint32W(self.measure, &wide, &mut extent);
-            SelectObject(self.measure, old);
+        if self.measure.is_none() {
+            self.measure = MemoryDc::new(None);
+        }
+        if let Some(measure) = &self.measure {
+            let _font = measure.select(font);
+            // SAFETY: a memory DC of ours with a font of ours selected.
+            let _ = unsafe { GetTextExtentPoint32W(measure.handle(), &wide, &mut extent) };
         }
         extent.cx as f32
     }
@@ -285,9 +285,8 @@ impl Gdi {
         };
         // SAFETY: our own memory DC and a brush freed right after.
         unsafe {
-            let brush = CreateSolidBrush(colorref(color));
-            FillRect(self.dc, &rect, brush);
-            let _ = DeleteObject(brush.into());
+            let brush = Owned::new(CreateSolidBrush(colorref(color)));
+            FillRect(self.dc, &rect, *brush);
         }
     }
 
@@ -506,10 +505,6 @@ impl Gdi {
 impl Drop for Gdi {
     fn drop(&mut self) {
         self.release();
-        if !self.measure.is_invalid() {
-            // SAFETY: made in `text_width`, freed once.
-            let _ = unsafe { DeleteDC(self.measure) };
-        }
         for (_, font) in self.fonts.drain() {
             // SAFETY: fonts created by us, no longer selected.
             let _ = unsafe { DeleteObject(font.into()) };

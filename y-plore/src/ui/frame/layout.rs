@@ -115,6 +115,45 @@ pub struct Layout {
     pub tab_w: f32,
 }
 
+/// The minimize, maximize and close buttons at the strip's right end.
+fn caption_buttons(width: f32, button_w: f32, strip_h: f32) -> [(Button, Rect); 3] {
+    [
+        (
+            Button::Min,
+            Rect::new(width - 3.0 * button_w, 0.0, button_w, strip_h),
+        ),
+        (
+            Button::Max,
+            Rect::new(width - 2.0 * button_w, 0.0, button_w, strip_h),
+        ),
+        (
+            Button::Close,
+            Rect::new(width - button_w, 0.0, button_w, strip_h),
+        ),
+    ]
+}
+
+/// The close button of each tab, at its right; none on a pinned tab.
+fn close_rects(tabs: &[Rect], pinned: usize, scale: f32) -> Vec<Rect> {
+    let s = |value: f32| value * scale;
+    let close = s(CLOSE_W);
+    tabs.iter()
+        .enumerate()
+        .map(|(i, t)| {
+            if i < pinned {
+                // No close button: an empty rectangle is never hit.
+                return Rect::new(t.x, t.y, 0.0, 0.0);
+            }
+            Rect::new(
+                t.x + t.w - close - s(6.0),
+                t.y + (t.h - close) / 2.0,
+                close,
+                close,
+            )
+        })
+        .collect()
+}
+
 impl Layout {
     /// A strip of `count` tabs, none pinned.
     #[cfg(test)]
@@ -131,20 +170,7 @@ impl Layout {
         let s = |value: f32| value * scale;
         let strip_h = s(STRIP_H);
         let button_w = s(46.0);
-        let buttons = [
-            (
-                Button::Min,
-                Rect::new(width - 3.0 * button_w, 0.0, button_w, strip_h),
-            ),
-            (
-                Button::Max,
-                Rect::new(width - 2.0 * button_w, 0.0, button_w, strip_h),
-            ),
-            (
-                Button::Close,
-                Rect::new(width - button_w, 0.0, button_w, strip_h),
-            ),
-        ];
+        let buttons = caption_buttons(width, button_w, strip_h);
         let left = s(8.0);
         let top = s(6.0);
         let tab_h = strip_h - top;
@@ -203,23 +229,7 @@ impl Layout {
                 }
             })
             .collect();
-        let close = s(CLOSE_W);
-        let closes = tabs
-            .iter()
-            .enumerate()
-            .map(|(i, t)| {
-                if i < pinned {
-                    // No close button: an empty rectangle is never hit.
-                    return Rect::new(t.x, t.y, 0.0, 0.0);
-                }
-                Rect::new(
-                    t.x + t.w - close - s(6.0),
-                    t.y + (t.h - close) / 2.0,
-                    close,
-                    close,
-                )
-            })
-            .collect();
+        let closes = close_rects(&tabs, pinned, scale);
         Self {
             scale,
             strip_h,
@@ -360,340 +370,4 @@ pub fn gap_x(slots: &[Rect], index: usize, area: Rect) -> f32 {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_dropped_tab_goes_between_the_middles_and_in_its_group() {
-        let layout = Layout::with_pins(1000.0, 1.0, 4, &[false; 1], Opts::default());
-        let pinned = [true, false, false, false];
-        let slots = &layout.tabs;
-        let mid = |i: usize| slots[i].x + slots[i].w / 2.0;
-        assert_eq!(insertion_index(slots, &pinned, mid(2) - 1.0, false), 2);
-        assert_eq!(insertion_index(slots, &pinned, mid(2) + 1.0, false), 3);
-        assert_eq!(
-            insertion_index(slots, &pinned, 9999.0, false),
-            4,
-            "after the last"
-        );
-        assert_eq!(
-            insertion_index(slots, &pinned, 0.0, false),
-            1,
-            "not among the pinned"
-        );
-        assert_eq!(
-            insertion_index(slots, &pinned, mid(3), true),
-            1,
-            "a pinned one stays left"
-        );
-        assert_eq!(gap_x(slots, 2, layout.area), slots[2].x);
-        assert_eq!(gap_x(slots, 4, layout.area), slots[3].x + slots[3].w);
-    }
-
-    fn layout(width: f32, count: usize) -> Layout {
-        Layout::new(width, 1.0, count, Opts::default())
-    }
-
-    fn scrolled(width: f32, count: usize, scroll: f32) -> Layout {
-        Layout::new(
-            width,
-            1.0,
-            count,
-            Opts {
-                scroll,
-                fixed_w: None,
-            },
-        )
-    }
-
-    #[test]
-    fn the_buttons_are_at_the_right_edge_in_order() {
-        let layout = layout(1000.0, 1);
-        let at = |x: f32| layout.hit(x, 10.0);
-        assert_eq!(at(999.0), Hit::Button(Button::Close));
-        assert_eq!(at(1000.0 - 46.0 - 1.0), Hit::Button(Button::Max));
-        assert_eq!(at(1000.0 - 2.0 * 46.0 - 1.0), Hit::Button(Button::Min));
-        assert_eq!(at(1000.0 - 3.0 * 46.0 - 1.0), Hit::Tool(Tool::TabList));
-    }
-
-    #[test]
-    fn tabs_are_side_by_side_from_the_left_then_the_plus_then_caption() {
-        let layout = layout(1000.0, 3);
-        assert_eq!(layout.tabs.len(), 3);
-        assert_eq!(layout.hit(20.0, 20.0), Hit::Tab(0));
-        let second = layout.tabs[1];
-        assert_eq!(layout.hit(second.x + 5.0, 20.0), Hit::Tab(1));
-        let plus = layout.plus;
-        assert_eq!(layout.hit(plus.x + 5.0, 20.0), Hit::NewTab);
-        assert!(plus.x >= layout.tabs[2].x + layout.tabs[2].w);
-        assert_eq!(layout.hit(780.0, 20.0), Hit::Caption);
-        assert_eq!(layout.hit(2.0, 20.0), Hit::Caption, "left of the first tab");
-        assert_eq!(layout.hit(100.0, 2.0), Hit::Caption, "above the tabs");
-    }
-
-    #[test]
-    fn a_close_button_sits_inside_its_tab_and_wins_over_it() {
-        let layout = layout(1000.0, 2);
-        for (tab, close) in layout.tabs.iter().zip(&layout.closes) {
-            assert!(close.x >= tab.x && close.x + close.w <= tab.x + tab.w);
-            assert!(close.y >= tab.y && close.y + close.h <= tab.y + tab.h);
-        }
-        let close = layout.closes[1];
-        assert_eq!(layout.hit(close.x + 2.0, close.y + 2.0), Hit::TabClose(1));
-        assert_eq!(layout.hit(layout.tabs[1].x + 4.0, 20.0), Hit::Tab(1));
-    }
-
-    #[test]
-    fn a_lone_tab_is_as_wide_as_it_may_be() {
-        assert_eq!(layout(1000.0, 1).tabs[0].w, TAB_MAX);
-    }
-
-    #[test]
-    fn tabs_share_the_room_and_shrink_to_their_minimum() {
-        let few = layout(1000.0, 3);
-        let more = layout(1000.0, 5);
-        assert!(more.tab_w < few.tab_w);
-        assert!(more.tab_w >= TAB_MIN);
-        assert!(!few.scrollable && !more.scrollable);
-        let last = more.tabs.last().unwrap();
-        assert!(last.x + last.w <= more.plus.x && more.plus.x + more.plus.w <= more.search.x);
-    }
-
-    #[test]
-    fn more_tabs_than_room_scroll_and_the_plus_stays_put() {
-        let layout = layout(700.0, 20);
-        assert!(layout.scrollable);
-        assert_eq!(layout.tab_w, TAB_MIN);
-        assert_eq!(layout.tabs.len(), 20, "all of them exist, some out of view");
-        assert!(layout.max_scroll > 0.0);
-        assert!(layout.plus.x + layout.plus.w <= layout.search.x);
-        assert!(layout.area.x + layout.area.w <= layout.plus.x);
-        // What is beyond the area is not hit; the plus is.
-        let beyond = layout.tabs[19];
-        assert!(beyond.x > layout.area.x + layout.area.w);
-        assert_eq!(layout.hit(layout.plus.x + 2.0, 20.0), Hit::NewTab);
-    }
-
-    #[test]
-    fn scrolling_moves_the_tabs_and_is_kept_within_bounds() {
-        let base = layout(700.0, 20);
-        assert_eq!(scrolled(700.0, 20, 150.0).tabs[0].x, base.tabs[0].x - 150.0);
-        let far = scrolled(700.0, 20, 1.0e6);
-        assert_eq!(far.scroll, far.max_scroll);
-        assert_eq!(scrolled(700.0, 20, -50.0).scroll, 0.0);
-        // A row that fits does not scroll.
-        assert_eq!(scrolled(1000.0, 3, 80.0).scroll, 0.0);
-    }
-
-    #[test]
-    fn the_scroll_that_shows_a_tab_brings_it_inside_the_area() {
-        let base = layout(700.0, 20);
-        let shown = scrolled(700.0, 20, base.scroll_to_show(19));
-        let tab = shown.tabs[19];
-        assert!(tab.x + tab.w <= shown.area.x + shown.area.w + 0.5);
-        assert!(tab.x >= shown.area.x);
-        // Already visible: no move.
-        assert_eq!(base.scroll_to_show(0), base.scroll);
-        // And back to the first.
-        assert_eq!(shown.scroll_to_show(0), 0.0);
-    }
-
-    #[test]
-    fn a_scrolling_row_has_an_arrow_at_each_end_outside_its_area() {
-        let wide = layout(700.0, 20);
-        let [l, r] = wide.arrows;
-        assert!(l.w > 0.0 && r.w > 0.0);
-        assert!(l.x + l.w <= wide.area.x + 0.5);
-        assert!(r.x >= wide.area.x + wide.area.w - 0.5);
-        assert!(r.x + r.w <= wide.plus.x);
-        assert_eq!(wide.hit(l.x + 2.0, 20.0), Hit::Arrow(Arrow::Left));
-        assert_eq!(wide.hit(r.x + 2.0, 20.0), Hit::Arrow(Arrow::Right));
-        // The first tab starts right of the left arrow.
-        assert_eq!(wide.tabs[0].x, wide.area.x);
-        // A row that fits has none.
-        let fits = layout(1000.0, 3);
-        assert_eq!(fits.arrows[0].w, 0.0);
-        assert_eq!(fits.hit(fits.arrows[0].x + 2.0, 20.0), Hit::Tab(0));
-    }
-
-    #[test]
-    fn an_arrow_brings_the_next_cut_tab_into_view() {
-        let base = layout(700.0, 20);
-        assert!(!base.arrow_enabled(Arrow::Left));
-        assert!(base.arrow_enabled(Arrow::Right));
-        let right = scrolled(700.0, 20, base.scroll_by_arrow(Arrow::Right));
-        assert!(right.scroll > 0.0);
-        // The tab that was cut at the right end is now whole.
-        let cut = base
-            .tabs
-            .iter()
-            .position(|t| t.x + t.w > base.area.x + base.area.w + 0.5)
-            .unwrap();
-        let tab = right.tabs[cut];
-        assert!(tab.x + tab.w <= right.area.x + right.area.w + 0.5);
-        assert!(right.arrow_enabled(Arrow::Left));
-        // Back to the left: the first tab shows again after enough clicks.
-        let mut at = right;
-        for _ in 0..40 {
-            at = scrolled(700.0, 20, at.scroll_by_arrow(Arrow::Left));
-        }
-        assert_eq!(at.scroll, 0.0);
-        // At the far end the right arrow has nowhere to go.
-        let far = scrolled(700.0, 20, 1.0e6);
-        assert!(!far.arrow_enabled(Arrow::Right));
-        assert_eq!(far.scroll_by_arrow(Arrow::Right), far.scroll);
-    }
-
-    #[test]
-    fn a_frozen_width_keeps_the_tabs_as_wide_as_they_were() {
-        let frozen = Layout::new(
-            1000.0,
-            1.0,
-            2,
-            Opts {
-                scroll: 0.0,
-                fixed_w: Some(150.0),
-            },
-        );
-        assert_eq!(frozen.tab_w, 150.0);
-        assert_eq!(frozen.tabs[1].x, frozen.tabs[0].x + 150.0);
-        // Without it two tabs would be as wide as they may be.
-        assert_eq!(layout(1000.0, 2).tab_w, TAB_MAX);
-    }
-
-    #[test]
-    fn a_narrow_window_still_never_runs_into_the_tools_or_buttons() {
-        for width in [250.0, 300.0, 500.0] {
-            let layout = layout(width, 3);
-            assert!(layout.plus.x + layout.plus.w <= layout.search.x, "{width}");
-            assert!(layout.area.x + layout.area.w <= layout.plus.x, "{width}");
-        }
-        // Room to spare: some strip is left to grab the window by.
-        let layout = layout(1000.0, 1);
-        assert!(layout.search.x - (layout.plus.x + layout.plus.w) >= GRAB);
-    }
-
-    #[test]
-    fn the_magnifier_sits_left_of_the_chevron_and_gives_way_when_narrow() {
-        let wide = layout(1000.0, 2);
-        assert_eq!(wide.search.x + wide.search.w, wide.tool.x);
-        assert_eq!(
-            wide.hit(wide.search.x + 1.0, 10.0),
-            Hit::Tool(Tool::QuickJump)
-        );
-        assert_eq!(wide.hit(wide.tool.x + 1.0, 10.0), Hit::Tool(Tool::TabList));
-        let narrow = layout(SEARCH_MIN_WIDTH - 1.0, 2);
-        assert_eq!(narrow.search.w, 0.0);
-        assert_ne!(
-            narrow.hit(narrow.tool.x - 1.0, 10.0),
-            Hit::Tool(Tool::QuickJump)
-        );
-    }
-
-    #[test]
-    fn no_tabs_leaves_just_the_plus() {
-        let layout = layout(1000.0, 0);
-        assert!(layout.tabs.is_empty());
-        assert_eq!(layout.hit(layout.plus.x + 2.0, 20.0), Hit::NewTab);
-    }
-
-    #[test]
-    fn below_the_strip_is_the_body() {
-        let layout = layout(1000.0, 2);
-        assert_eq!(layout.hit(100.0, 40.0), Hit::Body);
-        assert_eq!(layout.hit(999.0, 300.0), Hit::Body);
-    }
-
-    #[test]
-    fn everything_scales_with_the_dpi() {
-        let one = layout(1000.0, 2);
-        let two = Layout::new(2000.0, 2.0, 2, Opts::default());
-        assert_eq!(two.strip_h, one.strip_h * 2.0);
-        assert_eq!(two.tabs[0].w, one.tabs[0].w * 2.0);
-        assert_eq!(two.closes[0].w, one.closes[0].w * 2.0);
-        assert_eq!(two.tool.w, one.tool.w * 2.0);
-        assert_eq!(two.search.w, one.search.w * 2.0);
-        assert_eq!(two.buttons[2].1.w, one.buttons[2].1.w * 2.0);
-    }
-
-    #[test]
-    fn pinned_tabs_are_small_first_and_have_no_close_button() {
-        let layout = Layout::with_pins(1000.0, 1.0, 4, &[false; 2], Opts::default());
-        assert_eq!(layout.tabs[0].w, PIN_W);
-        assert_eq!(layout.tabs[1].x, layout.tabs[0].x + PIN_W);
-        assert_eq!(layout.tabs[2].x, layout.tabs[1].x + PIN_W);
-        assert!(layout.tabs[2].w > PIN_W, "the others share what is left");
-        assert_eq!(layout.closes[0].w, 0.0);
-        // A click on a pinned tab hits the tab, wherever it is on it.
-        let right = layout.tabs[0].x + layout.tabs[0].w - 3.0;
-        assert_eq!(layout.hit(right, 20.0), Hit::Tab(0));
-        assert_eq!(layout.hit(layout.tabs[2].x + 4.0, 20.0), Hit::Tab(2));
-        let close = layout.closes[3];
-        assert_eq!(layout.hit(close.x + 2.0, close.y + 2.0), Hit::TabClose(3));
-    }
-
-    #[test]
-    fn a_pinned_tab_with_a_second_pane_is_a_little_wider() {
-        let layout = Layout::with_pins(1000.0, 1.0, 3, &[true, false], Opts::default());
-        assert_eq!(layout.tabs[0].w, PIN_W + PIN_WIDE);
-        assert_eq!(layout.tabs[1].x, layout.tabs[0].x + PIN_W + PIN_WIDE);
-        assert_eq!(layout.tabs[2].x, layout.tabs[1].x + PIN_W);
-    }
-
-    #[test]
-    fn all_pinned_tabs_leave_no_width_to_share() {
-        let layout = Layout::with_pins(1000.0, 1.0, 3, &[false; 3], Opts::default());
-        assert_eq!(layout.tab_w, 0.0);
-        assert!(!layout.scrollable);
-        assert_eq!(layout.plus.x, layout.tabs[2].x + layout.tabs[2].w + 2.0);
-    }
-
-    #[test]
-    fn pinned_tabs_leave_the_rest_of_the_room_to_the_others() {
-        // Five tabs just fit at their minimum; two of them pinned (smaller),
-        // the other three have more room each.
-        let plain = Layout::new(700.0, 1.0, 5, Opts::default());
-        let pinned = Layout::with_pins(700.0, 1.0, 5, &[false; 2], Opts::default());
-        assert!(pinned.tabs[2].w > plain.tabs[2].w);
-        assert!(!pinned.scrollable);
-        let last = pinned.tabs.last().unwrap();
-        assert!(last.x + last.w <= pinned.plus.x + 0.5);
-    }
-
-    fn row(widths: &[f32]) -> Vec<Rect> {
-        let mut x = 0.0;
-        widths
-            .iter()
-            .map(|w| {
-                let rect = Rect::new(x, 0.0, *w, 30.0);
-                x += w;
-                rect
-            })
-            .collect()
-    }
-
-    #[test]
-    fn a_dragged_tab_moves_when_its_middle_passes_a_neighbours() {
-        let slots = row(&[100.0; 4]);
-        let free = [false; 4];
-        // Tab 1 (100..200), its middle at 150: not past tab 2's (250) yet.
-        assert_eq!(reorder_target(&slots, &free, 1, 240.0), 1);
-        assert_eq!(reorder_target(&slots, &free, 1, 251.0), 2);
-        // Far to the right: all the way.
-        assert_eq!(reorder_target(&slots, &free, 1, 900.0), 3);
-        // To the left, and back.
-        assert_eq!(reorder_target(&slots, &free, 2, 140.0), 1);
-        assert_eq!(reorder_target(&slots, &free, 2, 40.0), 0);
-        assert_eq!(reorder_target(&slots, &free, 2, 250.0), 2);
-    }
-
-    #[test]
-    fn a_dragged_tab_stays_in_its_group() {
-        let slots = row(&[44.0, 44.0, 100.0, 100.0]);
-        let pinned = [true, true, false, false];
-        // A pinned tab pulled far right stops at the end of the pinned group.
-        assert_eq!(reorder_target(&slots, &pinned, 0, 500.0), 1);
-        // An ordinary tab pulled far left stops at the start of its group.
-        assert_eq!(reorder_target(&slots, &pinned, 3, -50.0), 2);
-    }
-}
+mod tests;

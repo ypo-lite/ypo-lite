@@ -3,10 +3,8 @@
 //! view, the overlay of a drive, folder looks, the shelf and the favourites.
 
 use windows::Win32::Foundation::{HWND, POINT, WPARAM};
-use windows::Win32::Graphics::Gdi::{ClientToScreen, InvalidateRect};
-use windows::Win32::UI::Input::KeyboardAndMouse::{GetFocus, SetFocus};
+use windows::Win32::UI::Input::KeyboardAndMouse::{GetFocus, GetKeyState, VK_SHIFT};
 use windows::Win32::UI::Shell::{SHOP_FILEPATH, SHObjectProperties};
-use windows::Win32::UI::WindowsAndMessaging::{KillTimer, SetTimer};
 use windows::core::PCWSTR;
 use y_core::menu::PopupMenu;
 use y_core::monitor::cursor_position;
@@ -74,8 +72,7 @@ impl App {
             sidebar::refresh_if_stale(hwnd);
         }
         self.layout(hwnd);
-        // SAFETY: our own window.
-        let _ = unsafe { InvalidateRect(Some(hwnd), None, false) };
+        window::invalidate(hwnd, None);
         if had_keyboard {
             self.focus_list();
         }
@@ -88,8 +85,7 @@ impl App {
         }
         // The focus pane's list (the main one while there is one pane).
         if let Some(list) = self.pane_window(self.focus_side()) {
-            // SAFETY: our own child.
-            let _ = unsafe { SetFocus(Some(list)) };
+            window::focus(list);
         }
     }
 
@@ -101,8 +97,7 @@ impl App {
         if let Some(sidebar) = &mut self.sidebar {
             sidebar.set_active(true);
         }
-        // SAFETY: our own window.
-        let _ = unsafe { SetFocus(Some(hwnd)) };
+        window::focus(hwnd);
         self.update_drive_tip(hwnd);
     }
 
@@ -335,8 +330,7 @@ impl App {
         }
         self.hide_drive_tip(hwnd);
         if want.is_some() {
-            // SAFETY: our own window and timer.
-            let _ = unsafe { SetTimer(Some(hwnd), DRIVE_TIP_TIMER, DRIVE_TIP_MS, None) };
+            window::set_timer(hwnd, DRIVE_TIP_TIMER, DRIVE_TIP_MS);
         }
         self.drive_tip = want;
     }
@@ -345,27 +339,24 @@ impl App {
     pub(super) fn hide_drive_tip(&mut self, hwnd: HWND) {
         drivetip::hide();
         if self.drive_tip.take().is_some() {
-            // SAFETY: our own window and timer.
-            let _ = unsafe { KillTimer(Some(hwnd), DRIVE_TIP_TIMER) };
+            window::kill_timer(hwnd, DRIVE_TIP_TIMER);
         }
     }
 
     /// The drive has been rested on long enough: its overlay opens beside its
     /// row, from what the places worker read.
     pub(super) fn show_drive_tip(&mut self, hwnd: HWND) {
-        // SAFETY: our own window and timer (it fires once).
-        let _ = unsafe { KillTimer(Some(hwnd), DRIVE_TIP_TIMER) };
+        window::kill_timer(hwnd, DRIVE_TIP_TIMER);
         let Some(root) = self.drive_tip.clone() else {
             return;
         };
         let Some((name, drive)) = sidebar::drive_info(&root) else {
             return;
         };
-        let Some(mut at) = self.sidebar.as_ref().and_then(|s| s.anchor_for(&root)) else {
+        let Some(at) = self.sidebar.as_ref().and_then(|s| s.anchor_for(&root)) else {
             return;
         };
-        // SAFETY: converts for our own window.
-        let _ = unsafe { ClientToScreen(hwnd, &mut at) };
+        let at = window::to_screen(hwnd, at);
         drivetip::show(hwnd, at, &name, &drive, self.frame.palette());
     }
 
@@ -374,11 +365,7 @@ impl App {
     /// at the pointer if there is none.
     pub(super) fn open_look_picker(&self, hwnd: HWND, folder: &str, anchor: Option<POINT>) {
         let at = match anchor {
-            Some(mut at) => {
-                // SAFETY: converts for our own window.
-                let _ = unsafe { ClientToScreen(hwnd, &mut at) };
-                at
-            }
+            Some(at) => window::to_screen(hwnd, at),
             None => cursor_position().unwrap_or_default(),
         };
         lookpicker::show(
@@ -462,5 +449,19 @@ impl App {
             let path = favourite.path.clone();
             self.navigate(hwnd, &path);
         }
+    }
+
+    /// `WM_KEYDOWN` while the sidebar has the keyboard.
+    pub(super) fn on_side_key(&mut self, hwnd: HWND, wparam: WPARAM) {
+        // SAFETY: a plain key state query.
+        let shift = unsafe { GetKeyState(i32::from(VK_SHIFT.0)) } < 0;
+        let event = self
+            .sidebar
+            .as_mut()
+            .and_then(|s| s.key_down(wparam.0 as u16, shift));
+        if let Some(event) = event {
+            self.on_side_event(hwnd, event);
+        }
+        self.update_drive_tip(hwnd);
     }
 }

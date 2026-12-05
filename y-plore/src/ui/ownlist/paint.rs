@@ -22,6 +22,7 @@ use windows::Win32::UI::Controls::{
     LISS_HOT, LISS_HOTSELECTED, LISS_SELECTED, LISS_SELECTEDNOTFOCUS, LVP_LISTITEM, OpenThemeData,
 };
 use windows::core::w;
+use y_core::gdi::{MemoryDc, Owned};
 use y_plore::controls::text::scale;
 
 use super::columns::Column;
@@ -30,8 +31,9 @@ use y_plore::look::Catalog;
 use y_plore::settings::marks::{Bar, MarkColor, MarkIcon, MarkStyle};
 
 use crate::ui::clipmarks::{self, Kind};
-use crate::ui::view::rows::{Rows, colorref, colors};
+use crate::ui::view::rows::{Rows, colors};
 use crate::ui::{listimages, looks};
+use y_plore::controls::paint::colorref;
 
 /// `0x00BBGGRR`, from `0xRRGGBB`.
 const fn rgb(value: u32) -> COLORREF {
@@ -91,63 +93,62 @@ fn system_palette() -> Palette {
 }
 
 fn fill(hdc: HDC, area: RECT, color: COLORREF) {
-    // SAFETY: a brush made and freed here.
+    // SAFETY: a brush of ours, deleted on drop.
     unsafe {
-        let brush = CreateSolidBrush(color);
-        FillRect(hdc, &area, brush);
-        let _ = DeleteObject(brush.into());
+        let brush = Owned::new(CreateSolidBrush(color));
+        FillRect(hdc, &area, *brush);
     }
 }
 
 fn frame(hdc: HDC, area: RECT, color: COLORREF) {
-    // SAFETY: a brush made and freed here.
+    // SAFETY: a brush of ours, deleted on drop.
     unsafe {
-        let brush = CreateSolidBrush(color);
-        FrameRect(hdc, &area, brush);
-        let _ = DeleteObject(brush.into());
+        let brush = Owned::new(CreateSolidBrush(color));
+        FrameRect(hdc, &area, *brush);
     }
 }
 
 /// `color` laid over `area` with `alpha` of 255: what is under it shows.
 fn blend(hdc: HDC, area: RECT, color: COLORREF, alpha: u8) {
-    // SAFETY: a 1x1 bitmap and its DC made and freed here.
-    unsafe {
-        let source = CreateCompatibleDC(Some(hdc));
-        let bitmap = CreateCompatibleBitmap(hdc, 1, 1);
-        let old = SelectObject(source, bitmap.into());
-        fill(
-            source,
-            RECT {
-                left: 0,
-                top: 0,
-                right: 1,
-                bottom: 1,
-            },
-            color,
-        );
-        let function = BLENDFUNCTION {
-            BlendOp: AC_SRC_OVER as u8,
-            BlendFlags: 0,
-            SourceConstantAlpha: alpha,
-            AlphaFormat: 0,
-        };
-        let _ = AlphaBlend(
+    let Some(source) = MemoryDc::new(Some(hdc)) else {
+        return;
+    };
+    // SAFETY: a 1x1 bitmap of ours, deleted on drop (after it is selected
+    // out, as the DC is dropped after it).
+    let bitmap = unsafe { Owned::new(CreateCompatibleBitmap(hdc, 1, 1)) };
+    let _selected = source.select(*bitmap);
+    fill(
+        source.handle(),
+        RECT {
+            left: 0,
+            top: 0,
+            right: 1,
+            bottom: 1,
+        },
+        color,
+    );
+    let function = BLENDFUNCTION {
+        BlendOp: AC_SRC_OVER as u8,
+        BlendFlags: 0,
+        SourceConstantAlpha: alpha,
+        AlphaFormat: 0,
+    };
+    // SAFETY: the DC painted on and a DC of ours, the bitmap selected in it.
+    let _ = unsafe {
+        AlphaBlend(
             hdc,
             area.left,
             area.top,
             area.right - area.left,
             area.bottom - area.top,
-            source,
+            source.handle(),
             0,
             0,
             1,
             1,
             function,
-        );
-        SelectObject(source, old);
-        let _ = DeleteObject(bitmap.into());
-        let _ = DeleteDC(source);
-    }
+        )
+    };
 }
 
 /// The rectangle of a selection being drawn, over a row: a translucent fill
@@ -347,7 +348,6 @@ fn row(s: &mut State, rows: &Rows, hdc: HDC, row: usize, area: RECT, paint: &Pai
         ..area
     };
     let (color, _) = name_look(rows, row, mark, palette, selected && active, hdc);
-    let ordinary = rows.font;
     let units = &mut s.units;
     units.clear();
     units.extend_from_slice(rows.listing.name(index));
@@ -360,13 +360,40 @@ fn row(s: &mut State, rows: &Rows, hdc: HDC, row: usize, area: RECT, paint: &Pai
         false,
     );
 
+    let lit = selected && active;
+    detail_cells(s, rows, hdc, (row, entry), area, palette, lit);
+    if let Some(band) = paint.band {
+        rubber_band(hdc, band, area);
+    }
+}
+
+/// The details' cells after the name: modified and size (never struck
+/// through), and git's. `lit`: the row is selected in the active list.
+fn detail_cells(
+    s: &mut State,
+    rows: &Rows,
+    hdc: HDC,
+    (row, entry): (usize, &y_plore::listing::Entry),
+    area: RECT,
+    palette: &Palette,
+    lit: bool,
+) {
+    let columns = s.columns;
+    let pad = scale(6, s.dpi);
+    let cell = |left: i32, right: i32| RECT {
+        left,
+        right,
+        ..area
+    };
+    let ordinary = rows.font;
+    let units = &mut s.units;
     // The other columns are never struck through.
     let other = rows
         .text_look(row, false)
         .map_or(rows.text_color, |look| look.color);
     let other = colorref(other);
     let other = match palette.selected_text {
-        Some(text) if selected && active => text,
+        Some(text) if lit => text,
         _ => other,
     };
     // SAFETY: a font of ours.
@@ -398,9 +425,6 @@ fn row(s: &mut State, rows: &Rows, hdc: HDC, row: usize, area: RECT, paint: &Pai
         let left = columns.left(Column::Git);
         let cell = cell(left, left + columns.width(Column::Git));
         rows.draw_git(hdc, cell, row);
-    }
-    if let Some(band) = paint.band {
-        rubber_band(hdc, band, area);
     }
 }
 

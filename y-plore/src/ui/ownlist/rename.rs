@@ -33,10 +33,11 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{SetFocus, VK_ESCAPE, VK_RETURN
 use windows::Win32::UI::Shell::{DefSubclassProc, RemoveWindowSubclass, SetWindowSubclass};
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DestroyWindow, ES_AUTOHSCROLL, ES_CENTER, GetWindowTextLengthW,
-    GetWindowTextW, MoveWindow, SendMessageW, SetWindowTextW, WINDOW_EX_STYLE, WINDOW_STYLE,
-    WM_CHAR, WM_KEYDOWN, WM_KILLFOCUS, WM_NCDESTROY, WM_SETFONT, WS_BORDER, WS_CHILD, WS_VISIBLE,
+    GetWindowTextW, MoveWindow, SetWindowTextW, WINDOW_EX_STYLE, WINDOW_STYLE, WM_CHAR, WM_KEYDOWN,
+    WM_KILLFOCUS, WM_NCDESTROY, WM_SETFONT, WS_BORDER, WS_CHILD, WS_VISIBLE,
 };
 use windows::core::{PCWSTR, w};
+use y_plore::controls::message::send;
 use y_plore::controls::text::{scale, wide};
 
 use super::{Core, notify, show_row, with};
@@ -56,11 +57,6 @@ pub struct Edit {
     /// The item it is for, and the listing that item is of.
     entry: usize,
     generation: u64,
-}
-
-fn send(hwnd: HWND, message: u32, wparam: usize, lparam: isize) -> isize {
-    // SAFETY: messages to our own edit control; what is pointed to lives over the call.
-    unsafe { SendMessageW(hwnd, message, Some(WPARAM(wparam)), Some(LPARAM(lparam))) }.0
 }
 
 fn text_of(edit: HWND) -> String {

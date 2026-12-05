@@ -11,7 +11,7 @@
 //! every folder), so a folder of 100 000 `.txt` files costs one shell call.
 //!
 //! The types that carry their own icon (`.exe`, `.lnk`, `.ico`, ...) need a
-//! real lookup that reads the file: [`IconIndex::per_file`] turns that on.
+//! real lookup that reads the file: `IconIndex::per_file` turns that on.
 //! The caller must be on a thread that initialised COM, and should not be the
 //! UI thread when per-file lookups are on.
 

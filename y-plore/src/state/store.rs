@@ -135,7 +135,7 @@ impl Writer {
     }
 
     /// Writes what waits now, and returns when it is written (or after
-    /// [`FLUSH_WAIT`]): Windows is ending the session, and the process may
+    /// `FLUSH_WAIT`): Windows is ending the session, and the process may
     /// be ended as soon as the caller returns.
     pub fn flush(&self) {
         let Some(sender) = &self.sender else { return };

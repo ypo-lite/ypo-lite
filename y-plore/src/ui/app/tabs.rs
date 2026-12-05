@@ -3,7 +3,6 @@
 //! sessions and the windows closed lately).
 
 use windows::Win32::Foundation::{HWND, LPARAM, POINT, WPARAM};
-use windows::Win32::Graphics::Gdi::ClientToScreen;
 use windows::Win32::UI::WindowsAndMessaging::{
     IsIconic, PostMessageW, SW_RESTORE, SetForegroundWindow, SetWindowTextW, ShowWindow, WM_CLOSE,
 };
@@ -229,9 +228,7 @@ impl App {
     /// A right-click on a tab: its menu (modal, so after this handler, and
     /// what was chosen comes back with `WM_TAB_COMMAND`).
     fn tab_menu(&mut self, hwnd: HWND, index: usize, x: i32, y: i32) {
-        let mut at = POINT { x, y };
-        // SAFETY: converts for our own window.
-        let _ = unsafe { ClientToScreen(hwnd, &mut at) };
+        let at = window::to_screen(hwnd, POINT { x, y });
         let pinned = self.tabs.entries().get(index).is_some_and(|e| e.pinned);
         let mut enabled = tabmenu::enabled(index, self.tabs.len(), pinned, self.tabs.can_reopen());
         enabled.favourite = self
@@ -453,9 +450,7 @@ impl App {
     /// it starts once this handler has returned, and tells us what was
     /// picked with a posted message.
     fn list_tabs(&mut self, hwnd: HWND, x: i32, y: i32) {
-        let mut at = POINT { x, y };
-        // SAFETY: converts for our own window.
-        let _ = unsafe { ClientToScreen(hwnd, &mut at) };
+        let at = window::to_screen(hwnd, POINT { x, y });
         let titled = |e: &Entry| (e.tab.title(), e.tab.location().to_string());
         let (closed_windows, sessions) = toplevel::history();
         let now = local_minutes_now();

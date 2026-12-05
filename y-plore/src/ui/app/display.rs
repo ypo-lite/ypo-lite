@@ -3,8 +3,7 @@
 //! and the list.
 
 use windows::Win32::Foundation::{HWND, POINT, RECT};
-use windows::Win32::Graphics::Gdi::{ClientToScreen, InvalidateRect};
-use y_core::window::client_size;
+use y_core::window::{self, client_size};
 
 use crate::ui::navbar::NavBar;
 use crate::ui::statusbar::StatusBar;
@@ -29,8 +28,7 @@ impl App {
 
     fn repaint_status(&self, hwnd: HWND) {
         let area = self.status_area(hwnd);
-        // SAFETY: our own window.
-        let _ = unsafe { InvalidateRect(Some(hwnd), Some(&area), false) };
+        window::invalidate(hwnd, Some(&area));
     }
 
     /// Whether the client point (`x`, `y`) is on the View button.
@@ -99,12 +97,13 @@ impl App {
         };
         let area = self.status_area(hwnd);
         let (_, right) = self.status.button_span();
-        let mut corner = POINT {
-            x: right,
-            y: area.top,
-        };
-        // SAFETY: converts for our own window.
-        let _ = unsafe { ClientToScreen(hwnd, &mut corner) };
+        let corner = window::to_screen(
+            hwnd,
+            POINT {
+                x: right,
+                y: area.top,
+            },
+        );
         viewmenu::show(hwnd, corner, shown, self.frame.palette(), keyboard);
         if self.status.set_open(true) {
             self.repaint_status(hwnd);

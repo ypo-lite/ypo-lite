@@ -29,11 +29,11 @@ use super::{CloseButton, InstanceOpen, Narrow, NewTab, Restore, Settings};
 use crate::look::{ListIcons, Source};
 use crate::quickjump::Sources;
 use crate::tree::Reveal;
-use crate::vcs::badge::{DeletedFade, Edge, FolderBadge};
+use crate::vcs::badge::{BadgeLook, DeletedFade, Edge, FolderBadge};
 use crate::vcs::git::EngineChoice;
 use crate::vcs::marks::Shape;
 use crate::vcs::status::{Priority, State};
-use crate::vcs::style::{StateStyle, Symbol, state_named};
+use crate::vcs::style::{GitStyle, StateStyle, Symbol, state_named};
 
 /// The attributes each section reads, in the order they are written. What a
 /// tag has besides is kept as it is ([`Kept`]). `free-space` of `<sidebar>`
@@ -261,12 +261,8 @@ fn git_values(s: &Settings, out: &mut Vec<(&'static str, String)>) {
     let (git, default) = (&s.git, super::GitSettings::default());
     out.push(("enabled", yes(git.enabled)));
     out.push(("program", git.program.clone()));
-    let mut not_default = |name: &'static str, differs: bool, value: String| {
-        if differs {
-            out.push((name, value));
-        }
-    };
-    not_default(
+    push_if(
+        out,
         "engine",
         git.engine != default.engine,
         word(
@@ -276,12 +272,14 @@ fn git_values(s: &Settings, out: &mut Vec<(&'static str, String)>) {
         )
         .to_string(),
     );
-    not_default(
+    push_if(
+        out,
         "show-deleted",
         git.show_deleted != default.show_deleted,
         yes(git.show_deleted),
     );
-    not_default(
+    push_if(
+        out,
         "deleted-fade",
         git.deleted_fade != default.deleted_fade,
         word(
@@ -291,13 +289,44 @@ fn git_values(s: &Settings, out: &mut Vec<(&'static str, String)>) {
         )
         .to_string(),
     );
-    let (style, plain) = (&git.style, &default.style);
-    not_default(
+    style_values(&git.style, &default.style, out);
+    push_if(
+        out,
+        "ignored",
+        git.ignored != default.ignored,
+        yes(git.ignored),
+    );
+    push_if(
+        out,
+        "timeout",
+        git.timeout != default.timeout,
+        git.timeout.to_string(),
+    );
+    let view = match git.view {
+        GitView::List => "list",
+        GitView::Panel => "panel",
+        GitView::Both => "both",
+    };
+    push_if(out, "view", git.view != default.view, view.to_string());
+    push_if(
+        out,
+        "overlay",
+        git.overlay != default.overlay,
+        yes(git.overlay),
+    );
+    badge_values(&git.badge, &default.badge, out);
+}
+
+/// `<git>`'s look of the changes, when not `plain`'s (the default).
+fn style_values(style: &GitStyle, plain: &GitStyle, out: &mut Vec<(&'static str, String)>) {
+    push_if(
+        out,
         "shape",
         style.shape != plain.shape,
         style.shape.as_ref().and_then(shape).unwrap_or_default(),
     );
-    not_default(
+    push_if(
+        out,
         "priority",
         style.order != Priority::default(),
         style
@@ -308,44 +337,44 @@ fn git_values(s: &Settings, out: &mut Vec<(&'static str, String)>) {
             .collect::<Vec<_>>()
             .join(" "),
     );
-    not_default(
+    push_if(
+        out,
         "name-color",
         style.name_color != plain.name_color,
         yes(style.name_color),
     );
-    not_default("column", style.column != plain.column, yes(style.column));
-    not_default(
+    push_if(
+        out,
+        "column",
+        style.column != plain.column,
+        yes(style.column),
+    );
+    push_if(
+        out,
         "status-text",
         style.words != plain.words,
         if style.words { "words" } else { "symbols" }.to_string(),
     );
-    not_default(
+    push_if(
+        out,
         "folders",
         style.folders != plain.folders,
         yes(style.folders),
     );
-    not_default("ignored", git.ignored != default.ignored, yes(git.ignored));
-    not_default(
-        "timeout",
-        git.timeout != default.timeout,
-        git.timeout.to_string(),
-    );
-    let view = match git.view {
-        GitView::List => "list",
-        GitView::Panel => "panel",
-        GitView::Both => "both",
-    };
-    not_default("view", git.view != default.view, view.to_string());
-    not_default("overlay", git.overlay != default.overlay, yes(git.overlay));
-    let (badge, plain_badge) = (&git.badge, &default.badge);
-    not_default(
+}
+
+/// `<git>`'s badges, when not `plain`'s (the default).
+fn badge_values(badge: &BadgeLook, plain: &BadgeLook, out: &mut Vec<(&'static str, String)>) {
+    push_if(
+        out,
         "badge-size",
-        badge.size != plain_badge.size,
+        badge.size != plain.size,
         badge.size.to_string(),
     );
-    not_default(
+    push_if(
+        out,
         "badge-edge",
-        badge.edge != plain_badge.edge,
+        badge.edge != plain.edge,
         word(
             &badge.edge,
             &["none", "window", "white", "black", "disc"],
@@ -353,9 +382,10 @@ fn git_values(s: &Settings, out: &mut Vec<(&'static str, String)>) {
         )
         .to_string(),
     );
-    not_default(
+    push_if(
+        out,
         "folder-badge",
-        badge.folder != plain_badge.folder,
+        badge.folder != plain.folder,
         word(
             &badge.folder,
             &["same", "smaller", "hollow"],
@@ -365,106 +395,136 @@ fn git_values(s: &Settings, out: &mut Vec<(&'static str, String)>) {
     );
 }
 
+/// Adds `name` = `value` to `out` when it `differs` from the default.
+fn push_if(
+    out: &mut Vec<(&'static str, String)>,
+    name: &'static str,
+    differs: bool,
+    value: String,
+) {
+    if differs {
+        out.push((name, value));
+    }
+}
+
 /// The children of section `name`, each with its part.
 fn entries(w: &mut Writer, s: &Settings, kept: &Kept, name: &str) {
     match name {
-        "keys" => {
-            for (at, entry) in s.keys.iter().enumerate() {
-                let part = kept.keys.get(at);
-                open_entry(w, "key", part);
-                w.attr(KEY_ATTRS[0], entry.action.name().unwrap_or_default());
-                w.attr(KEY_ATTRS[1], &key_list_text(&entry.keys));
-                write_extra(w, part);
-                w.close();
-            }
-        }
-        "file-types" => {
-            for (at, rule) in s.list.types.iter().enumerate() {
-                let part = kept.file_types.get(at);
-                open_entry(w, "file-type", part);
-                w.attr("extensions", &rule.extensions.join(" "));
-                if let Some(icon) = rule.look.icon_text() {
-                    w.attr("icon", icon);
-                }
-                if let Some(color) = rule.look.color_text() {
-                    w.attr("color", color);
-                }
-                write_extra(w, part);
-                w.close();
-            }
-        }
-        "icons" => {
-            for (at, icon) in s.catalog.icons.iter().enumerate() {
-                let part = kept.icons.get(at);
-                open_entry(w, "icon", part);
-                w.attr("name", &icon.name);
-                match &icon.source {
-                    Source::Glyph(glyph) => w.attr("glyph", &format!("{:04X}", *glyph as u32)),
-                    Source::File { path, index } => {
-                        w.attr("file", path);
-                        if *index != 0 {
-                            w.attr("index", &index.to_string());
-                        }
-                    }
-                }
-                write_extra(w, part);
-                w.close();
-            }
-        }
-        "colors" => {
-            for (at, color) in s.catalog.colors.iter().enumerate() {
-                let part = kept.colors.get(at);
-                open_entry(w, "color", part);
-                w.attr("name", &color.name);
-                if color.light == color.dark {
-                    w.attr("value", &format!("#{:06X}", color.light));
-                } else {
-                    w.attr("light", &format!("#{:06X}", color.light));
-                    w.attr("dark", &format!("#{:06X}", color.dark));
-                }
-                write_extra(w, part);
-                w.close();
-            }
-        }
-        "marks" => {
-            for cut in [true, false] {
-                let part = kept.mark(cut);
-                open_entry(w, "mark", part);
-                let mark = if cut { &s.marks.cut } else { &s.marks.copied };
-                w.attr("kind", if cut { "cut" } else { "copy" });
-                for (attribute, value) in mark_values(mark, cut) {
-                    w.attr(attribute, &value);
-                }
-                write_extra(w, part);
-                w.close();
-            }
-        }
-        "git" => {
-            for state in State::ALL {
-                let style = s.git.style.of(state);
-                let part = kept.state(state);
-                // A state is written if the file had it, or if it changes it.
-                if part.is_none() && *style == StateStyle::default() {
-                    continue;
-                }
-                open_entry(w, "state", part);
-                w.attr("name", state_word(state));
-                match &style.symbol {
-                    Some(Symbol::Icon(icon)) => w.attr("icon", icon),
-                    Some(symbol) => w.attr("shape", &shape(symbol).unwrap_or_default()),
-                    None => {}
-                }
-                if let Some(color) = &style.color {
-                    w.attr("color", color);
-                }
-                if style.hidden {
-                    w.attr("show", "no");
-                }
-                write_extra(w, part);
-                w.close();
-            }
-        }
+        "keys" => key_entries(w, s, kept),
+        "file-types" => file_type_entries(w, s, kept),
+        "icons" => icon_entries(w, s, kept),
+        "colors" => color_entries(w, s, kept),
+        "marks" => mark_entries(w, s, kept),
+        "git" => state_entries(w, s, kept),
         _ => {}
+    }
+}
+
+/// `<keys>`: a `<key>` per binding.
+fn key_entries(w: &mut Writer, s: &Settings, kept: &Kept) {
+    for (at, entry) in s.keys.iter().enumerate() {
+        let part = kept.keys.get(at);
+        open_entry(w, "key", part);
+        w.attr(KEY_ATTRS[0], entry.action.name().unwrap_or_default());
+        w.attr(KEY_ATTRS[1], &key_list_text(&entry.keys));
+        write_extra(w, part);
+        w.close();
+    }
+}
+
+/// `<file-types>`: a `<file-type>` per rule.
+fn file_type_entries(w: &mut Writer, s: &Settings, kept: &Kept) {
+    for (at, rule) in s.list.types.iter().enumerate() {
+        let part = kept.file_types.get(at);
+        open_entry(w, "file-type", part);
+        w.attr("extensions", &rule.extensions.join(" "));
+        if let Some(icon) = rule.look.icon_text() {
+            w.attr("icon", icon);
+        }
+        if let Some(color) = rule.look.color_text() {
+            w.attr("color", color);
+        }
+        write_extra(w, part);
+        w.close();
+    }
+}
+
+/// `<icons>`: an `<icon>` per icon of the catalog.
+fn icon_entries(w: &mut Writer, s: &Settings, kept: &Kept) {
+    for (at, icon) in s.catalog.icons.iter().enumerate() {
+        let part = kept.icons.get(at);
+        open_entry(w, "icon", part);
+        w.attr("name", &icon.name);
+        match &icon.source {
+            Source::Glyph(glyph) => w.attr("glyph", &format!("{:04X}", *glyph as u32)),
+            Source::File { path, index } => {
+                w.attr("file", path);
+                if *index != 0 {
+                    w.attr("index", &index.to_string());
+                }
+            }
+        }
+        write_extra(w, part);
+        w.close();
+    }
+}
+
+/// `<colors>`: a `<color>` per colour of the catalog.
+fn color_entries(w: &mut Writer, s: &Settings, kept: &Kept) {
+    for (at, color) in s.catalog.colors.iter().enumerate() {
+        let part = kept.colors.get(at);
+        open_entry(w, "color", part);
+        w.attr("name", &color.name);
+        if color.light == color.dark {
+            w.attr("value", &format!("#{:06X}", color.light));
+        } else {
+            w.attr("light", &format!("#{:06X}", color.light));
+            w.attr("dark", &format!("#{:06X}", color.dark));
+        }
+        write_extra(w, part);
+        w.close();
+    }
+}
+
+/// `<marks>`: the cut mark, then the copy mark.
+fn mark_entries(w: &mut Writer, s: &Settings, kept: &Kept) {
+    for cut in [true, false] {
+        let part = kept.mark(cut);
+        open_entry(w, "mark", part);
+        let mark = if cut { &s.marks.cut } else { &s.marks.copied };
+        w.attr("kind", if cut { "cut" } else { "copy" });
+        for (attribute, value) in mark_values(mark, cut) {
+            w.attr(attribute, &value);
+        }
+        write_extra(w, part);
+        w.close();
+    }
+}
+
+/// `<git>`: a `<state>` the file had, or that changes a state's look.
+fn state_entries(w: &mut Writer, s: &Settings, kept: &Kept) {
+    for state in State::ALL {
+        let style = s.git.style.of(state);
+        let part = kept.state(state);
+        // A state is written if the file had it, or if it changes it.
+        if part.is_none() && *style == StateStyle::default() {
+            continue;
+        }
+        open_entry(w, "state", part);
+        w.attr("name", state_word(state));
+        match &style.symbol {
+            Some(Symbol::Icon(icon)) => w.attr("icon", icon),
+            Some(symbol) => w.attr("shape", &shape(symbol).unwrap_or_default()),
+            None => {}
+        }
+        if let Some(color) = &style.color {
+            w.attr("color", color);
+        }
+        if style.hidden {
+            w.attr("show", "no");
+        }
+        write_extra(w, part);
+        w.close();
     }
 }
 

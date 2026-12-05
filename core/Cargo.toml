@@ -27,7 +27,7 @@ windows = { workspace = true, optional = true }
 # Only needed for `windows::core::interface!`-declared custom COM interfaces
 # (see `virtual_desktop.rs`): that macro's expansion refers to `windows_core`
 # by its own crate name, which `windows` alone does not put in scope — this
-# has to be the *same* version windows-0.62.2 itself depends on, or the
+# has to be the *same* version windows itself depends on, or the
 # `Interface`/`GUID` types it produces are a different, incompatible copy.
-windows-core = { version = "=0.62.2", optional = true }
+windows-core = { workspace = true, optional = true }
 embed-resource = { workspace = true, optional = true }

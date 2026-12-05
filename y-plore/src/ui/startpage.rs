@@ -21,8 +21,8 @@ use std::rc::Rc;
 use windows::Win32::Foundation::POINT;
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM};
 use windows::Win32::Graphics::Gdi::{
-    BeginPaint, ClientToScreen, EndPaint, ExcludeClipRect, InvalidateRect, PAINTSTRUCT, RestoreDC,
-    SaveDC,
+    BeginPaint, ClientToScreen, EndPaint, ExcludeClipRect, HDC, InvalidateRect, PAINTSTRUCT,
+    RestoreDC, SaveDC,
 };
 use windows::Win32::UI::Controls::WM_MOUSELEAVE;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
@@ -336,7 +336,6 @@ impl Page {
         // SAFETY: our own window.
         let _ = unsafe { GetClientRect(hwnd, &mut client) };
         let colors = self.colors;
-        let s = |v: f32| (v * self.scale).round();
         let m = self.metrics;
         let (tw, th) = (self.layout.tile_w, self.layout.tile_h);
         let width = (client.right - 2 * m.margin).max(1);
@@ -347,22 +346,7 @@ impl Page {
                 && r.top < dirty.bottom
                 && r.bottom > dirty.top
         };
-        // The background around what is drawn over it: a tile's place is
-        // never filled first, so it cannot flash.
-        // SAFETY: our own paint DC; its state is saved and put back.
-        unsafe {
-            let saved = SaveDC(hdc);
-            for &top in &self.layout.headings {
-                let y = top - self.scroll;
-                let _ = ExcludeClipRect(hdc, m.margin, y, m.margin + width, y + m.heading);
-            }
-            for &(x, top) in &self.layout.tiles {
-                let y = top - self.scroll;
-                let _ = ExcludeClipRect(hdc, x, y, x + tw, y + th);
-            }
-            fill_dc(hdc, 0, 0, client.right, client.bottom, colors.body);
-            let _ = RestoreDC(hdc, saved);
-        }
+        self.fill_around(hdc, &client, width);
         // The headings.
         for (group, &top) in self.groups.iter().zip(&self.layout.headings) {
             let y = top - self.scroll;
@@ -376,21 +360,7 @@ impl Page {
                 continue;
             }
             let p = &mut self.painter;
-            p.begin(width, m.heading, colors.body);
-            p.clear(colors.body);
-            p.text(
-                Rect::new(
-                    s(4.0),
-                    0.0,
-                    width as f32 - s(4.0),
-                    m.heading as f32 - s(6.0),
-                ),
-                group.title,
-                Font::Ui,
-                s(14.0),
-                colors.dim,
-                Align::Left,
-            );
+            paint_heading(p, group.title, (width, m.heading), self.scale, &colors);
             p.end_at(hdc, m.margin, y);
         }
         // The tiles, one buffer each.
@@ -410,104 +380,261 @@ impl Page {
             let hovered = self.hover == Some(index);
             let marked = self.focused && self.mark == Some(index);
             let p = &mut self.painter;
-            p.begin(tw, th, colors.body);
-            p.clear(colors.body);
-            let whole = Rect::new(0.0, 0.0, tw as f32, th as f32);
-            p.fill(whole, s(6.0), colors.field);
-            if hovered {
-                p.fill(whole, s(6.0), colors.hover);
-            }
-            if marked {
-                // The keyboard's mark: an accent edge, as a focus ring.
-                p.fill(whole, s(6.0), colors.accent);
-                p.fill(
-                    Rect::new(s(2.0), s(2.0), tw as f32 - s(4.0), th as f32 - s(4.0)),
-                    s(4.0),
-                    colors.field,
-                );
-                if hovered {
-                    p.fill(
-                        Rect::new(s(2.0), s(2.0), tw as f32 - s(4.0), th as f32 - s(4.0)),
-                        s(4.0),
-                        colors.hover,
-                    );
-                }
-            }
-            let text = if tile.greyed {
-                colors.text.with_alpha(110)
-            } else {
-                colors.text
-            };
-            let dim = if tile.greyed {
-                colors.dim.with_alpha(90)
-            } else {
-                colors.dim
-            };
-            // The icon: the folder's own look, the Windows icon, or the glyph.
-            let image = s(32.0) as i32;
-            let drawn = sidebar::place_icon(&tile.path, tile.kind, colors.dark, image);
-            let glyph = match drawn.color {
-                Some(tint) if tile.greyed => tint.with_alpha(110),
-                Some(tint) => tint,
-                None => text,
-            };
-            drawn.paint(
-                p,
-                Rect::new(s(12.0), 0.0, s(36.0), th as f32),
-                s(24.0),
-                image,
-                glyph,
-            );
-            let from = s(58.0);
-            let room = (tw as f32 - from - s(12.0)).max(0.0);
-            p.text(
-                Rect::new(from, s(10.0), room, s(22.0)),
-                &tile.name,
-                Font::Ui,
-                s(13.0),
-                text,
-                Align::Left,
-            );
-            if let Some((free, total)) = tile.space {
-                let used = used_fraction(free, total);
-                let bar_h = s(6.0);
-                let track = Rect::new(from, s(34.0), room, bar_h);
-                p.fill(track, bar_h / 2.0, colors.border);
-                if used > 0.0 {
-                    let color = if used >= FULL {
-                        Rgba::rgb(0xC42B1C)
-                    } else {
-                        colors.accent
-                    };
-                    p.fill(
-                        Rect::new(from, s(34.0), (room * used).max(bar_h), bar_h),
-                        bar_h / 2.0,
-                        color,
-                    );
-                }
-                p.text(
-                    Rect::new(from, s(42.0), room, s(18.0)),
-                    &tile.detail,
-                    Font::Ui,
-                    s(11.0),
-                    dim,
-                    Align::Left,
-                );
-            } else {
-                p.text(
-                    Rect::new(from, s(32.0), room, s(20.0)),
-                    &tile.detail,
-                    Font::Ui,
-                    s(11.0),
-                    dim,
-                    Align::Left,
-                );
-            }
+            paint_tile(p, tile, (tw, th), self.scale, &colors, hovered, marked);
             p.end_at(hdc, x, y);
         }
         // SAFETY: paired with BeginPaint.
         let _ = unsafe { EndPaint(hwnd, &ps) };
     }
+
+    /// The background around what is drawn over it: a tile's place is
+    /// never filled first, so it cannot flash. `width`: the headings'.
+    fn fill_around(&self, hdc: HDC, client: &RECT, width: i32) {
+        let colors = self.colors;
+        let m = self.metrics;
+        let (tw, th) = (self.layout.tile_w, self.layout.tile_h);
+        // SAFETY: our own paint DC; its state is saved and put back.
+        unsafe {
+            let saved = SaveDC(hdc);
+            for &top in &self.layout.headings {
+                let y = top - self.scroll;
+                let _ = ExcludeClipRect(hdc, m.margin, y, m.margin + width, y + m.heading);
+            }
+            for &(x, top) in &self.layout.tiles {
+                let y = top - self.scroll;
+                let _ = ExcludeClipRect(hdc, x, y, x + tw, y + th);
+            }
+            fill_dc(hdc, 0, 0, client.right, client.bottom, colors.body);
+            let _ = RestoreDC(hdc, saved);
+        }
+    }
+
+    /// The button went down at client `at` (`middle`: the middle one): the
+    /// tile under it is pressed; the left button marks it too.
+    fn press(&mut self, at: (i32, i32), middle: bool) {
+        self.pressed = self.hit(at.0, at.1).map(|tile| (tile, middle));
+        if let Some((tile, false)) = self.pressed {
+            let old = self.mark.replace(tile);
+            self.invalidate_tile(old);
+            self.invalidate_tile(Some(tile));
+        }
+    }
+
+    /// The button came up at client `at`: a tile is opened where it went
+    /// down and came up, by the same button.
+    fn release(&mut self, at: (i32, i32), middle: bool) {
+        let pressed = self.pressed.take();
+        let here = self.hit(at.0, at.1);
+        if let Some((tile, was_middle)) = pressed
+            && here == Some(tile)
+            && was_middle == middle
+        {
+            self.open(tile, was_middle);
+        }
+    }
+
+    /// A right click at client `at` (`screen`): the tile's menu, the tile
+    /// marked.
+    fn right_click(&mut self, at: (i32, i32), screen: POINT) {
+        if let Some(tile) = self.hit(at.0, at.1) {
+            let old = self.mark.replace(tile);
+            self.invalidate_tile(old);
+            self.invalidate_tile(Some(tile));
+            self.menu(tile, screen);
+        }
+    }
+
+    /// A key: the arrows move the mark, Enter and Space open its tile, the
+    /// menu key shows its menu, Page Up and Down scroll. `false` for another.
+    fn key(&mut self, hwnd: HWND, key: u16) -> bool {
+        let way = match key {
+            k if k == VK_LEFT.0 => Some(Move::Left),
+            k if k == VK_RIGHT.0 => Some(Move::Right),
+            k if k == VK_UP.0 => Some(Move::Up),
+            k if k == VK_DOWN.0 => Some(Move::Down),
+            k if k == VK_HOME.0 => Some(Move::First),
+            k if k == VK_END.0 => Some(Move::Last),
+            _ => None,
+        };
+        if let Some(way) = way {
+            self.move_mark(way);
+            return true;
+        }
+        let (_, height) = self.size();
+        match key {
+            k if k == VK_RETURN.0 || k == VK_SPACE.0 => {
+                if let Some(tile) = self.mark {
+                    self.open(tile, false);
+                } else {
+                    self.move_mark(Move::First);
+                }
+                true
+            }
+            k if k == VK_APPS.0 => {
+                self.menu_at_mark(hwnd);
+                true
+            }
+            k if k == VK_NEXT.0 => {
+                self.scroll_by(height * 9 / 10);
+                true
+            }
+            k if k == VK_PRIOR.0 => {
+                self.scroll_by(-height * 9 / 10);
+                true
+            }
+            _ => false,
+        }
+    }
+}
+
+/// A group's heading, in a buffer of `size`.
+fn paint_heading(p: &mut Gdi, title: &str, size: (i32, i32), scale: f32, colors: &Palette) {
+    let s = |v: f32| (v * scale).round();
+    let (width, height) = size;
+    p.begin(width, height, colors.body);
+    p.clear(colors.body);
+    p.text(
+        Rect::new(s(4.0), 0.0, width as f32 - s(4.0), height as f32 - s(6.0)),
+        title,
+        Font::Ui,
+        s(14.0),
+        colors.dim,
+        Align::Left,
+    );
+}
+
+/// A tile in a buffer of `size`: its background (lit when `hovered`, ringed
+/// when `marked`), its icon, its name, and its detail or its drive's space.
+fn paint_tile(
+    p: &mut Gdi,
+    tile: &Tile,
+    size: (i32, i32),
+    scale: f32,
+    colors: &Palette,
+    hovered: bool,
+    marked: bool,
+) {
+    let s = |v: f32| (v * scale).round();
+    let (tw, th) = size;
+    p.begin(tw, th, colors.body);
+    p.clear(colors.body);
+    let whole = Rect::new(0.0, 0.0, tw as f32, th as f32);
+    p.fill(whole, s(6.0), colors.field);
+    if hovered {
+        p.fill(whole, s(6.0), colors.hover);
+    }
+    if marked {
+        // The keyboard's mark: an accent edge, as a focus ring.
+        p.fill(whole, s(6.0), colors.accent);
+        p.fill(
+            Rect::new(s(2.0), s(2.0), tw as f32 - s(4.0), th as f32 - s(4.0)),
+            s(4.0),
+            colors.field,
+        );
+        if hovered {
+            p.fill(
+                Rect::new(s(2.0), s(2.0), tw as f32 - s(4.0), th as f32 - s(4.0)),
+                s(4.0),
+                colors.hover,
+            );
+        }
+    }
+    let text = if tile.greyed {
+        colors.text.with_alpha(110)
+    } else {
+        colors.text
+    };
+    let dim = if tile.greyed {
+        colors.dim.with_alpha(90)
+    } else {
+        colors.dim
+    };
+    // The icon: the folder's own look, the Windows icon, or the glyph.
+    let image = s(32.0) as i32;
+    let drawn = sidebar::place_icon(&tile.path, tile.kind, colors.dark, image);
+    let glyph = match drawn.color {
+        Some(tint) if tile.greyed => tint.with_alpha(110),
+        Some(tint) => tint,
+        None => text,
+    };
+    drawn.paint(
+        p,
+        Rect::new(s(12.0), 0.0, s(36.0), th as f32),
+        s(24.0),
+        image,
+        glyph,
+    );
+    let from = s(58.0);
+    let room = (tw as f32 - from - s(12.0)).max(0.0);
+    p.text(
+        Rect::new(from, s(10.0), room, s(22.0)),
+        &tile.name,
+        Font::Ui,
+        s(13.0),
+        text,
+        Align::Left,
+    );
+    paint_detail(p, tile, (from, room), scale, colors, dim);
+}
+
+/// The tile's detail under its name at `from`, in `room`; a drive's space
+/// as a bar above it.
+fn paint_detail(
+    p: &mut Gdi,
+    tile: &Tile,
+    (from, room): (f32, f32),
+    scale: f32,
+    colors: &Palette,
+    dim: Rgba,
+) {
+    let s = |v: f32| (v * scale).round();
+    if let Some((free, total)) = tile.space {
+        let used = used_fraction(free, total);
+        let bar_h = s(6.0);
+        let track = Rect::new(from, s(34.0), room, bar_h);
+        p.fill(track, bar_h / 2.0, colors.border);
+        if used > 0.0 {
+            let color = if used >= FULL {
+                Rgba::rgb(0xC42B1C)
+            } else {
+                colors.accent
+            };
+            p.fill(
+                Rect::new(from, s(34.0), (room * used).max(bar_h), bar_h),
+                bar_h / 2.0,
+                color,
+            );
+        }
+        p.text(
+            Rect::new(from, s(42.0), room, s(18.0)),
+            &tile.detail,
+            Font::Ui,
+            s(11.0),
+            dim,
+            Align::Left,
+        );
+    } else {
+        p.text(
+            Rect::new(from, s(32.0), room, s(20.0)),
+            &tile.detail,
+            Font::Ui,
+            s(11.0),
+            dim,
+            Align::Left,
+        );
+    }
+}
+
+/// Asks for `WM_MOUSELEAVE` when the pointer leaves `hwnd`.
+fn track_leave(hwnd: HWND) {
+    let mut leave = TRACKMOUSEEVENT {
+        cbSize: size_of::<TRACKMOUSEEVENT>() as u32,
+        dwFlags: TME_LEAVE,
+        hwndTrack: hwnd,
+        dwHoverTime: 0,
+    };
+    // SAFETY: a struct of ours, for our own window.
+    let _ = unsafe { TrackMouseEvent(&mut leave) };
 }
 
 struct Handler {
@@ -552,14 +679,7 @@ impl WindowHandler for Handler {
                     !std::mem::replace(&mut page.tracking, true)
                 })?;
                 if track {
-                    let mut leave = TRACKMOUSEEVENT {
-                        cbSize: size_of::<TRACKMOUSEEVENT>() as u32,
-                        dwFlags: TME_LEAVE,
-                        hwndTrack: hwnd,
-                        dwHoverTime: 0,
-                    };
-                    // SAFETY: a struct of ours, for our own window.
-                    let _ = unsafe { TrackMouseEvent(&mut leave) };
+                    track_leave(hwnd);
                 }
                 Some(LRESULT(0))
             }
@@ -580,31 +700,14 @@ impl WindowHandler for Handler {
                     }
                     SetCapture(hwnd);
                 }
-                with(core, |page| {
-                    page.pressed = page.hit(at.0, at.1).map(|tile| (tile, middle));
-                    if let Some((tile, false)) = page.pressed {
-                        let old = page.mark.replace(tile);
-                        page.invalidate_tile(old);
-                        page.invalidate_tile(Some(tile));
-                    }
-                });
+                with(core, |page| page.press(at, middle));
                 Some(LRESULT(0))
             }
             WM_LBUTTONUP | WM_MBUTTONUP => {
                 let at = lparam_point(lparam);
                 // SAFETY: our own capture.
                 let _ = unsafe { ReleaseCapture() };
-                with(core, |page| {
-                    let pressed = page.pressed.take();
-                    let here = page.hit(at.0, at.1);
-                    // Opened where it went down and came up.
-                    if let Some((tile, middle)) = pressed
-                        && here == Some(tile)
-                        && middle == (msg == WM_MBUTTONUP)
-                    {
-                        page.open(tile, middle);
-                    }
-                });
+                with(core, |page| page.release(at, msg == WM_MBUTTONUP));
                 Some(LRESULT(0))
             }
             WM_RBUTTONUP => {
@@ -612,14 +715,7 @@ impl WindowHandler for Handler {
                 let mut screen = POINT { x: at.0, y: at.1 };
                 // SAFETY: converts for our own window.
                 let _ = unsafe { ClientToScreen(hwnd, &mut screen) };
-                with(core, |page| {
-                    if let Some(tile) = page.hit(at.0, at.1) {
-                        let old = page.mark.replace(tile);
-                        page.invalidate_tile(old);
-                        page.invalidate_tile(Some(tile));
-                        page.menu(tile, screen);
-                    }
-                });
+                with(core, |page| page.right_click(at, screen));
                 Some(LRESULT(0))
             }
             WM_SYSKEYDOWN if wparam.0 as u16 == VK_F10.0 => {
@@ -640,46 +736,7 @@ impl WindowHandler for Handler {
                 Some(LRESULT(0))
             }
             WM_KEYDOWN => {
-                let key = wparam.0 as u16;
-                let way = match key {
-                    k if k == VK_LEFT.0 => Some(Move::Left),
-                    k if k == VK_RIGHT.0 => Some(Move::Right),
-                    k if k == VK_UP.0 => Some(Move::Up),
-                    k if k == VK_DOWN.0 => Some(Move::Down),
-                    k if k == VK_HOME.0 => Some(Move::First),
-                    k if k == VK_END.0 => Some(Move::Last),
-                    _ => None,
-                };
-                let handled = with(core, |page| {
-                    if let Some(way) = way {
-                        page.move_mark(way);
-                        return true;
-                    }
-                    let (_, height) = page.size();
-                    match key {
-                        k if k == VK_RETURN.0 || k == VK_SPACE.0 => {
-                            if let Some(tile) = page.mark {
-                                page.open(tile, false);
-                            } else {
-                                page.move_mark(Move::First);
-                            }
-                            true
-                        }
-                        k if k == VK_APPS.0 => {
-                            page.menu_at_mark(hwnd);
-                            true
-                        }
-                        k if k == VK_NEXT.0 => {
-                            page.scroll_by(height * 9 / 10);
-                            true
-                        }
-                        k if k == VK_PRIOR.0 => {
-                            page.scroll_by(-height * 9 / 10);
-                            true
-                        }
-                        _ => false,
-                    }
-                })?;
+                let handled = with(core, |page| page.key(hwnd, wparam.0 as u16))?;
                 handled.then_some(LRESULT(0))
             }
             _ => None,

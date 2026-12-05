@@ -309,153 +309,34 @@ impl Picker {
         let _ = unsafe { GetClientRect(hwnd, &mut client) };
         let (w, h) = (client.right, client.bottom);
         let colors = self.colors;
-        let scale = self.scale;
-        let to_px = |(x, y, w, h): (f32, f32, f32, f32)| {
-            Rect::new(x * scale, y * scale, w * scale, h * scale)
-        };
-        let hover = self.hover;
-        let grid = self.grid;
-        let catalog = self.catalog.clone();
-        let own = self.look.clone();
-        let current = |cell: Cell| is_current(&catalog, &own, cell);
-        let rgb = |color: usize| {
-            catalog
-                .colors
-                .get(color)
-                .map(|c| Rgba::rgb(c.rgb(colors.dark)))
-        };
-        let glyph_color = own
-            .color_text()
-            .and_then(|name| catalog.color(name))
-            .map(|c| Rgba::rgb(c.rgb(colors.dark)));
-        let s = |v: f32| v * scale;
-        let image_size = s(20.0).round() as i32;
         let title = format!("Look of {}", folder_name(&self.folder));
-        let p = &mut self.painter;
-        p.begin(w, h, colors.body);
-        p.clear(colors.body);
-        p.text(
-            Rect::new(s(PAD), 0.0, w as f32 - s(2.0 * PAD), s(TITLE_H)),
+        let mut painter = CellPainter {
+            p: &mut self.painter,
+            scale: self.scale,
+            colors,
+            catalog: &self.catalog,
+            own: &self.look,
+            grid: self.grid,
+            hover: self.hover,
+        };
+        painter.p.begin(w, h, colors.body);
+        painter.p.clear(colors.body);
+        let s = |v: f32| v * painter.scale;
+        let title_area = Rect::new(s(PAD), 0.0, w as f32 - s(2.0 * PAD), s(TITLE_H));
+        let title_size = s(11.0);
+        painter.p.text(
+            title_area,
             &title,
             Font::Ui,
-            s(11.0),
+            title_size,
             colors.dim,
             Align::Left,
         );
-        for index in grid.shown_icons() {
-            let cell = Cell::Icon(index);
-            let area = to_px(grid.rect(cell));
-            let inner = Rect::new(
-                area.x + s(1.0),
-                area.y + s(1.0),
-                area.w - s(2.0),
-                area.h - s(2.0),
-            );
-            if current(cell) {
-                p.fill(inner, s(6.0), colors.selection);
-            } else if hover == Some(cell) {
-                p.fill(inner, s(6.0), colors.hover);
-            }
-            let color = if current(cell) {
-                glyph_color.unwrap_or(colors.text)
-            } else {
-                colors.text
-            };
-            match &catalog.icons[index].source {
-                Source::Glyph(glyph) => p.text(
-                    area,
-                    &glyph.to_string(),
-                    Font::Icon,
-                    s(15.0),
-                    color,
-                    Align::Center,
-                ),
-                // Nothing until it is read; a dim mark if it cannot be.
-                Source::File { path, index } => match looks::image(path, *index, image_size) {
-                    Some(icon) => p.icon(area, icon.handle(), image_size),
-                    None => p.text(area, "…", Font::Ui, s(13.0), colors.dim, Align::Center),
-                },
-            }
-        }
-        // A thin bar at the right when there are more icons than fit.
-        if grid.max_top() > 0 {
-            let track = grid.shown_rows() as f32 * CELL;
-            let rows = grid.icon_rows() as f32;
-            p.fill(
-                to_px((
-                    WIDTH - PAD / 2.0 - 1.5,
-                    TITLE_H + track * grid.top as f32 / rows,
-                    3.0,
-                    track * grid.shown_rows() as f32 / rows,
-                )),
-                s(1.5),
-                colors.border,
-            );
-        }
-        let swatches = std::iter::once(None).chain((0..grid.colors).map(Some));
-        for swatch in swatches {
-            let cell = Cell::Color(swatch);
-            let area = to_px(grid.rect(cell));
-            let ring = s(3.0);
-            if current(cell) {
-                // A ring of the accent colour around the chosen one.
-                let outer = Rect::new(
-                    area.x - ring,
-                    area.y - ring,
-                    area.w + 2.0 * ring,
-                    area.h + 2.0 * ring,
-                );
-                p.fill(outer, outer.w / 2.0, colors.accent);
-                let gap = Rect::new(
-                    area.x - ring / 2.0,
-                    area.y - ring / 2.0,
-                    area.w + ring,
-                    area.h + ring,
-                );
-                p.fill(gap, gap.w / 2.0, colors.body);
-            } else if hover == Some(cell) {
-                let outer = Rect::new(
-                    area.x - ring,
-                    area.y - ring,
-                    area.w + 2.0 * ring,
-                    area.h + 2.0 * ring,
-                );
-                p.fill(outer, outer.w / 2.0, colors.hover);
-            }
-            match swatch.and_then(rgb) {
-                Some(color) => p.fill(area, area.w / 2.0, color),
-                None => {
-                    // No colour: a hollow circle, in the text's colour.
-                    p.fill(area, area.w / 2.0, colors.dim);
-                    let hole = Rect::new(
-                        area.x + s(2.0),
-                        area.y + s(2.0),
-                        area.w - s(4.0),
-                        area.h - s(4.0),
-                    );
-                    p.fill(hole, hole.w / 2.0, colors.body);
-                }
-            }
-        }
-        let button = to_px(grid.rect(Cell::Default));
-        let face = Rect::new(
-            button.x + 1.0,
-            button.y + 1.0,
-            button.w - 2.0,
-            button.h - 2.0,
-        );
-        p.fill(button, s(6.0), colors.border);
-        p.fill(face, s(5.0), colors.body);
-        if hover == Some(Cell::Default) {
-            p.fill(face, s(5.0), colors.hover);
-        }
-        let label = if current(Cell::Default) {
-            "Default look (as now)"
-        } else {
-            "Default look"
-        };
-        p.text(button, label, Font::Ui, s(12.0), colors.text, Align::Center);
-        p.end(hdc);
+        painter.icons();
+        painter.scroll_bar();
+        painter.swatches();
+        painter.default_button();
+        painter.p.end(hdc);
         // SAFETY: paired with BeginPaint.
         let _ = unsafe { EndPaint(hwnd, &ps) };
     }
@@ -482,6 +363,162 @@ fn is_current(catalog: &Catalog, look: &Look, cell: Cell) -> bool {
 /// The folder's last part, or the drive: what the title names.
 fn folder_name(path: &str) -> String {
     y_plore::settings::favourites::default_name(path)
+}
+
+/// Paints the picker's cells, with what it reads of the picker borrowed
+/// beside the painter.
+struct CellPainter<'a> {
+    p: &'a mut Gdi,
+    scale: f32,
+    colors: Palette,
+    catalog: &'a Catalog,
+    /// The folder's look now.
+    own: &'a Look,
+    grid: Grid,
+    hover: Option<Cell>,
+}
+
+impl CellPainter<'_> {
+    fn s(&self, v: f32) -> f32 {
+        v * self.scale
+    }
+
+    fn to_px(&self, (x, y, w, h): (f32, f32, f32, f32)) -> Rect {
+        let scale = self.scale;
+        Rect::new(x * scale, y * scale, w * scale, h * scale)
+    }
+
+    fn current(&self, cell: Cell) -> bool {
+        is_current(self.catalog, self.own, cell)
+    }
+
+    /// The icons shown, the chosen one lit and drawn in the chosen colour.
+    fn icons(&mut self) {
+        let colors = self.colors;
+        let image_size = self.s(20.0).round() as i32;
+        let glyph_color = self
+            .own
+            .color_text()
+            .and_then(|name| self.catalog.color(name))
+            .map(|c| Rgba::rgb(c.rgb(colors.dark)));
+        let (s1, s2, s6) = (self.s(1.0), self.s(2.0), self.s(6.0));
+        let (glyph_size, mark_size) = (self.s(15.0), self.s(13.0));
+        for index in self.grid.shown_icons() {
+            let cell = Cell::Icon(index);
+            let area = self.to_px(self.grid.rect(cell));
+            let inner = Rect::new(area.x + s1, area.y + s1, area.w - s2, area.h - s2);
+            let current = self.current(cell);
+            if current {
+                self.p.fill(inner, s6, colors.selection);
+            } else if self.hover == Some(cell) {
+                self.p.fill(inner, s6, colors.hover);
+            }
+            let color = if current {
+                glyph_color.unwrap_or(colors.text)
+            } else {
+                colors.text
+            };
+            match &self.catalog.icons[index].source {
+                Source::Glyph(glyph) => {
+                    let glyph = glyph.to_string();
+                    self.p
+                        .text(area, &glyph, Font::Icon, glyph_size, color, Align::Center);
+                }
+                // Nothing until it is read; a dim mark if it cannot be.
+                Source::File { path, index } => match looks::image(path, *index, image_size) {
+                    Some(icon) => self.p.icon(area, icon.handle(), image_size),
+                    None => self
+                        .p
+                        .text(area, "…", Font::Ui, mark_size, colors.dim, Align::Center),
+                },
+            }
+        }
+    }
+
+    /// A thin bar at the right when there are more icons than fit.
+    fn scroll_bar(&mut self) {
+        let grid = self.grid;
+        if grid.max_top() == 0 {
+            return;
+        }
+        let track = grid.shown_rows() as f32 * CELL;
+        let rows = grid.icon_rows() as f32;
+        let bar = self.to_px((
+            WIDTH - PAD / 2.0 - 1.5,
+            TITLE_H + track * grid.top as f32 / rows,
+            3.0,
+            track * grid.shown_rows() as f32 / rows,
+        ));
+        let round = self.s(1.5);
+        self.p.fill(bar, round, self.colors.border);
+    }
+
+    /// The colours, "none" first: the chosen one ringed, the hovered lit.
+    fn swatches(&mut self) {
+        let colors = self.colors;
+        let (ring, s2, s4) = (self.s(3.0), self.s(2.0), self.s(4.0));
+        let swatches = std::iter::once(None).chain((0..self.grid.colors).map(Some));
+        for swatch in swatches {
+            let cell = Cell::Color(swatch);
+            let area = self.to_px(self.grid.rect(cell));
+            let outer = Rect::new(
+                area.x - ring,
+                area.y - ring,
+                area.w + 2.0 * ring,
+                area.h + 2.0 * ring,
+            );
+            if self.current(cell) {
+                // A ring of the accent colour around the chosen one.
+                self.p.fill(outer, outer.w / 2.0, colors.accent);
+                let gap = Rect::new(
+                    area.x - ring / 2.0,
+                    area.y - ring / 2.0,
+                    area.w + ring,
+                    area.h + ring,
+                );
+                self.p.fill(gap, gap.w / 2.0, colors.body);
+            } else if self.hover == Some(cell) {
+                self.p.fill(outer, outer.w / 2.0, colors.hover);
+            }
+            let rgb = swatch
+                .and_then(|color| self.catalog.colors.get(color))
+                .map(|c| Rgba::rgb(c.rgb(colors.dark)));
+            match rgb {
+                Some(color) => self.p.fill(area, area.w / 2.0, color),
+                None => {
+                    // No colour: a hollow circle, in the text's colour.
+                    self.p.fill(area, area.w / 2.0, colors.dim);
+                    let hole = Rect::new(area.x + s2, area.y + s2, area.w - s4, area.h - s4);
+                    self.p.fill(hole, hole.w / 2.0, colors.body);
+                }
+            }
+        }
+    }
+
+    /// The button that gives the folder the default look back.
+    fn default_button(&mut self) {
+        let colors = self.colors;
+        let button = self.to_px(self.grid.rect(Cell::Default));
+        let face = Rect::new(
+            button.x + 1.0,
+            button.y + 1.0,
+            button.w - 2.0,
+            button.h - 2.0,
+        );
+        let (s5, s6, size) = (self.s(5.0), self.s(6.0), self.s(12.0));
+        self.p.fill(button, s6, colors.border);
+        self.p.fill(face, s5, colors.body);
+        if self.hover == Some(Cell::Default) {
+            self.p.fill(face, s5, colors.hover);
+        }
+        let label = if self.current(Cell::Default) {
+            "Default look (as now)"
+        } else {
+            "Default look"
+        };
+        self.p
+            .text(button, label, Font::Ui, size, colors.text, Align::Center);
+    }
 }
 
 impl WindowHandler for Picker {

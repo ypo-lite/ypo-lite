@@ -3,16 +3,15 @@
 //! window or to a new one, drops on the shelf.
 
 use windows::Win32::Foundation::{HWND, LPARAM, POINT, WPARAM};
-use windows::Win32::Graphics::Gdi::ScreenToClient;
 use windows::Win32::System::Ole::{
     DROPEFFECT_COPY, DROPEFFECT_LINK, DROPEFFECT_MOVE, DROPEFFECT_NONE,
 };
 use windows::Win32::UI::HiDpi::GetSystemMetricsForDpi;
 use windows::Win32::UI::WindowsAndMessaging::{
-    IsZoomed, KillTimer, PostMessageW, SM_CXFRAME, SM_CXPADDEDBORDER, SW_RESTORE, SWP_NOSIZE,
-    SWP_NOZORDER, SendMessageW, SetForegroundWindow, SetTimer, SetWindowPos, ShowWindow, WM_CLOSE,
+    IsZoomed, PostMessageW, SM_CXFRAME, SM_CXPADDEDBORDER, SW_RESTORE, SWP_NOSIZE, SWP_NOZORDER,
+    SendMessageW, SetForegroundWindow, SetWindowPos, ShowWindow, WM_CLOSE,
 };
-use y_core::window::post_box;
+use y_core::window::{self, post_box};
 use y_plore::model::tabs::{self as tabs_model, Entry, TabSet};
 use y_plore::msgs::{WM_SHELF_DROP, WM_SHELF_TAB, WM_STRIP_OPEN};
 use y_plore::shell::dragdrop::{self, DragPhase, DragQuery};
@@ -198,53 +197,22 @@ impl App {
     /// strip or `+` they would open in tabs, at the marker. Anywhere else
     /// (the bar, the status line, the caption buttons) nothing.
     pub(super) fn on_strip_drag(&mut self, hwnd: HWND, query: &mut DragQuery) {
-        let mut at = POINT {
-            x: query.point.0,
-            y: query.point.1,
-        };
-        // SAFETY: converts for our own window.
-        let _ = unsafe { ScreenToClient(hwnd, &mut at) };
+        let at = window::to_client(
+            hwnd,
+            POINT {
+                x: query.point.0,
+                y: query.point.1,
+            },
+        );
         // Over the sidebar: a place takes the files as a folder of the list
         // would (copy or move by the same rules); nothing opens on hover.
         let leaving = query.phase == DragPhase::Leave || query.sources.is_empty();
         let over_side = !leaving && self.sidebar.as_ref().is_some_and(|s| s.is_over(at.x, at.y));
+        if over_side {
+            self.drag_over_sidebar(hwnd, query, at);
+            return;
+        }
         if let Some(sidebar) = &mut self.sidebar {
-            if over_side {
-                let target = sidebar.drop_over(at.x, at.y);
-                if query.phase == DragPhase::Drop {
-                    sidebar.drop_done();
-                }
-                query.effect = match &target {
-                    DropOn::Place(dest) => {
-                        dragdrop::choose_effect(query.sources, dest, query.keys, query.allowed)
-                    }
-                    // Putting on the shelf copies nothing: the link cursor,
-                    // and nothing for the source to delete after.
-                    DropOn::Shelf => [DROPEFFECT_LINK.0, DROPEFFECT_COPY.0]
-                        .into_iter()
-                        .find(|e| query.allowed & e != 0)
-                        .unwrap_or(DROPEFFECT_NONE.0),
-                    DropOn::Nothing => DROPEFFECT_NONE.0,
-                };
-                self.frame.file_drag_over(hwnd, None);
-                self.frame.set_incoming(hwnd, 0, query.point.0);
-                if self.switch_to.take().is_some() {
-                    // SAFETY: our own window and timer.
-                    let _ = unsafe { KillTimer(Some(hwnd), SWITCH_TIMER) };
-                }
-                if query.phase == DragPhase::Drop && query.effect != DROPEFFECT_NONE.0 {
-                    let items = query.sources.to_vec();
-                    match target {
-                        DropOn::Place(dest) => {
-                            self.notice = None;
-                            self.submit(hwnd, drop_job(query.effect, items, dest));
-                        }
-                        DropOn::Shelf => self.shelve_dropped(hwnd, items),
-                        DropOn::Nothing => {}
-                    }
-                }
-                return;
-            }
             sidebar.drop_done();
         }
         let hit = if leaving {
@@ -265,10 +233,7 @@ impl App {
         } else if opens {
             // Opening is not a copy: the link cursor, and nothing for the
             // source to delete after.
-            [DROPEFFECT_LINK.0, DROPEFFECT_COPY.0]
-                .into_iter()
-                .find(|e| query.allowed & e != 0)
-                .unwrap_or(DROPEFFECT_NONE.0)
+            link_effect(query.allowed)
         } else {
             DROPEFFECT_NONE.0
         };
@@ -285,13 +250,10 @@ impl App {
             .map(|entry| entry.id);
         if hold != self.switch_to {
             self.switch_to = hold;
-            // SAFETY: our own window and timer.
-            unsafe {
-                if hold.is_some() {
-                    SetTimer(Some(hwnd), SWITCH_TIMER, SWITCH_MS, None);
-                } else {
-                    let _ = KillTimer(Some(hwnd), SWITCH_TIMER);
-                }
+            if hold.is_some() {
+                window::set_timer(hwnd, SWITCH_TIMER, SWITCH_MS);
+            } else {
+                window::kill_timer(hwnd, SWITCH_TIMER);
             }
         }
 
@@ -304,6 +266,44 @@ impl App {
             self.submit(hwnd, drop_job(query.effect, items, dest));
         } else if opens {
             self.sort_dropped(hwnd, query.point.0, items);
+        }
+    }
+
+    /// Files held over the sidebar at client `at`: a place takes them as a
+    /// folder of the list would (copy or move by the same rules), the shelf
+    /// keeps them; nothing opens on hover.
+    fn drag_over_sidebar(&mut self, hwnd: HWND, query: &mut DragQuery, at: POINT) {
+        let Some(sidebar) = &mut self.sidebar else {
+            return;
+        };
+        let target = sidebar.drop_over(at.x, at.y);
+        if query.phase == DragPhase::Drop {
+            sidebar.drop_done();
+        }
+        query.effect = match &target {
+            DropOn::Place(dest) => {
+                dragdrop::choose_effect(query.sources, dest, query.keys, query.allowed)
+            }
+            // Putting on the shelf copies nothing: the link cursor,
+            // and nothing for the source to delete after.
+            DropOn::Shelf => link_effect(query.allowed),
+            DropOn::Nothing => DROPEFFECT_NONE.0,
+        };
+        self.frame.file_drag_over(hwnd, None);
+        self.frame.set_incoming(hwnd, 0, query.point.0);
+        if self.switch_to.take().is_some() {
+            window::kill_timer(hwnd, SWITCH_TIMER);
+        }
+        if query.phase == DragPhase::Drop && query.effect != DROPEFFECT_NONE.0 {
+            let items = query.sources.to_vec();
+            match target {
+                DropOn::Place(dest) => {
+                    self.notice = None;
+                    self.submit(hwnd, drop_job(query.effect, items, dest));
+                }
+                DropOn::Shelf => self.shelve_dropped(hwnd, items),
+                DropOn::Nothing => {}
+            }
         }
     }
 
@@ -391,9 +391,7 @@ impl App {
     /// `folder`, a tab's, was dropped at screen `at`: put on the shelf if the
     /// point is on this window's shelf zone.
     pub(super) fn take_shelf_tab(&mut self, hwnd: HWND, at: (i32, i32), folder: &str) -> bool {
-        let mut client = POINT { x: at.0, y: at.1 };
-        // SAFETY: converts for our own window.
-        let _ = unsafe { ScreenToClient(hwnd, &mut client) };
+        let client = window::to_client(hwnd, POINT { x: at.0, y: at.1 });
         if !self
             .sidebar
             .as_ref()
@@ -410,4 +408,40 @@ impl App {
         self.update_status(hwnd);
         true
     }
+
+    /// `WM_DRAGDONE`: a drag from the list ended (`wparam`: the effect).
+    pub(super) fn on_drag_done(&mut self, hwnd: HWND, wparam: WPARAM) {
+        // A move was done by whoever took the drop; the watcher
+        // reads the folder again.
+        self.notice = match wparam.0 {
+            usize::MAX => Some("Could not start the drag".to_string()),
+            1 => Some("Dropped: copied".to_string()),
+            2 => Some("Dropped: moved".to_string()),
+            4 => Some("Dropped: linked".to_string()),
+            _ => None,
+        };
+        self.update_status(hwnd);
+    }
+
+    /// `WM_TIMER` [`SWITCH_TIMER`]: files held over a tab long enough switch
+    /// to it.
+    pub(super) fn on_switch_timer(&mut self, hwnd: HWND) {
+        window::kill_timer(hwnd, SWITCH_TIMER);
+        let index = self
+            .switch_to
+            .take()
+            .and_then(|id| self.tabs.entries().iter().position(|e| e.id == id));
+        if let Some(index) = index {
+            self.switch_to_tab(hwnd, index);
+        }
+    }
+}
+
+/// The effect of a drop that copies nothing (opening, the shelf): the link
+/// cursor, and nothing for the source to delete after.
+fn link_effect(allowed: u32) -> u32 {
+    [DROPEFFECT_LINK.0, DROPEFFECT_COPY.0]
+        .into_iter()
+        .find(|e| allowed & e != 0)
+        .unwrap_or(DROPEFFECT_NONE.0)
 }

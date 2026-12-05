@@ -3,7 +3,7 @@
 //! Its items are the columns shown ([`Columns`]), in their order: the git
 //! column's item comes and goes with it.
 
-use windows::Win32::Foundation::{COLORREF, HWND, LPARAM, LRESULT, WPARAM};
+use windows::Win32::Foundation::{COLORREF, HWND, LPARAM, LRESULT};
 use windows::Win32::Graphics::Gdi::{HFONT, ScreenToClient, SetTextColor};
 use windows::Win32::UI::Controls::{
     CDDS_ITEMPREPAINT, CDDS_PREPAINT, CDRF_DODEFAULT, CDRF_NOTIFYITEMDRAW, HDF_CENTER, HDF_LEFT,
@@ -20,17 +20,13 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 use windows::core::{PCWSTR, PWSTR, Result, w};
 use y_plore::controls::dark::UxDark;
+use y_plore::controls::message::send;
 use y_plore::controls::text::wide;
 use y_plore::listing::SortKey;
 
 use super::columns::{Column, Columns};
 use super::{Core, notify, with};
 use crate::ui::view::control::Notice;
-
-fn send(header: HWND, message: u32, wparam: usize, lparam: isize) -> isize {
-    // SAFETY: messages to our own header; what is pointed to lives over the call.
-    unsafe { SendMessageW(header, message, Some(WPARAM(wparam)), Some(LPARAM(lparam))) }.0
-}
 
 /// How an item is written: the cells under it are on the right (Size) or
 /// centred (Git), and `arrow` is the sort arrow (`Some(descending)`).
@@ -137,24 +133,7 @@ pub fn on_notify(core: &Core, lparam: LPARAM) -> Option<LRESULT> {
         return None;
     }
     match from.code {
-        NM_CUSTOMDRAW => {
-            // Its dark theme keeps the text black otherwise (spike S3).
-            let Some(color) = text else {
-                return Some(LRESULT(CDRF_DODEFAULT as isize));
-            };
-            // SAFETY: NM_CUSTOMDRAW carries an NMCUSTOMDRAW.
-            let draw = unsafe { &*(lparam.0 as *const NMCUSTOMDRAW) };
-            let answer = if draw.dwDrawStage == CDDS_PREPAINT {
-                CDRF_NOTIFYITEMDRAW
-            } else {
-                if draw.dwDrawStage == CDDS_ITEMPREPAINT {
-                    // SAFETY: the DC the header paints with.
-                    unsafe { SetTextColor(draw.hdc, COLORREF(color)) };
-                }
-                CDRF_DODEFAULT
-            };
-            Some(LRESULT(answer as isize))
-        }
+        NM_CUSTOMDRAW => custom_draw(lparam, text),
         HDN_ITEMCLICKW => {
             // SAFETY: this code carries an NMHEADERW.
             let click = unsafe { &*(lparam.0 as *const NMHEADERW) };
@@ -168,25 +147,7 @@ pub fn on_notify(core: &Core, lparam: LPARAM) -> Option<LRESULT> {
             }
             Some(LRESULT(0))
         }
-        HDN_ITEMCHANGEDW => {
-            // SAFETY: this code carries an NMHEADERW.
-            let change = unsafe { &*(lparam.0 as *const NMHEADERW) };
-            // SAFETY: when not null it lives for the notification.
-            if let Some(item) = unsafe { change.pitem.as_ref() }
-                && item.mask.0 & HDI_WIDTH.0 != 0
-            {
-                with(core, |s| {
-                    let column = usize::try_from(change.iItem)
-                        .ok()
-                        .and_then(|item| s.items.get(item).copied());
-                    if let Some(column) = column {
-                        s.columns.set_width(column, item.cxy);
-                    }
-                });
-                super::repaint(core);
-            }
-            Some(LRESULT(0))
-        }
+        HDN_ITEMCHANGEDW => width_changed(core, lparam),
         // The name does not move; the others may, to a place after it.
         HDN_BEGINDRAG => {
             // SAFETY: this code carries an NMHEADERW.
@@ -198,55 +159,10 @@ pub fn on_notify(core: &Core, lparam: LPARAM) -> Option<LRESULT> {
             // A non-zero answer stops the drag.
             Some(LRESULT(isize::from(name)))
         }
-        HDN_ENDDRAG => {
-            // SAFETY: this code carries an NMHEADERW; its item, when not null,
-            // lives for the notification.
-            let drag = unsafe { &*(lparam.0 as *const NMHEADERW) };
-            let to = unsafe { drag.pitem.as_ref() }
-                .filter(|item| item.mask.0 & HDI_ORDER.0 != 0)
-                .and_then(|item| usize::try_from(item.iOrder).ok());
-            let moved = usize::try_from(drag.iItem)
-                .ok()
-                .zip(to)
-                .is_some_and(|(item, to)| {
-                    with(core, |s| {
-                        let column = s.items.get(item).copied()?;
-                        let from = s.columns.shown().position(|shown| shown == column)?;
-                        s.columns.move_shown(from, to).then_some(())
-                    })
-                    .flatten()
-                    .is_some()
-                });
-            if moved {
-                super::repaint(core);
-            }
-            // Stopped if it is a move that is not allowed.
-            Some(LRESULT(isize::from(!moved)))
-        }
+        HDN_ENDDRAG => end_drag(core, lparam),
         // Our own menu (the app's): which columns, git, fit, reset. Answered
         // so that no WM_CONTEXTMENU follows.
-        NM_RCLICK => {
-            let at = y_core::monitor::cursor_position().unwrap_or_default();
-            let mut hit = HDHITTESTINFO {
-                pt: at,
-                ..Default::default()
-            };
-            // SAFETY: converts for our own header.
-            let _ = unsafe { ScreenToClient(header, &mut hit.pt) };
-            let item = send(header, HDM_HITTEST, 0, &mut hit as *mut _ as isize);
-            let column = usize::try_from(item)
-                .ok()
-                .and_then(|item| with(core, |s| s.items.get(item).copied()).flatten());
-            notify(
-                hwnd,
-                parent,
-                Notice::HeaderMenu {
-                    column,
-                    at: (at.x, at.y),
-                },
-            );
-            Some(LRESULT(1))
-        }
+        NM_RCLICK => right_click(core, header, hwnd, parent),
         HDN_DIVIDERDBLCLICKW => {
             // SAFETY: this code carries an NMHEADERW.
             let divider = unsafe { &*(lparam.0 as *const NMHEADERW) };
@@ -257,4 +173,98 @@ pub fn on_notify(core: &Core, lparam: LPARAM) -> Option<LRESULT> {
         }
         _ => Some(LRESULT(0)),
     }
+}
+
+/// The header's custom draw: the text in `text`'s colour, which its dark
+/// theme keeps black otherwise (spike S3).
+fn custom_draw(lparam: LPARAM, text: Option<u32>) -> Option<LRESULT> {
+    // Its dark theme keeps the text black otherwise (spike S3).
+    let Some(color) = text else {
+        return Some(LRESULT(CDRF_DODEFAULT as isize));
+    };
+    // SAFETY: NM_CUSTOMDRAW carries an NMCUSTOMDRAW.
+    let draw = unsafe { &*(lparam.0 as *const NMCUSTOMDRAW) };
+    let answer = if draw.dwDrawStage == CDDS_PREPAINT {
+        CDRF_NOTIFYITEMDRAW
+    } else {
+        if draw.dwDrawStage == CDDS_ITEMPREPAINT {
+            // SAFETY: the DC the header paints with.
+            unsafe { SetTextColor(draw.hdc, COLORREF(color)) };
+        }
+        CDRF_DODEFAULT
+    };
+    Some(LRESULT(answer as isize))
+}
+
+/// A column's width changed: the columns keep it, the rows follow.
+fn width_changed(core: &Core, lparam: LPARAM) -> Option<LRESULT> {
+    // SAFETY: this code carries an NMHEADERW.
+    let change = unsafe { &*(lparam.0 as *const NMHEADERW) };
+    // SAFETY: when not null it lives for the notification.
+    if let Some(item) = unsafe { change.pitem.as_ref() }
+        && item.mask.0 & HDI_WIDTH.0 != 0
+    {
+        with(core, |s| {
+            let column = usize::try_from(change.iItem)
+                .ok()
+                .and_then(|item| s.items.get(item).copied());
+            if let Some(column) = column {
+                s.columns.set_width(column, item.cxy);
+            }
+        });
+        super::repaint(core);
+    }
+    Some(LRESULT(0))
+}
+
+/// A column dropped at another place: moved there if allowed, else the
+/// drag is stopped.
+fn end_drag(core: &Core, lparam: LPARAM) -> Option<LRESULT> {
+    // SAFETY: this code carries an NMHEADERW; its item, when not null,
+    // lives for the notification.
+    let drag = unsafe { &*(lparam.0 as *const NMHEADERW) };
+    let to = unsafe { drag.pitem.as_ref() }
+        .filter(|item| item.mask.0 & HDI_ORDER.0 != 0)
+        .and_then(|item| usize::try_from(item.iOrder).ok());
+    let moved = usize::try_from(drag.iItem)
+        .ok()
+        .zip(to)
+        .is_some_and(|(item, to)| {
+            with(core, |s| {
+                let column = s.items.get(item).copied()?;
+                let from = s.columns.shown().position(|shown| shown == column)?;
+                s.columns.move_shown(from, to).then_some(())
+            })
+            .flatten()
+            .is_some()
+        });
+    if moved {
+        super::repaint(core);
+    }
+    // Stopped if it is a move that is not allowed.
+    Some(LRESULT(isize::from(!moved)))
+}
+
+/// A right click on the header: the app's menu of the column under it.
+fn right_click(core: &Core, header: HWND, hwnd: HWND, parent: HWND) -> Option<LRESULT> {
+    let at = y_core::monitor::cursor_position().unwrap_or_default();
+    let mut hit = HDHITTESTINFO {
+        pt: at,
+        ..Default::default()
+    };
+    // SAFETY: converts for our own header.
+    let _ = unsafe { ScreenToClient(header, &mut hit.pt) };
+    let item = send(header, HDM_HITTEST, 0, &mut hit as *mut _ as isize);
+    let column = usize::try_from(item)
+        .ok()
+        .and_then(|item| with(core, |s| s.items.get(item).copied()).flatten());
+    notify(
+        hwnd,
+        parent,
+        Notice::HeaderMenu {
+            column,
+            at: (at.x, at.y),
+        },
+    );
+    Some(LRESULT(1))
 }

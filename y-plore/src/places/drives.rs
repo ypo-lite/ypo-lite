@@ -15,6 +15,8 @@ use windows::Win32::Storage::FileSystem::{
 use windows::core::PCWSTR;
 use y_core::window::wide;
 
+use crate::worker;
+
 /// `GetDriveTypeW`'s answers (`DRIVE_*`, in a feature of the `windows`
 /// crate we do not enable).
 const DRIVE_REMOVABLE: u32 = 2;
@@ -126,11 +128,9 @@ pub fn read_all(roots: &[String], limit: Duration) -> Vec<Drive> {
     for (index, drive) in drives.iter().enumerate() {
         let sender = sender.clone();
         let (root, kind) = (drive.root.clone(), drive.kind);
-        let _ = std::thread::Builder::new()
-            .name("drive".into())
-            .spawn(move || {
-                let _ = sender.send((index, read(&root, kind)));
-            });
+        worker::spawn("drive", move || {
+            let _ = sender.send((index, read(&root, kind)));
+        });
     }
     drop(sender);
     let deadline = Instant::now() + limit;

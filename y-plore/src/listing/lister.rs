@@ -18,7 +18,6 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
-use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx, CoUninitialize};
 use y_core::window::{post_box, take_box};
 
 use crate::listing::icons::IconIndex;
@@ -67,9 +66,8 @@ fn run(
     icons: Arc<Mutex<IconIndex>>,
     request: Request,
 ) {
-    // SAFETY: once, on this thread, before any shell call (the icon lookups
-    // want COM).
-    let com = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) }.is_ok();
+    // Before any shell call: the icon lookups want COM.
+    y_core::com::ensure_apartment();
     // A window gone meanwhile: the update is dropped.
     let post = |generation: u64, update: Update| {
         let _ = post_box(
@@ -130,10 +128,6 @@ fn run(
                 icon_file_lookups,
             },
         );
-    }
-    if com {
-        // SAFETY: balances the initialisation above.
-        unsafe { CoUninitialize() };
     }
 }
 

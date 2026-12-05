@@ -2,8 +2,8 @@
 //! navigation bar, the list, the status bar), routes the window's messages to
 //! them and the events of the bar and the list back to the model.
 //!
-//! This file holds [`App`], its navigation, layout, status line and painting,
-//! and the message router (`handle_message`). The rest of `App` is split by
+//! This file holds [`App`], its layout, status line, settings, shortcuts and
+//! painting, and the message router (`handle_message`). The rest of `App` is split by
 //! feature, each file one more `impl App`:
 //!
 //! | File | What |
@@ -13,14 +13,18 @@
 //! | `list.rs` | The list: its events, file operations, context menu, watcher, type-to-filter |
 //! | `side.rs` | The sidebar: focus, events, folder menus, tree view, drive overlay, looks, shelf, favourites |
 //! | `jump.rs` | Quick jump (`Ctrl+P`) |
+//! | `navigate.rs` | Navigation: show the folder or the start page, go to, back, forward, up, after a listing |
 //! | `git.rs` | Git: the look at the folder shown, `Ctrl+G`, the trust dialog |
+//! | `lifecycle.rs` | The window's life: create, size, focus, activate, DPI, places and looks changed, destroy, `WM_COPYDATA` |
+//! | `mouse.rs` | The mouse over the window itself: moves, presses, the wheel, the resize cursor, back and forward |
+//! | `display.rs`, `pane.rs`, `second.rs` | The display modes, a list pane, the second pane |
 
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows::Win32::Graphics::Gdi::{
-    BeginPaint, EndPaint, HDC, InvalidateRect, PAINTSTRUCT, RDW_ALLCHILDREN, RDW_ERASE, RDW_FRAME,
-    RDW_INVALIDATE, RedrawWindow, ScreenToClient,
+    BeginPaint, EndPaint, HDC, PAINTSTRUCT, RDW_ALLCHILDREN, RDW_ERASE, RDW_FRAME, RDW_INVALIDATE,
+    RedrawWindow,
 };
 use windows::Win32::System::DataExchange::{
     AddClipboardFormatListener, RemoveClipboardFormatListener,
@@ -29,19 +33,19 @@ use windows::Win32::System::Ole::IDropTarget;
 use windows::Win32::System::SystemServices::{
     APPCOMMAND_BROWSER_BACKWARD, APPCOMMAND_BROWSER_FORWARD,
 };
-use windows::Win32::UI::Controls::{NMHDR, TTN_GETDISPINFOW, WM_MOUSELEAVE};
-use windows::Win32::UI::Input::KeyboardAndMouse::{GetFocus, GetKeyState, SetFocus, VK_SHIFT};
+use windows::Win32::UI::Controls::WM_MOUSELEAVE;
+use windows::Win32::UI::Input::KeyboardAndMouse::GetFocus;
 use windows::Win32::UI::WindowsAndMessaging::{
-    EN_CHANGE, EN_KILLFOCUS, EN_SETFOCUS, HTCLIENT, IDC_SIZEWE, IsChild, KillTimer, LoadCursorW,
-    PostMessageW, SIZE_MAXIMIZED, SIZE_MINIMIZED, SetCursor, SetTimer, WA_INACTIVE, WM_ACTIVATE,
-    WM_APPCOMMAND, WM_CAPTURECHANGED, WM_CHAR, WM_CLIPBOARDUPDATE, WM_COMMAND, WM_CONTEXTMENU,
-    WM_COPYDATA, WM_CREATE, WM_CTLCOLOREDIT, WM_DESTROY, WM_DEVICECHANGE, WM_DPICHANGED,
-    WM_ENDSESSION, WM_EXITSIZEMOVE, WM_KEYDOWN, WM_KILLFOCUS, WM_LBUTTONDOWN, WM_LBUTTONUP,
-    WM_MBUTTONUP, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_NOTIFY, WM_PAINT, WM_PARENTNOTIFY, WM_RBUTTONUP,
-    WM_SETCURSOR, WM_SETFOCUS, WM_SETTINGCHANGE, WM_SIZE, WM_SYSCOMMAND, WM_TIMER,
+    EN_CHANGE, EN_KILLFOCUS, EN_SETFOCUS, HTCLIENT, IDC_SIZEWE, IsChild, LoadCursorW, PostMessageW,
+    SIZE_MAXIMIZED, SIZE_MINIMIZED, SetCursor, WA_INACTIVE, WM_ACTIVATE, WM_APPCOMMAND,
+    WM_CAPTURECHANGED, WM_CHAR, WM_CLIPBOARDUPDATE, WM_COMMAND, WM_CONTEXTMENU, WM_COPYDATA,
+    WM_CREATE, WM_CTLCOLOREDIT, WM_DESTROY, WM_DEVICECHANGE, WM_DPICHANGED, WM_ENDSESSION,
+    WM_EXITSIZEMOVE, WM_KEYDOWN, WM_KILLFOCUS, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MBUTTONUP,
+    WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_NOTIFY, WM_PAINT, WM_PARENTNOTIFY, WM_RBUTTONUP, WM_SETCURSOR,
+    WM_SETFOCUS, WM_SETTINGCHANGE, WM_SIZE, WM_SYSCOMMAND, WM_TIMER,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    SW_HIDE, SW_SHOWNA, ShowWindow, WM_MBUTTONDOWN, WM_RBUTTONDOWN, WM_XBUTTONDOWN,
+    SW_HIDE, SW_SHOWNA, WM_MBUTTONDOWN, WM_RBUTTONDOWN, WM_XBUTTONDOWN,
 };
 use y_core::monitor::cursor_position;
 use y_core::window::{
@@ -62,11 +66,10 @@ use y_plore::msgs::{
 use y_plore::settings::{Loaded, Settings};
 use y_plore::shell::dragdrop::{self, DragQuery, RoutedTarget};
 use y_plore::shell::fileops::FileOps;
-use y_plore::shell::menuhost::MenuResult;
 use y_plore::state::{Pane, WindowState, history};
 
 use crate::ui::filecache;
-use crate::ui::frame::{ANIM_TIMER, Frame, SC_EXIT, SC_SETTINGS, WM_TAB_HOVER, carry};
+use crate::ui::frame::{Frame, SC_EXIT, SC_SETTINGS, WM_TAB_HOVER, carry};
 use crate::ui::instance;
 use crate::ui::lookpicker;
 use crate::ui::looks;
@@ -84,6 +87,10 @@ use crate::ui::stats::{Stats, listing_line};
 use crate::ui::statusbar::{Piece, Section, StatusBar};
 use crate::ui::tabmenu::{Picked, TabCommand};
 use crate::ui::tabtip::{TabTip, VIEW_BUTTON};
+use crate::ui::timers::{
+    ANIM_TIMER, CLIP_TIMER, DRIVE_TIP_TIMER, GIT_TIMER, LOADING_TIMER, STATS_TIMER, STATUS_TIMER,
+    SWITCH_TIMER, WATCH_TIMER, WATCH_TIMER_SECOND,
+};
 use crate::ui::toplevel;
 use crate::ui::view::control::Column;
 use crate::ui::view::{View, WM_LIST_MIDDLE};
@@ -97,31 +104,15 @@ mod display;
 mod drag;
 mod git;
 mod jump;
+mod lifecycle;
 mod list;
+mod mouse;
+mod navigate;
 mod pane;
 mod second;
 mod side;
 mod tabs;
 
-/// Refreshes the status line shortly after the selection stops changing (a
-/// select-all fires a notification per row).
-const STATUS_TIMER: usize = 1;
-/// Ticks while a folder is being read, so the status line can say how long.
-const LOADING_TIMER: usize = 2;
-/// `--stats`: keeps the memory in the status line current.
-const STATS_TIMER: usize = 3;
-/// Waits for the changes to stop coming before reading the folder again.
-const WATCH_TIMER: usize = 4;
-/// [`WATCH_TIMER`], for the second pane's folder.
-const WATCH_TIMER_SECOND: usize = 10;
-/// Files held over a tab for a moment switch to it.
-const SWITCH_TIMER: usize = 6;
-/// The pointer (or the keyboard mark) has rested on a drive: its overlay shows.
-const DRIVE_TIP_TIMER: usize = 7;
-/// The read of a repository its changes ask for.
-const GIT_TIMER: usize = 8;
-/// The clipboard was busy when it changed: it is read again (`clipmarks`).
-const CLIP_TIMER: usize = 9;
 const DRIVE_TIP_MS: u32 = 400;
 const SWITCH_MS: u32 = 500;
 /// `WM_DEVICECHANGE`'s volume arrival and removal (`DBT_*`).
@@ -423,115 +414,6 @@ impl App {
         }
     }
 
-    /// Reads the tab's folder again (or for the first time) and says so.
-    fn show(&mut self, hwnd: HWND) {
-        self.show_folder(hwnd, false);
-    }
-
-    /// [`App::show`]. `changed`: because the folder changed on disk.
-    fn show_folder(&mut self, hwnd: HWND, changed: bool) {
-        if self.on_start() {
-            self.show_start(hwnd);
-            return;
-        }
-        self.hide_start();
-        self.sync_display(hwnd);
-        let Some(view) = &mut self.main.view else {
-            return;
-        };
-        view.show(self.tabs.active().location(), self.tabs.active().sort());
-        // The same folder read again keeps its watcher.
-        let location = self.tabs.active().location().to_string();
-        self.main.watch(&location);
-        self.sync_strip(hwnd);
-        self.sync_bar();
-        self.sync_filter_box();
-        // A watched repository sees the change itself, and paces its reads: a
-        // build writing here must not start one each time.
-        if !(changed && self.git.watching(Side::Main)) {
-            self.git_look(hwnd, Side::Main);
-        }
-        self.update_status(hwnd);
-        // While it reads, the status line counts the seconds.
-        // SAFETY: our own window and timer.
-        let _ = unsafe { SetTimer(Some(hwnd), LOADING_TIMER, 500, None) };
-    }
-
-    /// A navigation by the user starts: remember where we were (once, until
-    /// a folder is read without error) and drop the last notice.
-    fn begin_navigation(&mut self, before: Tab) {
-        if self.settled.is_none() {
-            self.settled = Some(before);
-        }
-        self.notice = None;
-    }
-
-    /// The listing ended or went on. If a folder could not be read, and we
-    /// got there by navigating, go back to where we were and say why: an empty
-    /// list in a place you cannot open is a trap, and the history should not
-    /// keep it.
-    fn after_listing(&mut self, hwnd: HWND) {
-        // The first rows reaching the list, measured from the start of `main`.
-        if let (Some(stats), Some(view)) = (&self.stats, &self.main.view)
-            && !self.first_rows_logged
-            && view.rows() > 0
-        {
-            self.first_rows_logged = true;
-            stats.log(format!(
-                "startup: first rows in the list {:.1} ms after main began",
-                stats.since_start().as_secs_f64() * 1000.0
-            ));
-        }
-        let Some(view) = &self.main.view else { return };
-        if self.on_start() {
-            // The folder left for the page ended reading: nothing to say.
-            return;
-        }
-        if view.is_loading() {
-            self.update_status(hwnd);
-            return;
-        }
-        if let Some(stats) = &self.stats
-            && let Some(report) = self.main.view.as_mut().and_then(|v| v.take_report())
-        {
-            stats.log(listing_line(&report));
-            stats.log(stats.memory_line("after listing"));
-            stats.log(sidebar::tree_cache_text());
-        }
-        let Some(view) = &self.main.view else { return };
-        // SAFETY: our own window and timer.
-        let _ = unsafe { KillTimer(Some(hwnd), LOADING_TIMER) };
-        match view.failure().map(str::to_string) {
-            Some(error) => {
-                // Not a recent folder any more (D6: dropped when it fails).
-                let failed = self.tabs.active().location().to_string();
-                toplevel::unreachable(&failed);
-                if let Some(previous) = self.settled.take() {
-                    *self.tabs.active_mut() = previous;
-                    self.notice = Some(format!("Cannot open {failed}: {error}"));
-                    self.show(hwnd);
-                    return;
-                }
-            }
-            None => {
-                self.settled = None;
-                // A folder shown (not the same one read again): the latest
-                // recent folder.
-                let location = self.tabs.active().location();
-                if !self.last_shown.eq_ignore_ascii_case(location) {
-                    self.last_shown = location.to_string();
-                    toplevel::visited(location);
-                }
-            }
-        }
-        if let Some(view) = &mut self.main.view {
-            view.apply_pending();
-        }
-        self.update_status(hwnd);
-        // The selection and the place in the list are put back now.
-        self.session_changed(hwnd);
-    }
-
     /// The text of pane `side`'s section of the status bar. `focus`: it is
     /// the focus pane's, which has the notice and `--stats`.
     fn pane_status(&self, side: Side, focus: bool) -> Option<Vec<Piece>> {
@@ -599,8 +481,7 @@ impl App {
                 right: width,
                 bottom: height,
             };
-            // SAFETY: our own window.
-            let _ = unsafe { InvalidateRect(Some(hwnd), Some(&area), false) };
+            window::invalidate(hwnd, Some(&area));
         }
     }
 
@@ -653,121 +534,6 @@ impl App {
         match &self.main.start {
             Some(start) if start.is_shown() => Some(start.hwnd()),
             _ => self.main.view.as_ref().map(View::hwnd),
-        }
-    }
-
-    /// The tab is on the start page: it takes the list's place, with what
-    /// the places and the recent folders are now. Nothing is listed, watched
-    /// or asked of git.
-    fn show_start(&mut self, hwnd: HWND) {
-        // Nothing to come back to if the page "failed": it cannot.
-        self.settled = None;
-        if self.main.start.is_none() {
-            match StartPage::create(hwnd, self.frame.scale(), self.frame.palette(), false) {
-                Ok(start) => self.main.start = Some(start),
-                Err(error) => {
-                    self.notice = Some(format!("The start page failed: {}", error.message()));
-                    self.update_status(hwnd);
-                    return;
-                }
-            }
-            self.layout(hwnd);
-        }
-        sidebar::refresh_if_stale(hwnd);
-        let list_had_focus = self.main.view.as_ref().is_some_and(|v| {
-            // SAFETY: a plain query.
-            (unsafe { GetFocus() }) == v.hwnd()
-        });
-        if let Some(start) = &self.main.start {
-            if !start.is_shown() {
-                start.reset();
-            }
-            start.set_groups(sidebar::start_page());
-            start.show(true);
-            if list_had_focus {
-                // SAFETY: our own child.
-                let _ = unsafe { SetFocus(Some(start.hwnd())) };
-            }
-        }
-        if let Some(view) = &self.main.view {
-            // SAFETY: our own child.
-            let _ = unsafe { ShowWindow(view.hwnd(), SW_HIDE) };
-        }
-        // SAFETY: our own window and timer.
-        let _ = unsafe { KillTimer(Some(hwnd), LOADING_TIMER) };
-        self.sync_strip(hwnd);
-        self.sync_bar();
-        self.sync_filter_box();
-        self.git_look(hwnd, Side::Main);
-        self.update_status(hwnd);
-    }
-
-    /// The tab shows a folder: the list is back in its place.
-    fn hide_start(&mut self) {
-        let Some(start) = self.main.start.as_ref().filter(|s| s.is_shown()) else {
-            return;
-        };
-        // SAFETY: a plain query.
-        let page_had_focus = unsafe { GetFocus() } == start.hwnd();
-        start.show(false);
-        if let Some(view) = &self.main.view {
-            // SAFETY: our own child.
-            unsafe {
-                let _ = ShowWindow(view.hwnd(), SW_SHOWNA);
-                if page_had_focus {
-                    let _ = SetFocus(Some(view.hwnd()));
-                }
-            }
-        }
-    }
-
-    fn navigate(&mut self, hwnd: HWND, path: &str) {
-        let before = self.tabs.active().clone();
-        if self.tabs.active_mut().go_to(path) {
-            self.begin_navigation(before);
-            self.show(hwnd);
-        }
-    }
-
-    fn history(&mut self, hwnd: HWND, back: bool) {
-        let before = self.tabs.active().clone();
-        let moved = if back {
-            self.tabs.active_mut().go_back()
-        } else {
-            self.tabs.active_mut().go_forward()
-        };
-        if moved {
-            self.begin_navigation(before);
-            self.show(hwnd);
-        }
-    }
-
-    fn go_up(&mut self, hwnd: HWND) {
-        let before = self.tabs.active().clone();
-        if self.tabs.active_mut().up() {
-            self.begin_navigation(before);
-            self.show(hwnd);
-        }
-    }
-
-    fn on_nav_event(&mut self, hwnd: HWND, event: NavEvent) {
-        match event {
-            NavEvent::Sidebar => self.toggle_sidebar(hwnd),
-            NavEvent::SecondPane => self.toggle_second(hwnd),
-            NavEvent::Back => self.history(hwnd, true),
-            NavEvent::Forward => self.history(hwnd, false),
-            NavEvent::Up => self.go_up(hwnd),
-            NavEvent::GoTo(path) => {
-                // What the go-to box listed on the way, for the tree.
-                if let Some(sidebar) = &mut self.sidebar
-                    && let Some(navbar) = &mut self.navbar
-                {
-                    sidebar.go_to_listed(navbar.take_listings());
-                }
-                self.navigate(hwnd, &path);
-            }
-            NavEvent::OpenInTab(path) => self.open_in_tab(hwnd, &path, false),
-            NavEvent::Menu(path, (x, y)) => self.crumb_menu(hwnd, path, POINT { x, y }),
         }
     }
 
@@ -959,6 +725,9 @@ impl App {
 }
 
 impl WindowHandler for App {
+    /// A flat table from message to handler (the accepted exception to the
+    /// function length of `docs/coding-rules.md`): an arm longer than a few
+    /// lines is a named method in the `app/` file of its topic.
     fn handle_message(
         &mut self,
         hwnd: HWND,
@@ -966,149 +735,28 @@ impl WindowHandler for App {
         wparam: WPARAM,
         lparam: LPARAM,
     ) -> Option<LRESULT> {
-        // What is ours follows the DPI the frame is about to take.
         if msg == WM_DPICHANGED {
-            let dpi = u32::from(loword(wparam.0));
-            for pane in std::iter::once(&mut self.main).chain(&mut self.second) {
-                if let Some(view) = &mut pane.view {
-                    view.set_dpi(dpi);
-                }
-                if let Some(start) = &pane.start {
-                    start.set_scale(dpi as f32 / 96.0);
-                }
-            }
-            self.git_panel_dpi(dpi);
-            if let Some(navbar) = &mut self.navbar {
-                navbar.set_dpi(dpi);
-            }
+            self.children_dpi(u32::from(loword(wparam.0)));
         }
         if let Some(result) = self.frame.handle(hwnd, msg, wparam, lparam) {
             return Some(result);
         }
         match msg {
-            WM_CREATE => {
-                toplevel::opened(hwnd);
-                settings_watch::set_receiver(hwnd);
-                self.frame.attach(hwnd);
-                self.frame.set_close_button(self.settings.close_button);
-                self.ux.set_app_mode(AppMode::AllowDark);
-                let dpi = self.frame.dpi();
-                match ListPane::create(hwnd, dpi, Side::Main) {
-                    Ok(pane) => self.main = pane,
-                    Err(_) => return Some(LRESULT(-1)),
-                }
-                // The columns the user hid, the same in every window.
-                self.apply_hidden_columns();
-                match NavBar::new(hwnd, dpi, self.frame.palette()) {
-                    Ok(mut navbar) => {
-                        if let Some(view) = &self.main.view {
-                            navbar.set_refocus(view.hwnd());
-                        }
-                        self.navbar = Some(navbar);
-                    }
-                    Err(_) => return Some(LRESULT(-1)),
-                }
-                self.sidebar = Some(Sidebar::new(
-                    hwnd,
-                    self.pane,
-                    self.frame.palette(),
-                    tree_options(&self.settings),
-                ));
-                sidebar::refresh_if_stale(hwnd);
-                self.tip = TabTip::new(hwnd);
-                // The rest of the window (the strip; the list has its own).
-                let strip = RoutedTarget::create(hwnd, WM_STRIP_DRAG);
-                dragdrop::register(hwnd, &strip);
-                self.strip_target = Some(strip);
-                // Files cut or copied are marked in the list: told of each
-                // change of the clipboard, and read once now.
-                // SAFETY: our own window, taken off in WM_DESTROY.
-                let _ = unsafe { AddClipboardFormatListener(hwnd) };
-                self.on_clipboard(hwnd);
-                self.apply_theme(hwnd);
-                self.layout(hwnd);
-                // A tab come with what it showed (restored, moved to a new
-                // window) gets its selection and its place in the list back.
-                if let (Some(view), Some(entry)) = (
-                    &mut self.main.view,
-                    self.tabs.entries().get(self.tabs.active_index()),
-                ) && entry.memory != Default::default()
-                {
-                    view.restore(&entry.memory, true);
-                }
-                self.show(hwnd);
-                // A pair come with the tab (restored, moved to a new window).
-                self.show_second(hwnd, true);
-                if let Some(stats) = &self.stats {
-                    stats.log(format!(
-                        "startup: uxtheme dark-mode exports {}, window created {:.1} ms after main began",
-                        if self.ux.available() {
-                            "found"
-                        } else {
-                            "MISSING"
-                        },
-                        stats.since_start().as_secs_f64() * 1000.0
-                    ));
-                    stats.log(stats.memory_line("at start"));
-                    // The memory in the status line stays current.
-                    // SAFETY: our own window and timer.
-                    let _ = unsafe { SetTimer(Some(hwnd), STATS_TIMER, 1000, None) };
-                }
-                Some(LRESULT(0))
-            }
+            WM_CREATE => Some(self.on_create(hwnd)),
             WM_SIZE => {
-                self.layout(hwnd);
-                // Maximized or restored (a drag ends with WM_EXITSIZEMOVE).
-                let maximized = wparam.0 == SIZE_MAXIMIZED as usize;
-                if wparam.0 != SIZE_MINIMIZED as usize && maximized != self.maximized {
-                    self.maximized = maximized;
-                    self.session_changed(hwnd);
-                }
-                if wparam.0 != SIZE_MINIMIZED as usize {
-                    self.git_schedule(hwnd);
-                }
+                self.on_size(hwnd, wparam);
                 None
             }
             WM_SETFOCUS => {
-                // The sidebar has the keyboard: the window keeps the focus.
-                if let Some(sidebar) = &mut self.sidebar
-                    && sidebar.is_active()
-                {
-                    sidebar.set_focused(true);
-                    return Some(LRESULT(0));
-                }
-                if let Some(list) = self.list_window() {
-                    // SAFETY: our own child.
-                    let _ = unsafe { SetFocus(Some(list)) };
-                }
+                self.on_set_focus();
                 Some(LRESULT(0))
             }
             WM_KILLFOCUS => {
-                self.hide_drive_tip(hwnd);
-                if let Some(sidebar) = &mut self.sidebar {
-                    sidebar.set_focused(false);
-                    // To one of our controls (the list, the box): the
-                    // keyboard leaves the sidebar; to another window, it
-                    // comes back with the focus.
-                    let to = HWND(wparam.0 as _);
-                    // SAFETY: a plain query.
-                    if !to.is_invalid() && unsafe { IsChild(hwnd, to) }.as_bool() {
-                        sidebar.set_active(false);
-                    }
-                }
+                self.on_kill_focus(hwnd, wparam);
                 None
             }
             WM_KEYDOWN if self.sidebar.as_ref().is_some_and(Sidebar::is_active) => {
-                // SAFETY: a plain key state query.
-                let shift = unsafe { GetKeyState(i32::from(VK_SHIFT.0)) } < 0;
-                let event = self
-                    .sidebar
-                    .as_mut()
-                    .and_then(|s| s.key_down(wparam.0 as u16, shift));
-                if let Some(event) = event {
-                    self.on_side_event(hwnd, event);
-                }
-                self.update_drive_tip(hwnd);
+                self.on_side_key(hwnd, wparam);
                 Some(LRESULT(0))
             }
             WM_CHAR if self.sidebar.as_ref().is_some_and(Sidebar::is_active) => {
@@ -1119,43 +767,11 @@ impl WindowHandler for App {
                 }
                 Some(LRESULT(0))
             }
-            WM_SETCURSOR
-                if u32::from(loword(lparam.0 as usize)) == HTCLIENT && {
-                    let mut at = cursor_position().unwrap_or_default();
-                    // SAFETY: converts for our own window.
-                    let _ = unsafe { ScreenToClient(hwnd, &mut at) };
-                    self.sidebar.as_ref().is_some_and(|s| s.on_edge(at.x, at.y))
-                        || self.on_divider(at.x, at.y)
-                } =>
-            {
-                // SAFETY: a system cursor.
-                unsafe {
-                    if let Ok(size) = LoadCursorW(None, IDC_SIZEWE) {
-                        SetCursor(Some(size));
-                    }
-                }
-                Some(LRESULT(1))
+            WM_SETCURSOR if u32::from(loword(lparam.0 as usize)) == HTCLIENT => {
+                self.size_cursor(hwnd).then_some(LRESULT(1))
             }
             WM_PLACES => {
-                // SAFETY: posted by `sidebar::refresh` (a box) or by
-                // `sidebar::received` (none), taken once.
-                unsafe { sidebar::received(hwnd, lparam) };
-                if lparam.0 == 0 {
-                    if let Some(sidebar) = &mut self.sidebar {
-                        sidebar.places_changed();
-                    }
-                    for pane in std::iter::once(&self.main).chain(&self.second) {
-                        if let Some(start) = pane.shown_start() {
-                            start.set_groups(sidebar::start_page());
-                        }
-                    }
-                    // What a folder is comes with the places: the tabs too.
-                    // SAFETY: our own window.
-                    let _ = unsafe { InvalidateRect(Some(hwnd), None, false) };
-                    if let Some(navbar) = &self.navbar {
-                        navbar.repaint_popup();
-                    }
-                }
+                self.on_places(hwnd, lparam);
                 Some(LRESULT(0))
             }
             WM_NAV_JUMP => {
@@ -1201,30 +817,7 @@ impl WindowHandler for App {
                 Some(LRESULT(0))
             }
             toplevel::WM_LOOKS => {
-                self.git_panel_repaint();
-                // A folder's look changed: the tabs, the sidebar and the
-                // list show it.
-                self.sync_strip(hwnd);
-                if let Some(navbar) = &self.navbar {
-                    navbar.repaint_popup();
-                }
-                for pane in std::iter::once(&mut self.main).chain(&mut self.second) {
-                    if let Some(view) = &mut pane.view {
-                        view.looks_changed();
-                    }
-                    if let Some(start) = &pane.start {
-                        start.repaint();
-                    }
-                }
-                // Or a column was hidden or shown, in this window or another.
-                self.apply_hidden_columns();
-                // The labels may be the same and their drawing not (the
-                // catalog changed, a file's icon arrived).
-                // SAFETY: our own window.
-                let _ = unsafe { InvalidateRect(Some(hwnd), None, false) };
-                if let Some(sidebar) = &mut self.sidebar {
-                    sidebar.places_changed();
-                }
+                self.on_looks(hwnd);
                 Some(LRESULT(0))
             }
             WM_SIDEBAR_COMMAND => {
@@ -1268,174 +861,31 @@ impl WindowHandler for App {
             // The mouse's back and forward buttons (and a keyboard's browser
             // keys): Windows turns `WM_XBUTTONUP` into this and hands it up from
             // whatever window was clicked, the list and the sidebar included.
-            WM_APPCOMMAND => {
-                let command = ((lparam.0 >> 16) & 0x0FFF) as u32;
-                let back = if command == APPCOMMAND_BROWSER_BACKWARD.0 {
-                    true
-                } else if command == APPCOMMAND_BROWSER_FORWARD.0 {
-                    false
-                } else {
-                    return None;
-                };
-                // The mouse's buttons act on the pane under the pointer; a
-                // keyboard's keys, and the mouse anywhere else, on the main one.
-                let mouse = (lparam.0 >> 16) & 0xF000 == 0x8000;
-                if mouse && self.pane_under_pointer(hwnd) == Some(Side::Second) {
-                    if back {
-                        self.second_moves(hwnd, Tab::go_back);
-                    } else {
-                        self.second_moves(hwnd, Tab::go_forward);
-                    }
-                } else {
-                    self.history(hwnd, back);
-                }
-                Some(LRESULT(1))
-            }
+            WM_APPCOMMAND => self.on_app_command(hwnd, lparam),
             WM_SETTINGCHANGE => {
                 self.apply_theme(hwnd);
                 None
             }
             WM_MOUSEMOVE => {
-                let (x, y) = lparam_point(lparam);
-                if self.divider_move(hwnd, x) {
-                    return Some(LRESULT(0));
-                }
-                if self.sidebar.as_mut().is_some_and(|s| s.mouse_move(x, y)) {
-                    // Being resized: the list follows.
-                    self.layout(hwnd);
-                    return Some(LRESULT(0));
-                }
-                if self.sidebar.as_ref().is_some_and(Sidebar::is_reordering) {
-                    return Some(LRESULT(0));
-                }
-                self.update_drive_tip(hwnd);
-                self.frame.mouse_move(hwnd, x, y);
-                self.take_strip_event(hwnd);
-                let button = self.view_button_tip(hwnd, x, y);
-                if let Some(tip) = &mut self.tip {
-                    let (area, tab, text) = match (button, self.frame.hovered_tab()) {
-                        (Some((area, text)), _) => (area, Some(VIEW_BUTTON), text),
-                        (None, Some((tab, path))) => (self.frame.tabs_area(hwnd), Some(tab), path),
-                        (None, None) => (self.frame.tabs_area(hwnd), None, String::new()),
-                    };
-                    tip.set_area(area);
-                    tip.hover(tab, &text);
-                    tip.relay(msg, wparam, lparam);
-                }
-                if let Some(navbar) = &mut self.navbar {
-                    navbar.mouse_move(x, y);
-                }
-                self.view_button_hover(hwnd, Some((x, y)));
+                self.on_mouse_move(hwnd, msg, wparam, lparam);
                 Some(LRESULT(0))
             }
             WM_MOUSELEAVE => {
-                self.frame.mouse_leave(hwnd);
-                if let Some(sidebar) = &mut self.sidebar {
-                    sidebar.mouse_leave();
-                }
-                self.update_drive_tip(hwnd);
-                if let Some(navbar) = &mut self.navbar {
-                    navbar.mouse_leave();
-                }
-                self.view_button_hover(hwnd, None);
+                self.on_mouse_leave(hwnd);
                 Some(LRESULT(0))
             }
-            WM_LBUTTONDOWN => {
-                let (x, y) = lparam_point(lparam);
-                self.hide_drive_tip(hwnd);
-                if let Some(tip) = &self.tip {
-                    tip.relay(msg, wparam, lparam);
-                }
-                if self.frame.button_down(hwnd, x, y) {
-                    self.take_strip_event(hwnd);
-                    return Some(LRESULT(0));
-                }
-                if self.divider_down(hwnd, x, y) {
-                    return Some(LRESULT(0));
-                }
-                if self.sidebar.as_mut().is_some_and(|s| s.button_down(x, y)) {
-                    if !self.sidebar.as_ref().is_some_and(Sidebar::is_resizing) {
-                        self.focus_sidebar(hwnd);
-                    }
-                    return Some(LRESULT(0));
-                }
-                if self.view_button_down(hwnd, x, y) {
-                    return Some(LRESULT(0));
-                }
-                None
-            }
+            WM_LBUTTONDOWN => self
+                .on_left_down(hwnd, msg, wparam, lparam)
+                .then_some(LRESULT(0)),
             WM_MBUTTONUP => {
-                let (x, y) = lparam_point(lparam);
-                if let Some(event) = self.sidebar.as_mut().and_then(|s| s.middle_up(x, y)) {
-                    self.on_side_event(hwnd, event);
-                    return Some(LRESULT(0));
-                }
-                if let Some(event) = self.navbar.as_mut().and_then(|n| n.middle_up(x, y)) {
-                    self.on_nav_event(hwnd, event);
-                    return Some(LRESULT(0));
-                }
-                self.frame.middle_up(hwnd, x, y);
-                self.take_strip_event(hwnd);
+                self.on_middle_up(hwnd, lparam);
                 Some(LRESULT(0))
             }
             WM_LBUTTONUP => {
-                let (x, y) = lparam_point(lparam);
-                if self.divider_up(hwnd) {
-                    return Some(LRESULT(0));
-                }
-                if let Some(event) = self.sidebar.as_mut().and_then(|s| s.button_up(x, y)) {
-                    self.on_side_event(hwnd, event);
-                    return Some(LRESULT(0));
-                }
-                self.frame.button_up(hwnd, x, y);
-                self.take_strip_event(hwnd);
-                let event = self.navbar.as_mut().and_then(|n| n.click(x, y));
-                if let Some(event) = event {
-                    self.on_nav_event(hwnd, event);
-                }
+                self.on_left_up(hwnd, lparam);
                 Some(LRESULT(0))
             }
-            WM_MOUSEWHEEL if self.navbar.as_ref().is_some_and(|n| n.is_open()) => {
-                // The box is open: the wheel over this window (the sidebar,
-                // the strip, the box) scrolls the suggestions; over the
-                // popup itself, the popup does it.
-                let delta = hiword(wparam.0) as i16;
-                if let Some(navbar) = &self.navbar {
-                    navbar.scroll(delta);
-                }
-                Some(LRESULT(0))
-            }
-            WM_MOUSEWHEEL
-                if {
-                    let mut at = POINT {
-                        x: lparam_point(lparam).0,
-                        y: lparam_point(lparam).1,
-                    };
-                    // SAFETY: converts for our own window.
-                    let _ = unsafe { ScreenToClient(hwnd, &mut at) };
-                    let delta = hiword(wparam.0) as i16;
-                    self.sidebar
-                        .as_mut()
-                        .is_some_and(|s| s.wheel(delta, at.x, at.y))
-                } =>
-            {
-                Some(LRESULT(0))
-            }
-            WM_MOUSEWHEEL
-                if {
-                    // The wheel over the strip scrolls the row of tabs.
-                    let mut at = POINT {
-                        x: lparam_point(lparam).0,
-                        y: lparam_point(lparam).1,
-                    };
-                    // SAFETY: converts for our own window.
-                    let _ = unsafe { ScreenToClient(hwnd, &mut at) };
-                    let delta = hiword(wparam.0) as i16;
-                    self.frame.wheel(hwnd, delta, at.x, at.y)
-                } =>
-            {
-                Some(LRESULT(0))
-            }
+            WM_MOUSEWHEEL => self.on_wheel(hwnd, wparam, lparam).then_some(LRESULT(0)),
             WM_TAB_COMMAND => {
                 if let Some(command) = TabCommand::from_id(wparam.0) {
                     self.on_tab_command(hwnd, command, lparam.0 as usize);
@@ -1443,34 +893,10 @@ impl WindowHandler for App {
                 Some(LRESULT(0))
             }
             WM_LIST_MIDDLE => {
-                // A middle click on a folder opens it in a background tab.
-                let path = self
-                    .side_of_list(HWND(lparam.0 as _))
-                    .and_then(|side| self.pane(side))
-                    .and_then(|pane| pane.view.as_ref())
-                    .and_then(|v| v.path_of_row(wparam.0));
-                if let Some((path, true)) = path {
-                    // From the list: shown as this tab is.
-                    self.open_folders_in_tabs(hwnd, &[path], false);
-                }
+                self.on_list_middle(hwnd, wparam, lparam);
                 Some(LRESULT(0))
             }
-            WM_RBUTTONUP => {
-                let (x, y) = lparam_point(lparam);
-                if let Some(event) = self.sidebar.as_mut().and_then(|s| s.right_up(x, y)) {
-                    self.on_side_event(hwnd, event);
-                    return Some(LRESULT(0));
-                }
-                if let Some(event) = self.navbar.as_mut().and_then(|n| n.right_up(x, y)) {
-                    self.on_nav_event(hwnd, event);
-                    return Some(LRESULT(0));
-                }
-                if self.frame.right_up(hwnd, x, y) {
-                    self.take_strip_event(hwnd);
-                    return Some(LRESULT(0));
-                }
-                None
-            }
+            WM_RBUTTONUP => self.on_right_up(hwnd, lparam).then_some(LRESULT(0)),
             WM_INSTANCE_OPEN => {
                 // SAFETY: posted by the WM_COPYDATA handler for this message,
                 // taken once.
@@ -1517,23 +943,13 @@ impl WindowHandler for App {
                 Some(LRESULT(0))
             }
             WM_DRAGDONE => {
-                // A move was done by whoever took the drop; the watcher
-                // reads the folder again.
-                self.notice = match wparam.0 {
-                    usize::MAX => Some("Could not start the drag".to_string()),
-                    1 => Some("Dropped: copied".to_string()),
-                    2 => Some("Dropped: moved".to_string()),
-                    4 => Some("Dropped: linked".to_string()),
-                    _ => None,
-                };
-                self.update_status(hwnd);
+                self.on_drag_done(hwnd, wparam);
                 Some(LRESULT(0))
             }
             m if let Some(side) = Side::of_changed(m) => {
                 if let Some(pane) = self.pane_mut(side) {
                     pane.dirty.get_or_insert_with(Instant::now);
-                    // SAFETY: our own window and timer.
-                    let _ = unsafe { SetTimer(Some(hwnd), side.watch_timer(), 250, None) };
+                    window::set_timer(hwnd, side.watch_timer(), 250);
                 }
                 Some(LRESULT(0))
             }
@@ -1542,8 +958,7 @@ impl WindowHandler for App {
                 Some(LRESULT(0))
             }
             WM_TIMER if wparam.0 == CLIP_TIMER => {
-                // SAFETY: our own window and timer.
-                let _ = unsafe { KillTimer(Some(hwnd), CLIP_TIMER) };
+                window::kill_timer(hwnd, CLIP_TIMER);
                 self.on_clipboard(hwnd);
                 Some(LRESULT(0))
             }
@@ -1563,16 +978,7 @@ impl WindowHandler for App {
                 Some(LRESULT(0))
             }
             WM_START_OPEN => {
-                // SAFETY: posted by the start page for this message, taken once.
-                let path = unsafe { take_box::<String>(lparam) };
-                if wparam.0 & 1 != 0 {
-                    self.open_in_tab(hwnd, &path, false);
-                } else if wparam.0 & 2 != 0 {
-                    // The second pane's page: its own tab goes there.
-                    self.navigate_second(hwnd, &path);
-                } else {
-                    self.navigate(hwnd, &path);
-                }
+                self.on_start_open(hwnd, wparam, lparam);
                 Some(LRESULT(0))
             }
             WM_TIMER if let Some(side) = Side::of_watch_timer(wparam.0) => {
@@ -1584,16 +990,7 @@ impl WindowHandler for App {
                 Some(LRESULT(0))
             }
             WM_MENU_DONE => {
-                // SAFETY: posted by the menu's closure for this message, taken once.
-                let result = unsafe { take_box::<MenuResult>(lparam) };
-                match *result {
-                    MenuResult::Chose(id) => self.on_menu_choice(hwnd, id),
-                    MenuResult::Failed(error) => {
-                        self.notice = Some(error);
-                        self.update_status(hwnd);
-                    }
-                    MenuResult::Done => {}
-                }
+                self.on_menu_done(hwnd, lparam);
                 Some(LRESULT(0))
             }
             WM_RENAME_KEY => {
@@ -1614,33 +1011,11 @@ impl WindowHandler for App {
                 Some(LRESULT(0))
             }
             WM_COMMAND if i32::from(loword(wparam.0)) == EDIT_ID => {
-                let code = u32::from(hiword(wparam.0));
-                if code == EN_CHANGE {
-                    // Read later: this arrives while we set the text too.
-                    // SAFETY: posted to our own window.
-                    let _ =
-                        unsafe { PostMessageW(Some(hwnd), WM_NAV_CHANGED, WPARAM(0), LPARAM(0)) };
-                } else if code == EN_KILLFOCUS
-                    && let Some(navbar) = &mut self.navbar
-                {
-                    navbar.close_box(false);
-                }
+                self.on_go_box_command(hwnd, wparam);
                 Some(LRESULT(0))
             }
             WM_COMMAND if i32::from(loword(wparam.0)) == FILTER_ID => {
-                let code = u32::from(hiword(wparam.0));
-                if code == EN_CHANGE {
-                    // Read later, as the go-to box's: it also fires when we set
-                    // the text ourselves.
-                    // SAFETY: posted to our own window.
-                    let _ = unsafe {
-                        PostMessageW(Some(hwnd), WM_FILTER_CHANGED, WPARAM(0), LPARAM(0))
-                    };
-                } else if (code == EN_SETFOCUS || code == EN_KILLFOCUS)
-                    && let Some(navbar) = &mut self.navbar
-                {
-                    navbar.set_filter_focus(code == EN_SETFOCUS);
-                }
+                self.on_filter_box_command(hwnd, wparam);
                 Some(LRESULT(0))
             }
             WM_FILTER_CHANGED => {
@@ -1655,26 +1030,7 @@ impl WindowHandler for App {
                 let navbar = self.navbar.as_ref()?;
                 Some(navbar.ctl_color(HDC(wparam.0 as _)))
             }
-            WM_NOTIFY => {
-                // SAFETY: WM_NOTIFY always carries an NMHDR.
-                let header = unsafe { &*(lparam.0 as *const NMHDR) };
-                if let Some(tip) = &self.tip
-                    && tip.is(header.hwndFrom)
-                {
-                    if header.code == TTN_GETDISPINFOW {
-                        // SAFETY: the structure that goes with this code.
-                        unsafe { tip.answer(lparam) };
-                    }
-                    return Some(LRESULT(0));
-                }
-                let side = self.side_of_list(header.hwndFrom)?;
-                let view = self.pane_mut(side)?.view.as_mut()?;
-                let (result, event) = view.on_notify(lparam)?;
-                if let Some(event) = event {
-                    self.on_event(hwnd, side, event);
-                }
-                Some(result)
-            }
+            WM_NOTIFY => self.on_notify(hwnd, lparam),
             WM_GIT_PANEL => {
                 self.on_git_panel(hwnd, lparam);
                 Some(LRESULT(0))
@@ -1718,20 +1074,7 @@ impl WindowHandler for App {
                 Some(LRESULT(0))
             }
             WM_LISTED => {
-                if let Some(view) = &mut self.main.view
-                    && view.on_listed(wparam, lparam)
-                {
-                    // The tree takes the folders of a listing that ended.
-                    if let Some(sidebar) = &mut self.sidebar
-                        && let Some((path, folders)) = view.take_subfolders(
-                            self.settings.tree_max_folders,
-                            self.settings.tree_hide_dots,
-                        )
-                    {
-                        sidebar.list_read(&path, folders);
-                    }
-                    self.after_listing(hwnd);
-                }
+                self.on_listed(hwnd, wparam, lparam);
                 Some(LRESULT(0))
             }
             WM_TIMER if wparam.0 == ANIM_TIMER => {
@@ -1739,22 +1082,7 @@ impl WindowHandler for App {
                 Some(LRESULT(0))
             }
             WM_PARENTNOTIFY => {
-                // A press in one of our children: in a pane, it becomes the
-                // focus pane (its list, its header, its start page).
-                let what = u32::from(loword(wparam.0));
-                if [
-                    WM_LBUTTONDOWN,
-                    WM_RBUTTONDOWN,
-                    WM_MBUTTONDOWN,
-                    WM_XBUTTONDOWN,
-                ]
-                .contains(&what)
-                {
-                    let (x, y) = lparam_point(lparam);
-                    if let Some(side) = self.pane_at(x, y) {
-                        self.set_focus_pane(hwnd, side);
-                    }
-                }
+                self.on_parent_notify(hwnd, wparam, lparam);
                 None
             }
             WM_CAPTURECHANGED => {
@@ -1782,8 +1110,7 @@ impl WindowHandler for App {
                 Some(LRESULT(0))
             }
             WM_TIMER if wparam.0 == STATUS_TIMER => {
-                // SAFETY: our own window and timer.
-                let _ = unsafe { KillTimer(Some(hwnd), STATUS_TIMER) };
+                window::kill_timer(hwnd, STATUS_TIMER);
                 self.update_status(hwnd);
                 // The selection has settled: the session keeps it.
                 self.session_changed(hwnd);
@@ -1809,38 +1136,11 @@ impl WindowHandler for App {
                 None
             }
             WM_ACTIVATE => {
-                if u32::from(loword(wparam.0)) != WA_INACTIVE {
-                    toplevel::activated(hwnd);
-                    settings_watch::set_receiver(hwnd);
-                    sidebar::refresh_if_stale(hwnd);
-                    if let Some(sidebar) = &mut self.sidebar {
-                        sidebar.recheck();
-                    }
-                    self.git_activated(hwnd);
-                }
+                self.on_activate(hwnd, wparam);
                 None
             }
             WM_DESTROY => {
-                // What it holds last (the last window's is the session's).
-                self.session_changed(hwnd);
-                for pane in std::iter::once(&self.main).chain(&self.second) {
-                    if let Some(view) = &pane.view {
-                        dragdrop::revoke(view.hwnd());
-                    }
-                }
-                dragdrop::revoke(hwnd);
-                // SAFETY: our own window, put on in WM_CREATE.
-                let _ = unsafe { RemoveClipboardFormatListener(hwnd) };
-                // A tab still held (the window closed under it) lets go.
-                self.frame.cancel_drag(hwnd);
-                // The process ends with its last window.
-                let last = toplevel::closed(hwnd, !self.carried_away);
-                if let Some(next) = toplevel::most_recent() {
-                    settings_watch::set_receiver(next);
-                }
-                if last {
-                    window::quit(0);
-                }
+                self.on_destroy(hwnd);
                 Some(LRESULT(0))
             }
             WM_STRIP_DRAG => {
@@ -1882,41 +1182,14 @@ impl WindowHandler for App {
                 Some(LRESULT(0))
             }
             WM_TIMER if wparam.0 == SWITCH_TIMER => {
-                // SAFETY: our own window and timer.
-                let _ = unsafe { KillTimer(Some(hwnd), SWITCH_TIMER) };
-                let index = self
-                    .switch_to
-                    .take()
-                    .and_then(|id| self.tabs.entries().iter().position(|e| e.id == id));
-                if let Some(index) = index {
-                    self.switch_to_tab(hwnd, index);
-                }
+                self.on_switch_timer(hwnd);
                 Some(LRESULT(0))
             }
             WM_TAB_HOVER => {
                 self.frame.set_incoming(hwnd, wparam.0, lparam.0 as i32);
                 Some(LRESULT(0))
             }
-            WM_COPYDATA => {
-                // A folder from a second start: for the most recently active
-                // window, after the sender has its answer.
-                // SAFETY: the lParam of the WM_COPYDATA being handled.
-                if let Some(folder) = unsafe { instance::received(lparam) } {
-                    let target = toplevel::most_recent().unwrap_or(hwnd);
-                    // Taken back by WM_INSTANCE_OPEN; the answer 0 tells the
-                    // sender it could not go.
-                    let posted = post_box(target, WM_INSTANCE_OPEN, WPARAM(0), folder);
-                    return Some(LRESULT(posted.is_ok().into()));
-                }
-                // SAFETY: the lParam of the WM_COPYDATA being handled.
-                let text = unsafe { carry::received(lparam) }?;
-                let Some((x, entries)) = tabs_model::decode(&text) else {
-                    self.frame.set_incoming(hwnd, 0, 0);
-                    return Some(LRESULT(0));
-                };
-                self.receive(hwnd, x, entries);
-                Some(LRESULT(1))
-            }
+            WM_COPYDATA => self.on_copy_data(hwnd, lparam),
             _ => None,
         }
     }

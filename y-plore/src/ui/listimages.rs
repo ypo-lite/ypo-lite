@@ -31,16 +31,13 @@
 
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeSet, HashMap};
-use std::ffi::c_void;
 use std::rc::Rc;
 
 use windows::Win32::Foundation::{COLORREF, RECT};
 use windows::Win32::Graphics::Gdi::{
-    ANTIALIASED_QUALITY, BI_RGB, BITMAPINFO, BITMAPINFOHEADER, CreateCompatibleDC,
-    CreateDIBSection, CreateFontW, DIB_RGB_COLORS, DT_CENTER, DT_NOCLIP, DT_NOPREFIX,
-    DT_SINGLELINE, DT_VCENTER, DeleteDC, DeleteObject, DrawTextW, FONT_CHARSET,
-    FONT_CLIP_PRECISION, FONT_OUTPUT_PRECISION, GdiFlush, SelectObject, SetBkMode, SetTextColor,
-    TRANSPARENT,
+    ANTIALIASED_QUALITY, CreateFontW, DT_CENTER, DT_NOCLIP, DT_NOPREFIX, DT_SINGLELINE, DT_VCENTER,
+    DrawTextW, FONT_CHARSET, FONT_CLIP_PRECISION, FONT_OUTPUT_PRECISION, GdiFlush, SetBkMode,
+    SetTextColor, TRANSPARENT,
 };
 use windows::Win32::UI::Controls::{
     HIMAGELIST, ILC_COLOR32, ILC_MASK, ILD_TRANSPARENT, ImageList_Create, ImageList_Destroy,
@@ -48,6 +45,7 @@ use windows::Win32::UI::Controls::{
     ImageList_SetOverlayImage,
 };
 use windows::core::PCWSTR;
+use y_core::gdi::{Dib, MemoryDc, Owned, Rows};
 use y_core::icon::Icon;
 use y_plore::listing::icons::{self, Larger, system_image_list, system_image_list_small};
 use y_plore::look::{ListIcons, Look, Source};
@@ -681,19 +679,6 @@ pub fn glyph_alpha(glyph: char, size: i32) -> Option<Vec<u8>> {
 /// white on black, in greys (ClearType's colours would not do for a mask).
 /// `BGRX` words, top row first.
 fn coverage(shape: char, size: i32) -> Option<Vec<u32>> {
-    let side = usize::try_from(size).ok().filter(|&side| side > 0)?;
-    let info = BITMAPINFO {
-        bmiHeader: BITMAPINFOHEADER {
-            biSize: size_of::<BITMAPINFOHEADER>() as u32,
-            biWidth: size,
-            biHeight: -size,
-            biPlanes: 1,
-            biBitCount: 32,
-            biCompression: BI_RGB.0,
-            ..Default::default()
-        },
-        ..Default::default()
-    };
     let face: Vec<u16> = icon_face().encode_utf16().chain(Some(0)).collect();
     let mut text: Vec<u16> = shape.encode_utf16(&mut [0; 2]).to_vec();
     let mut area = RECT {
@@ -702,13 +687,12 @@ fn coverage(shape: char, size: i32) -> Option<Vec<u32>> {
         right: size,
         bottom: size,
     };
-    // SAFETY: a DIB section of `side`² pixels, which starts black, with a DC
-    // and a font of ours; read after a flush, and all freed here.
-    unsafe {
-        let mut bits: *mut c_void = std::ptr::null_mut();
-        let bitmap = CreateDIBSection(None, &info, DIB_RGB_COLORS, &mut bits, None, 0).ok()?;
-        let dc = CreateCompatibleDC(None);
-        let font = CreateFontW(
+    // Starts black; freed after the DC, which is freed after the font.
+    let image = Dib::new(size, size, Rows::TopDown)?;
+    let dc = MemoryDc::new(None)?;
+    // SAFETY: a font of ours, deleted on drop (after it is selected out).
+    let font = unsafe {
+        Owned::new(CreateFontW(
             -size,
             0,
             0,
@@ -723,27 +707,30 @@ fn coverage(shape: char, size: i32) -> Option<Vec<u32>> {
             ANTIALIASED_QUALITY,
             0,
             PCWSTR(face.as_ptr()),
-        );
-        let old_bitmap = SelectObject(dc, bitmap.into());
-        let old_font = SelectObject(dc, font.into());
-        SetBkMode(dc, TRANSPARENT);
-        SetTextColor(dc, COLORREF(0x00FF_FFFF));
+        ))
+    };
+    let _bitmap = dc.select(image.handle());
+    let _font = dc.select(*font);
+    // SAFETY: the DC of ours, its bitmap and font selected; the pixels are
+    // read after the flush.
+    unsafe {
+        SetBkMode(dc.handle(), TRANSPARENT);
+        SetTextColor(dc.handle(), COLORREF(0x00FF_FFFF));
         DrawTextW(
-            dc,
+            dc.handle(),
             &mut text,
             &mut area,
             DT_SINGLELINE | DT_CENTER | DT_VCENTER | DT_NOPREFIX | DT_NOCLIP,
         );
         let _ = GdiFlush();
-        let pixels = (!bits.is_null())
-            .then(|| std::slice::from_raw_parts(bits.cast::<u32>(), side * side).to_vec());
-        SelectObject(dc, old_font);
-        SelectObject(dc, old_bitmap);
-        let _ = DeleteObject(font.into());
-        let _ = DeleteDC(dc);
-        let _ = DeleteObject(bitmap.into());
-        pixels
     }
+    Some(
+        image
+            .bytes()
+            .chunks_exact(4)
+            .map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+            .collect(),
+    )
 }
 
 /// The colour `rgb` where `coverage` is white: straight alpha, as

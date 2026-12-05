@@ -308,103 +308,18 @@ pub fn context(owner: HWND, at: POINT, enabled: &Enabled) -> Option<TabCommand> 
     // SAFETY: a menu created, filled, tracked and destroyed here, on this thread.
     unsafe {
         let menu = CreatePopupMenu().ok()?;
-        let add = |command: TabCommand, text: &str, on: bool| {
-            let text = wide(text);
-            let flags = if on { MF_STRING } else { MF_STRING | MF_GRAYED };
-            let _ = AppendMenuW(menu, flags, command.id(), PCWSTR(text.as_ptr()));
-        };
-        add(
-            TabCommand::Close,
-            &with_key("Close tab", Shortcut::CloseTab),
-            enabled.close,
-        );
-        add(TabCommand::CloseOthers, "Close other tabs", enabled.others);
-        add(
-            TabCommand::CloseRight,
-            "Close tabs to the right",
-            enabled.right,
-        );
-        let _ = AppendMenuW(menu, MF_SEPARATOR, 0, PCWSTR::null());
-        add(
-            TabCommand::TogglePin,
-            if enabled.pinned {
-                "Unpin tab"
-            } else {
-                "Pin tab"
-            },
-            true,
-        );
-        add(TabCommand::Duplicate, "Duplicate tab", true);
-        add(
-            TabCommand::Favourite,
-            &with_key(
-                if enabled.favourite {
-                    "Remove from favourites"
-                } else {
-                    "Add to favourites"
-                },
-                Shortcut::ToggleFavourite,
-            ),
-            true,
-        );
-        add(
-            TabCommand::Shelf,
-            &with_key(
-                if enabled.shelved {
-                    "Take off shelf"
-                } else {
-                    "Put on shelf"
-                },
-                Shortcut::ToggleShelf,
-            ),
-            true,
-        );
-        add(TabCommand::Look, "Folder look…", true);
-        add(
-            TabCommand::Reopen,
-            &with_key("Reopen closed tab", Shortcut::ReopenTab),
-            enabled.reopen,
-        );
-        let _ = AppendMenuW(menu, MF_SEPARATOR, 0, PCWSTR::null());
-        match enabled.pair {
-            PairMenu::None => {}
-            PairMenu::Candidate => {
-                add(TabCommand::DisplayAsSecond, "Display as second pane", true);
-                add(TabCommand::MoveIntoSecond, "Move into second pane", true);
-                let _ = AppendMenuW(menu, MF_SEPARATOR, 0, PCWSTR::null());
-            }
-            PairMenu::CanOpen => {
-                add(
-                    TabCommand::OpenSecondHere,
-                    &with_key("Open second pane here", Shortcut::SecondPaneHere),
-                    true,
-                );
-                let _ = AppendMenuW(menu, MF_SEPARATOR, 0, PCWSTR::null());
-            }
-            PairMenu::Owner { inside } => {
-                if inside {
-                    add(TabCommand::ShowSecondTab, "Show second pane's tab", true);
-                } else {
-                    add(TabCommand::HideSecondTab, "Hide second pane's tab", true);
+        for entry in entries(enabled) {
+            match entry {
+                Some((command, text, on)) => {
+                    let text = wide(&text);
+                    let flags = if on { MF_STRING } else { MF_STRING | MF_GRAYED };
+                    let _ = AppendMenuW(menu, flags, command.id(), PCWSTR(text.as_ptr()));
                 }
-                add(
-                    TabCommand::SplitPair,
-                    &with_key("Split into two tabs", Shortcut::SplitPair),
-                    true,
-                );
-                add(
-                    TabCommand::CloseSecond,
-                    &with_key("Close second pane", Shortcut::CloseSecond),
-                    true,
-                );
-                let _ = AppendMenuW(menu, MF_SEPARATOR, 0, PCWSTR::null());
+                None => {
+                    let _ = AppendMenuW(menu, MF_SEPARATOR, 0, PCWSTR::null());
+                }
             }
         }
-        add(
-            TabCommand::NewWindow,
-            "Move to new window",
-            enabled.new_window,
-        );
         let _ = SetForegroundWindow(owner);
         let command = TrackPopupMenu(
             menu,
@@ -420,6 +335,103 @@ pub fn context(owner: HWND, at: POINT, enabled: &Enabled) -> Option<TabCommand> 
             .ok()
             .and_then(TabCommand::from_id)
     }
+}
+
+/// One line of the tab's menu: its command, its text, whether it is enabled;
+/// `None` for a separator.
+type MenuLine = Option<(TabCommand, String, bool)>;
+
+/// The lines of the tab's menu, in order.
+fn entries(enabled: &Enabled) -> Vec<MenuLine> {
+    let line = |command: TabCommand, text: &str, on: bool| Some((command, text.to_string(), on));
+    let pin = if enabled.pinned {
+        "Unpin tab"
+    } else {
+        "Pin tab"
+    };
+    let favourite = if enabled.favourite {
+        "Remove from favourites"
+    } else {
+        "Add to favourites"
+    };
+    let shelf = if enabled.shelved {
+        "Take off shelf"
+    } else {
+        "Put on shelf"
+    };
+    let mut lines = vec![
+        line(
+            TabCommand::Close,
+            &with_key("Close tab", Shortcut::CloseTab),
+            enabled.close,
+        ),
+        line(TabCommand::CloseOthers, "Close other tabs", enabled.others),
+        line(
+            TabCommand::CloseRight,
+            "Close tabs to the right",
+            enabled.right,
+        ),
+        None,
+        line(TabCommand::TogglePin, pin, true),
+        line(TabCommand::Duplicate, "Duplicate tab", true),
+        line(
+            TabCommand::Favourite,
+            &with_key(favourite, Shortcut::ToggleFavourite),
+            true,
+        ),
+        line(
+            TabCommand::Shelf,
+            &with_key(shelf, Shortcut::ToggleShelf),
+            true,
+        ),
+        line(TabCommand::Look, "Folder look…", true),
+        line(
+            TabCommand::Reopen,
+            &with_key("Reopen closed tab", Shortcut::ReopenTab),
+            enabled.reopen,
+        ),
+        None,
+    ];
+    lines.extend(pair_entries(enabled.pair));
+    lines.push(line(
+        TabCommand::NewWindow,
+        "Move to new window",
+        enabled.new_window,
+    ));
+    lines
+}
+
+/// The pair's lines of the tab's menu (dual pane), with their separator.
+fn pair_entries(pair: PairMenu) -> Vec<MenuLine> {
+    let line = |command: TabCommand, text: &str| Some((command, text.to_string(), true));
+    let mut lines = match pair {
+        PairMenu::None => return Vec::new(),
+        PairMenu::Candidate => vec![
+            line(TabCommand::DisplayAsSecond, "Display as second pane"),
+            line(TabCommand::MoveIntoSecond, "Move into second pane"),
+        ],
+        PairMenu::CanOpen => vec![line(
+            TabCommand::OpenSecondHere,
+            &with_key("Open second pane here", Shortcut::SecondPaneHere),
+        )],
+        PairMenu::Owner { inside } => vec![
+            if inside {
+                line(TabCommand::ShowSecondTab, "Show second pane's tab")
+            } else {
+                line(TabCommand::HideSecondTab, "Hide second pane's tab")
+            },
+            line(
+                TabCommand::SplitPair,
+                &with_key("Split into two tabs", Shortcut::SplitPair),
+            ),
+            line(
+                TabCommand::CloseSecond,
+                &with_key("Close second pane", Shortcut::CloseSecond),
+            ),
+        ],
+    };
+    lines.push(None);
+    lines
 }
 
 #[cfg(test)]

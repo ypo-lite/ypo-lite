@@ -28,6 +28,7 @@ pub mod stats;
 pub mod statusbar;
 pub mod tabmenu;
 pub mod tabtip;
+pub mod timers;
 pub mod toplevel;
 pub mod view;
 pub mod viewmenu;

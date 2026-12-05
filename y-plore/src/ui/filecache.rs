@@ -21,7 +21,6 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
 use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
-use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx, CoUninitialize};
 use windows::Win32::UI::WindowsAndMessaging::{KillTimer, SendMessageW, SetTimer};
 use y_core::icon::Icon;
 use y_core::window::post_box;
@@ -206,8 +205,7 @@ pub fn ask(
 
 /// The worker: reads what is queued, then ends.
 fn work(queue: &Mutex<Queue>) {
-    // SAFETY: this thread's own apartment, left at its end.
-    let com = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) }.is_ok();
+    y_core::com::ensure_apartment();
     loop {
         let job = {
             let mut queue = locked(queue);
@@ -222,10 +220,6 @@ fn work(queue: &Mutex<Queue>) {
             wanted: job.wanted,
             icon,
         });
-    }
-    if com {
-        // SAFETY: balances the call above.
-        unsafe { CoUninitialize() };
     }
 }
 

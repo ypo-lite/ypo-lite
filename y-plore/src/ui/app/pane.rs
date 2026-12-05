@@ -13,8 +13,9 @@ use y_plore::settings::Narrow;
 
 use windows::Win32::Foundation::HWND;
 use windows::Win32::System::Ole::IDropTarget;
-use windows::Win32::UI::WindowsAndMessaging::{SW_HIDE, ShowWindow};
+use windows::Win32::UI::WindowsAndMessaging::SW_HIDE;
 use windows::core::Result;
+use y_core::window;
 use y_plore::msgs::{
     WM_CHANGED, WM_CHANGED_SECOND, WM_LIST_DRAG, WM_LIST_DRAG_SECOND, WM_LISTED, WM_LISTED_SECOND,
 };
@@ -167,8 +168,7 @@ impl ListPane {
         let view = View::new(window, dpi, true, side.listed())?;
         if side == Side::Second {
             // Shown once its tab is placed.
-            // SAFETY: our own child.
-            let _ = unsafe { ShowWindow(view.hwnd(), SW_HIDE) };
+            window::show(view.hwnd(), SW_HIDE);
         }
         let target = RoutedTarget::create(window, side.drag());
         dragdrop::register(view.hwnd(), &target);

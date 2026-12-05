@@ -38,7 +38,7 @@ keeps it so; a new setting is added to it).
 * `file` accepts `%VAR%`, and a relative path is relative to `y-plore.xml`.
 
 In the code, `Icon::Glyph(u8)` / `Icon::File` and `tint: Option<u8>`
-(`look/mod.rs`) become names, resolved against the catalog.
+(`look.rs`) become names, resolved against the catalog.
 
 ## 2. The file list
 
@@ -332,7 +332,7 @@ DLL.
 
 **Built**: `places/winicons.rs` (what a folder is, and where each icon is,
 read by the places worker with the drives), `row_icon` in
-`ui/sidebar/mod.rs`, `looks::sidebar_icons`, `<sidebar places-icons
+`ui/sidebar.rs`, `looks::sidebar_icons`, `<sidebar places-icons
 tree-icons>`, `KnownFolder::Pictures` in `y-core`. How it is:
 
 * The icons are extracted and kept by `ui/looks.rs`, as the catalog's file

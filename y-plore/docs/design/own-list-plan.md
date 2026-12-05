@@ -65,7 +65,7 @@ focus only need the list's window handle.
 | --- | --- |
 | What `View` asks of a list, and what a list tells it | `ui/view/control.rs` |
 | Today's list behind it | `ui/view/native.rs`, over `controls/list.rs` |
-| Ours: window and state | `ui/ownlist/mod.rs` |
+| Ours: window and state | `ui/ownlist.rs` |
 | Ours: rows and columns' places, selection (no window, unit tested) | `ui/ownlist/geometry.rs`, `select.rs` |
 | Ours: painting, header, mouse and keys, rename box | `paint.rs`, `header.rs`, `input.rs`, `rename.rs` |
 | Ours: screen readers | `ui/ownlist/access/` |

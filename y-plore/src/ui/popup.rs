@@ -214,7 +214,6 @@ impl Handler {
         p.begin(w, h, colors.background);
         p.clear(colors.background);
         let pad = rows.s(10.0);
-        let ui = rows.s(12.0);
         p.text(
             Rect::new(pad, 0.0, w as f32 - 2.0 * pad, rows.header_h()),
             &rows.header,
@@ -225,102 +224,7 @@ impl Handler {
         );
         let end = rows.rows.len().min(rows.top + VISIBLE);
         for (slot, index) in (rows.top..end).enumerate() {
-            let row = &rows.rows[index];
-            let y = rows.header_h() + slot as f32 * rows.row_h();
-            let rect = Rect::new(rows.s(3.0), y, w as f32 - rows.s(6.0), rows.row_h());
-            if rows.selected == Some(index) {
-                p.fill(rect, rows.s(4.0), colors.selected);
-            } else if rows.hover == Some(index) {
-                p.fill(rect, rows.s(4.0), colors.hover);
-            }
-            let color = if row.hidden { colors.dim } else { colors.text };
-            let own = if row.glyph.is_empty() {
-                glyph::FOLDER
-            } else {
-                &row.glyph
-            };
-            let image_size = rows.s(16.0).round() as i32;
-            // Asked here, for the rows shown only.
-            let drawn = match &row.folder {
-                Some(folder) => {
-                    let look = row
-                        .look
-                        .clone()
-                        .unwrap_or_else(|| toplevel::look_for(folder));
-                    sidebar::folder_icon(folder, own, &look, rows.style, rows.dark, image_size)
-                }
-                None => looks::drawn(&Look::default(), own, rows.dark, image_size),
-            };
-            drawn.paint(
-                p,
-                Rect::new(rect.x + pad, y, rows.s(16.0), rows.row_h()),
-                rows.s(13.0),
-                image_size,
-                drawn.color.unwrap_or(color),
-            );
-            let name_x = rect.x + pad + rows.s(24.0);
-            let right = rect.x + rect.w - rows.s(10.0);
-            if row.tag.is_empty() && row.detail.is_empty() && row.marks.is_empty() {
-                // The go-to box's row: a name.
-                p.text(
-                    Rect::new(name_x, y, rect.w - pad - rows.s(30.0), rows.row_h()),
-                    &row.name,
-                    Font::Ui,
-                    ui,
-                    color,
-                    Align::Left,
-                );
-                continue;
-            }
-            // A quick-jump row: the name with its matched letters emphasized,
-            // the path dimmed after it, the tag at the right.
-            let small = rows.s(11.0);
-            let tag_w = if row.tag.is_empty() {
-                0.0
-            } else {
-                p.text_width(&row.tag, Font::Ui, small) + rows.s(8.0)
-            };
-            if tag_w > 0.0 {
-                p.text(
-                    Rect::new(right - tag_w, y, tag_w, rows.row_h()),
-                    &row.tag,
-                    Font::Ui,
-                    small,
-                    colors.dim,
-                    Align::Left,
-                );
-            }
-            let name_room = (right - tag_w - name_x - rows.s(8.0)).max(0.0);
-            let name_w = p.text_width(&row.name, Font::Ui, ui).min(name_room);
-            let mut x = name_x;
-            for (marked, run) in runs(&row.name, &row.marks) {
-                let w = p.text_width(&run, Font::Ui, ui).min(name_x + name_w - x);
-                if w <= 0.0 {
-                    break;
-                }
-                let tone = if marked { colors.accent } else { color };
-                p.text(
-                    Rect::new(x, y, w + 1.0, rows.row_h()),
-                    &run,
-                    Font::Ui,
-                    ui,
-                    tone,
-                    Align::Left,
-                );
-                x += w;
-            }
-            let detail_x = name_x + name_w + rows.s(10.0);
-            let detail_w = right - tag_w - detail_x - rows.s(8.0);
-            if !row.detail.is_empty() && detail_w > rows.s(40.0) {
-                p.text(
-                    Rect::new(detail_x, y, detail_w, rows.row_h()),
-                    &row.detail,
-                    Font::Ui,
-                    small,
-                    colors.dim,
-                    Align::Left,
-                );
-            }
+            paint_row(p, &rows, index, slot, w as f32);
         }
         // A thin scroll indicator when there is more than fits.
         if rows.rows.len() > VISIBLE {
@@ -337,6 +241,123 @@ impl Handler {
         p.end(hdc);
         // SAFETY: paired with BeginPaint.
         let _ = unsafe { EndPaint(hwnd, &ps) };
+    }
+}
+
+/// Row `index` of `rows`, in place `slot` of the list, `width` wide: its
+/// background, its icon, its name (and a quick-jump row's details).
+fn paint_row(p: &mut Gdi, rows: &Rows, index: usize, slot: usize, width: f32) {
+    let colors = rows.colors;
+    let pad = rows.s(10.0);
+    let ui = rows.s(12.0);
+    let row = &rows.rows[index];
+    let y = rows.header_h() + slot as f32 * rows.row_h();
+    let rect = Rect::new(rows.s(3.0), y, width - rows.s(6.0), rows.row_h());
+    if rows.selected == Some(index) {
+        p.fill(rect, rows.s(4.0), colors.selected);
+    } else if rows.hover == Some(index) {
+        p.fill(rect, rows.s(4.0), colors.hover);
+    }
+    let color = if row.hidden { colors.dim } else { colors.text };
+    let own = if row.glyph.is_empty() {
+        glyph::FOLDER
+    } else {
+        &row.glyph
+    };
+    let image_size = rows.s(16.0).round() as i32;
+    // Asked here, for the rows shown only.
+    let drawn = match &row.folder {
+        Some(folder) => {
+            let look = row
+                .look
+                .clone()
+                .unwrap_or_else(|| toplevel::look_for(folder));
+            sidebar::folder_icon(folder, own, &look, rows.style, rows.dark, image_size)
+        }
+        None => looks::drawn(&Look::default(), own, rows.dark, image_size),
+    };
+    drawn.paint(
+        p,
+        Rect::new(rect.x + pad, y, rows.s(16.0), rows.row_h()),
+        rows.s(13.0),
+        image_size,
+        drawn.color.unwrap_or(color),
+    );
+    let name_x = rect.x + pad + rows.s(24.0);
+    let right = rect.x + rect.w - rows.s(10.0);
+    if row.tag.is_empty() && row.detail.is_empty() && row.marks.is_empty() {
+        // The go-to box's row: a name.
+        p.text(
+            Rect::new(name_x, y, rect.w - pad - rows.s(30.0), rows.row_h()),
+            &row.name,
+            Font::Ui,
+            ui,
+            color,
+            Align::Left,
+        );
+        return;
+    }
+    paint_jump_row(p, rows, row, (name_x, right, y), color);
+}
+
+/// A quick-jump row's text between `name_x` and `right` at `y`: the name
+/// with its matched letters emphasized, the path dimmed after it, the tag
+/// at the right.
+fn paint_jump_row(
+    p: &mut Gdi,
+    rows: &Rows,
+    row: &Row,
+    (name_x, right, y): (f32, f32, f32),
+    color: Rgba,
+) {
+    let colors = rows.colors;
+    let ui = rows.s(12.0);
+    let small = rows.s(11.0);
+    let tag_w = if row.tag.is_empty() {
+        0.0
+    } else {
+        p.text_width(&row.tag, Font::Ui, small) + rows.s(8.0)
+    };
+    if tag_w > 0.0 {
+        p.text(
+            Rect::new(right - tag_w, y, tag_w, rows.row_h()),
+            &row.tag,
+            Font::Ui,
+            small,
+            colors.dim,
+            Align::Left,
+        );
+    }
+    let name_room = (right - tag_w - name_x - rows.s(8.0)).max(0.0);
+    let name_w = p.text_width(&row.name, Font::Ui, ui).min(name_room);
+    let mut x = name_x;
+    for (marked, run) in runs(&row.name, &row.marks) {
+        let w = p.text_width(&run, Font::Ui, ui).min(name_x + name_w - x);
+        if w <= 0.0 {
+            break;
+        }
+        let tone = if marked { colors.accent } else { color };
+        p.text(
+            Rect::new(x, y, w + 1.0, rows.row_h()),
+            &run,
+            Font::Ui,
+            ui,
+            tone,
+            Align::Left,
+        );
+        x += w;
+    }
+    let detail_x = name_x + name_w + rows.s(10.0);
+    let detail_w = right - tag_w - detail_x - rows.s(8.0);
+    if !row.detail.is_empty() && detail_w > rows.s(40.0) {
+        p.text(
+            Rect::new(detail_x, y, detail_w, rows.row_h()),
+            &row.detail,
+            Font::Ui,
+            small,
+            colors.dim,
+            Align::Left,
+        );
     }
 }
 

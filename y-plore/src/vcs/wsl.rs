@@ -4,10 +4,10 @@
 
 use windows::Win32::Foundation::ERROR_SUCCESS;
 use windows::Win32::System::Registry::{
-    HKEY, HKEY_CURRENT_USER, KEY_READ, REG_DWORD, REG_SZ, RegCloseKey, RegEnumKeyExW,
-    RegOpenKeyExW, RegQueryValueExW,
+    HKEY, KEY_READ, REG_DWORD, REG_SZ, RegEnumKeyExW, RegOpenKeyExW, RegQueryValueExW,
 };
-use windows::core::{PCWSTR, PWSTR, w};
+use windows::core::{Owned, PCWSTR, PWSTR, w};
+use y_core::registry::open_user_key;
 
 const LXSS: PCWSTR = w!("Software\\Microsoft\\Windows\\CurrentVersion\\Lxss");
 
@@ -24,12 +24,13 @@ pub struct Distribution {
 /// `HKCU\…\Lxss\{guid}` values; never contacts WSL.
 pub fn distributions() -> Vec<Distribution> {
     let mut found = Vec::new();
-    let mut root = HKEY::default();
-    // SAFETY: plain registry reads with buffers of the announced size.
+    let Ok(lxss) = open_user_key(LXSS, KEY_READ) else {
+        return found;
+    };
+    let root = *lxss;
+    // SAFETY: plain registry reads with buffers of the announced size; the
+    // keys opened are closed on drop.
     unsafe {
-        if RegOpenKeyExW(HKEY_CURRENT_USER, LXSS, None, KEY_READ, &mut root).is_err() {
-            return found;
-        }
         let mut index = 0;
         loop {
             let mut name = [0u16; 256];
@@ -52,6 +53,9 @@ pub fn distributions() -> Vec<Distribution> {
             if RegOpenKeyExW(root, PCWSTR(name.as_ptr()), None, KEY_READ, &mut key).is_err() {
                 continue;
             }
+            // Closed at the end of this turn of the loop.
+            let owned = Owned::new(key);
+            let key = *owned;
             if let Some(distribution_name) = read_string(key, w!("DistributionName")) {
                 found.push(Distribution {
                     name: distribution_name,
@@ -59,9 +63,7 @@ pub fn distributions() -> Vec<Distribution> {
                     version: read_dword(key, w!("Version")),
                 });
             }
-            let _ = RegCloseKey(key);
         }
-        let _ = RegCloseKey(root);
     }
     found
 }

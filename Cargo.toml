@@ -16,13 +16,13 @@ ui-kit = { path = "ui-kit" }
 embed-resource = "3.0.11"
 # Direct, only for `#[implement]`: the macro emits `::windows_core::` paths. Same
 # version as the one `windows` re-exports.
-windows-core = "0.62.2"
-windows-reactor = "0.100"
+windows-core = "0.101"
+windows-reactor = "0.101"
 
 # One feature set for the whole workspace: the `windows` crate is compiled
 # once and shared by every application.
 [workspace.dependencies.windows]
-version = "0.62.2"
+version = "0.101"
 features = [
     "Win32_Foundation",
     "Win32_Graphics_Direct2D",

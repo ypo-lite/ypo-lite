@@ -21,6 +21,7 @@
 //! | `state` | The session and the state file, `y-plore-state.txt` |
 //! | `shortcuts` | y-plore's window-wide keys as a table, and the keys a favourite can have (no window) |
 //! | `ipc` | The names y-plore and its settings app share: the executable, the screens, the window class |
+//! | `worker` | Worker threads: one that cannot start is said in the log |
 
 pub mod controls;
 pub mod folders;
@@ -40,3 +41,4 @@ pub mod startpage;
 pub mod state;
 pub mod tree;
 pub mod vcs;
+pub mod worker;

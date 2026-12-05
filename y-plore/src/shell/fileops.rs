@@ -16,10 +16,7 @@ use std::time::{Duration, Instant};
 
 use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
 use windows::Win32::Storage::FileSystem::FILE_ATTRIBUTE_DIRECTORY;
-use windows::Win32::System::Com::{
-    CLSCTX_ALL, COINIT_APARTMENTTHREADED, CoCreateInstance, CoInitializeEx, CoTaskMemFree,
-    CoUninitialize, IBindCtx,
-};
+use windows::Win32::System::Com::{CLSCTX_ALL, CoCreateInstance, CoTaskMemFree, IBindCtx};
 use windows::Win32::UI::Shell::{
     COPYENGINE_S_NOT_HANDLED, COPYENGINE_S_USER_IGNORED, FOF_ALLOWUNDO, FOF_NOCONFIRMATION,
     FOF_NOCONFIRMMKDIR, FileOperation, IFileOperation, IFileOperationProgressSink,
@@ -134,8 +131,7 @@ impl FileOps {
         let (sender, receiver) = channel::<Job>();
         let window = window.0 as isize;
         std::thread::spawn(move || {
-            // SAFETY: once, on this thread, before any shell call.
-            let _ = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
+            y_core::com::ensure_apartment();
             while let Ok(job) = receiver.recv() {
                 let started = Instant::now();
                 let (sink, made) = Made::create();
@@ -153,8 +149,6 @@ impl FileOps {
                     break;
                 }
             }
-            // SAFETY: balances the initialisation above.
-            unsafe { CoUninitialize() };
         });
         Self { sender }
     }

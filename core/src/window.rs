@@ -20,16 +20,20 @@
 use std::cell::{Cell, RefCell};
 use std::ffi::c_void;
 
-use windows::Win32::Foundation::{ERROR_CLASS_ALREADY_EXISTS, HWND, LPARAM, LRESULT, RECT, WPARAM};
-use windows::Win32::Graphics::Gdi::HBRUSH;
+use windows::Win32::Foundation::{
+    ERROR_CLASS_ALREADY_EXISTS, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM,
+};
+use windows::Win32::Graphics::Gdi::{ClientToScreen, HBRUSH, InvalidateRect, ScreenToClient};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+use windows::Win32::UI::Input::KeyboardAndMouse::SetFocus;
 use windows::Win32::UI::WindowsAndMessaging::{
     CREATESTRUCTW, CS_HREDRAW, CS_VREDRAW, CreateWindowExW, DefWindowProcW, DispatchMessageW,
-    GWLP_USERDATA, GetClientRect, GetMessageW, GetWindowLongPtrW, HICON, IDC_ARROW, LoadCursorW,
-    MSG, PostMessageW, PostQuitMessage, RegisterClassExW, SetWindowLongPtrW, TranslateMessage,
-    WINDOW_EX_STYLE, WINDOW_STYLE, WM_NCCREATE, WM_NCDESTROY, WNDCLASSEXW, WS_OVERLAPPEDWINDOW,
+    GWLP_USERDATA, GetClientRect, GetMessageW, GetWindowLongPtrW, HICON, IDC_ARROW, KillTimer,
+    LoadCursorW, MSG, PostMessageW, PostQuitMessage, RegisterClassExW, SHOW_WINDOW_CMD, SetTimer,
+    SetWindowLongPtrW, ShowWindow, TranslateMessage, WINDOW_EX_STYLE, WINDOW_STYLE, WM_NCCREATE,
+    WM_NCDESTROY, WNDCLASSEXW, WS_OVERLAPPEDWINDOW,
 };
-use windows::core::{Error, HRESULT, HSTRING, PCWSTR, Result};
+use windows::core::{Error, HSTRING, PCWSTR, Result};
 
 /// Implemented by whatever owns the state behind a window.
 ///
@@ -153,7 +157,7 @@ pub fn create(spec: &WindowSpec<'_>, handler: Box<dyn WindowHandler>) -> Result<
     // back more than one window.
     if unsafe { RegisterClassExW(&window_class) } == 0 {
         let error = Error::from_thread();
-        if error.code() != HRESULT::from_win32(ERROR_CLASS_ALREADY_EXISTS.0) {
+        if error.code() != ERROR_CLASS_ALREADY_EXISTS.to_hresult() {
             return Err(error);
         }
     }
@@ -291,6 +295,60 @@ pub fn client_size(hwnd: HWND) -> (i32, i32) {
     // SAFETY: a valid out pointer; a bad window only makes the call fail.
     let _ = unsafe { GetClientRect(hwnd, &mut rect) };
     (rect.right, rect.bottom)
+}
+
+// --- Plain window calls ------------------------------------------------------
+//
+// Calls that cannot break memory safety: a window or timer that is gone only
+// makes Windows refuse, and the refusal changes nothing for the caller. Here
+// once, so the applications write them without `unsafe`.
+
+/// Starts (or restarts) timer `id` of `hwnd`: `WM_TIMER` with `id` in
+/// `wParam` every `ms` milliseconds until [`kill_timer`].
+pub fn set_timer(hwnd: HWND, id: usize, ms: u32) {
+    // SAFETY: no callback, no pointer.
+    let _ = unsafe { SetTimer(Some(hwnd), id, ms, None) };
+}
+
+/// Stops timer `id` of `hwnd`; nothing if it is not running.
+pub fn kill_timer(hwnd: HWND, id: usize) {
+    // SAFETY: no pointer.
+    let _ = unsafe { KillTimer(Some(hwnd), id) };
+}
+
+/// Asks for `area` of `hwnd`'s client area (all of it: `None`) to be
+/// painted again, the background not erased.
+pub fn invalidate(hwnd: HWND, area: Option<&RECT>) {
+    // SAFETY: `area`, if any, is read during the call only.
+    let _ = unsafe { InvalidateRect(Some(hwnd), area.map(|r| r as *const RECT), false) };
+}
+
+/// `point`, given on the screen, in `hwnd`'s client coordinates.
+pub fn to_client(hwnd: HWND, point: POINT) -> POINT {
+    let mut point = point;
+    // SAFETY: a valid in-out pointer.
+    let _ = unsafe { ScreenToClient(hwnd, &mut point) };
+    point
+}
+
+/// `point`, given in `hwnd`'s client coordinates, on the screen.
+pub fn to_screen(hwnd: HWND, point: POINT) -> POINT {
+    let mut point = point;
+    // SAFETY: a valid in-out pointer.
+    let _ = unsafe { ClientToScreen(hwnd, &mut point) };
+    point
+}
+
+/// Shows, hides, restores… `hwnd` (`SW_SHOWNA`, `SW_HIDE`, `SW_RESTORE`, …).
+pub fn show(hwnd: HWND, how: SHOW_WINDOW_CMD) {
+    // SAFETY: no pointer.
+    let _ = unsafe { ShowWindow(hwnd, how) };
+}
+
+/// Gives the keyboard to `hwnd`, a window of this thread.
+pub fn focus(hwnd: HWND) {
+    // SAFETY: no pointer.
+    let _ = unsafe { SetFocus(Some(hwnd)) };
 }
 
 /// Moved to [`crate::text`]; kept here for the applications that import it

@@ -19,6 +19,7 @@ use y_core::known_folders::{KnownFolder, KnownFolders};
 
 use crate::settings::favourites::default_name;
 use crate::vcs::wsl;
+use crate::worker;
 use drives::{Drive, DriveKind};
 
 /// What a place is, for its glyph.
@@ -144,11 +145,9 @@ pub fn probe(paths: &[String], limit: Duration) -> Vec<bool> {
     for (index, path) in paths.iter().enumerate() {
         let sender = sender.clone();
         let path = path.clone();
-        let _ = std::thread::Builder::new()
-            .name("probe".into())
-            .spawn(move || {
-                let _ = sender.send((index, std::path::Path::new(&path).is_dir()));
-            });
+        worker::spawn("probe", move || {
+            let _ = sender.send((index, std::path::Path::new(&path).is_dir()));
+        });
     }
     drop(sender);
     let mut answers = vec![false; paths.len()];

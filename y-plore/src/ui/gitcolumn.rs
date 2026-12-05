@@ -6,16 +6,15 @@
 
 use std::cell::RefCell;
 use std::collections::HashMap;
-use std::ffi::c_void;
 use std::rc::Rc;
 
-use windows::Win32::Foundation::{COLORREF, RECT};
+use windows::Win32::Foundation::RECT;
 use windows::Win32::Graphics::Gdi::{
-    AC_SRC_ALPHA, AC_SRC_OVER, AlphaBlend, BI_RGB, BITMAPINFO, BITMAPINFOHEADER, BLENDFUNCTION,
-    CreateCompatibleDC, CreateDIBSection, DIB_RGB_COLORS, DT_END_ELLIPSIS, DT_LEFT, DT_NOPREFIX,
-    DT_SINGLELINE, DT_VCENTER, DeleteDC, DeleteObject, DrawTextW, HDC, HFONT, SelectObject,
-    SetBkMode, SetTextColor, TRANSPARENT,
+    AC_SRC_ALPHA, AC_SRC_OVER, AlphaBlend, BLENDFUNCTION, DT_END_ELLIPSIS, DT_LEFT, DT_NOPREFIX,
+    DT_SINGLELINE, DT_VCENTER, DrawTextW, HDC, HFONT, SelectObject, SetBkMode, SetTextColor,
+    TRANSPARENT,
 };
+use y_core::gdi::{Dib, MemoryDc, Rows};
 use y_plore::controls::text::scale;
 use y_plore::look::{Catalog, Source};
 use y_plore::vcs::marks::{self, coverage};
@@ -23,7 +22,7 @@ use y_plore::vcs::status::State;
 use y_plore::vcs::style::{Symbol, words};
 
 use crate::ui::{gitstyle, listimages, looks};
-use y_plore::controls::paint::Rgba;
+use y_plore::controls::paint::{Rgba, colorref};
 
 /// A symbol's side, the room of each of the two places, and the room before
 /// the words.
@@ -161,12 +160,11 @@ pub fn draw_words(
     if text.is_empty() || area.right <= area.left {
         return;
     }
-    let Rgba(red, green, blue, _) = color;
     // SAFETY: the DC the list paints with, our own font.
     unsafe {
         let old = SelectObject(hdc, font.into());
         SetBkMode(hdc, TRANSPARENT);
-        SetTextColor(hdc, COLORREF(u32::from_le_bytes([red, green, blue, 0])));
+        SetTextColor(hdc, colorref(color));
         DrawTextW(
             hdc,
             &mut text,
@@ -186,41 +184,41 @@ pub fn symbol(hdc: HDC, left: i32, top: i32, size: i32, state: State, look: Look
 
 /// Puts a `size`×`size` picture with its alpha at (`x`, `y`).
 fn blend(hdc: HDC, x: i32, y: i32, size: i32, pixels: &[u32]) {
-    let info = BITMAPINFO {
-        bmiHeader: BITMAPINFOHEADER {
-            biSize: size_of::<BITMAPINFOHEADER>() as u32,
-            biWidth: size,
-            biHeight: -size,
-            biPlanes: 1,
-            biBitCount: 32,
-            biCompression: BI_RGB.0,
-            ..Default::default()
-        },
-        ..Default::default()
-    };
-    // SAFETY: a DIB section of `size`² words, filled with as many, and a DC
-    // of ours; both freed here.
-    unsafe {
-        let mut bits: *mut c_void = std::ptr::null_mut();
-        let Ok(bitmap) = CreateDIBSection(None, &info, DIB_RGB_COLORS, &mut bits, None, 0) else {
-            return;
-        };
-        if !bits.is_null() && pixels.len() == (size * size) as usize {
-            std::ptr::copy_nonoverlapping(pixels.as_ptr(), bits.cast::<u32>(), pixels.len());
-            let source = CreateCompatibleDC(Some(hdc));
-            let old = SelectObject(source, bitmap.into());
-            let function = BLENDFUNCTION {
-                BlendOp: AC_SRC_OVER as u8,
-                BlendFlags: 0,
-                SourceConstantAlpha: 255,
-                AlphaFormat: AC_SRC_ALPHA as u8,
-            };
-            let _ = AlphaBlend(hdc, x, y, size, size, source, 0, 0, size, size, function);
-            SelectObject(source, old);
-            let _ = DeleteDC(source);
-        }
-        let _ = DeleteObject(bitmap.into());
+    if usize::try_from(size).map_or(true, |side| pixels.len() != side * side) {
+        return;
     }
+    let Some(mut picture) = Dib::new(size, size, Rows::TopDown) else {
+        return;
+    };
+    for (bytes, pixel) in picture.bytes_mut().chunks_exact_mut(4).zip(pixels) {
+        bytes.copy_from_slice(&pixel.to_le_bytes());
+    }
+    let Some(source) = MemoryDc::new(Some(hdc)) else {
+        return;
+    };
+    let _selected = source.select(picture.handle());
+    let function = BLENDFUNCTION {
+        BlendOp: AC_SRC_OVER as u8,
+        BlendFlags: 0,
+        SourceConstantAlpha: 255,
+        AlphaFormat: AC_SRC_ALPHA as u8,
+    };
+    // SAFETY: the DC painted on and a DC of ours, the picture selected in it.
+    let _ = unsafe {
+        AlphaBlend(
+            hdc,
+            x,
+            y,
+            size,
+            size,
+            source.handle(),
+            0,
+            0,
+            size,
+            size,
+            function,
+        )
+    };
 }
 
 #[cfg(test)]
@@ -264,8 +262,8 @@ mod tests {
     /// `DrawTextW`.
     #[test]
     fn the_words_are_written_off_screen_even_when_there_are_none() {
-        // SAFETY: a memory DC of ours, freed below.
-        let dc = unsafe { CreateCompatibleDC(None) };
+        let dc = MemoryDc::new(None).expect("a memory DC");
+        let dc = dc.handle();
         let cell = RECT {
             left: 0,
             top: 0,
@@ -283,7 +281,5 @@ mod tests {
             WHITE,
             96,
         );
-        // SAFETY: ours.
-        let _ = unsafe { DeleteDC(dc) };
     }
 }

@@ -585,7 +585,7 @@ an old file still loads).
    re-exports it from `search/matcher.rs`; its 12 tests moved too),
    `src/quickjump/` (the items, the ranking, the tags, `Sources` and
    `QuickJump`; tested), `<quick-jump>` in `settings.rs`, the jump mode of
-   `ui/navbar/mod.rs`, the richer rows of `ui/popup.rs`, `Ctrl+P`
+   `ui/navbar.rs`, the richer rows of `ui/popup.rs`, `Ctrl+P`
    (`Shortcut::QuickJump`), the magnifier (`Tool::QuickJump` in
    `ui/frame/layout.rs`), and `open_quick_jump`, `on_jump_chosen`,
    `go_to_tab`/`on_switch_tab` in `ui/app.rs`. Decided while building:
@@ -630,8 +630,8 @@ an old file still loads).
    dark; a long list (wheel, PgDn); looks on rows (a shelved folder with a
    glyph and colour).
 10. **Type-to-filter** (D9): the filter box, `Ctrl+F`.
-    **Built**: `Listing::set_filter` (`listing/mod.rs`, tested), the filter
-    box in `ui/navbar/mod.rs`, `Shortcut::Filter` (`Ctrl+F`), `ViewMemory.filter`
+    **Built**: `Listing::set_filter` (`listing.rs`, tested), the filter
+    box in `ui/navbar.rs`, `Shortcut::Filter` (`Ctrl+F`), `ViewMemory.filter`
     (`model/tabs.rs`), the filter of `ui/view.rs`, and the handlers in
     `ui/app.rs` (`on_filter_changed`, `on_filter_key`, `sync_filter_box`).
     Decided while building:
@@ -727,7 +727,7 @@ an old file still loads).
     new window, Copy path, Put on shelf (after slice 7), Add to
     favourites, Properties. The same for the folded `«` segments' menu
     entries, if cheap.
-    **Built**: `middle_up` and `right_up` in `ui/navbar/mod.rs` (the events
+    **Built**: `middle_up` and `right_up` in `ui/navbar.rs` (the events
     `OpenInTab` and `Menu`), the arms of `WM_MBUTTONUP`/`WM_RBUTTONUP` and
     `crumb_menu`, `show_properties` and the commands 7 and 8 in `ui/app.rs`.
     Decided while building:
@@ -762,8 +762,8 @@ an old file still loads).
     docs.
     **Built**: `ui/drivetip.rs` (the overlay), `Drive.total` and `Drive.fs`
     in `places/drives.rs` (read with the label, on the same thread),
-    `size_text`, `space_text` and `used_fraction` in `places/mod.rs` (tested),
-    `Sidebar::drive_in_focus` and `drive_info` in `ui/sidebar/mod.rs`, the
+    `size_text`, `space_text` and `used_fraction` in `places.rs` (tested),
+    `Sidebar::drive_in_focus` and `drive_info` in `ui/sidebar.rs`, the
     timer and `update_drive_tip`/`show_drive_tip` in `ui/app.rs`; the
     `free-space` setting, field and paint code are gone (slice 5's lines
     about it above are history). Decided while building:
@@ -878,9 +878,9 @@ an old file still loads).
     the problems found, the proposed shared folder cache and the reveal
     change: `folder-tree.md` (Q1–Q6 to confirm).
     **Built**: `src/tree/` (the pure tree, tested), the header, the
-    Folders view and the listing worker of `ui/sidebar/mod.rs`,
+    Folders view and the listing worker of `ui/sidebar.rs`,
     `Pane.folders` and the `folders` word of the `sidebar` line
-    (`state/mod.rs`), `Shortcut::SidebarView` (`Ctrl+Shift+E`),
+    (`state.rs`), `Shortcut::SidebarView` (`Ctrl+Shift+E`),
     `Kind::Folder` in `places/`, and `toggle_sidebar_view`/`WM_TREE_LISTED`
     in `ui/app.rs`. Decided while building (the spike's semantics, rewritten
     for painted rows; it used the system tree control):
@@ -981,7 +981,7 @@ an old file still loads).
       `Box::into_raw`/`from_raw` or `& 0xFFFF` left in y-plore.
       * `cargo fmt` on the crate (197 places in 23 files today).
       * Typos and a misplaced comment: "winow" (`ui/app.rs:1`), "XXompact"
-        (`listing/mod.rs:1`), the `--stats` comment on `App::settings`
+        (`listing.rs:1`), the `--stats` comment on `App::settings`
         instead of `App::stats` (`ui/app.rs`); `shell/popmenu.rs`'s
         "Spike simplifications" said as what the shipped menu lacks.
       * Every private message in one file (`ui/msgs.rs`, or two: the
@@ -991,7 +991,7 @@ an old file still loads).
         10–14) points to that file instead.
       * To `y_core::window`, for y-plore and the other apps: `point(lparam)`,
         `cursor()`, `client_size()` (written twice, `ui/app.rs` and
-        `ui/frame/mod.rs`), the low and high words of a `WPARAM`/`LPARAM`
+        `ui/frame.rs`), the low and high words of a `WPARAM`/`LPARAM`
         (31 hand-written `& 0xFFFF`), `wide()` (in `controls/list.rs`,
         `places/drives.rs` and `core/menu.rs`), and a typed pair for a
         boxed payload, `post_box::<T>()` and `unsafe take_box::<T>()`

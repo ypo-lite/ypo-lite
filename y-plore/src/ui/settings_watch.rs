@@ -26,6 +26,7 @@ use windows::core::PCWSTR;
 use y_core::window::post_box;
 
 use y_plore::settings::{Loaded, Settings};
+use y_plore::worker;
 
 use crate::ui::navbar::{set_favourite_keys, set_key_table};
 use crate::ui::sidebar;
@@ -95,9 +96,7 @@ struct Files {
 /// Starts watching `settings` and `folders` (in the same folder).
 pub fn start(settings: PathBuf, folders: PathBuf) {
     let files = Files { settings, folders };
-    let _ = std::thread::Builder::new()
-        .name("settings-watch".into())
-        .spawn(move || watch(&files));
+    worker::spawn("settings-watch", move || watch(&files));
 }
 
 /// Both files' bytes (`None`: not there).

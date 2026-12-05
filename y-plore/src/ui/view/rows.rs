@@ -103,12 +103,6 @@ pub fn rgba(color: COLORREF) -> Rgba {
     Rgba(red, green, blue, 255)
 }
 
-/// The painter's colour as a `COLORREF`.
-pub fn colorref(color: Rgba) -> COLORREF {
-    let Rgba(red, green, blue, _) = color;
-    COLORREF(u32::from_le_bytes([red, green, blue, 0]))
-}
-
 /// Whether `<git folders="no">` is about this row: a folder **that is
 /// there**. A deleted one has only what was under it to say so, and keeps its
 /// mark.

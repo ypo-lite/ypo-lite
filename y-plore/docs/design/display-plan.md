@@ -145,7 +145,7 @@ Memory of compact details as today's.
 | `ui/statusbar.rs` | The View button: picture, word, chevron, at the bar's right; hover, shown pressed while the menu is open; the text is cut before it |
 | `ui/viewmenu.rs` | The menu: layouts (Details only), spacing, sort keys (git's only with a git column) and direction, hidden files. Geometry, arrows and choices unit tested |
 | `ui/app/display.rs` | Opening it (a click, `Alt+V`), what a choice changes (`WM_VIEW_CHOSEN`), the button following the tab |
-| `ui/ownlist/mod.rs` | Normal spacing: room 14 px around the picture instead of 4 (`NORMAL_ROOM`, to set by eye); the row at the top stays there. `ListControl::set_display`, which today's list ignores |
+| `ui/ownlist.rs` | Normal spacing: room 14 px around the picture instead of 4 (`NORMAL_ROOM`, to set by eye); the row at the top stays there. `ListControl::set_display`, which today's list ignores |
 
 Left out of step 1, to do before step 2 or noted for later:
 
@@ -257,7 +257,7 @@ folder and at 100 000 entries; memory at 96 px, and compact details after.
 | `listing/icons.rs`, `ui/listimages.rs` | The system's 256 px list (`SHIL_JUMBO`, **S16 not run**: the corner case it was to measure is handled instead). A type with no image that large has its 48 px one in the corner: it is drawn at 48 in the middle, as Explorer does, not stretched |
 | `vcs/badge.rs` | Past 48 px a badge grows a quarter as fast as the picture |
 | `ownlist/geometry.rs` | `Cells`: the grid's spec for the layout code; an item's cell, the cells a rectangle touches, the arrows, pages; tested |
-| `ownlist/mod.rs` | S18's grid metrics (two lines of name under the picture); no header, nothing sideways; the item at the top stays through a change of layout; a click is on an item only on its picture or its name's text, **the rest of a cell starts a rectangle** (the S18 question, decided as Explorer does); arrows both ways keeping the column, pages, `Home`/`End` |
+| `ownlist.rs` | S18's grid metrics (two lines of name under the picture); no header, nothing sideways; the item at the top stays through a change of layout; a click is on an item only on its picture or its name's text, **the rest of a cell starts a rectangle** (the S18 question, decided as Explorer does); arrows both ways keeping the column, pages, `Home`/`End` |
 | `ownlist/paint.rs` | One lane high, as the rows are one row high; the row's mark, picture and name colour factored and shared |
 | `ownlist/rename.rs`, `tip.rs` | The rename box centred on the name's first line (single line: the error tip needs it), up to twice the cell's width; the tip when the name needs more than two lines |
 | `ownlist/access/` | In the grid, no grid or table pattern and no cells: a list of named items. Narrator not tried |
@@ -314,7 +314,7 @@ words in the row. Sorting by the menu as in the grid.
 | --- | --- |
 | `model/display.rs` | `Layout::Content` (`content`), sizes 32, 48, 64, between details and grid in the menu |
 | `listing/icons.rs` | `type_name`: Explorer's *Type* of an extension (or a folder), asked of the shell once per extension and kept |
-| `ownlist/mod.rs` | `Large`: the name's font a fifth larger (S18), plain and struck, made from the list's font (again at a DPI change); `ContentPlaces`: S18's places (picture at 30, the right column at 63 % of the width but never on the name's 120 px); without columns no header and nothing sideways, for content as for the grid; the row is hit over its whole width, as in details |
+| `ownlist.rs` | `Large`: the name's font a fifth larger (S18), plain and struck, made from the list's font (again at a DPI change); `ContentPlaces`: S18's places (picture at 30, the right column at 63 % of the width but never on the name's 120 px); without columns no header and nothing sideways, for content as for the grid; the row is hit over its whole width, as in details |
 | `ownlist/paint.rs` | `content_row`: highlight inset as S18's, a thin line between rows (not under a highlighted one nor the last), the name large (struck when deleted), *Type:* and git's words under it (a folder has no type), *Date modified:* and *Size:* at the right, dimmed |
 | `ownlist/rename.rs`, `tip.rs`, `access/` | The box on the name's line in the large font; the tip when the name is cut; a list of named items |
 
@@ -338,7 +338,7 @@ Sizes 16 to 32.
 | --- | --- |
 | `model/display.rs` | `Layout::List` (`list`), sizes 16, 20, 24, 32, second in the menu |
 | `ownlist/geometry.rs` | `list`: the layout code's **across** flow, as many items to a column as the view's height holds; `sideways()`: the scroll that shows an item, puts it first, pages, is `scroll_x`; no scrolling down; tested |
-| `ownlist/mod.rs` | **One width for every column**, the widest name of the listing (measured once per name as the listing grows, again for another folder or font), between 60 and 320 px: what the list view's own list mode does (one width for all), not a width per column (decided here: per column needs every name before a column to place it); rows as details' (compact or normal room); keys both ways (`Plan::step` across); a new folder starts at the left; a change of layout keeps the first item in sight |
+| `ownlist.rs` | **One width for every column**, the widest name of the listing (measured once per name as the listing grows, again for another folder or font), between 60 and 320 px: what the list view's own list mode does (one width for all), not a width per column (decided here: per column needs every name before a column to place it); rows as details' (compact or normal room); keys both ways (`Plan::step` across); a new folder starts at the left; a change of layout keeps the first item in sight |
 | `ownlist/handler.rs` | The wheel a column a notch sideways; a rectangle past the left or right edge scrolls sideways; a cell (not a row) painted again on hover |
 | `ownlist/paint.rs` | One column high: a column's items into one bitmap, then to the screen |
 | `ownlist/rename.rs`, `tip.rs`, `access/` | The box on the name in its cell; the tip on a cut name; a list of named items, a cell off screen sideways said so |
@@ -360,8 +360,8 @@ in sight.
 | Where | What |
 | --- | --- |
 | `ui/viewmenu.rs`, `ui/tabtip.rs`, `ui/app/display.rs` | **The View button's tip**: the size and spacing ("48 px, compact"), and in a layout without a header the sort ("Sorted by modified, newest first"). The tabs' tooltip control serves it, its area moved to the button while the pointer is there; the text follows a change made while the pointer rests there |
-| `ui/view/edgescroll.rs`, `ownlist/mod.rs` | **Files dragged to the list layout's left or right edge** scroll it sideways, as at the top and bottom of the other layouts (`Area::sideways`: the pointer's x, the speed still in items' heights); tested |
-| `ownlist/mod.rs`, `paint.rs` | **The grid's selected name opens** whole when it needs more than two lines: the focused item, selected, its name drawn after the lanes over the cells below (to the window's bottom at most), in the selection's colour; a click there is on it; where it was is painted again when it moves. Not while renaming; a cut mark's colour is not shown on it; tested |
+| `ui/view/edgescroll.rs`, `ownlist.rs` | **Files dragged to the list layout's left or right edge** scroll it sideways, as at the top and bottom of the other layouts (`Area::sideways`: the pointer's x, the speed still in items' heights); tested |
+| `ownlist.rs`, `paint.rs` | **The grid's selected name opens** whole when it needs more than two lines: the focused item, selected, its name drawn after the lanes over the cells below (to the window's bottom at most), in the selection's colour; a click there is on it; where it was is painted again when it moves. Not while renaming; a cut mark's colour is not shown on it; tested |
 
 To try: the tip over the button in each layout, and after `Ctrl` + wheel with
 the pointer resting on it; dragging files to the list's sides; a long name

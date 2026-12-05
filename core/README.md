@@ -21,7 +21,7 @@ loop. Everything else is picked à la carte.
 | Module | Role |
 | ------ | ---- |
 | `app` | start-up, and the `TrayApp` trait that handles what every tray app handles the same way |
-| `window` | window classes, the window procedure, the message loop |
+| `window` | window classes, the window procedure, the message loop; the message parameters (`loword`, `lparam_point`, …) and the plain window calls without `unsafe` (`set_timer`, `kill_timer`, `invalidate`, `to_client`, `to_screen`, `show`, `focus`) |
 | `tray` | notification area icon, RAII; balloons through a `Notification` builder (custom icon, silent, quiet time) with click events — see `docs/notifications.md` |
 | `process` | the process behind a window: its name, and whether UIPI lets us drive it |
 | `menu` | popup menus — items, check marks, submenus — RAII |
