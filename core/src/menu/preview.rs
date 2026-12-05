@@ -27,7 +27,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 
 use super::{ItemData, ItemKind, MenuDesign, handle_draw_item, handle_measure_item};
-use crate::overlay::Color;
+use crate::color::Color;
 
 /// What a [`PreviewRow`] is.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]

@@ -7,14 +7,16 @@ These rules apply to every crate of the workspace. They exist for one reason:
 **the code is read, reviewed and changed by humans**, more often than it is
 written. A rule that does not help the reader is not a rule here.
 
-Each rule says *why* it exists and *how it is checked*: by `rustfmt`, by
-`cargo clippy` (configured in the root `Cargo.toml` and `clippy.toml`), by
-`scripts/check-rules` (house rules Clippy cannot express), or by review (the
-checklist at the end).
+They serve two purposes:
 
-A rule can be broken when following it would make the code harder to read.
-Say so in place, with a comment or an `#[allow(...)]` carrying a reason (see
-[Exceptions](#exceptions)).
+- **writing code**: new code follows them;
+- **analyzing and cleaning code**: existing code is read against them, the
+  departures are written down as findings, and the code is improved step by
+  step. [Section 7](#7-analyzing-and-cleaning-code) gives the method.
+
+Each rule has a number (2.2, 4.3, …) so a finding can cite it, and says *why*
+it exists. A rule can be broken when following it would make the code harder
+to read; say so in place (see [Exceptions](#exceptions)).
 
 ## 1. What we adopt as is
 
@@ -84,8 +86,6 @@ pub use model::{Sidebar, SidebarItem};
 pub(crate) use input::SidebarAction;
 ```
 
-*Checked by*: `scripts/check-rules`.
-
 ### 2.3 One topic per file
 
 A file holds one main type with its methods, or one group of closely related
@@ -95,13 +95,11 @@ helps with.
 
 *Why*: a reader looking for something guesses the file from the name.
 
-*Checked by*: review.
-
 ### 2.4 File size
 
 | | Code lines (tests excluded) |
 |---|---|
-| Warning, consider splitting | **800** |
+| Consider splitting | **800** |
 | Must split, or justify in the module doc | **1,500** |
 
 "Code lines" count everything but blank lines, comments and the `tests` module.
@@ -111,8 +109,6 @@ drawing / input / state; parsing / validating / applying; one file per screen.
 
 *Why*: past a certain size nobody reads the file as a whole any more; they
 search inside it, and its structure is lost.
-
-*Checked by*: `scripts/check-rules`.
 
 ### 2.5 Tests
 
@@ -140,44 +136,48 @@ Unit tests live in a `#[cfg(test)] mod tests`.
 lines of tests to find the end of the file. The Rust standard library keeps
 its unit tests in separate `tests.rs` files for the same reason.
 
-*Checked by*: `scripts/check-rules` (size), review (names).
-
 ### 2.6 Visibility
 
 Items are private by default. Use `pub(crate)` rather than `pub` for what only
 the crate uses; `pub` is the library's interface and is documented.
 
-*Checked by*: Clippy (`redundant_pub_crate` is noisy, so: review).
+### 2.7 Dependencies between modules
+
+A module uses another through what that module exports, not by reaching into
+its internals (`crate::ui::sidebar::tree::draw::row_rect` from the tab strip is
+a sign that something is in the wrong place). Two modules that call each other
+back and forth are one topic split badly, or need a third module for what
+they share.
+
+*Why*: a module that can be understood on its own can be changed on its own.
 
 ## 3. Functions
 
 ### 3.1 Size
 
-At most **100 lines** in a body (Clippy's `too_many_lines`, default limit).
+At most **100 lines** in a body.
 
 **Accepted exception**: a `match` that dispatches messages or actions to
 one-line or short arms (the window procedure, `update(msg)`). It is long but
-flat and reads like a table. It carries an `#[allow]` with that reason.
+flat and reads like a table.
 
 How to split: pull out a step that can be *named*. If the only name you
 find is `part2`, the cut is wrong.
 
-*Why*: past that size a reader can no longer hold the whole function in mind at
-once.
+*Why*: past that size a reader can no longer hold the whole function in mind
+at once.
 
 ### 3.2 Arguments
 
-At most **7** arguments (Clippy's default). Past that, the arguments
-that travel together become a `struct` (often they already exist as one).
-
-*Checked by*: Clippy (`too_many_arguments`).
+At most **7** arguments. Past that, the arguments that travel together
+become a `struct` (often they already exist as one). Two or more `bool`
+arguments become an `enum` or a small options `struct`: `open(path, true,
+false)` says nothing at the call site.
 
 ### 3.3 Nesting
 
 At most **4** levels of indentation inside a function body. Prefer early
 returns (`let Some(x) = … else { return };`, `?`) to `if` inside `if`.
-
-*Checked by*: Clippy (`excessive_nesting`, configured in `clippy.toml`).
 
 ### 3.4 One job
 
@@ -185,7 +185,12 @@ A function does what its name says and nothing else. A function called
 `load_config` does not also show a balloon; it returns the warnings and
 lets the caller decide.
 
-*Checked by*: review.
+### 3.5 One level of detail
+
+A function reads at one level: either it tells the steps (`read`, `validate`,
+`apply`), or it does one step in detail. A function that calls three named
+steps and then does pixel arithmetic in the middle is mixing levels; the
+arithmetic gets a name.
 
 ## 4. Readability
 
@@ -197,6 +202,8 @@ lets the caller decide.
 - Booleans read as a question: `is_visible`, `has_focus`, `can_paste`.
 - One word per concept across the repository: don't call the same thing
   `folder` in one file and `directory` in the next.
+- A name that no longer matches what the code does is renamed, not explained
+  by a comment.
 
 ### 4.2 No magic numbers
 
@@ -210,11 +217,14 @@ Explorer`. `0`, `1`, `2`, and pixel offsets explained right beside them, are fin
   constraint behind it, the Windows oddity it works around, the alternative
   that was tried and failed.
 - No comment that repeats the code (`// increment i`).
+- No comment that has gone stale: a comment that contradicts the code is worse
+  than none.
 - A deliberate simplification, or a behaviour of the GUIPro original that was
   dropped, is noted in place (see `CLAUDE.md`, *Porting from GUIPro*).
 - A workaround for a Windows behaviour says what happens without it.
 - A `TODO` says what is missing and, if known, where it is planned
   (`// TODO(roadmap phase 5): …`). No bare `TODO`.
+- No commented-out code: git remembers it.
 
 ```rust
 // Bad: says what the code already says
@@ -235,81 +245,169 @@ PostMessageW(hwnd, WM_MIN_HOVER, ..);
   when the name alone does not say enough.
 - A function that can fail documents `# Errors`; one that can panic, `# Panics`;
   an `unsafe fn`, `# Safety`.
-- Every `unsafe { }` block has a `// SAFETY:` comment saying why it is sound.
-
-*Checked by*: Clippy (`missing_errors_doc`, `missing_panics_doc`,
-`missing_safety_doc`, `undocumented_unsafe_blocks`, `doc_markdown`), review.
+- An `unsafe { }` block has a `// SAFETY:` comment when its soundness depends
+  on something the call does not show: a raw pointer or `from_raw_parts`, a
+  buffer size, a lifetime, a callback, a handle another program owns. One
+  comment can cover a group of calls. A plain Win32 call on handles we own
+  (`DeleteDC(dc)`) needs none: the comment would only repeat the code (4.3).
 
 ### 4.5 Errors and panics
 
 - Library code returns errors; it does not `unwrap()`. `expect("…")` is
   allowed where a failure is a bug, and its message says which invariant broke.
-- Code reachable from a low-level hook never panics (see 5.2).
+- Code reachable from a low-level hook never panics (see 6.2).
+- An error is not silently dropped (`let _ = …`, `.ok();`) unless a comment
+  says why ignoring it is right. Exception: the result of a release call
+  (`Delete*`, `Close*`, `Release*`, `Unhook*`) during cleanup, which nobody
+  could act on.
 
-## 5. Architecture rules
+## 5. Design
+
+### 5.1 No duplication
+
+The same logic written twice is written once, with a name. Signs: two
+functions that differ by a constant, copy-pasted blocks with one line changed,
+the same `match` on the same `enum` in several places.
+
+Not everything that looks alike is duplication: two pieces of code that happen
+to be similar today but change for different reasons stay apart.
+
+### 5.2 Shared code goes to the shared crates
+
+When two apps solve the same problem (reading a setting, drawing a panel,
+registering a hotkey), the solution belongs in `y-core` (Win32 plumbing) or
+`ui-kit` (the config apps' UI), and each app uses it. An app that reimplements
+what a shared crate already offers is a finding.
+
+### 5.3 Types say what is valid
+
+- A value with a few possible states is an `enum`, not a `bool` pair or an
+  integer code. Two `bool` fields that must never both be true are one `enum`.
+- A value with units or meaning gets a small type or at least a clear name
+  (`dips: i32` vs `pixels: i32`) when mixing them would be a bug.
+- `Option` means "may be absent", not "not computed yet" mixed with "absent".
+
+*Why*: a state that cannot be written cannot be a bug.
+
+### 5.4 State has an owner
+
+- A `struct` holds one coherent piece of state. A `struct` with dozens of
+  unrelated fields (the app's "everything" struct) is split into parts that
+  each own a concern, the app keeping them side by side.
+- A piece of state is stored once. A value that can be computed from others
+  is computed, or, if cached, the cache says what invalidates it.
+
+### 5.5 No dead code
+
+Functions, fields, variants and settings that nothing uses are removed; git
+remembers them. `#[allow(dead_code)]` needs a reason (`// used by the
+y-plore-config build`).
+
+## 6. Architecture rules
 
 These are already stated in `CLAUDE.md` and the READMEs; they are repeated
-here so a review has them in one place.
+here so an analysis has them in one place.
 
-1. **`unsafe` and Win32 plumbing live in `y-core`** or in a crate's own thin
-   wrapper module (e.g. `y-snap/src/mouse.rs`). Application code is a plain
-   `match` on messages and typed actions.
-2. **Low-level hook procedures** (`WH_KEYBOARD_LL`, `WH_MOUSE_LL`) do not
-   allocate, take a lock, create windows or do GDI work; their state is in a
-   `thread_local!`. Anything expensive is posted as a `WM_APP` message.
-3. **No cross-process call** (`SendMessage` to another process, …) from inside
-   a hook.
-4. **`ui-kit` never imports an app's `Msg`.** Dependencies go app → kit, never
-   back.
-5. **The `windows` crate features are listed once**, in the root `Cargo.toml`.
-6. **Config loading**: a malformed document aborts with a line number; anything
-   recognized-but-wrong is a warning and the rest loads.
-7. **One version**, in `[workspace.package]`, changed by
-   `scripts/bump-version.ps1`.
+- **6.1** `unsafe` and Win32 plumbing live in `y-core` or in a crate's own thin
+  wrapper module (e.g. `y-snap/src/mouse.rs`). Application code is a plain
+  `match` on messages and typed actions.
+- **6.2** Low-level hook procedures (`WH_KEYBOARD_LL`, `WH_MOUSE_LL`) do not
+  allocate, take a lock, create windows or do GDI work; their state is in a
+  `thread_local!`. Anything expensive is posted as a `WM_APP` message.
+- **6.3** No cross-process call (`SendMessage` to another process, …) from
+  inside a hook.
+- **6.4** `ui-kit` never imports an app's `Msg`. Dependencies go app → kit,
+  never back.
+- **6.5** The `windows` crate features are listed once, in the root
+  `Cargo.toml`.
+- **6.6** Config loading: a malformed document aborts with a line number;
+  anything recognized-but-wrong is a warning and the rest loads.
+- **6.7** One version, in `[workspace.package]`, changed by
+  `scripts/bump-version.ps1`.
+- **6.8** y-plore: nothing opens a file to show it, and the UI thread never
+  touches the disk.
 
-*Checked by*: review; rule 4 could be checked by `scripts/check-rules`.
+## 7. Analyzing and cleaning code
 
-## 6. What the tools check
+The rules above are applied to existing code in two separate stages:
+**analysis** writes down what to improve, **cleaning** changes the code. The
+analysis is read and accepted by the user before any cleaning starts.
 
-### 6.1 Clippy
+### 7.1 Scope
 
-`[workspace.lints]` in the root `Cargo.toml`. They are warnings, and since
-`clippy` must stay free of warnings, a warning is a failure. A crate takes
-these lints by adding `[lints] workspace = true`, which it does only once it
-passes them (see [Rollout](#rollout)):
+One analysis covers one crate, or one folder of a large crate (`y-plore/src/ui`).
+Proposed order, from the most shared code to the apps: `core`, `ui-kit`,
+`y-snap`, `y-pop`, `y-coustic`, `y-plore`, then the config apps.
 
-```toml
-[workspace.lints.clippy]
-too_many_lines = "warn"
-too_many_arguments = "warn"
-excessive_nesting = "warn"
-missing_errors_doc = "warn"
-missing_panics_doc = "warn"
-missing_safety_doc = "warn"
-undocumented_unsafe_blocks = "warn"
-doc_markdown = "warn"
+### 7.2 Analysis
+
+Three passes, from the outside in:
+
+1. **Map.** List the files with their size (code / tests), the `mod.rs` files
+   and what they hold, the dependencies between modules. This finds the 2.x
+   findings and shows where the big problems are, before reading any detail.
+2. **Read.** File by file, the largest and most changed first, with the
+   [checklist](#review-checklist): functions (3.x), readability (4.x),
+   design (5.x), architecture (6.x).
+3. **Across.** Compare with the other crates: the same problem solved twice
+   (5.1, 5.2), the same concept named differently (4.1).
+
+The result is a file `<crate>/docs/code-review-YYYY-MM-DD.md`:
+
+```markdown
+# y-pop — code review, 2026-12-08
+
+## Summary
+Three to five lines: the state of the crate, the main problems, the
+proposed order.
+
+## Findings
+
+### F1. search/state.rs mixes the query state and the result ranking (2.3, 2.4)
+- **Where**: y-pop/src/search/state.rs (1,474 lines of code, 2,131 of tests)
+- **What**: …what is wrong, with line numbers…
+- **Proposal**: move ranking to search/rank.rs, tests to search/state/tests.rs
+- **Effort**: S / M / L   **Risk**: low / medium / high
+- **Decision**: (left for the user: yes / no / later)
 ```
 
-No layout lint (`mod_module_files`, `self_named_module_files`): both layouts
-are used on purpose (2.1), so `scripts/check-rules` checks it instead.
+A finding cites the rules it breaks and states what is wrong in this code, not
+only the rule's name. It proposes a change, but says so when it needs the
+user's choice.
 
-and `clippy.toml` (the other limits are Clippy's defaults):
+### 7.3 Order of the findings
 
-```toml
-excessive-nesting-threshold = 4
-```
+1. **Risky for behaviour**: architecture rules (6.x), silently dropped errors
+   (4.5), states the types allow but should not (5.3).
+2. **Structure**: `mod.rs` maps, file splits, tests out (2.x). They are mostly
+   moves; do them before detailed work, so that work lands in the right file.
+3. **Design**: duplication, shared code, state ownership (5.x).
+4. **Detail**: long functions, names, comments, docs (3.x, 4.x).
 
-### 6.2 `scripts/check-rules`
+### 7.4 Cleaning
 
-A small script for what Clippy cannot express:
+- **Refactoring only**: no change in behaviour. A bug found on the way is
+  written down as a separate finding, not fixed in the same step.
+- **One finding per step**, small enough to review in one sitting. A move
+  (file split, tests out) is its own step, never mixed with edits to the
+  moved code, so the diff shows it as a move.
+- **Tests pass and `cargo clippy` is clean** after each step.
+- The finding's line in the review file gets its outcome: done, dropped, or
+  changed (and why).
 
-- `mod.rs` content (2.2),
-- file size without tests (2.4),
-- `tests` module size, and tests in sibling files (2.5),
-- `ui-kit` importing from an app (5.4).
+### 7.5 Tools that help
 
-It prints one line per violation, with `file:line`, and passes files listed in
-an allow list with a reason.
+They measure; the judgement stays human.
+
+- A small measuring script for pass 1 (file sizes without tests, `mod.rs`
+  content, test module sizes) is worth writing once the first analysis shows
+  which numbers are needed.
+- Clippy lints that match some rules: `too_many_lines` (3.1),
+  `too_many_arguments` (3.2), `excessive_nesting` (3.3), `missing_errors_doc`,
+  `missing_panics_doc`, `missing_safety_doc`, `undocumented_unsafe_blocks`
+  (4.4). They can be run on demand during an analysis
+  (`cargo clippy -p <crate> -- -W clippy::too_many_lines`) without being
+  turned on for the whole workspace.
 
 ## Exceptions
 
@@ -323,40 +421,30 @@ fn update(&mut self, msg: Msg) { … }
 A file over the size limit says why in its `//!` comment. No silent
 exceptions.
 
-## Rollout
-
-The rules apply to new code now. Existing code is brought in line **one crate
-at a time**, so `cargo clippy` stays free of warnings at every step:
-
-1. Add `[workspace.lints]`, `clippy.toml` and `scripts/check-rules`. No crate
-   opts in yet, so nothing changes.
-2. For one crate: run Clippy with the workspace lints and `scripts/check-rules`
-   on it, fix what they report (split files, move tests out, turn oversized
-   `mod.rs` into maps, document), then add `[lints] workspace = true` to its
-   `Cargo.toml`.
-3. Next crate. Proposed order, from the most shared code to the apps:
-   `core`, `ui-kit`, `y-snap`, `y-pop`, `y-coustic`, `y-plore`, then the config
-   apps and the placeholders.
-
-The fixes in step 2 are refactors only: no change in behaviour, each crate's
-tests pass before and after.
-
 ## Review checklist
 
-When reviewing a file or a change:
+When reading a file, during an analysis or a review of a change:
 
-- [ ] Does each file have one topic, and does its name say which?
-- [ ] Is every `mod.rs` a table of contents?
-- [ ] Are the tests in `tests.rs` if they are large?
-- [ ] Can each long function be cut into named steps?
-- [ ] Do names say what things are? Is one concept called by one word?
-- [ ] Do comments say *why*? Any comment that only repeats the code?
-- [ ] Are simplifications and Windows workarounds explained in place?
-- [ ] Is every `unsafe` block justified with `// SAFETY:`?
-- [ ] Do hook procedures stay free of allocation, locks and cross-process calls?
-- [ ] Does the change keep `cargo clippy` and `scripts/check-rules` clean?
+- [ ] Does each file have one topic, and does its name say which? (2.3)
+- [ ] Is every `mod.rs` a table of contents, and every `foo.rs` code? (2.1, 2.2)
+- [ ] Are large tests in `tests.rs`? (2.5)
+- [ ] Does each module use the others through their exports? (2.7)
+- [ ] Can each long function be cut into named steps? One level of detail? (3.x)
+- [ ] Do names say what things are? Is one concept called by one word? (4.1)
+- [ ] Do comments say *why*? Any that repeat the code or have gone stale? (4.3)
+- [ ] Are simplifications and Windows workarounds explained in place? (4.3)
+- [ ] Does every `unsafe` block that needs one have a `// SAFETY:`? (4.4)
+- [ ] Is any error dropped without a reason? (4.5)
+- [ ] Is the same logic written twice, here or in another crate? (5.1, 5.2)
+- [ ] Can the types hold a state that should be impossible? (5.3)
+- [ ] Does each struct own one concern? Is any state stored twice? (5.4)
+- [ ] Anything unused? (5.5)
+- [ ] Do hook procedures stay free of allocation, locks and cross-process
+      calls? (6.2, 6.3)
 
 ## Where the code stands (2026-12-05)
+
+First measurements, before any analysis:
 
 - Largest files: `y-pop/src/search/state.rs` 3,605 lines (2,131 of them tests),
   `y-coustic/src/config.rs` 2,572 (883), `y-pop/src/search_window.rs` 2,284.
@@ -364,17 +452,19 @@ When reviewing a file or a change:
   (2,216), `tree` (1,756), `ui/frame` (1,567), `ui/ownlist` (1,459),
   `ui/navbar` (1,314), `listing` (1,201).
 - About 110 functions over 100 lines (rough count).
-- 19 `mod.rs` and 24 `foo.rs` + `foo/`; the `mod.rs` files above break 2.2.
 - One sibling test file: `y-pop-config/src/menu_tests.rs`.
 
 ## Decisions
 
 Decided 2026-12-05:
 
-- file size 800 lines (warning) / 1,500 (must split), tests excluded;
+- file size 800 lines (consider splitting) / 1,500 (must split), tests excluded;
 - `mod.rs` holds at most 100 lines besides `mod`/`use`;
 - `mod.rs` or `foo.rs` according to the file's role (2.1);
 - tests move to `foo/tests.rs` past 200 lines;
-- Clippy's default function limits (100 lines, 7 arguments);
+- functions: at most 100 lines and 7 arguments;
 - doc comments on every `pub` item, elsewhere when the name is not enough;
-- lints as warnings, crates opted in one by one once clean.
+- the rules are used to analyze code and clean it crate by crate (section 7);
+  tools only help measure.
+- `// SAFETY:` only where soundness is not obvious, release calls may be
+  ignored without a comment (amended after the core review).

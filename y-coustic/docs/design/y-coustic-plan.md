@@ -409,7 +409,7 @@ bindings, so the same layers work on media keys and on any other three keys.
 
 `Alt` is deliberately not a default layer: swallowing `Alt+<key>` leaves the
 system seeing a lone Alt tap, which moves focus to the application's menu bar.
-`y_core::hotkey::absorb_modifier_tap` is only called for `Win` in the hook path.
+`y_core::keyboard::absorb_modifier_tap` is only called for `Win` in the hook path.
 A user who configures an `Alt` layer gets that until the hook handles it, so a
 warning at load says so. An expansion that collides with another binding is a
 non-fatal warning too.

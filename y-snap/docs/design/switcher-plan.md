@@ -54,7 +54,7 @@ Minimized windows stay in (Alt+Tab shows them); committing restores them.
   nobody uses topmost windows or the user did not click-raise without
   focusing. Good enough for a first version.
 * **True MRU**: keep our own most-recently-used list, fed by
-  `y_core::hotkey::watch_foreground` (already exists, already used by
+  `y_core::keyboard::watch_foreground` (already exists, already used by
   `modifier_guard`). Costs a little state, but is the only way to get
   "tap = jump to the previous window" and a stable Alt+Tab-like order. The
   frozen list is then built from it.

@@ -1,7 +1,7 @@
 //! A `WH_KEYBOARD_LL` hook, installed only while at least one Alt/Win
 //! -modified drag or resize is in progress, whose only job is to catch the
 //! modifier's *real* key-up and fire
-//! [`crate::hotkey::absorb_modifier_tap`] synchronously, immediately before
+//! [`crate::keyboard::absorb_modifier_tap`] synchronously, immediately before
 //! letting that key-up continue down the chain.
 //!
 //! # Why a second hook, separate from the mouse hook
@@ -47,14 +47,14 @@
 //! module's hook (and the state that keeps it installed) would be stuck
 //! armed forever after that happens, waiting for a key-up that already
 //! occurred. [`arm`] registers [`reconcile`] with
-//! [`crate::hotkey::watch_foreground`] to cover exactly that: every
+//! [`crate::keyboard::watch_foreground`] to cover exactly that: every
 //! foreground switch, it checks the armed bits against
 //! [`GetAsyncKeyState`] and force-clears (and, if nothing is left armed,
 //! uninstalls) whatever the hook missed.
 
 use std::cell::Cell;
 
-use crate::hotkey::{absorb_modifier_tap, unwatch_foreground, watch_foreground};
+use crate::keyboard::{absorb_modifier_tap, unwatch_foreground, watch_foreground};
 use windows::Win32::Foundation::{LPARAM, LRESULT, WPARAM};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
@@ -131,7 +131,7 @@ fn disarm(bits: u32) {
     });
 }
 
-/// Registered with [`crate::hotkey::watch_foreground`] while armed — see
+/// Registered with [`crate::keyboard::watch_foreground`] while armed — see
 /// this module's doc comment on the elevated-focus gap.
 fn reconcile() {
     let armed = ARMED.with(|cell| cell.get().0);

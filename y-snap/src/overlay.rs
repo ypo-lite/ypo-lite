@@ -266,7 +266,7 @@ impl ActionOverlay {
         // comment on why, and [`Overlay::activate`] for why show_at alone
         // does not do it.
         if grant_foreground {
-            y_core::hotkey::absorb_modifier_tap();
+            y_core::keyboard::absorb_modifier_tap();
         }
         overlay.activate();
 

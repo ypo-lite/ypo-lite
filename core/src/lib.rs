@@ -82,6 +82,8 @@ pub mod apps_folder;
 #[cfg(feature = "win")]
 pub mod clipboard;
 #[cfg(feature = "win")]
+pub mod color;
+#[cfg(feature = "win")]
 pub mod config;
 #[cfg(feature = "win")]
 pub mod dialog;
@@ -93,6 +95,8 @@ pub mod font;
 pub mod hotkey;
 #[cfg(feature = "win")]
 pub mod icon;
+#[cfg(feature = "win")]
+pub mod keyboard;
 #[cfg(feature = "win")]
 pub mod ids;
 #[cfg(feature = "win")]

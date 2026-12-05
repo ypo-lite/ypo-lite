@@ -1,3 +1,6 @@
+//! Fonts: [`Font`], a GDI font to draw and measure text with (what an
+//! overlay's canvas uses), and [`has_glyphs`].
+//!
 //! Which characters an installed font draws, asked of GDI. For a picker that
 //! offers the glyphs of an icon font (Segoe Fluent Icons) without a list of
 //! them written by hand: the font says which of its private-use characters
@@ -10,11 +13,14 @@
 //! }
 //! ```
 
+use windows::Win32::Foundation::SIZE;
 use windows::Win32::Graphics::Gdi::{
-    CreateCompatibleDC, CreateFontIndirectW, DeleteDC, DeleteObject, GGI_MARK_NONEXISTING_GLYPHS,
-    GetGlyphIndicesW, GetTextFaceW, HGDIOBJ, LOGFONTW, SelectObject,
+    CreateCompatibleDC, CreateFontIndirectW, CreateFontW, DEFAULT_CHARSET, DeleteDC, DeleteObject,
+    FF_DONTCARE, FW_BOLD, FW_NORMAL, GGI_MARK_NONEXISTING_GLYPHS, GetDC, GetGlyphIndicesW,
+    GetTextExtentExPointW, GetTextExtentPoint32W, GetTextFaceW, HFONT, HGDIOBJ, LOGFONTW,
+    ReleaseDC, SelectObject,
 };
-use windows::core::PCWSTR;
+use windows::core::{Error, HSTRING, PCWSTR, Result};
 
 /// For each of `chars`, whether the font `face` has a glyph for it. `None`
 /// when no font of that name is installed (GDI would answer for another
@@ -79,6 +85,106 @@ pub fn has_glyphs(face: &str, chars: &[char]) -> Option<Vec<bool>> {
         let _ = DeleteDC(dc);
     }
     answer
+}
+
+/// RAII wrapper around a GDI font.
+pub struct Font {
+    pub(crate) handle: HFONT,
+}
+
+impl Font {
+    /// A font by family name and height in pixels — physical pixels, so scale
+    /// the value with [`crate::monitor::Monitor::scaled`] on a high-DPI
+    /// screen.
+    pub fn new(family: &str, height: i32, bold: bool) -> Result<Self> {
+        let family = HSTRING::from(family);
+        let handle = unsafe {
+            CreateFontW(
+                -height, // negative: character height rather than cell height
+                0,
+                0,
+                0,
+                if bold {
+                    FW_BOLD.0 as i32
+                } else {
+                    FW_NORMAL.0 as i32
+                },
+                0,
+                0,
+                0,
+                DEFAULT_CHARSET,
+                Default::default(),
+                Default::default(),
+                Default::default(),
+                FF_DONTCARE.0 as u32,
+                PCWSTR(family.as_ptr()),
+            )
+        };
+
+        if handle.is_invalid() {
+            return Err(Error::from_thread());
+        }
+
+        Ok(Self { handle })
+    }
+
+    /// The width and height `text` takes on one line in this font, in pixels
+    /// — what an overlay sized to its content needs before it can be created.
+    pub fn measure(&self, text: &str) -> (i32, i32) {
+        let text: Vec<u16> = text.encode_utf16().collect();
+        let mut size = SIZE::default();
+        unsafe {
+            let dc = GetDC(None);
+            let previous = SelectObject(dc, self.handle.into());
+            let _ = GetTextExtentPoint32W(dc, &text, &mut size);
+            SelectObject(dc, previous);
+            ReleaseDC(None, dc);
+        }
+        (size.cx, size.cy)
+    }
+
+    /// Where each caret position of `text` falls, in pixels from the left of
+    /// the text: entry `n` is the width of the first `n` UTF-16 units, so
+    /// there are one more entries than units, the first `0` and the last the
+    /// whole width. What a caret or a selection highlight needs, from the
+    /// positions `y-pop`'s text input keeps in the same unit. The two halves
+    /// of a surrogate pair share an offset (a caret never sits between them).
+    pub fn caret_offsets(&self, text: &str) -> Vec<i32> {
+        let units: Vec<u16> = text.encode_utf16().collect();
+        let mut offsets = vec![0; units.len() + 1];
+        if units.is_empty() {
+            return offsets;
+        }
+
+        let mut size = SIZE::default();
+        unsafe {
+            let dc = GetDC(None);
+            let previous = SelectObject(dc, self.handle.into());
+            let _ = GetTextExtentExPointW(
+                dc,
+                PCWSTR(units.as_ptr()),
+                units.len() as i32,
+                i32::MAX,
+                None,
+                Some(offsets[1..].as_mut_ptr()),
+                &mut size,
+            );
+            SelectObject(dc, previous);
+            ReleaseDC(None, dc);
+        }
+
+        // Never go backwards, whatever the font does with combining marks.
+        for at in 1..offsets.len() {
+            offsets[at] = offsets[at].max(offsets[at - 1]);
+        }
+        offsets
+    }
+}
+
+impl Drop for Font {
+    fn drop(&mut self) {
+        let _ = unsafe { DeleteObject(self.handle.into()) };
+    }
 }
 
 #[cfg(test)]
