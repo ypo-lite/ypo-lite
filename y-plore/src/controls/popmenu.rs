@@ -11,8 +11,12 @@
 //! 20 ms: that is where the helper process of the shell menu is started and
 //! watched while this menu is open.
 //!
-//! Not done (yet): tooltips on the icon buttons, submenus, anti-aliased hover
-//! fills; the shadow is DWM's (Windows 11).
+//! It draws with the app's painter ([`Gdi`]): the text in the system's
+//! message font size, the glyphs in the icon face of the rest of the app, the
+//! hover with anti-aliased corners.
+//!
+//! Not done (yet): tooltips on the icon buttons, submenus; the shadow is
+//! DWM's (Windows 11).
 
 use std::cell::{Cell as StdCell, RefCell};
 use std::time::{Duration, Instant};
@@ -22,12 +26,7 @@ use windows::Win32::Graphics::Dwm::{
     DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND, DwmSetWindowAttribute,
 };
 use windows::Win32::Graphics::Gdi::{
-    BeginPaint, BitBlt, CLEARTYPE_QUALITY, CreateCompatibleBitmap, CreateCompatibleDC,
-    CreateFontIndirectW, CreatePen, CreateSolidBrush, DEFAULT_CHARSET, DT_CENTER, DT_END_ELLIPSIS,
-    DT_LEFT, DT_NOPREFIX, DT_RIGHT, DT_SINGLELINE, DT_VCENTER, DeleteDC, DeleteObject, DrawTextW,
-    EndPaint, FillRect, GetStockObject, HDC, HFONT, InvalidateRect, LOGFONTW, LineTo, MoveToEx,
-    NULL_PEN, PAINTSTRUCT, PS_SOLID, RoundRect, SRCCOPY, ScreenToClient, SelectObject, SetBkMode,
-    SetTextColor, TRANSPARENT, UpdateWindow,
+    BeginPaint, EndPaint, HDC, InvalidateRect, PAINTSTRUCT, ScreenToClient, UpdateWindow,
 };
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     ReleaseCapture, SetCapture, VK_DOWN, VK_END, VK_ESCAPE, VK_HOME, VK_LEFT, VK_RETURN, VK_RIGHT,
@@ -45,7 +44,8 @@ use windows::core::Result;
 use y_core::monitor::Monitor;
 use y_core::window::{self, WindowHandler, WindowSpec, lparam_point};
 
-use crate::controls::text::{message_font, scale, wide};
+use crate::controls::paint::{Align, Font, Gdi, Rect, Rgba};
+use crate::controls::text::{message_font_height, scale};
 
 /// One icon button of the first row.
 #[derive(Clone)]
@@ -137,8 +137,8 @@ struct State {
     size: (i32, i32),
     dpi: u32,
     dark: bool,
-    text_font: HFONT,
-    icon_font: HFONT,
+    /// The back buffer and the fonts, for as long as the menu is open.
+    painter: Gdi,
     started: Instant,
     first_paint: StdCell<Option<Duration>>,
 }
@@ -155,16 +155,16 @@ const SEPARATOR: i32 = 9;
 const TIMER: usize = 1;
 
 struct Palette {
-    background: u32,
-    text: u32,
-    dim: u32,
-    disabled: u32,
-    hover: u32,
-    separator: u32,
+    background: Rgba,
+    text: Rgba,
+    dim: Rgba,
+    disabled: Rgba,
+    hover: Rgba,
+    separator: Rgba,
 }
 
-fn rgb(r: u32, g: u32, b: u32) -> u32 {
-    r | (g << 8) | (b << 16)
+const fn rgb(r: u8, g: u8, b: u8) -> Rgba {
+    Rgba(r, g, b, 255)
 }
 
 fn palette(dark: bool) -> Palette {
@@ -263,178 +263,110 @@ fn layout(items: &[Item], dpi: u32) -> (Vec<Cell>, (i32, i32)) {
     (cells, (width, y + pad))
 }
 
-fn icon_font(dpi: u32) -> HFONT {
-    let mut font = LOGFONTW {
-        lfHeight: -scale(16, dpi),
-        lfWeight: 400,
-        lfCharSet: DEFAULT_CHARSET,
-        lfQuality: CLEARTYPE_QUALITY,
-        ..Default::default()
-    };
-    for (slot, unit) in font
-        .lfFaceName
-        .iter_mut()
-        .zip("Segoe MDL2 Assets".encode_utf16())
-    {
-        *slot = unit;
-    }
-    // SAFETY: a valid LOGFONTW.
-    unsafe { CreateFontIndirectW(&font) }
+fn rect(r: RECT) -> Rect {
+    Rect::new(
+        r.left as f32,
+        r.top as f32,
+        (r.right - r.left) as f32,
+        (r.bottom - r.top) as f32,
+    )
 }
 
-fn draw_text(
-    hdc: HDC,
-    text: &str,
-    rect: &mut RECT,
-    flags: windows::Win32::Graphics::Gdi::DRAW_TEXT_FORMAT,
-) {
-    // An empty `Vec` points nowhere, where `DrawTextW` would read to add an
-    // ellipsis.
-    if text.is_empty() {
-        return;
-    }
-    let mut text: Vec<u16> = text.encode_utf16().collect();
-    // SAFETY: a valid DC and a UTF-16 buffer.
-    unsafe {
-        DrawTextW(
-            hdc,
-            &mut text,
-            rect,
-            flags | DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX,
-        )
-    };
-}
-
-fn draw(hdc: HDC, state: &State) {
+fn draw(hdc: HDC, state: &mut State) {
     let colors = palette(state.dark);
     let (width, height) = state.size;
-    // SAFETY: GDI on a DC we are painting, with objects we create and release.
-    unsafe {
-        let memory = CreateCompatibleDC(Some(hdc));
-        let bitmap = CreateCompatibleBitmap(hdc, width, height);
-        let old_bitmap = SelectObject(memory, bitmap.into());
-
-        let background = CreateSolidBrush(windows::Win32::Foundation::COLORREF(colors.background));
-        FillRect(
-            memory,
-            &RECT {
-                left: 0,
-                top: 0,
-                right: width,
-                bottom: height,
-            },
-            background,
-        );
-        let _ = DeleteObject(background.into());
-        SetBkMode(memory, TRANSPARENT);
-
-        let hover = CreateSolidBrush(windows::Win32::Foundation::COLORREF(colors.hover));
-        let radius = scale(8, state.dpi);
-        for (index, cell) in state.cells.iter().enumerate() {
-            let color = |enabled: bool, normal: u32| if enabled { normal } else { colors.disabled };
-            if cell.selectable && state.hot == Some(index) && cell.enabled {
-                let old_brush = SelectObject(memory, hover.into());
-                let old_pen = SelectObject(memory, GetStockObject(NULL_PEN));
-                let r = cell.rect;
-                let _ = RoundRect(
-                    memory,
-                    r.left,
-                    r.top,
-                    r.right + 1,
-                    r.bottom + 1,
-                    radius,
-                    radius,
-                );
-                SelectObject(memory, old_pen);
-                SelectObject(memory, old_brush);
+    let dpi = state.dpi;
+    let s = |value: i32| scale(value, dpi) as f32;
+    let text_size = message_font_height(dpi);
+    let icon_size = s(16);
+    let p = &mut state.painter;
+    p.begin(width, height, colors.background);
+    p.clear(colors.background);
+    for (index, cell) in state.cells.iter().enumerate() {
+        let color = |normal: Rgba| {
+            if cell.enabled {
+                normal
+            } else {
+                colors.disabled
             }
-            let mut r = cell.rect;
-            match &cell.kind {
-                Kind::Separator => {
-                    let pen = CreatePen(
-                        PS_SOLID,
-                        1,
-                        windows::Win32::Foundation::COLORREF(colors.separator),
+        };
+        let r = rect(cell.rect);
+        if cell.selectable && state.hot == Some(index) && cell.enabled {
+            p.fill(r, s(4), colors.hover);
+        }
+        match &cell.kind {
+            Kind::Separator => {
+                let middle = (r.y + r.h / 2.0).floor();
+                let inset = s(6);
+                p.fill(
+                    Rect::new(r.x + inset, middle, r.w - 2.0 * inset, 1.0),
+                    0.0,
+                    colors.separator,
+                );
+            }
+            Kind::Button { glyph } => {
+                let glyph = glyph.to_string();
+                p.text(
+                    r,
+                    &glyph,
+                    Font::Icon,
+                    icon_size,
+                    color(colors.text),
+                    Align::Center,
+                );
+            }
+            Kind::Entry {
+                label,
+                hint,
+                glyph,
+                chevron,
+            } => {
+                let inner = s(12);
+                if let Some(glyph) = glyph {
+                    let slot = Rect::new(r.x + inner, r.y, s(24), r.h);
+                    let glyph = glyph.to_string();
+                    p.text(
+                        slot,
+                        &glyph,
+                        Font::Icon,
+                        icon_size,
+                        color(colors.text),
+                        Align::Left,
                     );
-                    let old_pen = SelectObject(memory, pen.into());
-                    let middle = (r.top + r.bottom) / 2;
-                    let _ = MoveToEx(memory, r.left + scale(6, state.dpi), middle, None);
-                    let _ = LineTo(memory, r.right - scale(6, state.dpi), middle);
-                    SelectObject(memory, old_pen);
-                    let _ = DeleteObject(pen.into());
                 }
-                Kind::Button { glyph } => {
-                    let old_font = SelectObject(memory, state.icon_font.into());
-                    SetTextColor(
-                        memory,
-                        windows::Win32::Foundation::COLORREF(color(cell.enabled, colors.text)),
+                let mut right = r.x + r.w - inner;
+                if *chevron {
+                    let slot = Rect::new(right - s(12), r.y, s(12), r.h);
+                    p.text(
+                        slot,
+                        "\u{203A}",
+                        Font::Ui,
+                        text_size,
+                        colors.dim,
+                        Align::Right,
                     );
-                    draw_text(memory, &glyph.to_string(), &mut r, DT_CENTER);
-                    SelectObject(memory, old_font);
+                    right -= s(18);
                 }
-                Kind::Entry {
+                if !hint.is_empty() {
+                    let left = r.x + s(150);
+                    let slot = Rect::new(left, r.y, right - left, r.h);
+                    p.text(slot, hint, Font::Ui, text_size, colors.dim, Align::Right);
+                }
+                let left = r.x + inner + s(34);
+                let end = right - if hint.is_empty() { 0.0 } else { s(60) };
+                let slot = Rect::new(left, r.y, end - left, r.h);
+                p.text(
+                    slot,
                     label,
-                    hint,
-                    glyph,
-                    chevron,
-                } => {
-                    let inner = scale(12, state.dpi);
-                    if let Some(glyph) = glyph {
-                        let old_font = SelectObject(memory, state.icon_font.into());
-                        SetTextColor(
-                            memory,
-                            windows::Win32::Foundation::COLORREF(color(cell.enabled, colors.text)),
-                        );
-                        let mut slot = RECT {
-                            left: r.left + inner,
-                            right: r.left + inner + scale(24, state.dpi),
-                            ..r
-                        };
-                        draw_text(memory, &glyph.to_string(), &mut slot, DT_LEFT);
-                        SelectObject(memory, old_font);
-                    }
-                    let old_font = SelectObject(memory, state.text_font.into());
-                    let mut right = r.right - inner;
-                    if *chevron {
-                        SetTextColor(memory, windows::Win32::Foundation::COLORREF(colors.dim));
-                        let mut slot = RECT {
-                            left: right - scale(12, state.dpi),
-                            right,
-                            ..r
-                        };
-                        draw_text(memory, "\u{203A}", &mut slot, DT_RIGHT);
-                        right -= scale(18, state.dpi);
-                    }
-                    if !hint.is_empty() {
-                        SetTextColor(memory, windows::Win32::Foundation::COLORREF(colors.dim));
-                        let mut slot = RECT {
-                            left: r.left + scale(150, state.dpi),
-                            right,
-                            ..r
-                        };
-                        draw_text(memory, hint, &mut slot, DT_RIGHT);
-                    }
-                    SetTextColor(
-                        memory,
-                        windows::Win32::Foundation::COLORREF(color(cell.enabled, colors.text)),
-                    );
-                    let mut slot = RECT {
-                        left: r.left + inner + scale(34, state.dpi),
-                        right: right - scale(if hint.is_empty() { 0 } else { 60 }, state.dpi),
-                        ..r
-                    };
-                    draw_text(memory, label, &mut slot, DT_LEFT | DT_END_ELLIPSIS);
-                    SelectObject(memory, old_font);
-                }
+                    Font::Ui,
+                    text_size,
+                    color(colors.text),
+                    Align::Left,
+                );
             }
         }
-        let _ = DeleteObject(hover.into());
-
-        let _ = BitBlt(hdc, 0, 0, width, height, Some(memory), 0, 0, SRCCOPY);
-        SelectObject(memory, old_bitmap);
-        let _ = DeleteObject(bitmap.into());
-        let _ = DeleteDC(memory);
     }
+    p.end(hdc);
     if state.first_paint.get().is_none() {
         state.first_paint.set(Some(state.started.elapsed()));
     }
@@ -454,7 +386,9 @@ impl WindowHandler for Popup {
                 unsafe {
                     let hdc = BeginPaint(hwnd, &mut paint);
                     MENU.with(|menu| {
-                        if let Some(state) = menu.borrow().as_ref() {
+                        if let Ok(mut menu) = menu.try_borrow_mut()
+                            && let Some(state) = menu.as_mut()
+                        {
                             draw(hdc, state);
                         }
                     });
@@ -559,8 +493,7 @@ pub fn track(
             size,
             dpi,
             dark,
-            text_font: message_font(dpi),
-            icon_font: icon_font(dpi),
+            painter: Gdi::new(),
             started,
             first_paint: StdCell::new(None),
         });
@@ -737,16 +670,10 @@ pub fn track(
         }
     }
 
+    // The painter's buffer and fonts go with the state.
     let first_paint = MENU.with(|menu| {
         let state = menu.borrow_mut().take();
-        state.and_then(|state| {
-            // SAFETY: fonts we created.
-            unsafe {
-                let _ = DeleteObject(state.text_font.into());
-                let _ = DeleteObject(state.icon_font.into());
-            }
-            state.first_paint.get()
-        })
+        state.and_then(|state| state.first_paint.get())
     });
     // SAFETY: our own window, timer and capture.
     unsafe {
@@ -757,7 +684,6 @@ pub fn track(
     if let Some(point) = replay {
         replay_right_click(point);
     }
-    let _ = wide; // keeps the shared helper import used in every build
     Ok(Outcome {
         close: close.unwrap_or(Close::Dismissed("closed")),
         first_paint,
@@ -797,4 +723,102 @@ fn chevron_at(hot: Option<usize>) -> bool {
         menu.as_ref()
             .is_some_and(|s| matches!(s.cells[index].kind, Kind::Entry { chevron: true, .. }))
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use windows::Win32::Graphics::Gdi::{
+        BI_RGB, BITMAPINFO, BITMAPINFOHEADER, CreateCompatibleDC, CreateDIBSection, DIB_RGB_COLORS,
+        DeleteDC, DeleteObject, GdiFlush, SelectObject,
+    };
+
+    fn items() -> Vec<Item> {
+        let button = |id, glyph, enabled| Button {
+            id,
+            glyph,
+            tip: "",
+            enabled,
+        };
+        let entry = |id, label: &str, hint: &str, glyph, chevron| {
+            Item::Entry(Entry {
+                id,
+                label: label.into(),
+                hint: hint.into(),
+                glyph,
+                enabled: id != 4,
+                chevron,
+            })
+        };
+        vec![
+            Item::Icons(vec![
+                button(1, '\u{E8C6}', true),
+                button(2, '\u{E8C8}', false),
+            ]),
+            entry(3, "Open", "Enter", Some('\u{E8E5}'), false),
+            Item::Separator,
+            entry(4, "Disabled", "", None, false),
+            entry(5, "More options…", "", Some('\u{E712}'), true),
+        ]
+    }
+
+    /// The menu's pixels, drawn off screen with `hot` highlighted.
+    fn painted(dark: bool, hot: Option<usize>) -> Vec<u32> {
+        let (cells, size) = layout(&items(), 96);
+        let mut state = State {
+            cells,
+            hot,
+            size,
+            dpi: 96,
+            dark,
+            painter: Gdi::new(),
+            started: Instant::now(),
+            first_paint: StdCell::new(None),
+        };
+        let info = BITMAPINFO {
+            bmiHeader: BITMAPINFOHEADER {
+                biSize: size_of::<BITMAPINFOHEADER>() as u32,
+                biWidth: size.0,
+                biHeight: -size.1,
+                biPlanes: 1,
+                biBitCount: 32,
+                biCompression: BI_RGB.0,
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        // SAFETY: a DIB section of ours selected in a DC of ours, read after
+        // a flush, and both freed here.
+        unsafe {
+            let dc = CreateCompatibleDC(None);
+            let mut bits: *mut std::ffi::c_void = std::ptr::null_mut();
+            let bitmap =
+                CreateDIBSection(Some(dc), &info, DIB_RGB_COLORS, &mut bits, None, 0).unwrap();
+            let old = SelectObject(dc, bitmap.into());
+            draw(dc, &mut state);
+            let _ = GdiFlush();
+            let pixels =
+                std::slice::from_raw_parts(bits.cast::<u32>(), (size.0 * size.1) as usize).to_vec();
+            SelectObject(dc, old);
+            let _ = DeleteObject(bitmap.into());
+            let _ = DeleteDC(dc);
+            assert!(
+                state.first_paint.get().is_some(),
+                "the first paint is timed"
+            );
+            pixels
+        }
+    }
+
+    #[test]
+    fn the_menu_paints_off_screen_and_the_hover_shows() {
+        for dark in [false, true] {
+            let plain = painted(dark, None);
+            let background = palette(dark).background.packed();
+            assert_eq!(plain[0], background, "the corner is the background");
+            assert!(plain.iter().any(|&p| p != background), "something is drawn");
+            // The first entry highlighted: its pixels change.
+            assert_ne!(painted(dark, Some(2)), plain);
+        }
+    }
 }

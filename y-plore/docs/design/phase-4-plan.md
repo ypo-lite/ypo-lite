@@ -1026,7 +1026,7 @@ an old file still loads).
         the plans are closed; reword the terse ones a reader cannot follow
         without the plan.
     * **C. The library and the app, once the spikes are gone.** **Built
-      2026-12-05, but for the popup menu's painter**: the spikes were removed
+      2026-12-05**, live check of the menu pending (below): the spikes were removed
       (`samples/`, their `[[bin]]`s and `libgit2-sys`), and with them
       `browser.rs`, `vcs/gitstatus.rs` and the `ListView` of
       `controls/list.rs` (`FileList`; its helpers stay, in
@@ -1034,10 +1034,19 @@ an old file still loads).
       the module's own); `Method` is gone (one way of reading a folder);
       `ui/paint.rs` is `controls/paint.rs` and `shell/popmenu.rs`
       `controls/popmenu.rs`, moved as they were. `push_cell` takes a
-      `Column` instead of a column number. **Left**: `popmenu` still draws
-      with its own GDI code; drawing with `Gdi` would change its look a
-      little (anti-aliased corners, hover), so it waits for the user. One
-      rule:
+      `Column` instead of a column number. Then (user: "let's give it a
+      try") `popmenu` draws with `Gdi`: its buffer and fonts held while the
+      menu is open; the text at the system message font's height
+      (`text::message_font_height`), the glyphs in the app's icon face
+      (Segoe Fluent Icons on Windows 11, where it used Segoe MDL2 Assets),
+      the hover with anti-aliased corners (radius 4, as `RoundRect`'s 8
+      gave), the separator a 1 px fill; `Align::Right` added to the painter
+      for the hints and the chevron. Tested off screen (light, dark, a
+      hover). **Live check**: right click a file, an empty place, a tab and
+      the breadcrumb, in light and dark, at 100 % and another scaling:
+      text size and places as before, the icon row's glyphs, the hover's
+      corners, a disabled entry, the hints (`Ctrl+…`), "More options…" and
+      its `›`, Esc, a click outside. One rule:
       the library is what has no window of its own and can be tested, the
       app the windows.
       * The aliases of `lib.rs` go (`y_plore::ui`, `lister`, `popmenu`…),

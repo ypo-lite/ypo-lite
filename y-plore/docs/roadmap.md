@@ -82,7 +82,7 @@ Each slice's live checks are listed under it in the plan.
 | --- | --- |
 | A. Mechanical | Done (`cargo fmt --check` is clean on 2026-11-29) |
 | B. Shorter files and functions | In progress: `ui/app.rs` split built; long functions and comments left |
-| C. Library and app, once the spikes are gone | **Done** 2026-12-05 but one point: spikes removed with `browser.rs`, `vcs/gitstatus.rs`, the `ListView` (`FileList`), `libgit2-sys` and `Method::FindFirstFile`; the short aliases gone, `controls::list` named `text`; the painter and the popup menu moved to `controls`. Left, for the user to decide: the popup menu drawing with the shared painter (its look would change slightly) |
+| C. Library and app, once the spikes are gone | **To check** (built 2026-12-05): spikes removed with `browser.rs`, `vcs/gitstatus.rs`, the `ListView` (`FileList`), `libgit2-sys` and `Method::FindFirstFile`; the short aliases gone, `controls::list` named `text`; the painter and the popup menu moved to `controls`, the menu drawing with the shared painter (live check of its look in the plan) |
 | D. Memory measures (back buffers, OLE and COM) | Designed; run by the user |
 
 ## Folder tree, icons, git

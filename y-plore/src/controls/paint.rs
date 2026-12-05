@@ -15,7 +15,7 @@ use windows::Win32::Foundation::{COLORREF, RECT, SIZE};
 use windows::Win32::Graphics::Gdi::{
     BI_RGB, BITMAPINFO, BITMAPINFOHEADER, BitBlt, CLEARTYPE_QUALITY, CreateCompatibleDC,
     CreateDIBSection, CreateFontW, CreateSolidBrush, DIB_RGB_COLORS, DT_CENTER, DT_END_ELLIPSIS,
-    DT_LEFT, DT_NOPREFIX, DT_SINGLELINE, DT_VCENTER, DeleteDC, DeleteObject, DrawTextW,
+    DT_LEFT, DT_NOPREFIX, DT_RIGHT, DT_SINGLELINE, DT_VCENTER, DeleteDC, DeleteObject, DrawTextW,
     FONT_CHARSET, FONT_CLIP_PRECISION, FONT_OUTPUT_PRECISION, FillRect, GdiFlush,
     GetTextExtentPoint32W, HBITMAP, HDC, HFONT, HGDIOBJ, SRCCOPY, SelectObject, SetBkMode,
     SetTextColor, TRANSPARENT,
@@ -84,6 +84,7 @@ pub enum Font {
 pub enum Align {
     Left,
     Center,
+    Right,
 }
 
 /// The icon font face installed here.
@@ -448,10 +449,10 @@ impl Gdi {
             | DT_VCENTER
             | DT_NOPREFIX
             | DT_END_ELLIPSIS
-            | if align == Align::Center {
-                DT_CENTER
-            } else {
-                DT_LEFT
+            | match align {
+                Align::Left => DT_LEFT,
+                Align::Center => DT_CENTER,
+                Align::Right => DT_RIGHT,
             };
         // GDI text has no alpha: a translucent colour (dimmed titles) is
         // blended over the strip colour.
@@ -529,7 +530,7 @@ mod tests {
         let area = Rect::new(0.0, 0.0, 200.0, 30.0);
         let white = Rgba::rgb(0xFF_FFFF);
         painter.begin(200, 30, Rgba::rgb(0));
-        for align in [Align::Left, Align::Center] {
+        for align in [Align::Left, Align::Center, Align::Right] {
             painter.text(area, "", Font::Ui, 12.0, white, align);
         }
         // No room at all, too.
