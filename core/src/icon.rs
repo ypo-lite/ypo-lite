@@ -8,16 +8,18 @@ use std::ffi::c_void;
 
 use windows::Win32::Foundation::{ERROR_TIMEOUT, GetLastError, HWND, LPARAM, WPARAM};
 use windows::Win32::Graphics::Gdi::{
-    BI_RGB, BITMAP, BITMAPINFO, BITMAPINFOHEADER, CreateBitmap, CreateCompatibleDC,
-    CreateDIBSection, DIB_RGB_COLORS, DeleteDC, DeleteObject, GetDC, GetDIBits, GetObjectW,
-    HBITMAP, ReleaseDC, SelectObject,
+    BI_RGB, BITMAP, BITMAPINFO, BITMAPINFOHEADER, CreateBitmap, DIB_RGB_COLORS, DeleteObject,
+    GetDC, GetDIBits, GetObjectW, HBITMAP, ReleaseDC,
 };
 use windows::Win32::UI::Shell::SHDefExtractIconW;
 use windows::Win32::UI::WindowsAndMessaging::{
-    CopyIcon, CreateIconIndirect, DI_MASK, DI_NORMAL, DestroyIcon, DrawIconEx, GCLP_HICONSM,
-    GetClassLongPtrW, HICON, ICONINFO, SMTO_ABORTIFHUNG, SendMessageTimeoutW, WM_GETICON,
+    CopyIcon, CreateIconIndirect, DI_FLAGS, DI_MASK, DI_NORMAL, DestroyIcon, DrawIconEx,
+    GCLP_HICONSM, GetClassLongPtrW, HICON, ICONINFO, SMTO_ABORTIFHUNG, SendMessageTimeoutW,
+    WM_GETICON,
 };
 use windows::core::HSTRING;
+
+use crate::gdi::{Dib, MemoryDc, Rows};
 
 pub mod cache;
 
@@ -151,17 +153,15 @@ impl Icon {
     /// icon's own transparent pixels would show that leftover memory
     /// through instead of coming out fully transparent.
     pub fn to_bitmap(&self, size: i32) -> Option<Bitmap> {
-        let (bitmap, bits) = self.drawn(size)?;
-        // SAFETY: the pixels of `bitmap`, which lives and is not shared.
-        let pixels = unsafe { std::slice::from_raw_parts_mut(bits, byte_count(size)) };
+        let mut dib = self.drawn(size)?;
         // Premultiplied as `to_bitmap`'s callers have had it.
-        for pixel in pixels.chunks_exact_mut(4) {
+        for pixel in dib.bytes_mut().chunks_exact_mut(4) {
             let a = pixel[3] as u32;
             pixel[0] = ((pixel[0] as u32 * a) / 255) as u8; // B
             pixel[1] = ((pixel[1] as u32 * a) / 255) as u8; // G
             pixel[2] = ((pixel[2] as u32 * a) / 255) as u8; // R
         }
-        Some(bitmap)
+        Some(Bitmap(dib.into_raw()))
     }
 
     /// This icon drawn at `size`×`size` as `0xAARRGGBB` words with
@@ -175,9 +175,8 @@ impl Icon {
     pub fn to_straight_pixels(&self, size: i32) -> Option<Vec<u32>> {
         // An icon with no alpha channel is told by its pixels before the
         // mask gives them one: those are straight already.
-        let (bitmap, bits) = self.drawn(size)?;
-        // SAFETY: the pixels of `bitmap`, which outlives this view of them.
-        let pixels = unsafe { std::slice::from_raw_parts(bits, byte_count(size)) };
+        let dib = self.drawn(size)?;
+        let pixels = dib.bytes();
         let masked = pixels.chunks_exact(4).all(|p| p[3] == 0 || p[3] == 255);
         let row = size as usize * 4;
         let mut straight = Vec::with_capacity(pixels.len() / 4);
@@ -194,65 +193,19 @@ impl Icon {
                     .push(alpha << 24 | channel(p[2]) << 16 | channel(p[1]) << 8 | channel(p[0]));
             }
         }
-        drop(bitmap);
         Some(straight)
     }
 
-    /// This icon drawn into a bitmap of its own, with the alpha of its mask
-    /// if it has none: the bitmap and where its pixels are ([`byte_count`]
-    /// bytes, BGRA, bottom row first), which live as long as it does.
-    fn drawn(&self, size: i32) -> Option<(Bitmap, *mut u8)> {
-        let header = BITMAPINFOHEADER {
-            biSize: size_of::<BITMAPINFOHEADER>() as u32,
-            biWidth: size,
-            biHeight: size, // positive: bottom-up: the conventional, most widely supported orientation
-            biPlanes: 1,
-            biBitCount: 32,
-            biCompression: BI_RGB.0,
-            biSizeImage: 0,
-            biXPelsPerMeter: 0,
-            biYPelsPerMeter: 0,
-            biClrUsed: 0,
-            biClrImportant: 0,
-        };
-        let info = BITMAPINFO {
-            bmiHeader: header,
-            ..Default::default()
-        };
-
-        let mut bits: *mut c_void = std::ptr::null_mut();
-        let bitmap =
-            unsafe { CreateDIBSection(None, &info, DIB_RGB_COLORS, &mut bits, None, 0) }.ok()?;
-        if bits.is_null() {
-            let _ = unsafe { DeleteObject(bitmap.into()) };
-            return None;
-        }
-        unsafe {
-            std::ptr::write_bytes(bits.cast::<u8>(), 0, (size as usize) * (size as usize) * 4)
-        };
-
-        let dc = unsafe { CreateCompatibleDC(None) };
-        if dc.is_invalid() {
-            let _ = unsafe { DeleteObject(bitmap.into()) };
-            return None;
-        }
-        let previous = unsafe { SelectObject(dc, bitmap.into()) };
-        let drawn = unsafe { DrawIconEx(dc, 0, 0, self.0, size, size, 0, None, DI_NORMAL) };
-        unsafe { SelectObject(dc, previous) };
-        let _ = unsafe { DeleteDC(dc) };
-
-        if drawn.is_err() {
-            let _ = unsafe { DeleteObject(bitmap.into()) };
-            return None;
-        }
-
-        // SAFETY: the DIB section's own pixels, drawn; the view ends here.
-        let pixels = unsafe { std::slice::from_raw_parts_mut(bits.cast::<u8>(), byte_count(size)) };
+    /// This icon drawn into a bitmap of its own (BGRA, bottom row first),
+    /// with the alpha of its mask if it has none.
+    fn drawn(&self, size: i32) -> Option<Dib> {
+        let mut dib = self.draw_into(size, DI_NORMAL, 0)?;
 
         // A classic icon (PuTTY's, Pageant's: 4/8-bit colour plus an AND
         // mask) has no alpha channel, so GDI draws its colours into the DIB
         // and leaves every alpha byte at 0 — premultiplied below, that is a
         // fully invisible icon. Rebuild the alpha from the icon's mask.
+        let pixels = dib.bytes_mut();
         if pixels.chunks_exact(4).all(|pixel| pixel[3] == 0)
             && let Some(mask) = self.mask(size)
         {
@@ -260,8 +213,22 @@ impl Icon {
                 pixel[3] = if covered { 255 } else { 0 };
             }
         }
+        Some(dib)
+    }
 
-        Some((Bitmap(bitmap), bits.cast()))
+    /// This icon drawn with `DrawIconEx` and `flags` into a new `size`×`size`
+    /// bottom-up DIB whose every byte was `background` first. Bottom-up: the
+    /// conventional, most widely supported orientation.
+    fn draw_into(&self, size: i32, flags: DI_FLAGS, background: u8) -> Option<Dib> {
+        let mut dib = Dib::new(size, size, Rows::BottomUp)?;
+        dib.bytes_mut().fill(background);
+        let dc = MemoryDc::new(None)?;
+        let selected = dc.select(dib.handle());
+        // SAFETY: `self.0` is our icon; the DC and its bitmap outlive the call.
+        unsafe { DrawIconEx(dc.handle(), 0, 0, self.0, size, size, 0, None, flags) }.ok()?;
+        // Out of the DC before the bitmap leaves.
+        drop(selected);
+        Some(dib)
     }
 
     /// This icon drawn at `size`×`size` as `0xAARRGGBB` words, premultiplied
@@ -317,52 +284,15 @@ impl Icon {
     /// as [`Icon::to_bitmap`]'s, so the two line up pixel for pixel. `None`
     /// if the scratch bitmap cannot be made.
     fn mask(&self, size: i32) -> Option<Vec<bool>> {
-        let info = BITMAPINFO {
-            bmiHeader: BITMAPINFOHEADER {
-                biSize: size_of::<BITMAPINFOHEADER>() as u32,
-                biWidth: size,
-                biHeight: size,
-                biPlanes: 1,
-                biBitCount: 32,
-                biCompression: BI_RGB.0,
-                ..Default::default()
-            },
-            ..Default::default()
-        };
-
-        let mut bits: *mut c_void = std::ptr::null_mut();
-        let bitmap =
-            unsafe { CreateDIBSection(None, &info, DIB_RGB_COLORS, &mut bits, None, 0) }.ok()?;
-        if bits.is_null() {
-            let _ = unsafe { DeleteObject(bitmap.into()) };
-            return None;
-        }
-        let len = (size as usize) * (size as usize) * 4;
         // White first: anything the mask does not paint black is transparent.
-        unsafe { std::ptr::write_bytes(bits.cast::<u8>(), 0xFF, len) };
-
-        let dc = unsafe { CreateCompatibleDC(None) };
-        if dc.is_invalid() {
-            let _ = unsafe { DeleteObject(bitmap.into()) };
-            return None;
-        }
-        let previous = unsafe { SelectObject(dc, bitmap.into()) };
-        let drawn = unsafe { DrawIconEx(dc, 0, 0, self.0, size, size, 0, None, DI_MASK) };
-        unsafe { SelectObject(dc, previous) };
-        let _ = unsafe { DeleteDC(dc) };
-
-        let mask = drawn.is_ok().then(|| {
-            let pixels = unsafe { std::slice::from_raw_parts(bits.cast::<u8>(), len) };
-            pixels.chunks_exact(4).map(|pixel| pixel[0] == 0).collect()
-        });
-        let _ = unsafe { DeleteObject(bitmap.into()) };
-        mask
+        let dib = self.draw_into(size, DI_MASK, 0xFF)?;
+        Some(
+            dib.bytes()
+                .chunks_exact(4)
+                .map(|pixel| pixel[0] == 0)
+                .collect(),
+        )
     }
-}
-
-/// The bytes of a `size`×`size` 32-bit bitmap.
-fn byte_count(size: i32) -> usize {
-    (size as usize) * (size as usize) * 4
 }
 
 impl Drop for Icon {
@@ -400,6 +330,8 @@ impl Bitmap {
         if got == 0 || info.bmBits.is_null() || info.bmWidth != size || info.bmHeight != size {
             return None;
         }
+        // SAFETY: a 32-bit DIB section of `size`×`size` (checked above), whose
+        // bits live as long as `self`.
         Some(unsafe { std::slice::from_raw_parts(info.bmBits.cast::<u8>(), len) }.to_vec())
     }
 }
@@ -444,6 +376,8 @@ fn icon_from_image(image: HBITMAP) -> Option<Icon> {
     };
     let mut pixels = vec![0u8; width as usize * height as usize * 4];
     let screen = unsafe { GetDC(None) };
+    // SAFETY: `header` asks for `height` rows of 32 bits, `width` wide:
+    // exactly the size of `pixels`.
     let read = unsafe {
         GetDIBits(
             screen,
@@ -466,7 +400,8 @@ fn icon_from_image(image: HBITMAP) -> Option<Icon> {
 
 /// An icon of straight-alpha BGRA bytes, top row first: `width`×`height`×4.
 fn icon_of_bgra(width: i32, height: i32, pixels: &[u8]) -> Option<Icon> {
-    // The callers give exactly the rows of the size.
+    // SAFETY: the callers give exactly `width`×`height`×4 bytes, which
+    // `CreateBitmap` reads for a 32-bit bitmap.
     let color =
         unsafe { CreateBitmap(width, height, 1, 32, Some(pixels.as_ptr().cast::<c_void>())) };
     // The mask is ignored by a 32-bit colour bitmap with alpha, but must exist.

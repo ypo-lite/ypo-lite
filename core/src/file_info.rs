@@ -13,8 +13,7 @@ use windows::Win32::Storage::FileSystem::{
     GetFileVersionInfoSizeW, GetFileVersionInfoW, VerQueryValueW,
 };
 use windows::Win32::System::Com::{
-    CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, CoCreateInstance, CoInitializeEx, IPersistFile,
-    STGM_READ,
+    CLSCTX_INPROC_SERVER, CoCreateInstance, IPersistFile, STGM_READ,
 };
 use windows::Win32::UI::Shell::{IShellLinkW, ShellLink};
 use windows::core::{HSTRING, Interface, PCWSTR};
@@ -41,8 +40,7 @@ pub struct ShellLinkInfo {
 /// Reads the `.lnk` at `path` without resolving it (no search for a moved
 /// target, no dialog). `None` when it is not a readable shortcut.
 pub fn read_shell_link(path: &Path) -> Option<ShellLinkInfo> {
-    // S_FALSE and RPC_E_CHANGED_MODE both mean there is an apartment.
-    let _ = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
+    crate::com::ensure_apartment();
 
     let link: IShellLinkW =
         unsafe { CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER) }.ok()?;

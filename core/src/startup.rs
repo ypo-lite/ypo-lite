@@ -7,16 +7,17 @@
 
 use windows::Win32::Foundation::{E_FAIL, ERROR_FILE_NOT_FOUND};
 use windows::Win32::System::Registry::{
-    HKEY, HKEY_CURRENT_USER, KEY_READ, KEY_WRITE, REG_SZ, RegCloseKey, RegDeleteValueW,
-    RegOpenKeyExW, RegQueryValueExW, RegSetValueExW,
+    KEY_READ, KEY_WRITE, REG_SZ, RegDeleteValueW, RegQueryValueExW, RegSetValueExW,
 };
 use windows::core::{Error, HSTRING, PCWSTR, Result, w};
+
+use crate::registry::open_user_key;
 
 const RUN_KEY: PCWSTR = w!("Software\\Microsoft\\Windows\\CurrentVersion\\Run");
 
 /// Whether `name` is registered to start at logon.
 pub fn is_enabled(name: &str) -> bool {
-    let Ok(key) = open(KEY_READ) else {
+    let Ok(key) = open_user_key(RUN_KEY, KEY_READ) else {
         return false;
     };
     let name = HSTRING::from(name);
@@ -24,7 +25,7 @@ pub fn is_enabled(name: &str) -> bool {
     let mut size = 0u32;
     let status = unsafe {
         RegQueryValueExW(
-            key.0,
+            *key,
             PCWSTR(name.as_ptr()),
             None,
             None,
@@ -46,9 +47,10 @@ pub fn enable(name: &str) -> Result<()> {
     let command = HSTRING::from(format!("\"{}\"", exe.display()));
     let name = HSTRING::from(name);
 
-    let key = open(KEY_WRITE)?;
+    let key = open_user_key(RUN_KEY, KEY_WRITE)?;
 
     // REG_SZ is measured in bytes, terminator included.
+    // SAFETY: an HSTRING's buffer is NUL-terminated, so `len + 1` units.
     let bytes = unsafe {
         std::slice::from_raw_parts(
             command.as_ptr() as *const u8,
@@ -56,15 +58,15 @@ pub fn enable(name: &str) -> Result<()> {
         )
     };
 
-    unsafe { RegSetValueExW(key.0, PCWSTR(name.as_ptr()), None, REG_SZ, Some(bytes)) }.ok()
+    unsafe { RegSetValueExW(*key, PCWSTR(name.as_ptr()), None, REG_SZ, Some(bytes)) }.ok()
 }
 
 /// Removes the registration. Succeeds if it was not there.
 pub fn disable(name: &str) -> Result<()> {
-    let key = open(KEY_WRITE)?;
+    let key = open_user_key(RUN_KEY, KEY_WRITE)?;
     let name = HSTRING::from(name);
 
-    let status = unsafe { RegDeleteValueW(key.0, PCWSTR(name.as_ptr())) };
+    let status = unsafe { RegDeleteValueW(*key, PCWSTR(name.as_ptr())) };
     if status == ERROR_FILE_NOT_FOUND {
         return Ok(());
     }
@@ -74,19 +76,4 @@ pub fn disable(name: &str) -> Result<()> {
 /// [`enable`] or [`disable`], for a settings checkbox.
 pub fn set_enabled(name: &str, enabled: bool) -> Result<()> {
     if enabled { enable(name) } else { disable(name) }
-}
-
-/// Closes the registry key on drop, including on the early returns above.
-struct Key(HKEY);
-
-impl Drop for Key {
-    fn drop(&mut self) {
-        let _ = unsafe { RegCloseKey(self.0) };
-    }
-}
-
-fn open(access: windows::Win32::System::Registry::REG_SAM_FLAGS) -> Result<Key> {
-    let mut key = HKEY::default();
-    unsafe { RegOpenKeyExW(HKEY_CURRENT_USER, RUN_KEY, None, access, &mut key) }.ok()?;
-    Ok(Key(key))
 }

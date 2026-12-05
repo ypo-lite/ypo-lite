@@ -12,8 +12,7 @@
 //! gesture has forgotten it ever happened. A keyboard hook is the only thing that can see
 //! a key-up at all, and it has to keep running for as long as that key-up
 //! might still be pending — which is why this one is armed at gesture start
-//! ([`arm`], called from
-//! [`Gesture::on_button_down`](super::gesture::Gesture::on_button_down))
+//! ([`arm`], called from y-snap's `Gesture::on_button_down`)
 //! and only comes down once it has actually done its job, not when the
 //! gesture itself ends.
 //!
@@ -46,7 +45,7 @@
 //! [`crate::hotkey`]'s own doc comment. Without a way to notice that, this
 //! module's hook (and the state that keeps it installed) would be stuck
 //! armed forever after that happens, waiting for a key-up that already
-//! occurred. [`arm`] registers [`reconcile`] with
+//! occurred. [`arm`] registers `reconcile` with
 //! [`crate::keyboard::watch_foreground`] to cover exactly that: every
 //! foreground switch, it checks the armed bits against
 //! [`GetAsyncKeyState`] and force-clears (and, if nothing is left armed,
@@ -176,6 +175,7 @@ unsafe extern "system" fn keyboard_hook(code: i32, wparam: WPARAM, lparam: LPARA
     if code == HC_ACTION as i32 {
         let message = wparam.0 as u32;
         if message == WM_KEYUP || message == WM_SYSKEYUP {
+            // SAFETY: for HC_ACTION, `lparam` points to a KBDLLHOOKSTRUCT.
             let info = unsafe { &*(lparam.0 as *const KBDLLHOOKSTRUCT) };
             let family = family_of(info.vkCode as u16);
 

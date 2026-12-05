@@ -4,6 +4,82 @@
 
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
 
+/// The named keys: the name [`key_name`] writes, the other names
+/// [`key_from_name`] also accepts (upper case, without `_` and `-`), and the
+/// key. One row per key, so a name cannot be readable without being written
+/// back, or the reverse.
+const NAMED_KEYS: &[(&str, &[&str], VIRTUAL_KEY)] = &[
+    ("Esc", &["ESCAPE"], VK_ESCAPE),
+    ("Space", &[], VK_SPACE),
+    ("Tab", &[], VK_TAB),
+    ("Enter", &["RETURN"], VK_RETURN),
+    ("Backspace", &["BACK"], VK_BACK),
+    ("Insert", &["INS"], VK_INSERT),
+    ("Delete", &["DEL"], VK_DELETE),
+    ("Home", &[], VK_HOME),
+    ("End", &[], VK_END),
+    ("PageUp", &["PGUP"], VK_PRIOR),
+    ("PageDown", &["PGDN"], VK_NEXT),
+    ("Left", &[], VK_LEFT),
+    ("Right", &[], VK_RIGHT),
+    ("Up", &[], VK_UP),
+    ("Down", &[], VK_DOWN),
+    ("PrintScreen", &["PRTSC", "SNAPSHOT"], VK_SNAPSHOT),
+    ("Pause", &[], VK_PAUSE),
+    ("Clear", &[], VK_CLEAR),
+    ("Menu", &["APPS", "CONTEXTMENU"], VK_APPS),
+    ("CapsLock", &["CAPITAL"], VK_CAPITAL),
+    ("ScrollLock", &["SCROLL"], VK_SCROLL),
+    // Numeric keypad. Distinct codes from the number row, which is the
+    // point: a hotkey on the keypad does not fire on the row above it.
+    ("NumLock", &[], VK_NUMLOCK),
+    ("NumAdd", &["NUMPLUS"], VK_ADD),
+    ("NumSub", &["NUMMINUS"], VK_SUBTRACT),
+    ("NumMul", &["NUMSTAR"], VK_MULTIPLY),
+    ("NumDiv", &["NUMSLASH"], VK_DIVIDE),
+    ("NumDecimal", &["NUMDOT"], VK_DECIMAL),
+    // Punctuation, by code and by US-layout position — see above.
+    ("OEM1", &["SEMICOLON"], VK_OEM_1),
+    ("OEM2", &["SLASH"], VK_OEM_2),
+    ("OEM3", &["TILDE", "BACKQUOTE"], VK_OEM_3),
+    ("OEM4", &["LBRACKET"], VK_OEM_4),
+    ("OEM5", &["BACKSLASH"], VK_OEM_5),
+    ("OEM6", &["RBRACKET"], VK_OEM_6),
+    ("OEM7", &["QUOTE"], VK_OEM_7),
+    ("OEM8", &[], VK_OEM_8),
+    // The extra key of an ISO keyboard, next to the left Shift: `<` and
+    // `>` on most European layouts.
+    ("<", &["OEM102", "LESS"], VK_OEM_102),
+    ("Plus", &["EQUALS"], VK_OEM_PLUS),
+    ("Comma", &[], VK_OEM_COMMA),
+    ("Minus", &[], VK_OEM_MINUS),
+    ("Period", &["DOT"], VK_OEM_PERIOD),
+    // Media and browser keys. Bound on most keyboards already, which is
+    // exactly why a tool may want to take one over.
+    ("VolumeMute", &[], VK_VOLUME_MUTE),
+    ("VolumeDown", &[], VK_VOLUME_DOWN),
+    ("VolumeUp", &[], VK_VOLUME_UP),
+    ("MediaNext", &[], VK_MEDIA_NEXT_TRACK),
+    ("MediaPrev", &[], VK_MEDIA_PREV_TRACK),
+    ("MediaStop", &[], VK_MEDIA_STOP),
+    ("MediaPlayPause", &["MEDIAPLAY"], VK_MEDIA_PLAY_PAUSE),
+    ("BrowserBack", &[], VK_BROWSER_BACK),
+    ("BrowserForward", &[], VK_BROWSER_FORWARD),
+    ("BrowserRefresh", &[], VK_BROWSER_REFRESH),
+    ("BrowserStop", &[], VK_BROWSER_STOP),
+    ("BrowserSearch", &[], VK_BROWSER_SEARCH),
+    ("BrowserFavorites", &[], VK_BROWSER_FAVORITES),
+    ("BrowserHome", &[], VK_BROWSER_HOME),
+    ("LaunchMail", &[], VK_LAUNCH_MAIL),
+    (
+        "LaunchMedia",
+        &["LAUNCHMEDIASELECT"],
+        VK_LAUNCH_MEDIA_SELECT,
+    ),
+    ("LaunchApp1", &[], VK_LAUNCH_APP1),
+    ("LaunchApp2", &[], VK_LAUNCH_APP2),
+];
+
 /// Virtual-key code for a key name, as written in a settings file.
 ///
 /// Letters, digits, `F1`-`F24`, `Numpad0`-`Numpad9`, the named keys below,
@@ -50,78 +126,10 @@ pub fn key_from_name(name: &str) -> Option<VIRTUAL_KEY> {
         return Some(VIRTUAL_KEY(VK_NUMPAD0.0 + index));
     }
 
-    Some(match upper.as_str() {
-        "ESC" | "ESCAPE" => VK_ESCAPE,
-        "SPACE" => VK_SPACE,
-        "TAB" => VK_TAB,
-        "ENTER" | "RETURN" => VK_RETURN,
-        "BACKSPACE" | "BACK" => VK_BACK,
-        "INSERT" | "INS" => VK_INSERT,
-        "DELETE" | "DEL" => VK_DELETE,
-        "HOME" => VK_HOME,
-        "END" => VK_END,
-        "PAGEUP" | "PGUP" => VK_PRIOR,
-        "PAGEDOWN" | "PGDN" => VK_NEXT,
-        "LEFT" => VK_LEFT,
-        "RIGHT" => VK_RIGHT,
-        "UP" => VK_UP,
-        "DOWN" => VK_DOWN,
-        "PRINTSCREEN" | "PRTSC" | "SNAPSHOT" => VK_SNAPSHOT,
-        "PAUSE" => VK_PAUSE,
-        "CLEAR" => VK_CLEAR,
-        "MENU" | "APPS" | "CONTEXTMENU" => VK_APPS,
-        "CAPSLOCK" | "CAPITAL" => VK_CAPITAL,
-        "SCROLLLOCK" | "SCROLL" => VK_SCROLL,
-
-        // Numeric keypad. Distinct codes from the number row, which is the
-        // point: a hotkey on the keypad does not fire on the row above it.
-        "NUMLOCK" => VK_NUMLOCK,
-        "NUMADD" | "NUMPLUS" => VK_ADD,
-        "NUMSUB" | "NUMMINUS" => VK_SUBTRACT,
-        "NUMMUL" | "NUMSTAR" => VK_MULTIPLY,
-        "NUMDIV" | "NUMSLASH" => VK_DIVIDE,
-        "NUMDECIMAL" | "NUMDOT" => VK_DECIMAL,
-
-        // Punctuation, by code and by US-layout position — see above.
-        "OEM1" | "SEMICOLON" => VK_OEM_1,
-        "OEM2" | "SLASH" => VK_OEM_2,
-        "OEM3" | "TILDE" | "BACKQUOTE" => VK_OEM_3,
-        "OEM4" | "LBRACKET" => VK_OEM_4,
-        "OEM5" | "BACKSLASH" => VK_OEM_5,
-        "OEM6" | "RBRACKET" => VK_OEM_6,
-        "OEM7" | "QUOTE" => VK_OEM_7,
-        "OEM8" => VK_OEM_8,
-        // The extra key of an ISO keyboard, next to the left Shift: `<` and
-        // `>` on most European layouts.
-        "OEM102" | "<" | "LESS" => VK_OEM_102,
-        "PLUS" | "EQUALS" => VK_OEM_PLUS,
-        "COMMA" => VK_OEM_COMMA,
-        "MINUS" => VK_OEM_MINUS,
-        "PERIOD" | "DOT" => VK_OEM_PERIOD,
-
-        // Media and browser keys. Bound on most keyboards already, which is
-        // exactly why a tool may want to take one over.
-        "VOLUMEMUTE" => VK_VOLUME_MUTE,
-        "VOLUMEDOWN" => VK_VOLUME_DOWN,
-        "VOLUMEUP" => VK_VOLUME_UP,
-        "MEDIANEXT" => VK_MEDIA_NEXT_TRACK,
-        "MEDIAPREV" => VK_MEDIA_PREV_TRACK,
-        "MEDIASTOP" => VK_MEDIA_STOP,
-        "MEDIAPLAYPAUSE" | "MEDIAPLAY" => VK_MEDIA_PLAY_PAUSE,
-        "BROWSERBACK" => VK_BROWSER_BACK,
-        "BROWSERFORWARD" => VK_BROWSER_FORWARD,
-        "BROWSERREFRESH" => VK_BROWSER_REFRESH,
-        "BROWSERSTOP" => VK_BROWSER_STOP,
-        "BROWSERSEARCH" => VK_BROWSER_SEARCH,
-        "BROWSERFAVORITES" => VK_BROWSER_FAVORITES,
-        "BROWSERHOME" => VK_BROWSER_HOME,
-        "LAUNCHMAIL" => VK_LAUNCH_MAIL,
-        "LAUNCHMEDIA" | "LAUNCHMEDIASELECT" => VK_LAUNCH_MEDIA_SELECT,
-        "LAUNCHAPP1" => VK_LAUNCH_APP1,
-        "LAUNCHAPP2" => VK_LAUNCH_APP2,
-
-        _ => return None,
-    })
+    NAMED_KEYS
+        .iter()
+        .find(|(name, aliases, _)| name.eq_ignore_ascii_case(&upper) || aliases.contains(&&*upper))
+        .map(|(_, _, key)| *key)
 }
 
 /// The name [`key_from_name`] accepts for `key`, or its hexadecimal code —
@@ -139,71 +147,35 @@ pub fn key_name(key: VIRTUAL_KEY) -> String {
         return format!("Numpad{}", code - VK_NUMPAD0.0);
     }
 
-    // Canonical names only: the aliases above all resolve to one of these.
-    for name in [
-        "Esc",
-        "Space",
-        "Tab",
-        "Enter",
-        "Backspace",
-        "Insert",
-        "Delete",
-        "Home",
-        "End",
-        "PageUp",
-        "PageDown",
-        "Left",
-        "Right",
-        "Up",
-        "Down",
-        "PrintScreen",
-        "Pause",
-        "Clear",
-        "Menu",
-        "CapsLock",
-        "ScrollLock",
-        "NumLock",
-        "NumAdd",
-        "NumSub",
-        "NumMul",
-        "NumDiv",
-        "NumDecimal",
-        "OEM1",
-        "OEM2",
-        "OEM3",
-        "OEM4",
-        "OEM5",
-        "OEM6",
-        "OEM7",
-        "OEM8",
-        "<",
-        "Plus",
-        "Comma",
-        "Minus",
-        "Period",
-        "VolumeMute",
-        "VolumeDown",
-        "VolumeUp",
-        "MediaNext",
-        "MediaPrev",
-        "MediaStop",
-        "MediaPlayPause",
-        "BrowserBack",
-        "BrowserForward",
-        "BrowserRefresh",
-        "BrowserStop",
-        "BrowserSearch",
-        "BrowserFavorites",
-        "BrowserHome",
-        "LaunchMail",
-        "LaunchMedia",
-        "LaunchApp1",
-        "LaunchApp2",
-    ] {
-        if key_from_name(name) == Some(key) {
-            return name.to_owned();
-        }
+    if let Some((name, _, _)) = NAMED_KEYS.iter().find(|(_, _, named)| *named == key) {
+        return (*name).to_owned();
     }
 
     format!("0x{code:02X}")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_named_key_reads_and_writes_back_through_every_name() {
+        for (name, aliases, key) in NAMED_KEYS {
+            assert_eq!(key_name(*key), *name);
+            for written in std::iter::once(name).chain(aliases.iter()) {
+                assert_eq!(key_from_name(written), Some(*key), "{written}");
+            }
+        }
+    }
+
+    #[test]
+    fn no_key_is_named_twice() {
+        for (at, (_, _, key)) in NAMED_KEYS.iter().enumerate() {
+            assert!(
+                NAMED_KEYS[at + 1..]
+                    .iter()
+                    .all(|(_, _, other)| other != key)
+            );
+        }
+    }
 }

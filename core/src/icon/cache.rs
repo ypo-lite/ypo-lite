@@ -74,7 +74,6 @@ use std::collections::HashMap;
 use windows::Win32::Foundation::SIZE;
 use windows::Win32::Graphics::Gdi::DeleteObject;
 use windows::Win32::Storage::FileSystem::{FILE_ATTRIBUTE_DIRECTORY, FILE_ATTRIBUTE_NORMAL};
-use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx};
 use windows::Win32::UI::Shell::{
     ExtractIconExW, IShellItem, IShellItemImageFactory, SHCreateItemFromParsingName, SHFILEINFOW,
     SHGFI_ICON, SHGFI_LARGEICON, SHGFI_SMALLICON, SHGFI_USEFILEATTRIBUTES, SHGSI_ICON,
@@ -373,8 +372,7 @@ fn store_logo(app_id: &str) -> Option<Icon> {
 /// `size` pixels, as an icon: first icon-only, then letting the shell fall
 /// back to a thumbnail. One attempt.
 fn shell_image(name: &HSTRING, size: i32) -> Option<Icon> {
-    // S_FALSE and RPC_E_CHANGED_MODE both mean there is an apartment.
-    let _ = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
+    crate::com::ensure_apartment();
 
     let item = unsafe { SHCreateItemFromParsingName::<_, _, IShellItem>(name, None) }.ok()?;
     let factory = item.cast::<IShellItemImageFactory>().ok()?;
@@ -412,13 +410,15 @@ fn extract_own_icon(path: &str, index: i32, large: bool) -> Option<Icon> {
     (extracted > 0 && !icon.is_invalid()).then_some(Icon(icon))
 }
 
-/// Always passes `SHGFI_USEFILEATTRIBUTES`: this asks the shell for "the
-/// icon a file named like this, with these attributes, would get" purely
-/// from its name and the attributes given — it never touches the
-/// filesystem or requires `path` to name a real file. That's exactly the
-/// point of caching by extension (or, for a directory, not caching by path
-/// at all) in the first place: the specific file was never going to matter
-/// to the answer, so the lookup should not depend on it existing either.
+/// The shell's icon for `path`, as `SHGetFileInfoW` gives it.
+///
+/// For a directory it passes `SHGFI_USEFILEATTRIBUTES`, which asks for "the
+/// icon a folder named like this would get" from the name and attributes
+/// alone, without touching the disk: every folder gets the same icon, so the
+/// real path never mattered. For a file it does not: that flag is unreliable
+/// for a regular file (see the module doc), so `path` must name a file that
+/// exists. Only the first file of each extension is asked; the cache serves
+/// the rest.
 fn shell_icon(path: &str, is_directory: bool, large: bool) -> Option<Icon> {
     let wide = HSTRING::from(path);
     let mut info = SHFILEINFOW::default();

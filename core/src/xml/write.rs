@@ -1,7 +1,7 @@
 //! Writing: [`Writer`], which puts back what [`Document`](super::Document)
 //! reads, comments included.
 
-/// Writes the subset of XML [`Document`] reads: tab-indented elements,
+/// Writes the subset of XML [`Document`](super::Document) reads: tab-indented elements,
 /// escaped attributes, and comments.
 ///
 /// ```

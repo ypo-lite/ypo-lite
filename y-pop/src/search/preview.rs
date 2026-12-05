@@ -10,7 +10,7 @@
 use windows::Win32::Foundation::RECT;
 use y_core::Result;
 use y_core::menu::MenuDesign;
-use y_core::menu::preview::Bitmap;
+use y_core::menu::preview::RgbaImage;
 use y_core::overlay::{Canvas, TextAlign};
 
 use super::display;
@@ -72,7 +72,7 @@ const WINDOW_ROWS: [SampleRow; 5] = [
 
 /// Draws the window painted with `design` (`None`: `theme="native"`) at
 /// `scale`, the monitor's. `None` if Windows would not give a surface.
-pub fn render(design: Option<MenuDesign>, scale: f32, sample: Sample) -> Option<Bitmap> {
+pub fn render(design: Option<MenuDesign>, scale: f32, sample: Sample) -> Option<RgbaImage> {
     let (rows, footer): (&[SampleRow], bool) = match sample {
         Sample::Card => (&CARD_ROWS, false),
         Sample::Window => (&WINDOW_ROWS, true),
@@ -319,7 +319,7 @@ impl Painter<'_> {
 }
 
 /// The canvas's premultiplied `0xAARRGGBB` words as straight-alpha RGBA.
-fn bitmap(canvas: &mut Canvas) -> Bitmap {
+fn bitmap(canvas: &mut Canvas) -> RgbaImage {
     let (width, height) = canvas.size();
     let straight = |channel: u32, alpha: u32| ((channel * 255 + alpha / 2) / alpha).min(255) as u8;
     let rgba = canvas
@@ -338,7 +338,7 @@ fn bitmap(canvas: &mut Canvas) -> Bitmap {
             ]
         })
         .collect();
-    Bitmap {
+    RgbaImage {
         width: width as u32,
         height: height as u32,
         rgba,
@@ -353,7 +353,7 @@ mod tests {
     use y_core::overlay::Color;
 
     /// The pixel at `(x, y)`, as `[r, g, b, a]`.
-    fn pixel(image: &Bitmap, x: u32, y: u32) -> [u8; 4] {
+    fn pixel(image: &RgbaImage, x: u32, y: u32) -> [u8; 4] {
         let at = ((y * image.width + x) * 4) as usize;
         [
             image.rgba[at],
@@ -363,7 +363,7 @@ mod tests {
         ]
     }
 
-    fn window(design: Option<MenuDesign>) -> Bitmap {
+    fn window(design: Option<MenuDesign>) -> RgbaImage {
         render(design, 1.0, Sample::Window).expect("drawn")
     }
 

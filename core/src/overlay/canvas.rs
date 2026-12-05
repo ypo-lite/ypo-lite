@@ -2,14 +2,10 @@
 //! everything that draws into it (fills, strokes, text, icons, rounded
 //! corners).
 
-use std::ffi::c_void;
-
 use windows::Win32::Foundation::{E_INVALIDARG, RECT};
 use windows::Win32::Graphics::Gdi::{
-    BI_RGB, BITMAPINFO, BITMAPINFOHEADER, CreateCompatibleDC, CreateDIBSection, DIB_RGB_COLORS,
     DRAW_TEXT_FORMAT, DT_CENTER, DT_END_ELLIPSIS, DT_LEFT, DT_NOPREFIX, DT_RIGHT, DT_SINGLELINE,
-    DT_VCENTER, DeleteDC, DeleteObject, DrawTextW, HBITMAP, HDC, HGDIOBJ, SelectObject, SetBkMode,
-    SetTextColor, TRANSPARENT,
+    DT_VCENTER, DrawTextW, HDC, HGDIOBJ, SelectObject, SetBkMode, SetTextColor, TRANSPARENT,
 };
 use windows::core::{Error, Result};
 
@@ -19,18 +15,20 @@ use super::corners::{
 };
 use crate::color::Color;
 use crate::font::Font;
+use crate::gdi::{Dib, MemoryDc, Rows};
 
-/// The pixel buffer behind an [`Overlay`]: a 32-bit top-down DIB selected
+/// The pixel buffer behind an [`Overlay`](super::Overlay): a 32-bit top-down DIB selected
 /// into a memory DC.
 ///
 /// Pixels are `0xAARRGGBB` **premultiplied**, which is what
 /// `UpdateLayeredWindow` blends with. The fills below do the multiplication;
 /// code writing [`Canvas::pixels_mut`] directly must do it itself.
 pub struct Canvas {
-    pub(super) dc: HDC,
-    bitmap: HBITMAP,
+    memory: MemoryDc,
+    image: Dib,
+    /// What `memory` held before `image` was selected into it, put back on
+    /// drop so the two can be deleted.
     previous: HGDIOBJ,
-    pixels: *mut u32,
     pub(super) size: (i32, i32),
 }
 
@@ -41,52 +39,17 @@ impl Canvas {
             return Err(Error::new(E_INVALIDARG, "an overlay needs a positive size"));
         }
 
-        let info = BITMAPINFO {
-            bmiHeader: BITMAPINFOHEADER {
-                biSize: size_of::<BITMAPINFOHEADER>() as u32,
-                biWidth: size.0,
-                // Negative height: a top-down bitmap, so row 0 is the top one
-                // and the buffer is indexed the way anyone would expect.
-                biHeight: -size.1,
-                biPlanes: 1,
-                biBitCount: 32,
-                biCompression: BI_RGB.0,
-                ..Default::default()
-            },
-            ..Default::default()
-        };
-
-        let dc = unsafe { CreateCompatibleDC(None) };
-        if dc.is_invalid() {
-            return Err(Error::from_thread());
-        }
-
-        let mut pixels: *mut c_void = std::ptr::null_mut();
-        let bitmap =
-            unsafe { CreateDIBSection(Some(dc), &info, DIB_RGB_COLORS, &mut pixels, None, 0) };
-
-        let bitmap = match bitmap {
-            Ok(bitmap) if !pixels.is_null() => bitmap,
-            Ok(_) => {
-                let _ = unsafe { DeleteDC(dc) };
-                return Err(Error::new(
-                    E_INVALIDARG,
-                    "CreateDIBSection returned no bits",
-                ));
-            }
-            Err(error) => {
-                let _ = unsafe { DeleteDC(dc) };
-                return Err(error);
-            }
-        };
-
-        let previous = unsafe { SelectObject(dc, bitmap.into()) };
+        let memory = MemoryDc::new(None).ok_or_else(Error::from_thread)?;
+        // Top-down, so row 0 is the top one and the buffer is indexed the way
+        // anyone would expect.
+        let image = Dib::new(size.0, size.1, Rows::TopDown).ok_or_else(Error::from_thread)?;
+        // SAFETY: both handles are ours; `Drop` selects `previous` back.
+        let previous = unsafe { SelectObject(memory.handle(), image.handle().into()) };
 
         Ok(Self {
-            dc,
-            bitmap,
+            memory,
+            image,
             previous,
-            pixels: pixels as *mut u32,
             size,
         })
     }
@@ -95,11 +58,18 @@ impl Canvas {
         self.size
     }
 
+    /// The memory DC the pixels are selected into, for GDI and Direct2D.
+    pub(super) fn dc(&self) -> HDC {
+        self.memory.handle()
+    }
+
     /// The raw surface, one `0xAARRGGBB` premultiplied word per pixel, top
     /// row first, `width` words per row.
     pub fn pixels_mut(&mut self) -> &mut [u32] {
-        let count = (self.size.0 * self.size.1) as usize;
-        unsafe { std::slice::from_raw_parts_mut(self.pixels, count) }
+        let bytes = self.image.bytes_mut();
+        // SAFETY: the DIB's buffer, `width * height` 4-byte pixels; a DIB
+        // section is page-aligned, so suitably aligned for `u32`.
+        unsafe { std::slice::from_raw_parts_mut(bytes.as_mut_ptr().cast::<u32>(), bytes.len() / 4) }
     }
 
     /// Paints the whole surface. `Color::TRANSPARENT` erases it.
@@ -251,7 +221,7 @@ impl Canvas {
 
     /// [`Canvas::round_corners_with_border`] for the part of the surface in
     /// `rect` — the visible part of an overlay shown smaller than its canvas
-    /// ([`Overlay::show_at_size`]). Corners fade to transparent, as for the
+    /// ([`Overlay::show_at_size`](super::Overlay::show_at_size)). Corners fade to transparent, as for the
     /// whole surface; `rect` must lie inside it.
     pub fn round_rect_corners_with_border(
         &mut self,
@@ -395,19 +365,19 @@ impl Canvas {
         };
 
         unsafe {
-            let previous = SelectObject(self.dc, font.handle.into());
-            SetBkMode(self.dc, TRANSPARENT);
-            SetTextColor(self.dc, color.colorref());
+            let previous = SelectObject(self.dc(), font.handle.into());
+            SetBkMode(self.dc(), TRANSPARENT);
+            SetTextColor(self.dc(), color.colorref());
 
             let mut buffer = text;
             let drawn = DrawTextW(
-                self.dc,
+                self.dc(),
                 &mut buffer,
                 &mut rect,
                 alignment | DT_SINGLELINE | DT_VCENTER | extra,
             );
 
-            SelectObject(self.dc, previous);
+            SelectObject(self.dc(), previous);
 
             if drawn == 0 {
                 return Err(Error::from_thread());
@@ -527,11 +497,9 @@ impl Canvas {
 
 impl Drop for Canvas {
     fn drop(&mut self) {
-        unsafe {
-            SelectObject(self.dc, self.previous);
-            let _ = DeleteObject(self.bitmap.into());
-            let _ = DeleteDC(self.dc);
-        }
+        // Out of the DC, so `memory` and `image` can be deleted (as fields,
+        // after this).
+        unsafe { SelectObject(self.memory.handle(), self.previous) };
     }
 }
 

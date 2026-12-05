@@ -1,7 +1,7 @@
 //! Access to the resources embedded by `build.rs` from an application's `.rc`.
 //!
 //! The ids here must match the `#define`s in the resource script; see
-//! [`crate::build`].
+//! `crate::build`.
 
 use std::ffi::c_void;
 
@@ -85,7 +85,7 @@ pub fn app_icon_or_stock(size: IconSize) -> HICON {
 /// zero) — `"0.1.0"`.
 ///
 /// `build.rs` keeps that resource in sync with `Cargo.toml` (see
-/// [`crate::build`]), so this is the crate version of an application that
+/// `crate::build`), so this is the crate version of an application that
 /// embeds resources. `None` for one that does not, or if the resource cannot
 /// be read; fall back to `env!("CARGO_PKG_VERSION")` of the application.
 pub fn product_version() -> Option<String> {
@@ -107,6 +107,7 @@ pub fn product_version() -> Option<String> {
         return None;
     }
 
+    // SAFETY: inside `block`, at least a `VS_FIXEDFILEINFO` long (checked).
     let info = unsafe { &*fixed.cast::<VS_FIXEDFILEINFO>() };
     Some(format_version(
         info.dwProductVersionMS,

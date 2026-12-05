@@ -132,7 +132,7 @@ thread_local! {
 /// with the same `reconcile` does not run it twice per switch.
 ///
 /// `reconcile` should compare whatever state its caller tracks across a
-/// key-down and a later key-up against [`GetAsyncKeyState`] and force-clear
+/// key-down and a later key-up against `GetAsyncKeyState` and force-clear
 /// what disagrees — see this module's doc comment for why a foreground
 /// switch is the right moment to do that, and [`unwatch_foreground`] for
 /// letting go once that state has nothing left to reconcile.

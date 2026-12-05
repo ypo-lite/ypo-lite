@@ -1,5 +1,5 @@
 //! `WM_MEASUREITEM`/`WM_DRAWITEM` for an owner-drawn [`super::PopupMenu`] —
-//! everything that turns one item's [`super::ItemData`] into pixels.
+//! everything that turns one item's `super::ItemData` into pixels.
 //! Construction/lifetime (`PopupMenu` itself, appending items, reclaiming
 //! `dwItemData` on drop) lives one level up, in `menu`'s own module doc.
 //!
@@ -14,7 +14,7 @@
 //!    `MIM_BACKGROUND` brush already painted for the whole popup, which is
 //!    what makes adjacent rows read as separated rather than leaving a
 //!    hole. A selected, non-disabled row's cell additionally routes through
-//!    [`paint_selected_row`] for the border/round/gradient treatment —
+//!    `paint_selected_row` for the border/round/gradient treatment —
 //!    scoped to the selected row only, matching PortAL's own `OnDrawItem`
 //!    (confirmed by reading it: border, rounding and gradient all live
 //!    inside its `ODS_SELECTED` branch) — every other row's cell is a plain
@@ -24,26 +24,27 @@
 //!    border (or its cell edge, if there is no border) and its own
 //!    icon/text/arrow (CSS would call this `padding`). Reserved for every
 //!    row alike, selected or not, so content never shifts position when a
-//!    row's hover state toggles — [`draw_normal_item`]/[`draw_separator`]
+//!    row's hover state toggles — `draw_normal_item`/`draw_separator`
 //!    position everything relative to this rect, never the cell or
 //!    `rcItem` directly.
 
 use windows::Win32::Foundation::{LPARAM, RECT, SIZE};
 use windows::Win32::Graphics::Gdi::{
     AC_SRC_ALPHA, AC_SRC_OVER, AlphaBlend, BF_BOTTOM, BF_LEFT, BITMAP, BLENDFUNCTION, BeginPath,
-    BitBlt, CreateCompatibleBitmap, CreateCompatibleDC, CreateRectRgnIndirect, CreateSolidBrush,
-    DFC_MENU, DFCS_MENUARROW, DT_LEFT, DT_NOPREFIX, DT_RIGHT, DT_SINGLELINE, DT_VCENTER, DeleteDC,
-    DeleteObject, DrawEdge, DrawFrameControl, DrawTextW, EDGE_ETCHED, EndPath, ExcludeClipRect,
-    FillRect, GRADIENT_FILL_RECT_H, GRADIENT_FILL_RECT_V, GRADIENT_RECT, GetClipBox, GetDC,
-    GetObjectW, GetTextExtentPoint32W, GradientFill, HBITMAP, HDC, HGDIOBJ, RGN_COPY, ReleaseDC,
-    RoundRect, SRCAND, SRCINVERT, SelectClipPath, SelectClipRgn, SelectObject, SetBkMode,
-    SetTextColor, TRANSPARENT, TRIVERTEX,
+    BitBlt, CreateCompatibleBitmap, CreateRectRgnIndirect, CreateSolidBrush, DFC_MENU,
+    DFCS_MENUARROW, DT_LEFT, DT_NOPREFIX, DT_RIGHT, DT_SINGLELINE, DT_VCENTER, DeleteObject,
+    DrawEdge, DrawFrameControl, DrawTextW, EDGE_ETCHED, EndPath, ExcludeClipRect, FillRect,
+    GRADIENT_FILL_RECT_H, GRADIENT_FILL_RECT_V, GRADIENT_RECT, GetClipBox, GetDC, GetObjectW,
+    GetTextExtentPoint32W, GradientFill, HBITMAP, HDC, HGDIOBJ, RGN_COPY, ReleaseDC, RoundRect,
+    SRCAND, SRCINVERT, SelectClipPath, SelectClipRgn, SetBkMode, SetTextColor, TRANSPARENT,
+    TRIVERTEX,
 };
 use windows::Win32::UI::Controls::{
     DRAWITEMSTRUCT, MEASUREITEMSTRUCT, ODS_DISABLED, ODS_GRAYED, ODS_SELECTED, ODT_MENU,
 };
 
 use crate::color::Color;
+use crate::gdi::{MemoryDc, Owned};
 
 use super::{
     EdgeRule, Fill, Gradient, GradientDirection, ItemData, ItemKind, MenuDesign, SeparatorSpan,
@@ -97,10 +98,13 @@ pub fn handle_measure_item(lparam: LPARAM) -> bool {
     if lparam.0 == 0 {
         return false;
     }
+    // SAFETY: the caller passes `WM_MEASUREITEM`'s `lparam`, non-null above.
     let item = unsafe { &mut *(lparam.0 as *mut MEASUREITEMSTRUCT) };
     if item.CtlType != ODT_MENU || item.itemData == 0 {
         return false;
     }
+    // SAFETY: an owner-drawn item of ours: `itemData` is the `ItemData` `append_owner_draw` leaked,
+    // freed only with the menu.
     let data = unsafe { &*(item.itemData as *const ItemData) };
 
     let hdc = unsafe { GetDC(None) };
@@ -177,10 +181,13 @@ pub fn handle_draw_item(lparam: LPARAM) -> bool {
     if lparam.0 == 0 {
         return false;
     }
+    // SAFETY: the caller passes `WM_DRAWITEM`'s `lparam`, non-null above.
     let item = unsafe { &*(lparam.0 as *const DRAWITEMSTRUCT) };
     if item.CtlType != ODT_MENU || item.itemData == 0 {
         return false;
     }
+    // SAFETY: an owner-drawn item of ours: `itemData` is the `ItemData` `append_owner_draw` leaked,
+    // freed only with the menu.
     let data = unsafe { &*(item.itemData as *const ItemData) };
 
     let hdc = item.hDC;
@@ -454,7 +461,7 @@ fn restore_clip(hdc: HDC, rect: RECT) {
 /// *content* rect — [`handle_draw_item`]'s already inset it past padding,
 /// the border, and margin, so everything here draws relative to it
 /// directly, never `rcItem` or the cell — except the `ExcludeClipRect` call
-/// below, which needs the real, uninset `item_rect` (`rcItem`): Windows
+/// in [`draw_submenu_column`], which needs the real, uninset `item_rect` (`rcItem`): Windows
 /// lays its own native arrow out relative to the whole row, not our
 /// content rect, so an exclusion bounded by `rect` leaves a sliver of
 /// padding/border/margin near the row's outer edge unprotected, letting
@@ -501,43 +508,7 @@ fn draw_normal_item(
     }
 
     if data.submenu {
-        let column_left = (rect.right - TEXT_PAD - ARROW_WIDTH).max(text_rect.left);
-        text_rect.right = column_left;
-
-        // A fixed-size square glyph, vertically centred in the row — same
-        // placement convention as `blit_icon`'s icon, not stretched across
-        // the row's full (text-baseline-driven, not square) height the way
-        // the column reserved for it is.
-        let arrow_top = rect.top + ((rect.bottom - rect.top) - ARROW_WIDTH) / 2;
-        let arrow_rect = RECT {
-            left: column_left,
-            top: arrow_top,
-            right: column_left + ARROW_WIDTH,
-            bottom: arrow_top + ARROW_WIDTH,
-        };
-        draw_arrow(hdc, arrow_rect, text_color);
-
-        // Windows still draws its own arrow for this `MF_POPUP` item after
-        // `WM_DRAWITEM` returns, in a fixed system colour that goes
-        // invisible against a dark theme — see `ItemKind::Normal`'s doc
-        // comment. Excluding the whole reserved column (not just the
-        // smaller square glyph drawn above) from the clip region is
-        // PortAL's own fix for exactly this (`menu.cpp::OnDrawItem`,
-        // "in order to not redraw the system arrow" is their own comment
-        // on the equivalent call), not invented here. The exclusion goes
-        // all the way out to `item_rect`'s own right/top/bottom, not
-        // `rect`'s (content rect, inset by padding/border/margin) — see
-        // this function's own doc comment for why stopping at `rect`
-        // leaves a sliver of the native arrow uncovered.
-        unsafe {
-            let _ = ExcludeClipRect(
-                hdc,
-                column_left,
-                item_rect.top,
-                item_rect.right,
-                item_rect.bottom,
-            );
-        }
+        text_rect.right = draw_submenu_column(hdc, rect, item_rect, text_rect.left, text_color);
     }
 
     // Right-aligned shortcut hint, e.g. "Win+Y" — PortAL's own `sctext`
@@ -566,6 +537,55 @@ fn draw_normal_item(
     // Without `DT_NOPREFIX`: the label's `&` marks its mnemonic, which
     // `DrawText` underlines (and `&&` draws as a literal ampersand).
     draw_text(hdc, data.text.clone(), text_rect, text_color, DT_LEFT);
+}
+
+/// A submenu row's arrow column, at the right of `rect` but never left of
+/// `text_left`: draws our arrow there and keeps Windows' own out of it.
+/// Returns where the column starts, which is where the text must stop.
+fn draw_submenu_column(
+    hdc: HDC,
+    rect: RECT,
+    item_rect: RECT,
+    text_left: i32,
+    text_color: Color,
+) -> i32 {
+    let column_left = (rect.right - TEXT_PAD - ARROW_WIDTH).max(text_left);
+
+    // A fixed-size square glyph, vertically centred in the row — same
+    // placement convention as `blit_icon`'s icon, not stretched across
+    // the row's full (text-baseline-driven, not square) height the way
+    // the column reserved for it is.
+    let arrow_top = rect.top + ((rect.bottom - rect.top) - ARROW_WIDTH) / 2;
+    let arrow_rect = RECT {
+        left: column_left,
+        top: arrow_top,
+        right: column_left + ARROW_WIDTH,
+        bottom: arrow_top + ARROW_WIDTH,
+    };
+    draw_arrow(hdc, arrow_rect, text_color);
+
+    // Windows still draws its own arrow for this `MF_POPUP` item after
+    // `WM_DRAWITEM` returns, in a fixed system colour that goes
+    // invisible against a dark theme — see `ItemKind::Normal`'s doc
+    // comment. Excluding the whole reserved column (not just the
+    // smaller square glyph drawn above) from the clip region is
+    // PortAL's own fix for exactly this (`menu.cpp::OnDrawItem`,
+    // "in order to not redraw the system arrow" is their own comment
+    // on the equivalent call), not invented here. The exclusion goes
+    // all the way out to `item_rect`'s own right/top/bottom, not
+    // `rect`'s (content rect, inset by padding/border/margin) — see
+    // `draw_normal_item`'s doc comment for why stopping at `rect`
+    // leaves a sliver of the native arrow uncovered.
+    unsafe {
+        let _ = ExcludeClipRect(
+            hdc,
+            column_left,
+            item_rect.top,
+            item_rect.right,
+            item_rect.bottom,
+        );
+    }
+    column_left
 }
 
 /// PortAL's own separator look (`menu.cpp::OnDrawItem`'s `MENU_SEP`/
@@ -685,22 +705,17 @@ fn bitmap_size(bitmap: HBITMAP) -> Option<(i32, i32)> {
 /// throwaway memory DC — `AlphaBlend` needs the source selected into a DC
 /// of its own, there is no "blend straight from a bitmap handle" call.
 fn blit_icon(hdc: HDC, x: i32, y: i32, w: i32, h: i32, bitmap: HBITMAP) {
-    unsafe {
-        let mem_dc = CreateCompatibleDC(Some(hdc));
-        if mem_dc.is_invalid() {
-            return;
-        }
-        let previous = SelectObject(mem_dc, bitmap.into());
-        let blend = BLENDFUNCTION {
-            BlendOp: AC_SRC_OVER as u8,
-            BlendFlags: 0,
-            SourceConstantAlpha: 255,
-            AlphaFormat: AC_SRC_ALPHA as u8,
-        };
-        let _ = AlphaBlend(hdc, x, y, w, h, mem_dc, 0, 0, w, h, blend);
-        SelectObject(mem_dc, previous);
-        let _ = DeleteDC(mem_dc);
-    }
+    let Some(memory) = MemoryDc::new(Some(hdc)) else {
+        return;
+    };
+    let _selected = memory.select(bitmap);
+    let blend = BLENDFUNCTION {
+        BlendOp: AC_SRC_OVER as u8,
+        BlendFlags: 0,
+        SourceConstantAlpha: 255,
+        AlphaFormat: AC_SRC_ALPHA as u8,
+    };
+    let _ = unsafe { AlphaBlend(hdc, x, y, w, h, memory.handle(), 0, 0, w, h, blend) };
 }
 
 /// Draws a right-pointing submenu arrow into `rect` (expected square, see
@@ -733,20 +748,19 @@ fn draw_arrow(hdc: HDC, rect: RECT, color: Color) {
         return;
     }
 
+    let (Some(arrow_dc), Some(fill_dc)) = (MemoryDc::new(Some(hdc)), MemoryDc::new(Some(hdc)))
+    else {
+        return;
+    };
+    // SAFETY: created here and owned by nothing else. Declared after the DCs,
+    // so they are deleted after the selections end and before the DCs.
+    let arrow_bitmap = unsafe { Owned::new(CreateCompatibleBitmap(hdc, w, h)) };
+    let fill_bitmap = unsafe { Owned::new(CreateCompatibleBitmap(hdc, w, h)) };
+    let _arrow_selected = arrow_dc.select(*arrow_bitmap);
+    let _fill_selected = fill_dc.select(*fill_bitmap);
+    let (arrow_dc, fill_dc) = (arrow_dc.handle(), fill_dc.handle());
+
     unsafe {
-        let arrow_dc = CreateCompatibleDC(Some(hdc));
-        let fill_dc = CreateCompatibleDC(Some(hdc));
-        if arrow_dc.is_invalid() || fill_dc.is_invalid() {
-            let _ = DeleteDC(arrow_dc);
-            let _ = DeleteDC(fill_dc);
-            return;
-        }
-
-        let arrow_bitmap = CreateCompatibleBitmap(hdc, w, h);
-        let fill_bitmap = CreateCompatibleBitmap(hdc, w, h);
-        let old_arrow = SelectObject(arrow_dc, arrow_bitmap.into());
-        let old_fill = SelectObject(fill_dc, fill_bitmap.into());
-
         let mut glyph_rect = RECT {
             left: 0,
             top: 0,
@@ -755,9 +769,8 @@ fn draw_arrow(hdc: HDC, rect: RECT, color: Color) {
         };
         let _ = DrawFrameControl(arrow_dc, &mut glyph_rect, DFC_MENU, DFCS_MENUARROW);
 
-        let brush = CreateSolidBrush(color.colorref());
-        FillRect(fill_dc, &glyph_rect, brush);
-        let _ = DeleteObject(brush.into());
+        let brush = Owned::new(CreateSolidBrush(color.colorref()));
+        FillRect(fill_dc, &glyph_rect, *brush);
 
         let _ = BitBlt(
             hdc,
@@ -782,13 +795,6 @@ fn draw_arrow(hdc: HDC, rect: RECT, color: Color) {
             0,
             SRCINVERT,
         );
-
-        SelectObject(arrow_dc, old_arrow);
-        SelectObject(fill_dc, old_fill);
-        let _ = DeleteObject(arrow_bitmap.into());
-        let _ = DeleteObject(fill_bitmap.into());
-        let _ = DeleteDC(arrow_dc);
-        let _ = DeleteDC(fill_dc);
     }
 }
 

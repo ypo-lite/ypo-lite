@@ -39,7 +39,7 @@ fn read() -> Option<String> {
 /// Windows ties the clipboard's contents to one, and a clipboard emptied with
 /// no owner refuses to be filled. Returns whether it worked.
 pub fn set_text(owner: HWND, text: &str) -> bool {
-    let wide: Vec<u16> = text.encode_utf16().chain(std::iter::once(0)).collect();
+    let wide = crate::text::wide(text);
     let bytes = wide.len() * size_of::<u16>();
 
     let Ok(memory) = (unsafe { GlobalAlloc(GMEM_MOVEABLE, bytes) }) else {
@@ -50,6 +50,7 @@ pub fn set_text(owner: HWND, text: &str) -> bool {
         let _ = unsafe { GlobalFree(Some(memory)) };
         return false;
     }
+    // SAFETY: `target` is the locked block, `bytes` long: exactly `wide`.
     unsafe {
         std::ptr::copy_nonoverlapping(wide.as_ptr(), target.cast::<u16>(), wide.len());
         let _ = GlobalUnlock(memory);

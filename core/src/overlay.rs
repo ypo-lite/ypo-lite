@@ -360,7 +360,7 @@ impl Overlay {
                 None,
                 position.as_ref().map(|p| p as *const POINT),
                 Some(&size),
-                Some(self.canvas.dc),
+                Some(self.canvas.dc()),
                 Some(&source),
                 COLORREF(0),
                 Some(&blend),

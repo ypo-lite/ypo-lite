@@ -15,12 +15,13 @@
 
 use windows::Win32::Foundation::SIZE;
 use windows::Win32::Graphics::Gdi::{
-    CreateCompatibleDC, CreateFontIndirectW, CreateFontW, DEFAULT_CHARSET, DeleteDC, DeleteObject,
-    FF_DONTCARE, FW_BOLD, FW_NORMAL, GGI_MARK_NONEXISTING_GLYPHS, GetDC, GetGlyphIndicesW,
-    GetTextExtentExPointW, GetTextExtentPoint32W, GetTextFaceW, HFONT, HGDIOBJ, LOGFONTW,
-    ReleaseDC, SelectObject,
+    CreateFontIndirectW, CreateFontW, DEFAULT_CHARSET, DeleteObject, FF_DONTCARE, FW_BOLD,
+    FW_NORMAL, GGI_MARK_NONEXISTING_GLYPHS, GetDC, GetGlyphIndicesW, GetTextExtentExPointW,
+    GetTextExtentPoint32W, GetTextFaceW, HFONT, LOGFONTW, ReleaseDC, SelectObject,
 };
 use windows::core::{Error, HSTRING, PCWSTR, Result};
+
+use crate::gdi::{MemoryDc, Owned};
 
 /// For each of `chars`, whether the font `face` has a glyph for it. `None`
 /// when no font of that name is installed (GDI would answer for another
@@ -36,23 +37,20 @@ pub fn has_glyphs(face: &str, chars: &[char]) -> Option<Vec<bool>> {
     font.lfHeight = -32;
 
     // A memory DC: nothing is drawn, the font is only asked.
-    let dc = unsafe { CreateCompatibleDC(None) };
-    if dc.is_invalid() {
-        return None;
-    }
+    let memory = MemoryDc::new(None)?;
     let handle = unsafe { CreateFontIndirectW(&font) };
     if handle.is_invalid() {
-        unsafe {
-            let _ = DeleteDC(dc);
-        }
         return None;
     }
-    let previous = unsafe { SelectObject(dc, HGDIOBJ(handle.0)) };
+    // SAFETY: just created, owned by nothing else.
+    let handle = unsafe { Owned::new(handle) };
+    let _selected = memory.select(*handle);
+    let dc = memory.handle();
 
     let mut chosen = [0u16; 32];
     let length = unsafe { GetTextFaceW(dc, Some(&mut chosen)) };
     let chosen = String::from_utf16_lossy(&chosen[..(length.max(1) as usize - 1).min(32)]);
-    let answer = chosen.eq_ignore_ascii_case(face).then(|| {
+    chosen.eq_ignore_ascii_case(face).then(|| {
         let units: Vec<u16> = chars
             .iter()
             .map(|c| u16::try_from(*c as u32).unwrap_or(0xFFFF))
@@ -77,14 +75,7 @@ pub fn has_glyphs(face: &str, chars: &[char]) -> Option<Vec<bool>> {
             .zip(indices)
             .map(|(unit, index)| *unit != 0xFFFF && index != 0xFFFF)
             .collect()
-    });
-
-    unsafe {
-        SelectObject(dc, previous);
-        let _ = DeleteObject(HGDIOBJ(handle.0));
-        let _ = DeleteDC(dc);
-    }
-    answer
+    })
 }
 
 /// RAII wrapper around a GDI font.

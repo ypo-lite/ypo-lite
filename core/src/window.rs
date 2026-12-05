@@ -293,11 +293,9 @@ pub fn client_size(hwnd: HWND) -> (i32, i32) {
     (rect.right, rect.bottom)
 }
 
-/// A NUL-terminated UTF-16 copy of `text`, for a `PCWSTR`. The vector must
-/// outlive the call it is handed to.
-pub fn wide(text: &str) -> Vec<u16> {
-    text.encode_utf16().chain(Some(0)).collect()
-}
+/// Moved to [`crate::text`]; kept here for the applications that import it
+/// from `window`.
+pub use crate::text::wide;
 
 /// Posts `message` to `hwnd` with `value` boxed in `lParam`: how a worker
 /// hands a result to the UI thread. The window takes it back with
@@ -335,6 +333,9 @@ pub unsafe fn take_box<T>(lparam: LPARAM) -> Box<T> {
 
 unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     unsafe {
+        // SAFETY: on WM_NCCREATE `lparam` points to the CREATESTRUCTW, whose
+        // `lpCreateParams` is the boxed handler `create` passed. From then on
+        // GWLP_USERDATA holds it until WM_NCDESTROY frees it, below.
         if msg == WM_NCCREATE {
             let create = lparam.0 as *const CREATESTRUCTW;
             let handler = (*create).lpCreateParams as isize;

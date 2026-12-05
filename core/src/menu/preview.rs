@@ -10,13 +10,9 @@
 //! measured and drawn at the system DPI. Icons are not drawn (the icon column
 //! is reserved, as in a real menu, and empty).
 
-use std::ffi::c_void;
-
 use windows::Win32::Foundation::{LPARAM, RECT};
 use windows::Win32::Graphics::Gdi::{
-    BI_RGB, BITMAPINFO, BITMAPINFOHEADER, CreateCompatibleDC, CreateDIBSection,
-    CreateFontIndirectW, CreateSolidBrush, DIB_RGB_COLORS, DeleteDC, DeleteObject, FrameRect,
-    GdiFlush, HGDIOBJ, SelectClipRgn, SelectObject,
+    CreateFontIndirectW, CreateSolidBrush, FillRect, FrameRect, GdiFlush, HDC, HFONT, SelectClipRgn,
 };
 use windows::Win32::UI::Controls::{
     DRAWITEMSTRUCT, MEASUREITEMSTRUCT, ODA_DRAWENTIRE, ODS_DISABLED, ODS_FLAGS, ODS_GRAYED,
@@ -28,6 +24,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 
 use super::{ItemData, ItemKind, MenuDesign, handle_draw_item, handle_measure_item};
 use crate::color::Color;
+use crate::gdi::{Dib, MemoryDc, Owned, Rows};
 
 /// What a [`PreviewRow`] is.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -99,13 +96,13 @@ impl<'a> PreviewRow<'a> {
 
 /// Straight-alpha RGBA pixels, top row first.
 #[derive(Clone, PartialEq, Eq, Debug)]
-pub struct Bitmap {
+pub struct RgbaImage {
     pub width: u32,
     pub height: u32,
     pub rgba: Vec<u8>,
 }
 
-impl Bitmap {
+impl RgbaImage {
     /// Fully transparent.
     pub fn blank(width: u32, height: u32) -> Self {
         Self {
@@ -117,7 +114,7 @@ impl Bitmap {
 
     /// Copies `other` over this bitmap with its top-left corner at `(x, y)`;
     /// what falls outside is dropped. No blending: pixels are replaced.
-    pub fn blit(&mut self, other: &Bitmap, x: i32, y: i32) {
+    pub fn blit(&mut self, other: &RgbaImage, x: i32, y: i32) {
         for row in 0..other.height as i32 {
             let target_y = y + row;
             if target_y < 0 || target_y >= self.height as i32 {
@@ -138,7 +135,7 @@ impl Bitmap {
 
 /// A drawn menu and where its rows are.
 pub struct RenderedMenu {
-    pub image: Bitmap,
+    pub image: RgbaImage,
     /// The top edge of each row, in the image's pixels, in row order.
     pub row_tops: Vec<i32>,
 }
@@ -150,25 +147,7 @@ pub fn render_menu(design: MenuDesign, rows: &[PreviewRow<'_>]) -> Option<Render
         return None;
     }
 
-    let data: Vec<Box<ItemData>> = rows
-        .iter()
-        .map(|row| {
-            Box::new(ItemData {
-                text: row.text.encode_utf16().collect(),
-                kind: match row.kind {
-                    RowKind::Item => ItemKind::Normal,
-                    RowKind::Separator => ItemKind::Separator,
-                },
-                design,
-                bitmap: None,
-                submenu: row.submenu,
-                shortcut: row
-                    .shortcut
-                    .filter(|shortcut| !shortcut.is_empty())
-                    .map(|shortcut| shortcut.encode_utf16().collect()),
-            })
-        })
-        .collect();
+    let data: Vec<Box<ItemData>> = rows.iter().map(|row| item_data(row, design)).collect();
 
     // What Windows would send: a menu is as wide as its widest row.
     let sizes: Vec<(i32, i32)> = data
@@ -179,117 +158,108 @@ pub fn render_menu(design: MenuDesign, rows: &[PreviewRow<'_>]) -> Option<Render
     let inner_height: i32 = sizes.iter().map(|size| size.1).sum();
     let (width, height) = (inner_width + 2, inner_height + 2);
 
-    let info = BITMAPINFO {
-        bmiHeader: BITMAPINFOHEADER {
-            biSize: size_of::<BITMAPINFOHEADER>() as u32,
-            biWidth: width,
-            // Negative: top-down, so row 0 is the top one.
-            biHeight: -height,
-            biPlanes: 1,
-            biBitCount: 32,
-            biCompression: BI_RGB.0,
-            ..Default::default()
-        },
-        ..Default::default()
+    let image = Dib::new(width, height, Rows::TopDown)?;
+    let memory = MemoryDc::new(None)?;
+    let dc = memory.handle();
+    let font = menu_font();
+    let whole = RECT {
+        left: 0,
+        top: 0,
+        right: width,
+        bottom: height,
     };
+    let mut row_tops = Vec::with_capacity(rows.len());
+    {
+        let _image_selected = memory.select(image.handle());
+        let _font_selected = font.as_ref().map(|font| memory.select(**font));
+        // SAFETY: `dc` is our memory DC, with our bitmap and font selected;
+        // every `ItemData` lives in `data` until the end of the function.
+        unsafe {
+            // The popup's own background, which shows between and around rows.
+            let brush = Owned::new(CreateSolidBrush(design.base.back.colorref()));
+            FillRect(dc, &whole, *brush);
 
-    unsafe {
-        let dc = CreateCompatibleDC(None);
-        if dc.is_invalid() {
-            return None;
-        }
-        let mut pixels: *mut c_void = std::ptr::null_mut();
-        let Ok(bitmap) = CreateDIBSection(Some(dc), &info, DIB_RGB_COLORS, &mut pixels, None, 0)
-        else {
-            let _ = DeleteDC(dc);
-            return None;
-        };
-        if pixels.is_null() {
-            let _ = DeleteObject(bitmap.into());
-            let _ = DeleteDC(dc);
-            return None;
-        }
-        let previous_bitmap = SelectObject(dc, bitmap.into());
-        let font = menu_font();
-        let previous_font = font.map(|font| SelectObject(dc, font.into()));
-
-        // The popup's own background, which shows between and around rows.
-        let whole = RECT {
-            left: 0,
-            top: 0,
-            right: width,
-            bottom: height,
-        };
-        let brush = CreateSolidBrush(design.base.back.colorref());
-        windows::Win32::Graphics::Gdi::FillRect(dc, &whole, brush);
-        let _ = DeleteObject(brush.into());
-
-        let mut row_tops = Vec::with_capacity(rows.len());
-        let mut top = 1;
-        for ((row, data), (_, row_height)) in rows.iter().zip(&data).zip(&sizes) {
-            row_tops.push(top);
-            let mut state = 0;
-            if row.disabled {
-                state |= ODS_DISABLED.0 | ODS_GRAYED.0;
-            }
-            if row.hovered {
-                state |= ODS_SELECTED.0;
-            }
-            let item = DRAWITEMSTRUCT {
-                CtlType: ODT_MENU,
-                itemAction: ODA_DRAWENTIRE,
-                itemState: ODS_FLAGS(state),
-                hDC: dc,
-                rcItem: RECT {
+            let mut top = 1;
+            for ((row, data), (_, row_height)) in rows.iter().zip(&data).zip(&sizes) {
+                row_tops.push(top);
+                let rect = RECT {
                     left: 1,
                     top,
                     right: 1 + inner_width,
                     bottom: top + row_height,
-                },
-                itemData: &raw const **data as usize,
-                ..Default::default()
-            };
-            handle_draw_item(LPARAM(&raw const item as isize));
-            // A submenu row excludes its arrow column from the clip so the
-            // system's own arrow is not drawn over it; a fresh row starts clean.
-            SelectClipRgn(dc, None);
-            top += row_height;
+                };
+                draw_row(dc, row, data, rect);
+                top += row_height;
+            }
+
+            // The frame a popup would have.
+            let frame_color = blend(design.base.text, design.base.back);
+            let frame = Owned::new(CreateSolidBrush(frame_color.colorref()));
+            FrameRect(dc, &whole, *frame);
+            let _ = GdiFlush();
         }
-
-        // The frame a popup would have.
-        let frame_color = blend(design.base.text, design.base.back);
-        let frame = CreateSolidBrush(frame_color.colorref());
-        FrameRect(dc, &whole, frame);
-        let _ = DeleteObject(frame.into());
-        let _ = GdiFlush();
-
-        // GDI leaves the alpha byte at 0 and the order as B, G, R.
-        let bgra =
-            std::slice::from_raw_parts(pixels as *const u8, width as usize * height as usize * 4);
-        let rgba = bgra
-            .chunks_exact(4)
-            .flat_map(|pixel| [pixel[2], pixel[1], pixel[0], 255])
-            .collect();
-
-        if let Some(previous) = previous_font {
-            SelectObject(dc, previous);
-        }
-        if let Some(font) = font {
-            let _ = DeleteObject(HGDIOBJ::from(font));
-        }
-        SelectObject(dc, previous_bitmap);
-        let _ = DeleteObject(bitmap.into());
-        let _ = DeleteDC(dc);
-
-        Some(RenderedMenu {
-            image: Bitmap {
-                width: width as u32,
-                height: height as u32,
-                rgba,
-            },
-            row_tops,
-        })
     }
+
+    let rgba = opaque_rgba(image.bytes());
+
+    Some(RenderedMenu {
+        image: RgbaImage {
+            width: width as u32,
+            height: height as u32,
+            rgba,
+        },
+        row_tops,
+    })
+}
+
+/// The data an owner-drawn menu item would carry for `row`.
+fn item_data(row: &PreviewRow<'_>, design: MenuDesign) -> Box<ItemData> {
+    Box::new(ItemData {
+        text: row.text.encode_utf16().collect(),
+        kind: match row.kind {
+            RowKind::Item => ItemKind::Normal,
+            RowKind::Separator => ItemKind::Separator,
+        },
+        design,
+        bitmap: None,
+        submenu: row.submenu,
+        shortcut: row
+            .shortcut
+            .filter(|shortcut| !shortcut.is_empty())
+            .map(|shortcut| shortcut.encode_utf16().collect()),
+    })
+}
+
+/// Draws one row into `rect` of `dc`, as `WM_DRAWITEM` would.
+fn draw_row(dc: HDC, row: &PreviewRow<'_>, data: &ItemData, rect: RECT) {
+    let mut state = 0;
+    if row.disabled {
+        state |= ODS_DISABLED.0 | ODS_GRAYED.0;
+    }
+    if row.hovered {
+        state |= ODS_SELECTED.0;
+    }
+    let item = DRAWITEMSTRUCT {
+        CtlType: ODT_MENU,
+        itemAction: ODA_DRAWENTIRE,
+        itemState: ODS_FLAGS(state),
+        hDC: dc,
+        rcItem: rect,
+        itemData: &raw const *data as usize,
+        ..Default::default()
+    };
+    handle_draw_item(LPARAM(&raw const item as isize));
+    // A submenu row excludes its arrow column from the clip so the system's
+    // own arrow is not drawn over it; the next row starts clean.
+    // SAFETY: `dc` is the caller's DC.
+    unsafe { SelectClipRgn(dc, None) };
+}
+
+/// GDI's BGRA pixels as opaque RGBA: GDI leaves the alpha byte at 0.
+fn opaque_rgba(bgra: &[u8]) -> Vec<u8> {
+    bgra.chunks_exact(4)
+        .flat_map(|pixel| [pixel[2], pixel[1], pixel[0], 255])
+        .collect()
 }
 
 /// The size `WM_MEASUREITEM` would settle on for one row.
@@ -304,7 +274,7 @@ fn measure(data: &ItemData) -> Option<(i32, i32)> {
 }
 
 /// The font the system draws menus in, if it will say.
-fn menu_font() -> Option<windows::Win32::Graphics::Gdi::HFONT> {
+fn menu_font() -> Option<Owned<HFONT>> {
     let mut metrics = NONCLIENTMETRICSW {
         cbSize: size_of::<NONCLIENTMETRICSW>() as u32,
         ..Default::default()
@@ -318,7 +288,8 @@ fn menu_font() -> Option<windows::Win32::Graphics::Gdi::HFONT> {
         )
         .ok()?;
         let font = CreateFontIndirectW(&metrics.lfMenuFont);
-        (!font.is_invalid()).then_some(font)
+        // Owned by nothing else.
+        (!font.is_invalid()).then(|| Owned::new(font))
     }
 }
 
@@ -488,8 +459,8 @@ mod tests {
 
     #[test]
     fn blit_replaces_pixels_and_clips_to_the_target() {
-        let mut target = Bitmap::blank(4, 4);
-        let source = Bitmap {
+        let mut target = RgbaImage::blank(4, 4);
+        let source = RgbaImage {
             width: 2,
             height: 2,
             rgba: vec![9; 16],

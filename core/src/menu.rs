@@ -23,7 +23,7 @@
 //!   becomes an application-defined value instead, read back in
 //!   `MEASUREITEMSTRUCT`/`DRAWITEMSTRUCT::itemData`. So a themed item's text
 //!   (and everything else it needs to paint itself: separator/submenu kind,
-//!   its slice of the palette) is boxed into an [`ItemData`] up front and
+//!   its slice of the palette) is boxed into an `ItemData` up front and
 //!   that value used *as* `dwItemData` — one `AppendMenuW` call still
 //!   creates the item, same as the unthemed path, just with different
 //!   flags and a pointer instead of a string in the same argument slot.
@@ -34,11 +34,11 @@
 //!   [`set_item_icon_by_position`] (and the `PopupMenu` methods wrapping
 //!   them) stay exactly as they were and detect the difference themselves:
 //!   check the item's own `fType` for `MFT_OWNERDRAW` and, if set, write the
-//!   bitmap into that item's already-boxed [`ItemData`] instead of
+//!   bitmap into that item's already-boxed `ItemData` instead of
 //!   `hbmpItem`. Every existing call site (`y-pop/src/menu.rs`'s
 //!   `resolve_icon`/`attach_icon`) needed no change at all for this.
 //!
-//! [`ItemData`] is never freed by hand — [`PopupMenu::drop`] walks the whole
+//! `ItemData` is never freed by hand — [`PopupMenu::drop`] walks the whole
 //! menu tree (recursing through every submenu `DestroyMenu` would also
 //! reach) reclaiming each item's `dwItemData` right before destroying the
 //! `HMENU`s themselves. Walking the live tree at drop time, rather than
@@ -50,14 +50,14 @@
 //!
 //! # Module layout
 //!
-//! This file owns the `PopupMenu` RAII wrapper, its [`ItemData`] shape
+//! This file owns the `PopupMenu` RAII wrapper, its `ItemData` shape
 //! (the look itself, [`MenuDesign`], is in `design.rs`), and everything that constructs or tears down an `HMENU`/
 //! `ItemData` pair. Actually *painting* one — the `WM_MEASUREITEM`/
 //! `WM_DRAWITEM` handlers and the GDI calls under them — lives in
 //! [`paint`], a separate file: building a menu and rendering one are
 //! different enough concerns (construction/lifetime vs. per-pixel drawing)
-//! that keeping them apart is worth the small cost of [`ItemData`]/
-//! [`ItemKind`] needing to be visible to both — plain private items still
+//! that keeping them apart is worth the small cost of `ItemData`/
+//! `ItemKind` needing to be visible to both — plain private items still
 //! reach `paint` for free, since it's a child module of this one.
 
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
@@ -161,6 +161,7 @@ pub fn handle_menu_char(wparam: WPARAM, lparam: LPARAM) -> Option<LRESULT> {
         {
             continue;
         }
+        // SAFETY: owner-drawn items carry the `ItemData` `append_owner_draw` leaked.
         let data = unsafe { &*(info.dwItemData as *const ItemData) };
         if !matches!(data.kind, ItemKind::Normal) {
             continue;
@@ -282,7 +283,7 @@ impl PopupMenu {
     /// it goes on to attach) appends is owner-drawn with `colors` — see the
     /// module doc's "Owner-draw theming" section. Also paints the whole
     /// popup's own background with `design.base.back` (see
-    /// [`set_menu_background`]'s doc comment) — required, not cosmetic,
+    /// `set_menu_background`'s doc comment) — required, not cosmetic,
     /// once [`MenuDesign::margin`] leaves a gap around every row that this
     /// row-level painting alone never covers.
     pub fn themed(design: MenuDesign) -> Result<Self> {
@@ -334,7 +335,7 @@ impl PopupMenu {
     }
 
     /// Like [`PopupMenu::add_item`], with a right-aligned shortcut hint
-    /// (`"Win+Y"`, already formatted — see [`y_core::hotkey::Hotkey`]'s own
+    /// (`"Win+Y"`, already formatted — see [`Hotkey`](crate::hotkey::Hotkey)'s own
     /// `Display` impl, which already matches PortAL's `getHotkeyText`
     /// formatting) drawn after the label. `None` (or an empty string) draws
     /// exactly as [`PopupMenu::add_item`] does — a separate method rather
@@ -379,7 +380,7 @@ impl PopupMenu {
     /// menu holding it is destroyed, unlike the icons `hbmpChecked`/
     /// `hbmpUnchecked` conventionally point at, so the caller keeps owning
     /// it — typically for exactly as long as the popup stays open. On a
-    /// themed menu this ends up on the item's own [`ItemData`] instead of
+    /// themed menu this ends up on the item's own `ItemData` instead of
     /// `hbmpItem` — see the module doc.
     pub fn set_item_icon(&self, id: u32, bitmap: HBITMAP) -> Result<()> {
         set_item_icon(self.handle, id, bitmap)
@@ -448,7 +449,7 @@ impl PopupMenu {
 
     /// An optionally titled separator — on the themed path, an untitled one
     /// draws as a thin rule and a titled one draws its text centred, no
-    /// rule (see [`ItemKind::Separator`]). Native `HMENU` has no
+    /// rule (see `ItemKind::Separator`). Native `HMENU` has no
     /// titled-separator rendering of its own, so an untitled one stays a
     /// plain `MF_SEPARATOR` there and a titled one falls back to the
     /// closest native analogue, a disabled row showing the title — the same
@@ -684,6 +685,8 @@ fn append_owner_draw(menu: HMENU, item: NewItem, design: MenuDesign) -> Result<(
         flags |= MF_MENUBREAK;
     }
 
+    // SAFETY: with `MF_OWNERDRAW` the "text" is not read: Windows only keeps
+    // the value, as `itemData`.
     let result = unsafe { AppendMenuW(menu, flags, id, PCWSTR(data as *const u16)) };
     if result.is_err() {
         // Never appended — Windows will never hand this pointer back, so
@@ -855,6 +858,7 @@ unsafe fn free_owner_draw_data(menu: HMENU) {
             continue;
         }
         if info.dwItemData != 0 {
+            // SAFETY: the `ItemData` `append_owner_draw` leaked, freed once, here, with its menu.
             drop(unsafe { Box::from_raw(info.dwItemData as *mut ItemData) });
         }
         if !info.hSubMenu.is_invalid() {
@@ -895,6 +899,8 @@ fn set_menu_item_bitmap(menu: HMENU, item: u32, by_position: bool, bitmap: HBITM
     unsafe { GetMenuItemInfoW(menu, item, by_position, &mut probe) }?;
 
     if probe.fType.contains(MFT_OWNERDRAW) && probe.dwItemData != 0 {
+        // SAFETY: owner-drawn items carry the `ItemData` `append_owner_draw` leaked; nothing else
+        // borrows it outside a draw or measure message.
         let data = unsafe { &mut *(probe.dwItemData as *mut ItemData) };
         data.bitmap = Some(bitmap);
         return Ok(());

@@ -171,7 +171,7 @@ impl Canvas {
                 right: self.size.0,
                 bottom: self.size.1,
             };
-            target.BindDC(self.dc, &bounds)?;
+            target.BindDC(self.dc(), &bounds)?;
             target.SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE);
             Ok(target)
         }
