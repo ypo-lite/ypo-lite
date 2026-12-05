@@ -23,6 +23,7 @@
 //!   <list icons="windows" folder-color="yellow" program-icons="yes"
 //!         layout="details" size="16" spacing="compact"/>
 //!   <file-types>…</file-types>                (see `list.rs`)
+//!   <second-pane narrow="sidebar"/>
 //!   <git enabled="no">…</git>                 (see `git.rs`)
 //!   <marks>…</marks>                          (see `marks.rs`)
 //! </y-plore>
@@ -108,6 +109,20 @@ impl Default for StartPage {
             look: crate::look::Look::default(),
         }
     }
+}
+
+/// What gives way first when the window is too narrow for the sidebar and
+/// two panes at their least (`<second-pane narrow>`, dual pane). Only for
+/// lack of room: wide again, it is back.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Narrow {
+    /// The sidebar hides; then the second pane, if that is not enough.
+    #[default]
+    Sidebar,
+    /// The second pane hides; the sidebar only shrinks, as with one pane.
+    Second,
+    /// Nothing hides: the panes stop at their least.
+    Nothing,
 }
 
 /// Which tabs show a close button.
@@ -204,6 +219,8 @@ pub struct Settings {
     pub git: GitSettings,
     /// `<marks>`: how the list marks the files cut or copied.
     pub marks: MarkStyles,
+    /// `<second-pane narrow>`: what hides first in a narrow window.
+    pub second_pane_narrow: Narrow,
 }
 
 impl Default for Settings {
@@ -235,6 +252,7 @@ impl Default for Settings {
             new_tab_display: Display::default(),
             git: GitSettings::default(),
             marks: MarkStyles::default(),
+            second_pane_narrow: Narrow::Sidebar,
         }
     }
 }
@@ -566,6 +584,25 @@ impl Settings {
         if let Some(colors) = root.child("colors") {
             catalog::read_colors(colors, &mut loaded);
         }
+        if let Some(second) = root.child("second-pane") {
+            for (name, value) in second.attributes() {
+                match name {
+                    "narrow" => match value.trim() {
+                        "sidebar" => loaded.settings.second_pane_narrow = Narrow::Sidebar,
+                        "second" => loaded.settings.second_pane_narrow = Narrow::Second,
+                        "nothing" => loaded.settings.second_pane_narrow = Narrow::Nothing,
+                        _ => loaded.warnings.push(format!(
+                            "{FILE_NAME}: narrow is \"sidebar\", \"second\" or \"nothing\", not \"{value}\" (line {})",
+                            second.line()
+                        )),
+                    },
+                    _ => loaded.warnings.push(format!(
+                        "{FILE_NAME}: unknown setting \"{name}\" in <second-pane> (line {})",
+                        second.line()
+                    )),
+                }
+            }
+        }
         let (list_element, types_element) = (root.child("list"), root.child("file-types"));
         let folder_color = list_element
             .as_ref()
@@ -669,6 +706,17 @@ mod tests {
     /// `rsc/y-plore.xml` documents every setting at its default: it must say
     /// what the code does.
     const SHIPPED: &str = super::DEFAULT_XML;
+
+    #[test]
+    fn the_second_pane_gives_way_as_said_and_the_sidebar_by_default() {
+        assert_eq!(Settings::default().second_pane_narrow, Narrow::Sidebar);
+        let loaded = Settings::parse(r#"<y-plore><second-pane narrow="second"/></y-plore>"#);
+        assert_eq!(loaded.settings.second_pane_narrow, Narrow::Second);
+        assert!(loaded.warnings.is_empty());
+        let loaded = Settings::parse(r#"<y-plore><second-pane narrow="wide" x="1"/></y-plore>"#);
+        assert_eq!(loaded.settings.second_pane_narrow, Narrow::Sidebar);
+        assert_eq!(loaded.warnings.len(), 2);
+    }
 
     #[test]
     fn the_shipped_file_is_the_defaults() {

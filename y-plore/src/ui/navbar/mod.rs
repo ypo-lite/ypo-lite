@@ -67,6 +67,8 @@ const BAR_H: f32 = 40.0;
 pub enum Event {
     /// The sidebar shown or hidden.
     Sidebar,
+    /// The second pane shown or hidden (dual pane).
+    SecondPane,
     Back,
     Forward,
     Up,
@@ -103,6 +105,8 @@ pub struct NavBar {
     can_back: bool,
     can_forward: bool,
     can_up: bool,
+    /// The tab has a second pane: its button shows.
+    pair: bool,
     go: Option<GoBox>,
     /// Counts the box's openings: a late result of an older one is ignored.
     session: u64,
@@ -211,6 +215,7 @@ impl NavBar {
             can_back: false,
             can_forward: false,
             can_up: false,
+            pair: false,
             go: None,
             session: 0,
             pending_check: None,
@@ -250,6 +255,16 @@ impl NavBar {
         {
             self.location = location.to_string();
             (self.can_back, self.can_forward, self.can_up) = (back, forward, up);
+            self.invalidate();
+        }
+    }
+
+    /// Whether the tab has a second pane (its button shows).
+    pub fn set_pair(&mut self, pair: bool) {
+        if self.pair != pair {
+            self.pair = pair;
+            let (top, width) = (self.top, self.width);
+            self.place(top, width);
             self.invalidate();
         }
     }
@@ -374,21 +389,25 @@ impl NavBar {
 
     // --- Geometry (bar-local coordinates: the bar's top-left is 0, 0) ----------
 
-    fn buttons(&self) -> [(Hit, Rect); 4] {
+    fn buttons(&self) -> Vec<(Hit, Rect)> {
         let size = self.s(32.0);
         let y = (self.bar_h() - size) / 2.0;
-        let at = |i: f32| Rect::new(self.s(6.0) + i * self.s(34.0), y, size, size);
-        [
-            (Hit::Sidebar, at(0.0)),
-            (Hit::Back, at(1.0)),
-            (Hit::Forward, at(2.0)),
-            (Hit::Up, at(3.0)),
-        ]
+        let at = |i: usize| Rect::new(self.s(6.0) + i as f32 * self.s(34.0), y, size, size);
+        let mut hits = vec![Hit::Sidebar];
+        if self.pair {
+            hits.push(Hit::SecondPane);
+        }
+        hits.extend([Hit::Back, Hit::Forward, Hit::Up]);
+        hits.into_iter()
+            .enumerate()
+            .map(|(i, hit)| (hit, at(i)))
+            .collect()
     }
 
     /// The address box: everything right of the buttons.
     fn crumb_box(&self) -> Rect {
-        let x = self.s(6.0) + 4.0 * self.s(34.0) + self.s(6.0);
+        let count = if self.pair { 5.0 } else { 4.0 };
+        let x = self.s(6.0) + count * self.s(34.0) + self.s(6.0);
         // The filter box takes the right end, and a gap, when there is one.
         let filter = self.filter_width();
         let taken = if filter > 0.0 {
@@ -494,6 +513,7 @@ impl NavBar {
             }
             let glyph = match hit {
                 Hit::Sidebar => "\u{E8A0}",
+                Hit::SecondPane => "\u{E8A1}",
                 Hit::Back => "\u{E72B}",
                 Hit::Forward => "\u{E72A}",
                 _ => "\u{E74A}",
@@ -607,6 +627,7 @@ impl NavBar {
         let hit = self.hit(x as f32, (y - self.top) as f32);
         match hit {
             Hit::Sidebar => Some(Event::Sidebar),
+            Hit::SecondPane => Some(Event::SecondPane),
             Hit::Back => Some(Event::Back),
             Hit::Forward => Some(Event::Forward),
             Hit::Up => Some(Event::Up),

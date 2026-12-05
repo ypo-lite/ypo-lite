@@ -19,6 +19,11 @@ pub const ID_COPY_PATH: u32 = 11;
 pub const ID_NEW_FOLDER: u32 = 12;
 pub const ID_REFRESH: u32 = 13;
 pub const ID_OPEN_TAB: u32 = 14;
+/// A folder opened in the second pane (dual pane), made if there was none.
+pub const ID_OPEN_SECOND: u32 = 21;
+/// The selection copied, or moved, into the other pane's folder (dual pane).
+pub const ID_COPY_OTHER: u32 = 22;
+pub const ID_MOVE_OTHER: u32 = 23;
 /// Add the folder to the favourites, or remove it.
 pub const ID_FAVOURITE: u32 = 15;
 /// Put the folder on the shelf, or take it off.
@@ -371,6 +376,13 @@ pub fn items(
             false,
         ));
         if selection == 1 {
+            menu.push(entry(
+                ID_OPEN_SECOND,
+                '\u{E8A0}',
+                "Open in second pane",
+                "",
+                false,
+            ));
             menu.push(star());
             menu.push(shelf());
         }
@@ -396,9 +408,36 @@ pub fn items(
     menu
 }
 
+/// *Copy to other pane* and *Move to other pane* in the menu of a selection,
+/// before *Copy as path*: while there are two panes and the other one shows
+/// a folder.
+pub fn add_other_pane(menu: &mut Vec<Item>) {
+    let at = menu
+        .iter()
+        .position(|item| matches!(item, Item::Entry(entry) if entry.id == ID_COPY_PATH))
+        .unwrap_or(menu.len());
+    menu.splice(
+        at..at,
+        [
+            entry(ID_COPY_OTHER, '\u{E8C8}', "Copy to other pane", "F7", false),
+            entry(ID_MOVE_OTHER, '\u{E8DE}', "Move to other pane", "F8", false),
+        ],
+    );
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn copy_and_move_to_the_other_pane_come_before_copy_as_path() {
+        let mut menu = items(2, false, false, false, false, GitMenu::default());
+        add_other_pane(&mut menu);
+        let ids = ids(&menu);
+        let at = |id| ids.iter().position(|&i| i == id).unwrap();
+        assert_eq!(at(ID_COPY_OTHER) + 1, at(ID_MOVE_OTHER));
+        assert_eq!(at(ID_MOVE_OTHER) + 1, at(ID_COPY_PATH));
+    }
 
     fn ids(items: &[Item]) -> Vec<u32> {
         items
@@ -473,6 +512,14 @@ mod tests {
             assert_eq!(rename.enabled, selection == 1);
             assert!(buttons.iter().find(|b| b.id == ID_PASTE).unwrap().enabled);
         }
+    }
+
+    #[test]
+    fn one_folder_can_open_in_the_second_pane() {
+        let git = GitMenu::default;
+        assert!(ids(&items(1, true, false, false, false, git())).contains(&ID_OPEN_SECOND));
+        assert!(!ids(&items(2, false, false, false, false, git())).contains(&ID_OPEN_SECOND));
+        assert!(!ids(&items(1, false, false, false, false, git())).contains(&ID_OPEN_SECOND));
     }
 
     #[test]

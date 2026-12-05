@@ -160,8 +160,9 @@ The analysis should say:
 
 ## 5. Dual pane
 
-A **second section** in the window, with **only the file listing**. **Needs
-more reflection and specification.**
+A **second section** in the window, with **only the file listing**.
+**Specified in [dual-pane.md](dual-pane.md)** (draft, 2026-12-05), which
+answers the questions below with proposals to decide.
 
 The goal (user): help **copy and move** files, or keep a specific folder at
 hand while working in another. So a "folder" of its own for the second pane

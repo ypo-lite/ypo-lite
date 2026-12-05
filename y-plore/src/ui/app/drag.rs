@@ -22,6 +22,7 @@ use crate::ui::frame::{Hit, carry};
 use crate::ui::sidebar::{self, DropOn};
 use crate::ui::toplevel::{self, Bounds};
 
+use super::pane::Side;
 use super::{App, SWITCH_MS, SWITCH_TIMER, ShelfTab};
 
 /// Which of `items` are folders (the UI thread does not touch the disk: this
@@ -52,9 +53,12 @@ impl App {
     /// go into the folder shown. Copy or move by the usual rules
     /// ([`dragdrop::choose_effect`]): a folder dropped onto itself or one of
     /// its own subfolders is refused, and so is a move into the folder the
-    /// files are already in.
-    pub(super) fn on_list_drag(&mut self, hwnd: HWND, query: &mut DragQuery) {
-        let Some(view) = &mut self.view else { return };
+    /// files are already in. `side`: the pane whose list it is.
+    pub(super) fn on_list_drag(&mut self, hwnd: HWND, side: Side, query: &mut DragQuery) {
+        let shown = self.tabs.active().location().to_string();
+        let Some(view) = self.pane_mut(side).and_then(|pane| pane.view.as_mut()) else {
+            return;
+        };
         let leaving = query.phase == DragPhase::Leave || query.sources.is_empty();
         let point = POINT {
             x: query.point.0,
@@ -66,7 +70,8 @@ impl App {
         let over = if leaving { None } else { view.folder_at(point) };
         let (row, dest) = match over {
             Some((row, folder)) => (Some(row), folder),
-            None => (None, self.tabs.active().location().to_string()),
+            None if side == Side::Main => (None, shown),
+            None => (None, view.dir().to_string()),
         };
         query.effect = if leaving {
             DROPEFFECT_NONE.0

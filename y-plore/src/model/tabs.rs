@@ -6,6 +6,15 @@
 //! list). A tab in the background keeps only that: its listing is dropped and
 //! the folder is read again when the tab is shown, so a tab costs a few
 //! hundred bytes, not a folder's entries.
+//!
+//! **Pairs** (dual pane, `docs/design/dual-pane.md`): a tab, the *owner*, may
+//! show another tab, its *partner*, in a second pane. A partner **displayed**
+//! keeps its own place in the list and the owner names it by id
+//! ([`Second::Shown`]); one **moved in** leaves the list and lives inside its
+//! owner ([`Second::Inside`]), so that whatever is done to the owner (closing,
+//! reopening, pinning, moving to another window) takes it along. A tab is in
+//! one pair at most (DP1): an owner is never a partner, a partner never has
+//! one of its own.
 
 use super::Tab;
 use super::display::Display;
@@ -26,6 +35,10 @@ pub struct ViewMemory {
     pub filter: String,
 }
 
+/// The main pane's share of an owner's width, in thousandths, when nothing
+/// else was chosen: the middle.
+pub const DEFAULT_SPLIT: u16 = 500;
+
 /// One tab and what it remembers.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Entry {
@@ -38,6 +51,49 @@ pub struct Entry {
     pub tree: TabTree,
     /// Pinned tabs are the first ones, small, and not closed by accident.
     pub pinned: bool,
+    /// The tab its second pane shows, if it has one: it is then an owner.
+    pub second: Option<Second>,
+    /// An owner's main pane's share of the width, in thousandths.
+    pub split: u16,
+    /// An owner's second pane hidden by hand (the navbar's button): the pair
+    /// stays, one pane shows.
+    pub second_off: bool,
+}
+
+impl Entry {
+    /// A tab of its own, nothing remembered yet; its id is for the window to
+    /// give.
+    pub fn new(tab: Tab) -> Self {
+        Self {
+            id: 0,
+            tab,
+            memory: ViewMemory::default(),
+            tree: TabTree::default(),
+            pinned: false,
+            second: None,
+            split: DEFAULT_SPLIT,
+            second_off: false,
+        }
+    }
+
+    /// The id of the tab this one shows as a displayed partner, if any.
+    fn shown(&self) -> Option<u64> {
+        match self.second {
+            Some(Second::Shown(id)) => Some(id),
+            _ => None,
+        }
+    }
+}
+
+/// What an owner's second pane shows.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Second {
+    /// A partner displayed: tab `id`, which keeps its place in the list. In a
+    /// state file just read, until [`number_read`] has run: its index among
+    /// the window's tabs.
+    Shown(u64),
+    /// A partner moved in: not in the list, it lives in its owner.
+    Inside(Box<Entry>),
 }
 
 /// What closing a tab leaves.
@@ -81,10 +137,7 @@ impl TabSet {
         self.next_id += 1;
         Entry {
             id,
-            tab,
-            memory: ViewMemory::default(),
-            tree: TabTree::default(),
-            pinned: false,
+            ..Entry::new(tab)
         }
     }
 
@@ -130,6 +183,9 @@ impl TabSet {
     pub fn forget_open(&mut self, gone: &str) {
         for entry in &mut self.entries {
             entry.tree.drop_gone(gone);
+            if let Some(Second::Inside(partner)) = &mut entry.second {
+                partner.tree.drop_gone(gone);
+            }
         }
     }
 
@@ -187,6 +243,7 @@ impl TabSet {
         } else if index == self.active {
             self.active = index.min(self.entries.len() - 1);
         }
+        self.drop_dangling();
         Closed::Tab(self.active)
     }
 
@@ -216,6 +273,7 @@ impl TabSet {
             self.remember_closed(entry, place);
         }
         self.active = self.index_of(keep);
+        self.drop_dangling();
     }
 
     /// Closes the tabs to the right of `index`, except pinned ones. The
@@ -241,17 +299,25 @@ impl TabSet {
             self.remember_closed(entry, place);
         }
         self.active = self.index_of(if active_gone { keep } else { active });
+        self.drop_dangling();
     }
 
-    fn remember_closed(&mut self, entry: Entry, place: usize) {
+    /// Keeps a closed tab to reopen. A partner moved in stays in it (reopened
+    /// with it, still moved in); a displayed one is not closed with it, so
+    /// the pair ends (DP4).
+    fn remember_closed(&mut self, mut entry: Entry, place: usize) {
+        if entry.shown().is_some() {
+            entry.second = None;
+        }
         self.closed.push((entry, place));
         if self.closed.len() > KEEP_CLOSED {
             self.closed.remove(0);
         }
     }
 
-    /// A copy of tab `index` (history and what it remembers too, not pinned)
-    /// right after it, which becomes the active one; its index.
+    /// A copy of tab `index` (history and what it remembers too, not pinned,
+    /// and with one pane: DP12) right after it, which becomes the active one;
+    /// its index.
     pub fn duplicate(&mut self, index: usize) -> Option<usize> {
         let source = self.entries.get(index)?.clone();
         let mut copy = self.entry_for(source.tab.clone());
@@ -337,16 +403,23 @@ impl TabSet {
     /// not remembered as closed). The active tab is kept, or, if it was the
     /// one taken, its right neighbour, else its left one. `None` for the only
     /// tab: its window goes, or moves, instead.
+    ///
+    /// A partner moved in goes with its owner; a displayed one stays, and
+    /// its pair ends, whichever of the two goes (DP2).
     pub fn take(&mut self, index: usize) -> Option<Entry> {
         if index >= self.entries.len() || self.entries.len() == 1 {
             return None;
         }
-        let entry = self.entries.remove(index);
+        let mut entry = self.entries.remove(index);
         if index < self.active {
             self.active -= 1;
         } else if index == self.active {
             self.active = index.min(self.entries.len() - 1);
         }
+        if entry.shown().is_some() {
+            entry.second = None;
+        }
+        self.drop_dangling();
         Some(entry)
     }
 
@@ -356,6 +429,16 @@ impl TabSet {
     pub fn adopt(&mut self, mut entry: Entry, at: usize) -> usize {
         entry.id = self.next_id;
         self.next_id += 1;
+        match &mut entry.second {
+            // Its partner moved in comes along, and gets an id here too.
+            Some(Second::Inside(partner)) => {
+                partner.id = self.next_id;
+                self.next_id += 1;
+            }
+            // Ids of another window: the pair cannot follow (DP2).
+            Some(Second::Shown(_)) => entry.second = None,
+            None => {}
+        }
         let pinned = self.pinned_count();
         let at = if entry.pinned {
             at.min(pinned)
@@ -378,20 +461,43 @@ impl TabSet {
     /// The tabs of a window brought back by session restore: `entries` in
     /// their order (pinned ones first: one put after an unpinned tab is
     /// unpinned), `active` shown (the first if out of range). `None` without
-    /// a tab.
+    /// a tab. They get ids of this window, and their pairs follow; a pair
+    /// whose displayed partner is not among them is dropped quietly, the
+    /// owner keeping one pane.
     pub fn restored(entries: Vec<Entry>, active: usize) -> Option<Self> {
         let first = entries.first()?.tab.clone();
         let mut set = Self::new(first);
         set.entries.clear();
         set.next_id = 1;
         let mut pinned_run = true;
+        // The ids they had, and the ones they get.
+        let mut renamed = Vec::new();
         for mut entry in entries {
             pinned_run &= entry.pinned;
             entry.pinned = pinned_run;
+            renamed.push((entry.id, set.next_id));
             entry.id = set.next_id;
             set.next_id += 1;
             set.entries.push(entry);
         }
+        for entry in &mut set.entries {
+            match &mut entry.second {
+                Some(Second::Shown(id)) => {
+                    let old = *id;
+                    // Ids are never 0: a tab without one has no partner.
+                    match renamed.iter().find(|(was, _)| old != 0 && *was == old) {
+                        Some(&(_, now)) => *id = now,
+                        None => entry.second = None,
+                    }
+                }
+                Some(Second::Inside(partner)) => {
+                    partner.id = set.next_id;
+                    set.next_id += 1;
+                }
+                None => {}
+            }
+        }
+        set.check_pairs();
         set.active = if active < set.entries.len() {
             active
         } else {
@@ -459,6 +565,274 @@ impl TabSet {
         };
         self.activate(index)
     }
+
+    // --- Pairs (dual pane) -------------------------------------------------
+
+    /// The partner of tab `index`, if it is an owner: moved in or displayed.
+    pub fn partner(&self, index: usize) -> Option<&Entry> {
+        match &self.entries.get(index)?.second {
+            Some(Second::Inside(partner)) => Some(partner),
+            Some(Second::Shown(id)) => self.entries.iter().find(|e| e.id == *id),
+            None => None,
+        }
+    }
+
+    pub fn partner_mut(&mut self, index: usize) -> Option<&mut Entry> {
+        let shown = match &self.entries.get(index)?.second {
+            Some(Second::Shown(id)) => *id,
+            Some(Second::Inside(_)) => {
+                return match &mut self.entries[index].second {
+                    Some(Second::Inside(partner)) => Some(partner),
+                    _ => None,
+                };
+            }
+            None => return None,
+        };
+        self.entries.iter_mut().find(|e| e.id == shown)
+    }
+
+    /// The index of the tab whose displayed partner tab `index` is.
+    pub fn owner_of(&self, index: usize) -> Option<usize> {
+        let id = self.entries.get(index)?.id;
+        self.entries.iter().position(|e| e.shown() == Some(id))
+    }
+
+    /// The index of the displayed partner of tab `index`.
+    pub fn partner_index(&self, index: usize) -> Option<usize> {
+        let id = self.entries.get(index)?.shown()?;
+        self.entries.iter().position(|e| e.id == id)
+    }
+
+    /// Whether tab `index` may become the second pane of tab `owner` (the
+    /// menu's entries): another tab, not its partner already, and not an
+    /// owner itself; `owner` must not be a partner (DP1).
+    pub fn can_pair(&self, owner: usize, partner: usize) -> bool {
+        let (Some(o), Some(p)) = (self.entries.get(owner), self.entries.get(partner)) else {
+            return false;
+        };
+        owner != partner
+            && p.second.is_none()
+            && o.shown() != Some(p.id)
+            && self.owner_of(owner).is_none()
+    }
+
+    /// Makes tab `partner` the second pane of tab `owner`: moved in if
+    /// `inside` (it leaves the list), else displayed. A tab that was another
+    /// one's partner leaves that pair (DP1); a partner `owner` had already
+    /// goes back to being a tab of its own. The active tab stays the same,
+    /// or becomes `owner` if it was the one moved in. Whether it was done
+    /// ([`can_pair`](Self::can_pair)).
+    pub fn pair(&mut self, owner: usize, partner: usize, inside: bool) -> bool {
+        if !self.can_pair(owner, partner) {
+            return false;
+        }
+        let owner_id = self.entries[owner].id;
+        let partner_id = self.entries[partner].id;
+        if let Some(old) = self.owner_of(partner) {
+            self.entries[old].second = None;
+        }
+        self.split_pair(owner);
+        let active = self.active_id();
+        let owner = self.index_of(owner_id);
+        if inside {
+            let partner = self.index_of(partner_id);
+            let moved = self.entries.remove(partner);
+            let owner = self.index_of(owner_id);
+            self.entries[owner].second = Some(Second::Inside(Box::new(moved)));
+            self.active = self.index_of(if active == partner_id {
+                owner_id
+            } else {
+                active
+            });
+        } else {
+            self.entries[owner].second = Some(Second::Shown(partner_id));
+        }
+        true
+    }
+
+    /// *Open second pane here*: a new tab moved into tab `owner`, on its
+    /// folder (with its history, sort and display, as a copy of it). Whether
+    /// it was done: not on a partner, nor on an owner already.
+    pub fn open_second_here(&mut self, owner: usize) -> bool {
+        let Some(source) = self.entries.get(owner) else {
+            return false;
+        };
+        if source.second.is_some() || self.owner_of(owner).is_some() {
+            return false;
+        }
+        let (tab, memory) = (source.tab.clone(), source.memory.clone());
+        let mut partner = self.entry_for(tab);
+        partner.memory = memory;
+        self.entries[owner].second = Some(Second::Inside(Box::new(partner)));
+        true
+    }
+
+    /// *Show second pane's tab*: the partner moved into tab `owner` gets its
+    /// own tab back, right after the owner (in its group: pinned with a
+    /// pinned owner). Whether it was moved in.
+    pub fn show_partner_tab(&mut self, owner: usize) -> bool {
+        let Some(partner) = self.take_inside(owner) else {
+            return false;
+        };
+        let id = partner.id;
+        self.insert_after(owner, partner);
+        self.entries[owner].second = Some(Second::Shown(id));
+        true
+    }
+
+    /// *Hide second pane's tab*: the displayed partner of tab `owner` leaves
+    /// the list and moves in. If it was the tab shown, its owner is now.
+    pub fn hide_partner_tab(&mut self, owner: usize) -> bool {
+        let Some(partner) = self.partner_index(owner) else {
+            return false;
+        };
+        let owner_id = self.entries[owner].id;
+        let partner_id = self.entries[partner].id;
+        let active = self.active_id();
+        let mut moved = self.entries.remove(partner);
+        moved.pinned = false;
+        let owner = self.index_of(owner_id);
+        self.entries[owner].second = Some(Second::Inside(Box::new(moved)));
+        self.active = self.index_of(if active == partner_id {
+            owner_id
+        } else {
+            active
+        });
+        true
+    }
+
+    /// *Split into two tabs*: the pair of tab `owner` ends, both are tabs of
+    /// their own; a partner moved in goes right after its owner. Whether
+    /// `owner` had a partner.
+    pub fn split_pair(&mut self, owner: usize) -> bool {
+        if let Some(partner) = self.take_inside(owner) {
+            self.insert_after(owner, partner);
+            return true;
+        }
+        match self.entries.get_mut(owner) {
+            Some(entry) if entry.second.is_some() => {
+                entry.second = None;
+                true
+            }
+            _ => false,
+        }
+    }
+
+    /// *Close second pane*: the pair of tab `owner` ends. A partner moved in
+    /// is closed (*Reopen closed tab* brings it back as a tab of its own); a
+    /// displayed one keeps its tab (DP3). Whether `owner` had a partner.
+    pub fn close_second(&mut self, owner: usize) -> bool {
+        if let Some(partner) = self.take_inside(owner) {
+            self.remember_closed(partner, owner + 1);
+            return true;
+        }
+        self.split_pair(owner)
+    }
+
+    /// The main pane's share of tab `index`'s width, in thousandths.
+    pub fn set_split(&mut self, index: usize, split: u16) {
+        if let Some(entry) = self.entries.get_mut(index) {
+            entry.split = split.min(1000);
+        }
+    }
+
+    /// Tab `index`'s second pane hidden by hand (`true`) or shown; false if
+    /// it has none.
+    pub fn set_second_off(&mut self, index: usize, off: bool) -> bool {
+        match self.entries.get_mut(index) {
+            Some(entry) if entry.second.is_some() => {
+                entry.second_off = off;
+                true
+            }
+            _ => false,
+        }
+    }
+
+    /// Takes the partner moved into tab `owner` out of it.
+    fn take_inside(&mut self, owner: usize) -> Option<Entry> {
+        let entry = self.entries.get_mut(owner)?;
+        if !matches!(entry.second, Some(Second::Inside(_))) {
+            return None;
+        }
+        match entry.second.take() {
+            Some(Second::Inside(partner)) => Some(*partner),
+            _ => None,
+        }
+    }
+
+    /// Puts `entry`, a partner coming out of tab `owner`, right after it, in
+    /// the owner's group; the active tab stays the same one.
+    fn insert_after(&mut self, owner: usize, mut entry: Entry) {
+        let active = self.active_id();
+        entry.pinned = self.entries[owner].pinned;
+        self.entries.insert(owner + 1, entry);
+        self.active = self.index_of(active);
+    }
+
+    /// A displayed partner that is no longer in the list (closed, taken to
+    /// another window): its owner goes back to one pane (DP4).
+    fn drop_dangling(&mut self) {
+        let ids: Vec<u64> = self.entries.iter().map(|e| e.id).collect();
+        for entry in &mut self.entries {
+            if entry.shown().is_some_and(|id| !ids.contains(&id)) {
+                entry.second = None;
+            }
+        }
+    }
+
+    /// Makes a list read from elsewhere keep DP1: a displayed partner is a
+    /// tab with no partner of its own, shown by one owner, not itself; a
+    /// partner moved in has none either. What breaks it is dropped.
+    fn check_pairs(&mut self) {
+        self.drop_dangling();
+        let mut taken: Vec<u64> = Vec::new();
+        for index in 0..self.entries.len() {
+            let Some(id) = self.entries[index].shown() else {
+                continue;
+            };
+            let partner = self.entries.iter().find(|e| e.id == id);
+            let fine = id != self.entries[index].id
+                && !taken.contains(&id)
+                && partner.is_some_and(|p| p.second.is_none());
+            if fine {
+                taken.push(id);
+            } else {
+                self.entries[index].second = None;
+            }
+        }
+        // An owner that is somebody's displayed partner loses its own pair.
+        for index in 0..self.entries.len() {
+            if self.entries[index].second.is_some() && self.owner_of(index).is_some() {
+                self.entries[index].second = None;
+            }
+        }
+        for entry in &mut self.entries {
+            if let Some(Second::Inside(partner)) = &mut entry.second {
+                partner.second = None;
+            }
+        }
+    }
+}
+
+/// Tabs just read from a state file: a displayed partner, written as its
+/// place among them, is named by an id, each tab getting its place counted
+/// from 1 as its id. Without a displayed pair the ids stay 0: nothing names
+/// them. ([`TabSet::restored`] gives them the window's ids later.)
+pub fn number_read(entries: &mut [Entry]) {
+    if entries.iter().all(|e| e.shown().is_none()) {
+        return;
+    }
+    let count = entries.len() as u64;
+    for (index, entry) in entries.iter_mut().enumerate() {
+        entry.id = index as u64 + 1;
+        if let Some(Second::Shown(place)) = &mut entry.second {
+            if *place < count {
+                *place += 1;
+            } else {
+                entry.second = None;
+            }
+        }
+    }
 }
 
 /// The text of each tab for these folders: the folder's name, and when two
@@ -493,13 +867,7 @@ pub fn tabs_for_drop(items: &[(String, bool)]) -> Vec<Entry> {
     let mut out: Vec<Entry> = Vec::new();
     // For each folder of files: the index of its tab in `out`.
     let mut by_folder: Vec<(String, usize)> = Vec::new();
-    let new_entry = |location: &str| Entry {
-        id: 0,
-        tab: Tab::new(location),
-        memory: ViewMemory::default(),
-        tree: TabTree::default(),
-        pinned: false,
-    };
+    let new_entry = |location: &str| Entry::new(Tab::new(location));
     for (path, is_dir) in items {
         if *is_dir {
             out.push(new_entry(path));
@@ -552,7 +920,8 @@ fn sort_key(name: &str) -> Option<SortKey> {
 /// window's strip, possibly of another process: `WM_COPYDATA`), with the
 /// screen x where they were dropped. Plain lines, `key value`: a path or a
 /// file name cannot hold a line break. Each tab is [`write_entry`]'s lines,
-/// which the state file uses too.
+/// which the state file uses too. A displayed partner is not carried (its
+/// pair ends, DP2); one moved in is.
 pub fn encode(drop_x: i32, entries: &[Entry]) -> String {
     let mut out = format!("{CARRY_HEADER}\nx {drop_x}\n");
     for entry in entries {
@@ -561,12 +930,49 @@ pub fn encode(drop_x: i32, entries: &[Entry]) -> String {
     out
 }
 
-/// One tab as lines: `tab`, what it holds, and its folder (`at`) last.
+/// A window's tabs as lines ([`write_entry`]'s), each displayed partner
+/// written as its place among them (`second <n>`, from 0), which
+/// [`number_read`] turns back into an id.
+pub fn write_entries(out: &mut String, entries: &[Entry]) {
+    for entry in entries {
+        let place = entry
+            .shown()
+            .and_then(|id| entries.iter().position(|e| e.id == id));
+        write_tab(out, entry, place);
+    }
+}
+
+/// One tab as lines: `tab`, what it holds, and its folder (`at`) last. A
+/// partner moved in is written first, marked `inside`, and belongs to the tab
+/// that follows it; a displayed partner is left out (see [`write_entries`]).
 pub fn write_entry(out: &mut String, entry: &Entry) {
+    write_tab(out, entry, None);
+}
+
+fn write_tab(out: &mut String, entry: &Entry, partner_place: Option<usize>) {
+    if let Some(Second::Inside(partner)) = &entry.second {
+        write_lines(out, partner, true, None);
+    }
+    write_lines(out, entry, false, partner_place);
+}
+
+fn write_lines(out: &mut String, entry: &Entry, inside: bool, partner_place: Option<usize>) {
     let tab = &entry.tab;
     out.push_str("tab\n");
+    if inside {
+        out.push_str("inside\n");
+    }
     if entry.pinned {
         out.push_str("pinned\n");
+    }
+    if let Some(place) = partner_place {
+        out.push_str(&format!("second {place}\n"));
+    }
+    if entry.second.is_some() && entry.split != DEFAULT_SPLIT {
+        out.push_str(&format!("split {}\n", entry.split));
+    }
+    if entry.second.is_some() && entry.second_off {
+        out.push_str("second-off\n");
     }
     for step in tab.back_steps() {
         out.push_str(&format!("back {step}\n"));
@@ -607,9 +1013,17 @@ pub enum TabLine {
 }
 
 /// Reads [`write_entry`]'s lines one at a time, so that tabs can sit inside
-/// another format (the carried text, the state file).
+/// another format (the carried text, the state file). A tab marked `inside`
+/// is held, and given to the next tab as its partner moved in. (A build
+/// without dual pane reads it as a tab of its own.)
 #[derive(Default)]
 pub struct EntryReader {
+    inside: bool,
+    /// A partner moved in, read, waiting for its owner.
+    held: Option<Entry>,
+    second: Option<u64>,
+    split: Option<u16>,
+    second_off: bool,
     pinned: bool,
     back: Vec<String>,
     forward: Vec<String>,
@@ -623,8 +1037,16 @@ impl EntryReader {
     /// One line, split as `key value`.
     pub fn line(&mut self, key: &str, value: &str) -> TabLine {
         match key {
-            "tab" => *self = Self::default(),
+            "tab" => {
+                let held = self.held.take();
+                *self = Self::default();
+                self.held = held;
+            }
+            "inside" => self.inside = true,
             "pinned" => self.pinned = true,
+            "second-off" => self.second_off = true,
+            "second" => self.second = value.parse().ok(),
+            "split" => self.split = value.parse().ok(),
             "back" => self.back.push(value.to_string()),
             "forward" => self.forward.push(value.to_string()),
             "sort" => {
@@ -645,8 +1067,15 @@ impl EntryReader {
                 }
             }
             "at" if !value.is_empty() => {
-                let read = std::mem::take(self);
-                return TabLine::Done(Box::new(Entry {
+                let mut read = std::mem::take(self);
+                let held = read.held.take();
+                let second = match (read.inside, held) {
+                    // A partner moved in has none of its own.
+                    (true, _) => None,
+                    (false, Some(partner)) => Some(Second::Inside(Box::new(partner))),
+                    (false, None) => read.second.map(Second::Shown),
+                };
+                let entry = Entry {
                     id: 0,
                     tab: Tab::with_history(
                         value,
@@ -658,7 +1087,15 @@ impl EntryReader {
                     memory: read.memory,
                     tree: read.tree,
                     pinned: read.pinned,
-                }));
+                    second,
+                    split: read.split.unwrap_or(DEFAULT_SPLIT).min(1000),
+                    second_off: read.second_off,
+                };
+                if read.inside {
+                    self.held = Some(entry);
+                    return TabLine::Read;
+                }
+                return TabLine::Done(Box::new(entry));
             }
             _ => return TabLine::Other,
         }
@@ -1181,11 +1618,8 @@ mod tests {
     #[test]
     fn restored_tabs_get_ids_and_keep_the_pinned_ones_first() {
         let entry = |path: &str, pinned: bool| Entry {
-            tree: TabTree::default(),
-            id: 0,
-            tab: Tab::new(path),
-            memory: ViewMemory::default(),
             pinned,
+            ..Entry::new(Tab::new(path))
         };
         assert!(TabSet::restored(Vec::new(), 0).is_none());
         let set = TabSet::restored(
@@ -1211,5 +1645,264 @@ mod tests {
             0,
             "an active index out of range is the first"
         );
+    }
+
+    // --- Pairs (dual pane) -------------------------------------------------
+
+    /// The location of each tab's partner, `-` for none, in the list's order.
+    fn partners(tabs: &TabSet) -> Vec<String> {
+        (0..tabs.len())
+            .map(|i| {
+                tabs.partner(i)
+                    .map_or("-".into(), |p| p.tab.location().to_string())
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_partner_displayed_keeps_its_tab_and_one_moved_in_leaves_the_list() {
+        let mut tabs = set(&[r"C:\a", r"C:\b", r"C:\c"]);
+        tabs.activate(0);
+        assert!(tabs.pair(0, 2, false));
+        assert_eq!(places(&tabs), [r"C:\a", r"C:\b", r"C:\c"]);
+        assert_eq!(partners(&tabs), [r"C:\c", "-", "-"]);
+        assert_eq!(tabs.partner_index(0), Some(2));
+        assert_eq!(tabs.owner_of(2), Some(0));
+        // Moved in: b leaves the list, a stays the tab shown.
+        let mut tabs = set(&[r"C:\a", r"C:\b", r"C:\c"]);
+        tabs.activate(2);
+        assert!(tabs.pair(2, 1, true));
+        assert_eq!(places(&tabs), [r"C:\a", r"C:\c"]);
+        assert_eq!(tabs.active().location(), r"C:\c", "the same tab, now at 1");
+        assert_eq!(partners(&tabs), ["-", r"C:\b"]);
+        assert_eq!(tabs.partner_index(1), None, "moved in: not in the list");
+    }
+
+    #[test]
+    fn a_tab_is_in_one_pair_at_most() {
+        let mut tabs = set(&[r"C:\a", r"C:\b", r"C:\c"]);
+        assert!(tabs.pair(0, 2, false));
+        assert!(!tabs.pair(0, 0, false), "not itself");
+        assert!(!tabs.pair(0, 2, true), "its partner already");
+        assert!(!tabs.pair(1, 0, false), "an owner is not a partner");
+        assert!(!tabs.pair(2, 1, false), "a partner has no partner");
+        // Chosen again, a partner moves: its old owner has one pane.
+        assert!(tabs.pair(1, 2, false));
+        assert_eq!(partners(&tabs), ["-", r"C:\c", "-"]);
+        // A new partner for an owner: the old one is a tab of its own again.
+        let mut tabs = set(&[r"C:\a", r"C:\b", r"C:\c"]);
+        assert!(tabs.pair(0, 1, true));
+        assert!(tabs.pair(0, 1, true), "c, now at 1");
+        assert_eq!(places(&tabs), [r"C:\a", r"C:\b"]);
+        assert_eq!(partners(&tabs), [r"C:\c", "-"]);
+    }
+
+    #[test]
+    fn closing_a_pair_follows_dp4() {
+        // A displayed partner closed: the pair ends.
+        let mut tabs = set(&[r"C:\a", r"C:\b", r"C:\c"]);
+        tabs.pair(0, 2, false);
+        tabs.close(2);
+        assert_eq!(partners(&tabs), ["-", "-"]);
+        assert_eq!(tabs.reopen(), Some(2));
+        assert_eq!(partners(&tabs), ["-", "-", "-"], "back as a tab of its own");
+        // The owner closed: a displayed partner stays, plain.
+        let mut tabs = set(&[r"C:\a", r"C:\b", r"C:\c"]);
+        tabs.pair(0, 2, false);
+        tabs.close(0);
+        assert_eq!(places(&tabs), [r"C:\b", r"C:\c"]);
+        tabs.reopen();
+        assert_eq!(partners(&tabs), ["-", "-", "-"], "reopened alone");
+        // The owner closed with a partner moved in: one closed tab, the pair.
+        let mut tabs = set(&[r"C:\a", r"C:\b", r"C:\c"]);
+        tabs.pair(0, 2, true);
+        tabs.close(0);
+        assert_eq!(places(&tabs), [r"C:\b"]);
+        assert_eq!(tabs.closed_tabs().count(), 1);
+        assert_eq!(tabs.reopen(), Some(0));
+        assert_eq!(places(&tabs), [r"C:\a", r"C:\b"]);
+        assert_eq!(partners(&tabs), [r"C:\c", "-"], "still moved in");
+    }
+
+    #[test]
+    fn closing_other_tabs_takes_a_moved_in_partner_along_with_its_owner() {
+        let mut tabs = set(&[r"C:\a", r"C:\b", r"C:\c", r"C:\d"]);
+        tabs.pair(0, 1, true); // a holds b
+        tabs.pair(1, 2, false); // c shows d
+        tabs.close_others(1);
+        assert_eq!(places(&tabs), [r"C:\c"]);
+        assert_eq!(partners(&tabs), ["-"], "its displayed partner was closed");
+        let mut tabs = set(&[r"C:\a", r"C:\b", r"C:\c"]);
+        tabs.pair(2, 1, true); // c holds b
+        tabs.close_others(1);
+        assert_eq!(places(&tabs), [r"C:\c"]);
+        assert_eq!(partners(&tabs), [r"C:\b"], "kept with its owner");
+        let mut tabs = set(&[r"C:\a", r"C:\b", r"C:\c"]);
+        tabs.pair(0, 2, false);
+        tabs.close_right(0);
+        assert_eq!(partners(&tabs), ["-"]);
+    }
+
+    #[test]
+    fn a_partner_moves_in_and_out_and_keeps_its_id() {
+        let mut tabs = set(&[r"C:\a", r"C:\b", r"C:\c"]);
+        let id = tabs.entries()[2].id;
+        tabs.activate(2);
+        tabs.pair(0, 2, false);
+        assert!(tabs.hide_partner_tab(0));
+        assert_eq!(places(&tabs), [r"C:\a", r"C:\b"]);
+        assert_eq!(tabs.active_index(), 0, "it was shown: its owner is now");
+        assert!(!tabs.hide_partner_tab(0), "moved in already");
+        assert!(tabs.show_partner_tab(0));
+        assert_eq!(places(&tabs), [r"C:\a", r"C:\c", r"C:\b"], "right after it");
+        assert_eq!(tabs.entries()[1].id, id);
+        assert_eq!(tabs.partner_index(0), Some(1));
+        // Split: two plain tabs.
+        tabs.hide_partner_tab(0);
+        assert!(tabs.split_pair(0));
+        assert_eq!(places(&tabs), [r"C:\a", r"C:\c", r"C:\b"]);
+        assert_eq!(partners(&tabs), ["-", "-", "-"]);
+        assert!(!tabs.split_pair(0));
+    }
+
+    #[test]
+    fn closing_the_second_pane_closes_a_moved_in_partner_only() {
+        let mut tabs = set(&[r"C:\a", r"C:\b"]);
+        tabs.pair(0, 1, true);
+        assert!(tabs.close_second(0));
+        assert_eq!(places(&tabs), [r"C:\a"]);
+        assert_eq!(tabs.reopen(), Some(1), "back as a tab of its own");
+        assert_eq!(partners(&tabs), ["-", "-"]);
+        let mut tabs = set(&[r"C:\a", r"C:\b"]);
+        tabs.pair(0, 1, false);
+        assert!(tabs.close_second(0));
+        assert_eq!(places(&tabs), [r"C:\a", r"C:\b"], "a displayed one stays");
+        assert!(!tabs.can_reopen());
+    }
+
+    #[test]
+    fn a_second_pane_opened_here_shows_the_same_folder() {
+        let mut tabs = set(&[r"C:\a", r"C:\b"]);
+        tabs.activate(0);
+        tabs.active_mut().go_to(r"C:\a\sub");
+        assert!(tabs.open_second_here(0));
+        assert_eq!(places(&tabs), [r"C:\a\sub", r"C:\b"]);
+        assert_eq!(partners(&tabs), [r"C:\a\sub", "-"]);
+        assert!(!tabs.open_second_here(0), "it has one");
+        tabs.partner_mut(0).unwrap().tab.go_to(r"C:\x");
+        assert_eq!(
+            partners(&tabs),
+            [r"C:\x", "-"],
+            "the partner is its own tab"
+        );
+        assert_eq!(tabs.active().location(), r"C:\a\sub");
+    }
+
+    #[test]
+    fn a_pinned_owner_brings_its_partner_out_pinned_and_a_copy_has_one_pane() {
+        let mut tabs = set(&[r"C:\a", r"C:\b", r"C:\c"]);
+        tabs.pair(0, 2, true);
+        tabs.pin(0);
+        tabs.show_partner_tab(0);
+        assert_eq!(places(&tabs), [r"C:\a", r"C:\c", r"C:\b"]);
+        assert_eq!(tabs.pinned_count(), 2);
+        let copy = tabs.duplicate(0).unwrap();
+        assert!(
+            tabs.partner(copy).is_none(),
+            "a copy of an owner has one pane"
+        );
+    }
+
+    #[test]
+    fn a_tab_taken_to_another_window_takes_only_a_moved_in_partner() {
+        let mut tabs = set(&[r"C:\a", r"C:\b", r"C:\c"]);
+        tabs.pair(0, 1, true);
+        let taken = tabs.take(0).unwrap();
+        assert!(matches!(taken.second, Some(Second::Inside(_))));
+        let mut other = set(&[r"C:\z"]);
+        let at = other.adopt(taken, 1);
+        let ids: Vec<u64> = [other.entries()[at].id, other.partner(at).unwrap().id].into();
+        assert_ne!(ids[0], ids[1], "both get ids of the window");
+        let mut tabs = set(&[r"C:\a", r"C:\b", r"C:\c"]);
+        tabs.pair(0, 1, false);
+        let taken = tabs.take(0).unwrap();
+        assert_eq!(taken.second, None, "a displayed partner stays");
+        assert_eq!(places(&tabs), [r"C:\b", r"C:\c"]);
+        let mut tabs = set(&[r"C:\a", r"C:\b", r"C:\c"]);
+        tabs.pair(0, 1, false);
+        tabs.take(1);
+        assert_eq!(
+            partners(&tabs),
+            ["-", "-"],
+            "its partner gone, the pair ends"
+        );
+    }
+
+    #[test]
+    fn pairs_are_carried_and_written_and_read_back() {
+        let mut tabs = set(&[r"C:\a", r"C:\b", r"C:\c", r"C:\d"]);
+        tabs.pair(0, 1, true); // a holds b
+        tabs.pair(1, 2, false); // c shows d
+        tabs.set_split(1, 640);
+        assert!(tabs.set_second_off(1, true));
+        assert!(!tabs.set_second_off(3, true), "no second pane");
+        // Carried: the moved-in partner travels, the displayed one does not.
+        let (_, carried) = decode(&encode(0, tabs.entries())).unwrap();
+        assert_eq!(carried.len(), 3);
+        assert_eq!(
+            carried[0]
+                .second
+                .as_ref()
+                .map(|s| matches!(s, Second::Inside(p) if p.tab.location() == r"C:\b")),
+            Some(true)
+        );
+        assert_eq!(carried[1].second, None);
+        // Written for the session, read back, restored.
+        let mut out = String::new();
+        write_entries(&mut out, tabs.entries());
+        let mut reader = EntryReader::default();
+        let mut read = Vec::new();
+        for line in out.lines() {
+            let (key, value) = line.split_once(' ').unwrap_or((line, ""));
+            if let TabLine::Done(entry) = reader.line(key, value) {
+                read.push(*entry);
+            }
+        }
+        number_read(&mut read);
+        let restored = TabSet::restored(read, 0).unwrap();
+        assert_eq!(places(&restored), [r"C:\a", r"C:\c", r"C:\d"]);
+        assert_eq!(partners(&restored), [r"C:\b", r"C:\d", "-"]);
+        assert_eq!(restored.partner_index(1), Some(2));
+        assert_eq!(restored.entries()[1].split, 640);
+        assert!(restored.entries()[1].second_off);
+        assert!(!restored.entries()[0].second_off);
+        let mut ids: Vec<u64> = restored.entries().iter().map(|e| e.id).collect();
+        ids.push(restored.partner(0).unwrap().id);
+        ids.sort_unstable();
+        ids.dedup();
+        assert_eq!(ids.len(), 4, "every tab, moved in too, has its own id");
+    }
+
+    #[test]
+    fn a_restored_pair_without_its_partner_is_dropped() {
+        let mut owner = Entry::new(Tab::new(r"C:\a"));
+        owner.id = 1;
+        owner.second = Some(Second::Shown(9));
+        let mut other = Entry::new(Tab::new(r"C:\b"));
+        other.id = 2;
+        let set = TabSet::restored(vec![owner, other], 0).unwrap();
+        assert_eq!(partners(&set), ["-", "-"]);
+        // A chain (b shows c, a shows b) keeps only what DP1 allows.
+        let mut a = Entry::new(Tab::new(r"C:\a"));
+        a.id = 1;
+        a.second = Some(Second::Shown(2));
+        let mut b = Entry::new(Tab::new(r"C:\b"));
+        b.id = 2;
+        b.second = Some(Second::Shown(3));
+        let mut c = Entry::new(Tab::new(r"C:\c"));
+        c.id = 3;
+        let set = TabSet::restored(vec![a, b, c], 0).unwrap();
+        let paired = (0..3).filter(|&i| set.partner(i).is_some()).count();
+        assert_eq!(paired, 1, "one pair left");
     }
 }

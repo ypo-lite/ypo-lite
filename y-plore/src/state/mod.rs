@@ -61,7 +61,7 @@ pub mod recent;
 pub mod shelf;
 pub mod store;
 
-use crate::model::tabs::{Entry, EntryReader, TabLine, write_entry};
+use crate::model::tabs::{Entry, EntryReader, TabLine, number_read, write_entries};
 use crate::settings::Restore;
 use crate::tree::TabTree;
 
@@ -310,9 +310,7 @@ fn write_window(out: &mut String, name: &str, window: &WindowState) {
             if pane.git_shown { "shown" } else { "hidden" }
         ));
     }
-    for entry in &window.tabs {
-        write_entry(out, entry);
-    }
+    write_entries(out, &window.tabs);
 }
 
 fn parse_place(value: &str) -> Option<Place> {
@@ -439,6 +437,7 @@ pub fn decode(text: &str) -> Result<State, String> {
     let tidy = |windows: &mut Vec<WindowState>| {
         windows.retain(|w| !w.tabs.is_empty());
         for window in windows {
+            number_read(&mut window.tabs);
             if window.active >= window.tabs.len() {
                 window.active = 0;
             }
@@ -462,11 +461,8 @@ mod tests {
 
     pub(crate) fn entry(path: &str, pinned: bool) -> Entry {
         Entry {
-            id: 0,
-            tab: Tab::new(path),
-            memory: ViewMemory::default(),
-            tree: TabTree::default(),
             pinned,
+            ..Entry::new(Tab::new(path))
         }
     }
 
@@ -518,6 +514,9 @@ mod tests {
                 folded: None,
             },
             pinned: false,
+            second: None,
+            split: crate::model::tabs::DEFAULT_SPLIT,
+            second_off: false,
         };
         let mut maximized = window(vec![entry(r"D:\", true), rich], 1);
         maximized.place = Some(Place {
@@ -813,5 +812,43 @@ mod tests {
             kept.previous, state.previous,
             "an empty session is not kept"
         );
+    }
+
+    #[test]
+    fn pairs_go_through_the_state_file_and_pinned_keeps_a_pinned_owners() {
+        use crate::model::tabs::{Second, TabSet};
+        // a (pinned) holds b; c (pinned) shows d (not pinned); e shows f.
+        let mut tabs = TabSet::new(Tab::new(r"C:\a"));
+        for path in [r"C:\b", r"C:\c", r"C:\d", r"C:\e", r"C:\f"] {
+            tabs.open_last(Tab::new(path));
+        }
+        tabs.pair(0, 1, true);
+        tabs.pair(1, 2, false);
+        tabs.pair(3, 4, false);
+        tabs.pin(0);
+        tabs.pin(1);
+        let state = State {
+            session: Session {
+                windows: vec![window(tabs.entries().to_vec(), 0)],
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let read = decode(&encode(&state)).unwrap();
+        let restored = |restore| {
+            let window = read.session.restored(restore).windows.remove(0);
+            TabSet::restored(window.tabs, window.active).unwrap()
+        };
+        let whole = restored(Restore::Yes);
+        let partner = |set: &TabSet, i: usize| set.partner(i).map(|p| p.tab.location().to_string());
+        assert_eq!(partner(&whole, 0).as_deref(), Some(r"C:\b"));
+        assert_eq!(partner(&whole, 1).as_deref(), Some(r"C:\d"));
+        assert_eq!(partner(&whole, 3).as_deref(), Some(r"C:\f"));
+        assert!(matches!(whole.entries()[0].second, Some(Second::Inside(_))));
+        // Pinned: a with b; c without d, which is not pinned.
+        let pinned = restored(Restore::Pinned);
+        assert_eq!(pinned.len(), 2);
+        assert_eq!(partner(&pinned, 0).as_deref(), Some(r"C:\b"));
+        assert_eq!(partner(&pinned, 1), None);
     }
 }

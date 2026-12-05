@@ -67,12 +67,7 @@ impl Seen {
 
     /// Whether `folder` is the repository's root or under it, by the text.
     pub fn covers(&self, folder: &str) -> bool {
-        self.root().is_some_and(|root| {
-            let (root, folder) = (compared(root), compared(folder));
-            folder
-                .strip_prefix(&root)
-                .is_some_and(|rest| rest.is_empty() || rest.starts_with('\\'))
-        })
+        self.root().is_some_and(|root| holds(root, folder))
     }
 
     /// What the status bar adds; `None`: nothing of git.
@@ -90,6 +85,14 @@ impl Seen {
             }
         })
     }
+}
+
+/// Whether `folder` is `root` or under it (case ignored).
+pub fn holds(root: &str, folder: &str) -> bool {
+    let (root, folder) = (compared(root), compared(folder));
+    folder
+        .strip_prefix(&root)
+        .is_some_and(|rest| rest.is_empty() || rest.starts_with('\\'))
 }
 
 fn compared(path: &str) -> String {

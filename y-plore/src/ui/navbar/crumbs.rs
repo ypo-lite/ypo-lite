@@ -9,6 +9,8 @@ pub(super) enum Hit {
     None,
     /// The sidebar's toggle, left of the history buttons.
     Sidebar,
+    /// The second pane's toggle, while the tab has one (dual pane).
+    SecondPane,
     Back,
     Forward,
     Up,

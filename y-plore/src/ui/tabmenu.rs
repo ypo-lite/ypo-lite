@@ -25,11 +25,21 @@ fn entry_text(title: &str, path: &str) -> String {
     format!("{}\t{}", escape(title), escape(path))
 }
 
+/// How a hidden second pane is named in the lists: indented, with the pair's
+/// mark, and whose it is.
+pub fn second_text(title: &str, owner: &str) -> String {
+    format!("      ⧉ {title} — in second pane of {owner}")
+}
+
 /// What the tab-list menu shows. Each entry is (text, text right-aligned).
 #[derive(Default)]
 pub struct ListMenu {
     /// The window's tabs: (title, path).
     pub tabs: Vec<(String, String)>,
+    /// The second panes hidden from the strip (moved in, dual pane): (the
+    /// owner's index, its title, the second pane's title, its path). Each is
+    /// listed right under its owner.
+    pub seconds: Vec<(usize, String, String, String)>,
     pub active: usize,
     /// This window's closed tabs, the latest first: (title, path).
     pub closed_tabs: Vec<(String, String)>,
@@ -49,10 +59,13 @@ pub enum Picked {
     ClosedTab(usize),
     ClosedWindow(usize),
     Session(usize),
+    /// The hidden second pane of tab `n`: that tab is shown, the focus on
+    /// its second pane.
+    Second(usize),
 }
 
 /// The menu ids of each kind start here (0 is a dismissed menu).
-const IDS: [usize; 4] = [1, 10_001, 20_001, 30_001];
+const IDS: [usize; 5] = [1, 10_001, 20_001, 30_001, 40_001];
 const SPAN: usize = 10_000;
 
 impl Picked {
@@ -62,6 +75,7 @@ impl Picked {
             Picked::ClosedTab(n) => IDS[1] + n,
             Picked::ClosedWindow(n) => IDS[2] + n,
             Picked::Session(n) => IDS[3] + n,
+            Picked::Second(n) => IDS[4] + n,
         }
     }
 
@@ -72,7 +86,8 @@ impl Picked {
             0 => Picked::Tab(n),
             1 => Picked::ClosedTab(n),
             2 => Picked::ClosedWindow(n),
-            _ => Picked::Session(n),
+            3 => Picked::Session(n),
+            _ => Picked::Second(n),
         })
     }
 }
@@ -127,6 +142,16 @@ pub fn pick(owner: HWND, at: POINT, list: &ListMenu) -> Option<Picked> {
                 MF_STRING
             };
             let _ = AppendMenuW(menu, flags, Picked::Tab(index).id(), PCWSTR(text.as_ptr()));
+            // Its hidden second pane, indented under it.
+            for (_, owner, title, path) in list.seconds.iter().filter(|s| s.0 == index) {
+                let text = wide(&entry_text(&second_text(title, owner), path));
+                let _ = AppendMenuW(
+                    menu,
+                    MF_STRING,
+                    Picked::Second(index).id(),
+                    PCWSTR(text.as_ptr()),
+                );
+            }
         }
         let _ = AppendMenuW(menu, MF_SEPARATOR, 0, PCWSTR::null());
         let nothing_closed = list.closed_tabs.is_empty() && list.closed_windows.is_empty();
@@ -180,9 +205,24 @@ pub enum TabCommand {
     Shelf,
     /// The picker of the folder's look.
     Look,
+    /// Dual pane (`docs/design/dual-pane.md`, DP3): the tab becomes the shown
+    /// tab's second pane, keeping its own tab.
+    DisplayAsSecond,
+    /// The same, its tab hidden: it lives in the shown tab.
+    MoveIntoSecond,
+    /// The shown tab gets a second pane on its own folder.
+    OpenSecondHere,
+    /// The shown tab's partner, moved in, gets its tab back.
+    ShowSecondTab,
+    /// The shown tab's partner, displayed, moves in.
+    HideSecondTab,
+    /// The pair ends, both tabs of their own.
+    SplitPair,
+    /// The pair ends; a partner moved in is closed.
+    CloseSecond,
 }
 
-const COMMANDS: [TabCommand; 10] = [
+const COMMANDS: [TabCommand; 17] = [
     TabCommand::Close,
     TabCommand::CloseOthers,
     TabCommand::CloseRight,
@@ -193,7 +233,28 @@ const COMMANDS: [TabCommand; 10] = [
     TabCommand::Favourite,
     TabCommand::Shelf,
     TabCommand::Look,
+    TabCommand::DisplayAsSecond,
+    TabCommand::MoveIntoSecond,
+    TabCommand::OpenSecondHere,
+    TabCommand::ShowSecondTab,
+    TabCommand::HideSecondTab,
+    TabCommand::SplitPair,
+    TabCommand::CloseSecond,
 ];
+
+/// What the menu of a tab offers of the second pane (DP3).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum PairMenu {
+    /// Nothing.
+    #[default]
+    None,
+    /// Another tab, which can become the shown tab's second pane.
+    Candidate,
+    /// The shown tab, which can open one.
+    CanOpen,
+    /// The shown tab, which has one; `inside`: its partner is moved in.
+    Owner { inside: bool },
+}
 
 impl TabCommand {
     pub fn id(self) -> usize {
@@ -221,6 +282,8 @@ pub struct Enabled {
     pub favourite: bool,
     /// Its folder is on the shelf: the entry says "Take off shelf".
     pub shelved: bool,
+    /// The second pane's entries.
+    pub pair: PairMenu,
 }
 
 pub fn enabled(index: usize, count: usize, pinned: bool, can_reopen: bool) -> Enabled {
@@ -233,6 +296,7 @@ pub fn enabled(index: usize, count: usize, pinned: bool, can_reopen: bool) -> En
         pinned,
         favourite: false,
         shelved: false,
+        pair: PairMenu::None,
     }
 }
 
@@ -290,6 +354,28 @@ pub fn context(owner: HWND, at: POINT, enabled: &Enabled) -> Option<TabCommand> 
             enabled.reopen,
         );
         let _ = AppendMenuW(menu, MF_SEPARATOR, 0, PCWSTR::null());
+        match enabled.pair {
+            PairMenu::None => {}
+            PairMenu::Candidate => {
+                add(TabCommand::DisplayAsSecond, "Display as second pane", true);
+                add(TabCommand::MoveIntoSecond, "Move into second pane", true);
+                let _ = AppendMenuW(menu, MF_SEPARATOR, 0, PCWSTR::null());
+            }
+            PairMenu::CanOpen => {
+                add(TabCommand::OpenSecondHere, "Open second pane here", true);
+                let _ = AppendMenuW(menu, MF_SEPARATOR, 0, PCWSTR::null());
+            }
+            PairMenu::Owner { inside } => {
+                if inside {
+                    add(TabCommand::ShowSecondTab, "Show second pane's tab", true);
+                } else {
+                    add(TabCommand::HideSecondTab, "Hide second pane's tab", true);
+                }
+                add(TabCommand::SplitPair, "Split into two tabs", true);
+                add(TabCommand::CloseSecond, "Close second pane", true);
+                let _ = AppendMenuW(menu, MF_SEPARATOR, 0, PCWSTR::null());
+            }
+        }
         add(
             TabCommand::NewWindow,
             "Move to new window",
@@ -343,6 +429,7 @@ mod tests {
                 pinned: false,
                 favourite: false,
                 shelved: false,
+                pair: PairMenu::None,
             }
         );
         let middle = enabled(1, 3, false, true);
@@ -379,6 +466,7 @@ mod tests {
                 Picked::ClosedTab(n),
                 Picked::ClosedWindow(n),
                 Picked::Session(n),
+                Picked::Second(n),
             ] {
                 assert_eq!(Picked::from_id(picked.id()), Some(picked));
             }

@@ -81,6 +81,83 @@ cells below it. There is no header, so the sort is chosen in
 the view menu. The rename box is centred on the name, on one line (a long name
 scrolls in it).
 
+## Two panes
+
+A tab can show **a second tab beside it**: two lists side by side, for
+copying and moving between two folders. The second pane *is* that other tab,
+shown in another place: what it shows (a folder, or the start page), its
+history, its sort and its display are that tab's own.
+
+### Making a pair
+
+Right-click a tab:
+
+| On | Entry | What it does |
+| --- | --- | --- |
+| Another tab | **Display as second pane** | That tab shows beside the current one, and stays in the strip |
+| Another tab | **Move into second pane** | The same, and it leaves the strip: it lives in the current tab |
+| The current tab | **Open second pane here** | A second pane on the same folder |
+| The current tab, with a pair | **Show / Hide second pane's tab** | Puts its tab back in the strip, or takes it out |
+| | **Split into two tabs** | The pair ends; both are tabs again |
+| | **Close second pane** | The pair ends; the second pane's tab closes |
+
+**Open in second pane**, in the right-click menu of one folder of the list,
+opens it there (and makes the pair if there was none).
+
+A tab has one second pane at most, and a tab shown as another's second pane
+has none of its own.
+
+### Working with two panes
+
+- **The focus pane** has an accent border: the selection commands, the
+  filter box and the View button act on it. A click in a pane, **`Tab`** in a
+  list, or **`F6`** makes the other one the focus pane. The other pane's
+  selection is greyed.
+- Each pane works on its own folder: `Enter`, a double click, `Backspace`,
+  `F5`, `F2`, `Del`, `Ctrl+C`/`X`/`V`, `Ctrl+Shift+N`, its right-click menu,
+  sorting by its column headers. The **mouse's back and forward buttons** act
+  on the pane under the pointer.
+- The address bar, the sidebar, the back/forward/up buttons, `Alt+←`/`→`,
+  the favourites and the git panel are the **main pane's**.
+- **Git** is read in each pane, which may be in another repository: each has
+  its badges and its status text. **`Ctrl+G`**, the menu's git entries and
+  *Show git here* act on the **focus pane's** repository: click in the second
+  pane, then `Ctrl+G`, to trust or show the repository it is in.
+- **`F7`** and **`F8`** copy and move to the other pane (see below).
+- **The divider** between the panes is dragged; a double click puts it back
+  in the middle. Each pair keeps its own.
+- **The status bar** has a part for each pane; the focus pane's is bright, and
+  takes the messages.
+- **In the strip**, the tab reads *folderA | folderB*, with both icons (the
+  focus pane's in front); its tooltip has both paths. The other tab of the
+  pair, when it is in the strip, is tinted with the accent colour.
+- A second pane that left the strip is still in the **list of tabs** (the
+  chevron) and in **quick jump**, right under its tab, as *in second pane of
+  …*: choosing it shows the pair, with the focus on the second pane.
+- **The *Second pane* button** of the navbar, next to the sidebar's, hides
+  and shows the second pane; the pair stays, and keeps that choice.
+- **A narrow window** hides the sidebar first, then the second pane, and
+  brings them back when it is wide again. `<second-pane narrow>` in
+  `y-plore.xml` (or *Two panes* in the settings app) chooses what gives way.
+
+Pairs come back after a restart, and travel with a tab dragged to another
+window when the second pane had left the strip.
+
+## Copying and moving
+
+A paste (`Ctrl+V`) or a drop on the list's empty part **selects what arrived**
+once it is there, including a copy Windows renamed because you kept both
+(*notes (2).txt*). If you cancel partway, what arrived before is selected. A
+drop on a folder selects nothing: the items are not in the list. The keyboard
+stays where it was.
+
+With two panes, **`F7`** copies the selection into the other pane's folder,
+and **`F8`** moves it there. The right-click menu of a selection has the same,
+as **Copy to other pane** and **Move to other pane**. The other pane selects
+what arrived; the keyboard stays in the pane you were in. Nothing happens if
+the other pane shows the start page; if both panes show the same folder, the
+status bar says so.
+
 ## Git
 
 y-plore shows the state of a git repository: which files changed, in the list

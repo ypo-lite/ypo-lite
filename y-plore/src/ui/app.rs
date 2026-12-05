@@ -37,10 +37,12 @@ use windows::Win32::UI::WindowsAndMessaging::{
     WM_APPCOMMAND, WM_CAPTURECHANGED, WM_CHAR, WM_CLIPBOARDUPDATE, WM_COMMAND, WM_CONTEXTMENU,
     WM_COPYDATA, WM_CREATE, WM_CTLCOLOREDIT, WM_DESTROY, WM_DEVICECHANGE, WM_DPICHANGED,
     WM_ENDSESSION, WM_EXITSIZEMOVE, WM_KEYDOWN, WM_KILLFOCUS, WM_LBUTTONDOWN, WM_LBUTTONUP,
-    WM_MBUTTONUP, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_NOTIFY, WM_PAINT, WM_RBUTTONUP, WM_SETCURSOR,
-    WM_SETFOCUS, WM_SETTINGCHANGE, WM_SIZE, WM_SYSCOMMAND, WM_TIMER,
+    WM_MBUTTONUP, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_NOTIFY, WM_PAINT, WM_PARENTNOTIFY, WM_RBUTTONUP,
+    WM_SETCURSOR, WM_SETFOCUS, WM_SETTINGCHANGE, WM_SIZE, WM_SYSCOMMAND, WM_TIMER,
 };
-use windows::Win32::UI::WindowsAndMessaging::{SW_HIDE, SW_SHOWNA, ShowWindow};
+use windows::Win32::UI::WindowsAndMessaging::{
+    SW_HIDE, SW_SHOWNA, ShowWindow, WM_MBUTTONDOWN, WM_RBUTTONDOWN, WM_XBUTTONDOWN,
+};
 use y_core::monitor::cursor_position;
 use y_core::window::{
     self, WindowHandler, client_size, hiword, loword, lparam_point, post_box, take_box,
@@ -52,16 +54,15 @@ use y_plore::look::Look;
 use y_plore::model::Tab;
 use y_plore::model::tabs::{self as tabs_model, TabSet};
 use y_plore::msgs::{
-    WM_CHANGED, WM_DRAGDONE, WM_FAVOURITE_DONE, WM_FILEOP, WM_GIT_ANSWER, WM_GIT_CHANGED,
-    WM_GIT_CHOICES, WM_GIT_LOCATED, WM_GIT_LOOKED, WM_GIT_PANEL, WM_GIT_PROPOSAL, WM_GIT_READING,
-    WM_INSTANCE_OPEN, WM_LIST_DRAG, WM_MENU_DONE, WM_SHELF_DROP, WM_SHELF_TAB, WM_SIDEBAR_COMMAND,
-    WM_STRIP_DRAG, WM_STRIP_OPEN, WM_SWITCH_TAB, WM_TAB_COMMAND, WM_TAB_PICKED,
+    WM_DRAGDONE, WM_FAVOURITE_DONE, WM_FILEOP, WM_GIT_ANSWER, WM_GIT_CHANGED, WM_GIT_CHOICES,
+    WM_GIT_LOCATED, WM_GIT_LOOKED, WM_GIT_PANEL, WM_GIT_PROPOSAL, WM_GIT_READING, WM_INSTANCE_OPEN,
+    WM_LISTED_SECOND, WM_MENU_DONE, WM_SHELF_DROP, WM_SHELF_TAB, WM_SIDEBAR_COMMAND, WM_STRIP_DRAG,
+    WM_STRIP_OPEN, WM_SWITCH_TAB, WM_TAB_COMMAND, WM_TAB_PICKED,
 };
 use y_plore::settings::{Loaded, Settings};
 use y_plore::shell::dragdrop::{self, DragQuery, RoutedTarget};
 use y_plore::shell::fileops::FileOps;
 use y_plore::shell::menuhost::MenuResult;
-use y_plore::shell::watch::Watcher;
 use y_plore::state::{Pane, WindowState, history};
 
 use crate::ui::filecache;
@@ -80,13 +81,14 @@ use crate::ui::settings_watch::{self, WM_SETTINGS_APPLY, WM_SETTINGS_READ};
 use crate::ui::sidebar::{self, Sidebar, TreeListed, TreeOptions, WM_PLACES, WM_TREE_LISTED};
 use crate::ui::startpage::{StartPage, TileMenu, WM_START_MENU, WM_START_OPEN};
 use crate::ui::stats::{Stats, listing_line};
-use crate::ui::statusbar::StatusBar;
+use crate::ui::statusbar::{Piece, Section, StatusBar};
 use crate::ui::tabmenu::{Picked, TabCommand};
 use crate::ui::tabtip::{TabTip, VIEW_BUTTON};
 use crate::ui::toplevel;
 use crate::ui::view::control::Column;
 use crate::ui::view::{View, WM_LIST_MIDDLE};
 use crate::ui::viewmenu;
+use pane::{ListPane, Side};
 use y_plore::controls::paint::fill_dc;
 use y_plore::model::is_start;
 use y_plore::msgs::WM_RECENT;
@@ -96,6 +98,8 @@ mod drag;
 mod git;
 mod jump;
 mod list;
+mod pane;
+mod second;
 mod side;
 mod tabs;
 
@@ -108,6 +112,8 @@ const LOADING_TIMER: usize = 2;
 const STATS_TIMER: usize = 3;
 /// Waits for the changes to stop coming before reading the folder again.
 const WATCH_TIMER: usize = 4;
+/// [`WATCH_TIMER`], for the second pane's folder.
+const WATCH_TIMER_SECOND: usize = 10;
 /// Files held over a tab for a moment switch to it.
 const SWITCH_TIMER: usize = 6;
 /// The pointer (or the keyboard mark) has rested on a drive: its overlay shows.
@@ -174,21 +180,33 @@ pub struct App {
     first_rows_logged: bool,
     frame: Frame,
     navbar: Option<NavBar>,
-    view: Option<View>,
-    /// The start page (slice 14), made the first time a tab shows it; shown
-    /// in the list's place while the active tab is on `start:`.
-    start: Option<StartPage>,
+    /// The list of the tab shown, with its watcher and drop target.
+    main: ListPane,
+    /// The list of its partner, when the tab shown has one (dual pane); made
+    /// the first time a pair is shown.
+    second: Option<ListPane>,
+    /// Between the two panes, while there are two.
+    divider: Option<second::Divider>,
+    /// The divider is being dragged.
+    dividing: bool,
+    /// The last press on the divider, to tell a double click.
+    divider_click: Option<Instant>,
+    /// The start page whose tile's menu is open is the second pane's.
+    start_menu_second: bool,
+    /// The pane our list menus (the context menu, the header's) were opened
+    /// on: what their choice acts on.
+    menu_side: Side,
+    /// The second pane is on screen (`show_second`).
+    second_visible: bool,
+    /// The second pane hides for lack of room (`<second-pane narrow>`).
+    narrow_second: bool,
+    /// The focus pane (dual pane): what selection commands, the filter box
+    /// and the View button act on. Not the keyboard's focus; the main pane
+    /// whenever there is one pane only.
+    focus: Side,
     status: StatusBar,
     /// The file-operations thread, started with the first operation.
     ops: Option<FileOps>,
-    /// Tells the window when the folder shown changes on disk.
-    watcher: Option<Watcher>,
-    /// When the last change was reported, until it has been read.
-    dirty: Option<Instant>,
-    /// The folder the watcher is set on.
-    watched: String,
-    /// The list's drop target (see `on_list_drag`).
-    drop_target: Option<IDropTarget>,
     /// The drop target of the rest of the window: the strip (see
     /// `on_strip_drag`).
     strip_target: Option<IDropTarget>,
@@ -244,14 +262,18 @@ impl App {
             first_rows_logged: false,
             frame: Frame::new(),
             navbar: None,
-            view: None,
-            start: None,
+            main: ListPane::default(),
+            second: None,
+            divider: None,
+            dividing: false,
+            divider_click: None,
+            start_menu_second: false,
+            menu_side: Side::Main,
+            second_visible: false,
+            narrow_second: false,
+            focus: Side::Main,
             status: StatusBar::new(),
             ops: None,
-            watcher: None,
-            dirty: None,
-            watched: String::new(),
-            drop_target: None,
             strip_target: None,
             switch_to: None,
             header_column: None,
@@ -286,7 +308,7 @@ impl App {
                     .collect(),
             );
         }
-        let Some(view) = &self.view else { return };
+        let Some(view) = &self.main.view else { return };
         let active = self.tabs.active_index();
         let mut tabs = self.tabs.entries().to_vec();
         if let Some(entry) = tabs.get_mut(active)
@@ -294,6 +316,7 @@ impl App {
         {
             entry.memory = view.memory();
         }
+        self.second_into(&mut tabs);
         let place = toplevel::place(hwnd, &mut self.normal_rect);
         let pane = self.sidebar.as_ref().map_or(self.pane, Sidebar::pane);
         let pane = self.git.kept(pane);
@@ -321,17 +344,58 @@ impl App {
         }
         let top = strip + bar;
         let body = (height - top - status).max(0);
+        // A window too narrow for two panes gives way as the setting says.
+        let (squeeze, drop_second) = self.narrow_now(hwnd);
         let mut side = 0;
         if let Some(sidebar) = &mut self.sidebar {
+            sidebar.set_squeezed(squeeze);
             sidebar.place(top, body, width, scale);
             side = sidebar.width_for(width, scale);
         }
         let panel = self.place_git_panel(hwnd, top, body);
-        if let Some(view) = &self.view {
-            view.place(side, top, (width - side - panel).max(0), body);
+        let total = (width - side - panel).max(0);
+        self.divider = None;
+        let split = self.tabs.entries()[self.tabs.active_index()].split;
+        match &self.second {
+            // Two panes: the main one, the divider, the second one.
+            Some(second) if self.second_visible => {
+                let divider = (pane::DIVIDER * scale).round() as i32;
+                let min = (pane::MIN_PANE * scale).round() as i32;
+                let (main, other) = pane::split_widths(total, split, divider, min);
+                // Each pane inside room for the focus pane's border.
+                let edge = (pane::BORDER * scale).round() as i32;
+                let inner = |left: i32, width: i32| {
+                    (
+                        left + edge,
+                        top + edge,
+                        (width - 2 * edge).max(0),
+                        (body - 2 * edge).max(0),
+                    )
+                };
+                let (x, y, w, h) = inner(side, main);
+                self.main.place(x, y, w, h);
+                let (x, y, w, h) = inner(side + main + divider, other);
+                second.place(x, y, w, h);
+                let rect = |left: i32, width: i32| RECT {
+                    left,
+                    top,
+                    right: left + width,
+                    bottom: top + body,
+                };
+                self.divider = Some(second::Divider {
+                    rect: rect(side + main, divider),
+                    left: side,
+                    total,
+                    main: rect(side, main),
+                    second: rect(side + main + divider, other),
+                });
+            }
+            _ => self.main.place(side, top, total, body),
         }
-        if let Some(start) = &self.start {
-            start.place(side, top, (width - side - panel).max(0), body);
+        // The room changed what the second pane can be: it follows.
+        let want = self.second_wanted() && !drop_second;
+        if want != self.second_visible && self.main.view.is_some() {
+            self.show_second(hwnd, true);
         }
     }
 
@@ -363,22 +427,20 @@ impl App {
         }
         self.hide_start();
         self.sync_display(hwnd);
-        let Some(view) = &mut self.view else { return };
+        let Some(view) = &mut self.main.view else {
+            return;
+        };
         view.show(self.tabs.active().location(), self.tabs.active().sort());
         // The same folder read again keeps its watcher.
-        if self.watched != self.tabs.active().location()
-            && let Some(watcher) = &mut self.watcher
-        {
-            watcher.watch(self.tabs.active().location());
-            self.watched = self.tabs.active().location().to_string();
-        }
+        let location = self.tabs.active().location().to_string();
+        self.main.watch(&location);
         self.sync_strip(hwnd);
         self.sync_bar();
         self.sync_filter_box();
         // A watched repository sees the change itself, and paces its reads: a
         // build writing here must not start one each time.
-        if !(changed && self.git.watching()) {
-            self.git_look(hwnd);
+        if !(changed && self.git.watching(Side::Main)) {
+            self.git_look(hwnd, Side::Main);
         }
         self.update_status(hwnd);
         // While it reads, the status line counts the seconds.
@@ -401,7 +463,7 @@ impl App {
     /// keep it.
     fn after_listing(&mut self, hwnd: HWND) {
         // The first rows reaching the list, measured from the start of `main`.
-        if let (Some(stats), Some(view)) = (&self.stats, &self.view)
+        if let (Some(stats), Some(view)) = (&self.stats, &self.main.view)
             && !self.first_rows_logged
             && view.rows() > 0
         {
@@ -411,7 +473,7 @@ impl App {
                 stats.since_start().as_secs_f64() * 1000.0
             ));
         }
-        let Some(view) = &self.view else { return };
+        let Some(view) = &self.main.view else { return };
         if self.on_start() {
             // The folder left for the page ended reading: nothing to say.
             return;
@@ -421,13 +483,13 @@ impl App {
             return;
         }
         if let Some(stats) = &self.stats
-            && let Some(report) = self.view.as_mut().and_then(|v| v.take_report())
+            && let Some(report) = self.main.view.as_mut().and_then(|v| v.take_report())
         {
             stats.log(listing_line(&report));
             stats.log(stats.memory_line("after listing"));
             stats.log(sidebar::tree_cache_text());
         }
-        let Some(view) = &self.view else { return };
+        let Some(view) = &self.main.view else { return };
         // SAFETY: our own window and timer.
         let _ = unsafe { KillTimer(Some(hwnd), LOADING_TIMER) };
         match view.failure().map(str::to_string) {
@@ -453,7 +515,7 @@ impl App {
                 }
             }
         }
-        if let Some(view) = &mut self.view {
+        if let Some(view) = &mut self.main.view {
             view.apply_pending();
         }
         self.update_status(hwnd);
@@ -461,22 +523,65 @@ impl App {
         self.session_changed(hwnd);
     }
 
+    /// The text of pane `side`'s section of the status bar. `focus`: it is
+    /// the focus pane's, which has the notice and `--stats`.
+    fn pane_status(&self, side: Side, focus: bool) -> Option<Vec<Piece>> {
+        let pane = self.pane(side)?;
+        let view = pane.view.as_ref()?;
+        let start = pane.shown_start().is_some();
+        let notice = self.notice.as_ref().filter(|_| focus);
+        let mut pieces = Vec::new();
+        match notice {
+            Some(notice) if start => pieces.push(Piece::new(notice.clone(), "", 0)),
+            _ if start => pieces.push(Piece::new("Start", "", 0)),
+            _ => {
+                if let Some(notice) = notice.filter(|_| !view.is_loading()) {
+                    pieces.push(Piece::new(notice.clone(), "", 0));
+                }
+                let (line, selected, size) = view.status_parts();
+                pieces.push(Piece::new(line, "  ·  ", 0));
+                if let Some(selected) = selected {
+                    pieces.push(Piece::new(selected, " · ", 1));
+                }
+                if let Some(size) = size {
+                    pieces.push(Piece::new(format!("({size})"), " ", 3));
+                }
+                if let Some(git) = self.git_text(side) {
+                    pieces.push(Piece::new(git, "   ·   ", 2));
+                }
+            }
+        }
+        if focus && let Some(stats) = &self.stats {
+            pieces.push(Piece::new(stats.memory_text(), "   ·   ", 0));
+        }
+        Some(pieces)
+    }
+
     fn update_status(&mut self, hwnd: HWND) {
-        let Some(view) = &self.view else { return };
-        let start = self.on_start();
-        let mut text = match &self.notice {
-            Some(notice) if start => notice.clone(),
-            _ if start => "Start".to_string(),
-            Some(notice) if !view.is_loading() => format!("{notice}  ·  {}", view.status()),
-            _ => view.status(),
-        };
-        if let Some(git) = self.git_text().filter(|_| !start) {
-            text += &format!("   ·   {git}");
+        // One section per pane shown; the other pane's dimmed.
+        let two = self.divider.is_some();
+        let focus = self.focus_side();
+        let mut sections = Vec::new();
+        for side in [Side::Main, Side::Second] {
+            if side == Side::Second && !two {
+                break;
+            }
+            let Some(pieces) = self.pane_status(side, side == focus) else {
+                if side == Side::Main {
+                    return;
+                }
+                break;
+            };
+            sections.push(Section {
+                pieces,
+                dim: two && side != focus,
+            });
         }
-        if let Some(stats) = &self.stats {
-            text += &format!("   ·   {}", stats.memory_text());
-        }
-        if self.status.set_text(&text) {
+        let split = self
+            .divider
+            .filter(|_| sections.len() > 1)
+            .map(|d| (d.rect.left + d.rect.right) / 2);
+        if self.status.set_sections(sections, split) {
             let (width, height) = client_size(hwnd);
             let bar = StatusBar::height(self.frame.scale());
             let area = RECT {
@@ -499,17 +604,19 @@ impl App {
         }
         self.applied_dark = Some(dark);
         self.ux.allow_for_window(hwnd, dark);
-        if let Some(view) = &mut self.view {
-            view.apply_theme(&self.ux, dark);
+        for pane in std::iter::once(&mut self.main).chain(&mut self.second) {
+            if let Some(view) = &mut pane.view {
+                view.apply_theme(&self.ux, dark);
+            }
+            if let Some(start) = &pane.start {
+                start.set_colors(self.frame.palette());
+            }
         }
         if let Some(navbar) = &mut self.navbar {
             navbar.set_theme(&self.ux, dark, self.frame.palette());
         }
         if let Some(sidebar) = &mut self.sidebar {
             sidebar.set_colors(self.frame.palette());
-        }
-        if let Some(start) = &self.start {
-            start.set_colors(self.frame.palette());
         }
         if let Some(tip) = &self.tip {
             tip.apply_theme(&self.ux, dark);
@@ -534,9 +641,9 @@ impl App {
     /// The window in the list's place: the start page while it is shown,
     /// else the list.
     fn list_window(&self) -> Option<HWND> {
-        match &self.start {
+        match &self.main.start {
             Some(start) if start.is_shown() => Some(start.hwnd()),
-            _ => self.view.as_ref().map(View::hwnd),
+            _ => self.main.view.as_ref().map(View::hwnd),
         }
     }
 
@@ -546,9 +653,9 @@ impl App {
     fn show_start(&mut self, hwnd: HWND) {
         // Nothing to come back to if the page "failed": it cannot.
         self.settled = None;
-        if self.start.is_none() {
-            match StartPage::create(hwnd, self.frame.scale(), self.frame.palette()) {
-                Ok(start) => self.start = Some(start),
+        if self.main.start.is_none() {
+            match StartPage::create(hwnd, self.frame.scale(), self.frame.palette(), false) {
+                Ok(start) => self.main.start = Some(start),
                 Err(error) => {
                     self.notice = Some(format!("The start page failed: {}", error.message()));
                     self.update_status(hwnd);
@@ -558,11 +665,11 @@ impl App {
             self.layout(hwnd);
         }
         sidebar::refresh_if_stale(hwnd);
-        let list_had_focus = self.view.as_ref().is_some_and(|v| {
+        let list_had_focus = self.main.view.as_ref().is_some_and(|v| {
             // SAFETY: a plain query.
             (unsafe { GetFocus() }) == v.hwnd()
         });
-        if let Some(start) = &self.start {
+        if let Some(start) = &self.main.start {
             if !start.is_shown() {
                 start.reset();
             }
@@ -573,7 +680,7 @@ impl App {
                 let _ = unsafe { SetFocus(Some(start.hwnd())) };
             }
         }
-        if let Some(view) = &self.view {
+        if let Some(view) = &self.main.view {
             // SAFETY: our own child.
             let _ = unsafe { ShowWindow(view.hwnd(), SW_HIDE) };
         }
@@ -582,19 +689,19 @@ impl App {
         self.sync_strip(hwnd);
         self.sync_bar();
         self.sync_filter_box();
-        self.git_look(hwnd);
+        self.git_look(hwnd, Side::Main);
         self.update_status(hwnd);
     }
 
     /// The tab shows a folder: the list is back in its place.
     fn hide_start(&mut self) {
-        let Some(start) = self.start.as_ref().filter(|s| s.is_shown()) else {
+        let Some(start) = self.main.start.as_ref().filter(|s| s.is_shown()) else {
             return;
         };
         // SAFETY: a plain query.
         let page_had_focus = unsafe { GetFocus() } == start.hwnd();
         start.show(false);
-        if let Some(view) = &self.view {
+        if let Some(view) = &self.main.view {
             // SAFETY: our own child.
             unsafe {
                 let _ = ShowWindow(view.hwnd(), SW_SHOWNA);
@@ -637,6 +744,7 @@ impl App {
     fn on_nav_event(&mut self, hwnd: HWND, event: NavEvent) {
         match event {
             NavEvent::Sidebar => self.toggle_sidebar(hwnd),
+            NavEvent::SecondPane => self.toggle_second(hwnd),
             NavEvent::Back => self.history(hwnd, true),
             NavEvent::Forward => self.history(hwnd, false),
             NavEvent::Up => self.go_up(hwnd),
@@ -697,7 +805,7 @@ impl App {
             }
             Some(Shortcut::QuickJump) => self.open_quick_jump(hwnd),
             Some(Shortcut::ViewMenu) => self.open_view_menu(hwnd, true),
-            Some(Shortcut::Git) => self.git_toggle(hwnd),
+            Some(Shortcut::Git) => self.git_toggle(hwnd, self.focus_side()),
             Some(Shortcut::GitPanel) => self.git_panel_toggle(hwnd),
             Some(Shortcut::SidebarView) => self.toggle_sidebar_view(hwnd),
             Some(Shortcut::Filter) => {
@@ -727,6 +835,9 @@ impl App {
             Some(Shortcut::Sidebar) => self.toggle_sidebar(hwnd),
             Some(Shortcut::NextPane) => self.cycle_focus(hwnd, true),
             Some(Shortcut::PrevPane) => self.cycle_focus(hwnd, false),
+            Some(Shortcut::SecondPane) => self.toggle_second(hwnd),
+            Some(Shortcut::CopyToOther) => self.send_to_other_pane(hwnd, self.focus_side(), false),
+            Some(Shortcut::MoveToOther) => self.send_to_other_pane(hwnd, self.focus_side(), true),
             Some(Shortcut::NextTab) | Some(Shortcut::PrevTab) => {
                 let back = matches!(Shortcut::from(value), Some(Shortcut::PrevTab));
                 let before = self.tabs.active_index();
@@ -786,6 +897,39 @@ impl App {
             status_top,
             colors.body,
         );
+        // The divider between two panes: a line in its middle; the focus
+        // pane's border, greyed while the window is not the active one.
+        if let Some(divider) = self.divider {
+            let x = (divider.rect.left + divider.rect.right) / 2;
+            fill_dc(
+                hdc,
+                x,
+                divider.rect.top,
+                x + 1,
+                divider.rect.bottom,
+                colors.border,
+            );
+            let around = match self.focus {
+                Side::Main => divider.main,
+                Side::Second => divider.second,
+            };
+            let color = if self.frame.is_active() {
+                colors.accent
+            } else {
+                colors.dim
+            };
+            let edge = (pane::BORDER * scale).round() as i32;
+            let RECT {
+                left,
+                top,
+                right,
+                bottom,
+            } = around;
+            fill_dc(hdc, left, top, right, top + edge, color);
+            fill_dc(hdc, left, bottom - edge, right, bottom, color);
+            fill_dc(hdc, left, top, left + edge, bottom, color);
+            fill_dc(hdc, right - edge, top, right, bottom, color);
+        }
         if let Some(sidebar) = &mut self.sidebar {
             sidebar.paint(hdc);
         }
@@ -805,15 +949,17 @@ impl WindowHandler for App {
         // What is ours follows the DPI the frame is about to take.
         if msg == WM_DPICHANGED {
             let dpi = u32::from(loword(wparam.0));
-            if let Some(view) = &mut self.view {
-                view.set_dpi(dpi);
+            for pane in std::iter::once(&mut self.main).chain(&mut self.second) {
+                if let Some(view) = &mut pane.view {
+                    view.set_dpi(dpi);
+                }
+                if let Some(start) = &pane.start {
+                    start.set_scale(dpi as f32 / 96.0);
+                }
             }
             self.git_panel_dpi(dpi);
             if let Some(navbar) = &mut self.navbar {
                 navbar.set_dpi(dpi);
-            }
-            if let Some(start) = &self.start {
-                start.set_scale(dpi as f32 / 96.0);
             }
         }
         if let Some(result) = self.frame.handle(hwnd, msg, wparam, lparam) {
@@ -827,15 +973,15 @@ impl WindowHandler for App {
                 self.frame.set_close_button(self.settings.close_button);
                 self.ux.set_app_mode(AppMode::AllowDark);
                 let dpi = self.frame.dpi();
-                match View::new(hwnd, dpi, true) {
-                    Ok(view) => self.view = Some(view),
+                match ListPane::create(hwnd, dpi, Side::Main) {
+                    Ok(pane) => self.main = pane,
                     Err(_) => return Some(LRESULT(-1)),
                 }
                 // The columns the user hid, the same in every window.
                 self.apply_hidden_columns();
                 match NavBar::new(hwnd, dpi, self.frame.palette()) {
                     Ok(mut navbar) => {
-                        if let Some(view) = &self.view {
+                        if let Some(view) = &self.main.view {
                             navbar.set_refocus(view.hwnd());
                         }
                         self.navbar = Some(navbar);
@@ -849,13 +995,7 @@ impl WindowHandler for App {
                     tree_options(&self.settings),
                 ));
                 sidebar::refresh_if_stale(hwnd);
-                self.watcher = Some(Watcher::new(hwnd, WM_CHANGED));
                 self.tip = TabTip::new(hwnd);
-                if let Some(view) = &self.view {
-                    let target = RoutedTarget::create(hwnd, WM_LIST_DRAG);
-                    dragdrop::register(view.hwnd(), &target);
-                    self.drop_target = Some(target);
-                }
                 // The rest of the window (the strip; the list has its own).
                 let strip = RoutedTarget::create(hwnd, WM_STRIP_DRAG);
                 dragdrop::register(hwnd, &strip);
@@ -870,13 +1010,15 @@ impl WindowHandler for App {
                 // A tab come with what it showed (restored, moved to a new
                 // window) gets its selection and its place in the list back.
                 if let (Some(view), Some(entry)) = (
-                    &mut self.view,
+                    &mut self.main.view,
                     self.tabs.entries().get(self.tabs.active_index()),
                 ) && entry.memory != Default::default()
                 {
                     view.restore(&entry.memory, true);
                 }
                 self.show(hwnd);
+                // A pair come with the tab (restored, moved to a new window).
+                self.show_second(hwnd, true);
                 if let Some(stats) = &self.stats {
                     stats.log(format!(
                         "startup: uxtheme dark-mode exports {}, window created {:.1} ms after main began",
@@ -963,6 +1105,7 @@ impl WindowHandler for App {
                     // SAFETY: converts for our own window.
                     let _ = unsafe { ScreenToClient(hwnd, &mut at) };
                     self.sidebar.as_ref().is_some_and(|s| s.on_edge(at.x, at.y))
+                        || self.on_divider(at.x, at.y)
                 } =>
             {
                 // SAFETY: a system cursor.
@@ -981,8 +1124,10 @@ impl WindowHandler for App {
                     if let Some(sidebar) = &mut self.sidebar {
                         sidebar.places_changed();
                     }
-                    if let Some(start) = self.start.as_ref().filter(|s| s.is_shown()) {
-                        start.set_groups(sidebar::start_page());
+                    for pane in std::iter::once(&self.main).chain(&self.second) {
+                        if let Some(start) = pane.shown_start() {
+                            start.set_groups(sidebar::start_page());
+                        }
                     }
                     // What a folder is comes with the places: the tabs too.
                     // SAFETY: our own window.
@@ -998,7 +1143,7 @@ impl WindowHandler for App {
                 Some(LRESULT(0))
             }
             WM_SWITCH_TAB => {
-                self.on_switch_tab(hwnd, wparam.0);
+                self.on_switch_tab(hwnd, wparam.0, lparam.0 == 1);
                 Some(LRESULT(0))
             }
             viewmenu::WM_VIEW_CHOSEN => {
@@ -1043,11 +1188,13 @@ impl WindowHandler for App {
                 if let Some(navbar) = &self.navbar {
                     navbar.repaint_popup();
                 }
-                if let Some(view) = &mut self.view {
-                    view.looks_changed();
-                }
-                if let Some(start) = &self.start {
-                    start.repaint();
+                for pane in std::iter::once(&mut self.main).chain(&mut self.second) {
+                    if let Some(view) = &mut pane.view {
+                        view.looks_changed();
+                    }
+                    if let Some(start) = &pane.start {
+                        start.repaint();
+                    }
                 }
                 // Or a column was hidden or shown, in this window or another.
                 self.apply_hidden_columns();
@@ -1103,12 +1250,24 @@ impl WindowHandler for App {
             // whatever window was clicked, the list and the sidebar included.
             WM_APPCOMMAND => {
                 let command = ((lparam.0 >> 16) & 0x0FFF) as u32;
-                if command == APPCOMMAND_BROWSER_BACKWARD.0 {
-                    self.history(hwnd, true);
+                let back = if command == APPCOMMAND_BROWSER_BACKWARD.0 {
+                    true
                 } else if command == APPCOMMAND_BROWSER_FORWARD.0 {
-                    self.history(hwnd, false);
+                    false
                 } else {
                     return None;
+                };
+                // The mouse's buttons act on the pane under the pointer; a
+                // keyboard's keys, and the mouse anywhere else, on the main one.
+                let mouse = (lparam.0 >> 16) & 0xF000 == 0x8000;
+                if mouse && self.pane_under_pointer(hwnd) == Some(Side::Second) {
+                    if back {
+                        self.second_moves(hwnd, Tab::go_back);
+                    } else {
+                        self.second_moves(hwnd, Tab::go_forward);
+                    }
+                } else {
+                    self.history(hwnd, back);
                 }
                 Some(LRESULT(1))
             }
@@ -1118,6 +1277,9 @@ impl WindowHandler for App {
             }
             WM_MOUSEMOVE => {
                 let (x, y) = lparam_point(lparam);
+                if self.divider_move(hwnd, x) {
+                    return Some(LRESULT(0));
+                }
                 if self.sidebar.as_mut().is_some_and(|s| s.mouse_move(x, y)) {
                     // Being resized: the list follows.
                     self.layout(hwnd);
@@ -1168,6 +1330,9 @@ impl WindowHandler for App {
                     self.take_strip_event(hwnd);
                     return Some(LRESULT(0));
                 }
+                if self.divider_down(hwnd, x, y) {
+                    return Some(LRESULT(0));
+                }
                 if self.sidebar.as_mut().is_some_and(|s| s.button_down(x, y)) {
                     if !self.sidebar.as_ref().is_some_and(Sidebar::is_resizing) {
                         self.focus_sidebar(hwnd);
@@ -1195,6 +1360,9 @@ impl WindowHandler for App {
             }
             WM_LBUTTONUP => {
                 let (x, y) = lparam_point(lparam);
+                if self.divider_up(hwnd) {
+                    return Some(LRESULT(0));
+                }
                 if let Some(event) = self.sidebar.as_mut().and_then(|s| s.button_up(x, y)) {
                     self.on_side_event(hwnd, event);
                     return Some(LRESULT(0));
@@ -1256,7 +1424,11 @@ impl WindowHandler for App {
             }
             WM_LIST_MIDDLE => {
                 // A middle click on a folder opens it in a background tab.
-                let path = self.view.as_ref().and_then(|v| v.path_of_row(wparam.0));
+                let path = self
+                    .side_of_list(HWND(lparam.0 as _))
+                    .and_then(|side| self.pane(side))
+                    .and_then(|pane| pane.view.as_ref())
+                    .and_then(|v| v.path_of_row(wparam.0));
                 if let Some((path, true)) = path {
                     // From the list: shown as this tab is.
                     self.open_folders_in_tabs(hwnd, &[path], false);
@@ -1318,10 +1490,10 @@ impl WindowHandler for App {
                 }
                 Some(LRESULT(0))
             }
-            WM_LIST_DRAG => {
+            m if let Some(side) = Side::of_drag(m) => {
                 // SAFETY: sent by the list's RoutedTarget with a live DragQuery.
                 let query = unsafe { &mut *(lparam.0 as *mut DragQuery) };
-                self.on_list_drag(hwnd, query);
+                self.on_list_drag(hwnd, side, query);
                 Some(LRESULT(0))
             }
             WM_DRAGDONE => {
@@ -1337,12 +1509,12 @@ impl WindowHandler for App {
                 self.update_status(hwnd);
                 Some(LRESULT(0))
             }
-            WM_CHANGED => {
-                if self.dirty.is_none() {
-                    self.dirty = Some(Instant::now());
+            m if let Some(side) = Side::of_changed(m) => {
+                if let Some(pane) = self.pane_mut(side) {
+                    pane.dirty.get_or_insert_with(Instant::now);
+                    // SAFETY: our own window and timer.
+                    let _ = unsafe { SetTimer(Some(hwnd), side.watch_timer(), 250, None) };
                 }
-                // SAFETY: our own window and timer.
-                let _ = unsafe { SetTimer(Some(hwnd), WATCH_TIMER, 250, None) };
                 Some(LRESULT(0))
             }
             WM_CLIPBOARDUPDATE => {
@@ -1358,36 +1530,37 @@ impl WindowHandler for App {
             WM_START_MENU => {
                 // SAFETY: posted by the start page for this message, taken once.
                 let menu = unsafe { take_box::<TileMenu>(lparam) };
+                self.start_menu_second = wparam.0 == 1;
                 self.on_start_menu(hwnd, *menu);
                 Some(LRESULT(0))
             }
             WM_RECENT => {
-                if let Some(start) = self.start.as_ref().filter(|s| s.is_shown()) {
-                    start.set_groups(sidebar::start_page());
+                for pane in std::iter::once(&self.main).chain(&self.second) {
+                    if let Some(start) = pane.shown_start() {
+                        start.set_groups(sidebar::start_page());
+                    }
                 }
                 Some(LRESULT(0))
             }
             WM_START_OPEN => {
                 // SAFETY: posted by the start page for this message, taken once.
                 let path = unsafe { take_box::<String>(lparam) };
-                if wparam.0 == 1 {
+                if wparam.0 & 1 != 0 {
                     self.open_in_tab(hwnd, &path, false);
+                } else if wparam.0 & 2 != 0 {
+                    // The second pane's page: its own tab goes there.
+                    self.navigate_second(hwnd, &path);
                 } else {
                     self.navigate(hwnd, &path);
                 }
                 Some(LRESULT(0))
             }
-            WM_TIMER if wparam.0 == WATCH_TIMER => {
-                self.on_watch_timer(hwnd);
+            WM_TIMER if let Some(side) = Side::of_watch_timer(wparam.0) => {
+                self.on_watch_timer(hwnd, side);
                 Some(LRESULT(0))
             }
-            WM_CONTEXTMENU
-                if self
-                    .view
-                    .as_ref()
-                    .is_some_and(|v| wparam.0 == v.hwnd().0 as usize) =>
-            {
-                self.on_context_menu(hwnd, lparam);
+            WM_CONTEXTMENU if let Some(side) = self.side_of_list(HWND(wparam.0 as _)) => {
+                self.on_context_menu(hwnd, side, lparam);
                 Some(LRESULT(0))
             }
             WM_MENU_DONE => {
@@ -1404,9 +1577,11 @@ impl WindowHandler for App {
                 Some(LRESULT(0))
             }
             WM_RENAME_KEY => {
-                let swallow = self
-                    .view
-                    .as_ref()
+                // The list a name is being edited in.
+                let swallow = [Side::Main, Side::Second]
+                    .into_iter()
+                    .filter_map(|side| self.view_of(side))
+                    .find(|v| v.is_editing())
                     .is_some_and(|v| v.on_edit_key(wparam.0, lparam.0 == 1));
                 Some(LRESULT(isize::from(swallow)))
             }
@@ -1472,9 +1647,11 @@ impl WindowHandler for App {
                     }
                     return Some(LRESULT(0));
                 }
-                let (result, event) = self.view.as_mut()?.on_notify(lparam)?;
+                let side = self.side_of_list(header.hwndFrom)?;
+                let view = self.pane_mut(side)?.view.as_mut()?;
+                let (result, event) = view.on_notify(lparam)?;
                 if let Some(event) = event {
-                    self.on_event(hwnd, event);
+                    self.on_event(hwnd, side, event);
                 }
                 Some(result)
             }
@@ -1487,7 +1664,7 @@ impl WindowHandler for App {
                 Some(LRESULT(0))
             }
             WM_GIT_CHANGED => {
-                self.on_git_changed(hwnd);
+                self.on_git_changed(hwnd, wparam);
                 Some(LRESULT(0))
             }
             WM_TIMER if wparam.0 == GIT_TIMER => {
@@ -1495,7 +1672,7 @@ impl WindowHandler for App {
                 Some(LRESULT(0))
             }
             WM_GIT_READING => {
-                self.on_git_reading(hwnd, lparam);
+                self.on_git_reading(hwnd, wparam, lparam);
                 Some(LRESULT(0))
             }
             WM_GIT_LOOKED => {
@@ -1511,12 +1688,17 @@ impl WindowHandler for App {
                 Some(LRESULT(0))
             }
             WM_GIT_CHOICES => {
-                self.git_look(hwnd);
+                self.git_look(hwnd, Side::Main);
+                self.git_look(hwnd, Side::Second);
                 self.update_status(hwnd);
                 Some(LRESULT(0))
             }
+            WM_LISTED_SECOND => {
+                self.on_second_listed(hwnd, wparam, lparam);
+                Some(LRESULT(0))
+            }
             WM_LISTED => {
-                if let Some(view) = &mut self.view
+                if let Some(view) = &mut self.main.view
                     && view.on_listed(wparam, lparam)
                 {
                     // The tree takes the folders of a listing that ended.
@@ -1536,7 +1718,30 @@ impl WindowHandler for App {
                 self.frame.animation_step(hwnd);
                 Some(LRESULT(0))
             }
+            WM_PARENTNOTIFY => {
+                // A press in one of our children: in a pane, it becomes the
+                // focus pane (its list, its header, its start page).
+                let what = u32::from(loword(wparam.0));
+                if [
+                    WM_LBUTTONDOWN,
+                    WM_RBUTTONDOWN,
+                    WM_MBUTTONDOWN,
+                    WM_XBUTTONDOWN,
+                ]
+                .contains(&what)
+                {
+                    let (x, y) = lparam_point(lparam);
+                    if let Some(side) = self.pane_at(x, y) {
+                        self.set_focus_pane(hwnd, side);
+                    }
+                }
+                None
+            }
             WM_CAPTURECHANGED => {
+                if self.dividing {
+                    self.dividing = false;
+                    self.session_changed(hwnd);
+                }
                 if let Some(event) = self.sidebar.as_mut().and_then(Sidebar::capture_lost) {
                     self.on_side_event(hwnd, event);
                 }
@@ -1598,8 +1803,10 @@ impl WindowHandler for App {
             WM_DESTROY => {
                 // What it holds last (the last window's is the session's).
                 self.session_changed(hwnd);
-                if let Some(view) = &self.view {
-                    dragdrop::revoke(view.hwnd());
+                for pane in std::iter::once(&self.main).chain(&self.second) {
+                    if let Some(view) = &pane.view {
+                        dragdrop::revoke(view.hwnd());
+                    }
                 }
                 dragdrop::revoke(hwnd);
                 // SAFETY: our own window, put on in WM_CREATE.

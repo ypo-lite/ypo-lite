@@ -17,17 +17,35 @@ use y_plore::msgs::{WM_TAB_COMMAND, WM_TAB_PICKED};
 use y_plore::settings::{Loaded, NewTab};
 use y_plore::state::{WindowState, history};
 
-use crate::ui::frame::{StripEvent, TabLabel};
+use crate::ui::frame::{SecondHalf, StripEvent, TabLabel};
 use crate::ui::instance::{self, Where};
 use crate::ui::sidebar::{self, Sidebar};
 use crate::ui::tabmenu::{self, Picked, TabCommand};
 use crate::ui::toplevel::{self, Bounds};
 
+use super::pane::Side;
 use super::{App, local_minutes_now, session_when};
 
 impl App {
     /// The strip and the window's title follow the tabs.
     pub(super) fn sync_strip(&mut self, hwnd: HWND) {
+        self.sync_strip_labels(hwnd);
+        let title = if is_start(self.tabs.active().location()) {
+            toplevel::start_title()
+        } else {
+            self.tabs.active().title()
+        };
+        let window_title = wide(&format!("{title} — y-plore"));
+        // SAFETY: our own window; a NUL-terminated title.
+        let _ = unsafe { SetWindowTextW(hwnd, PCWSTR(window_title.as_ptr())) };
+        // Every change of the tabs, and every navigation, comes through here.
+        self.session_changed(hwnd);
+    }
+
+    /// The strip shows the tabs as they are (and which pane has the focus:
+    /// the front icon of a pair).
+    pub(super) fn sync_strip_labels(&mut self, hwnd: HWND) {
+        let active = self.tabs.active_index();
         let places: Vec<String> = self
             .tabs
             .entries()
@@ -38,7 +56,8 @@ impl App {
             .into_iter()
             .zip(places)
             .zip(self.tabs.entries())
-            .map(|((title, path), entry)| TabLabel {
+            .enumerate()
+            .map(|(index, ((title, path), entry))| TabLabel {
                 // The start page's tab: `<start-page title>`.
                 title: if is_start(&path) {
                     toplevel::start_title()
@@ -48,29 +67,36 @@ impl App {
                 look: toplevel::look_for(&path),
                 path,
                 pinned: entry.pinned,
+                second: self.tabs.partner(index).map(|partner| {
+                    let path = partner.tab.location().to_string();
+                    SecondHalf {
+                        title: if is_start(&path) {
+                            toplevel::start_title()
+                        } else {
+                            partner.tab.title()
+                        },
+                        look: toplevel::look_for(&path),
+                        path,
+                    }
+                }),
+                second_front: index == active && self.focus_side() == Side::Second,
+                paired: self.tabs.partner_index(active) == Some(index)
+                    || self.tabs.owner_of(active) == Some(index),
             })
             .collect();
-        let title = if is_start(self.tabs.active().location()) {
-            toplevel::start_title()
-        } else {
-            self.tabs.active().title()
-        };
-        self.frame.set_tabs(hwnd, labels, self.tabs.active_index());
-        let window_title = wide(&format!("{title} — y-plore"));
-        // SAFETY: our own window; a NUL-terminated title.
-        let _ = unsafe { SetWindowTextW(hwnd, PCWSTR(window_title.as_ptr())) };
-        // Every change of the tabs, and every navigation, comes through here.
-        self.session_changed(hwnd);
+        self.frame.set_tabs(hwnd, labels, active);
     }
 
     /// Writes down what the list shows into the active tab, before another
     /// tab takes the list over (or the active one closes).
     pub(super) fn remember_active_view(&mut self) {
+        // The second pane's list, into the partner tab.
+        self.remember_second_view();
         // The start page has no list to remember.
         if self.on_start() {
             return;
         }
-        if let Some(view) = &self.view {
+        if let Some(view) = &self.main.view {
             let memory = view.capture();
             let index = self.tabs.active_index();
             if let Some(slot) = self.tabs.memory_mut(index) {
@@ -88,12 +114,16 @@ impl App {
             .get(self.tabs.active_index())
             .map(|e| e.memory.clone())
             .unwrap_or_default();
-        if let Some(view) = &mut self.view {
+        if let Some(view) = &mut self.main.view {
             view.restore(&memory, true);
         }
         self.settled = None;
         self.notice = None;
+        // The keyboard goes to the main pane's list: so does the focus pane.
+        self.focus = super::pane::Side::Main;
         self.show(hwnd);
+        // Its partner, if it has one, beside it; else the second pane goes.
+        self.show_second(hwnd, true);
     }
 
     pub(super) fn switch_to_tab(&mut self, hwnd: HWND, index: usize) {
@@ -214,6 +244,7 @@ impl App {
             .entries()
             .get(index)
             .is_some_and(|entry| toplevel::is_shelved(entry.tab.location()));
+        enabled.pair = self.pair_menu(index);
         let window = hwnd.0 as isize;
         window::defer(move || {
             let hwnd = HWND(window as _);
@@ -267,6 +298,13 @@ impl App {
                 self.sync_strip(hwnd);
             }
             TabCommand::Reopen => self.reopen_tab(hwnd),
+            TabCommand::DisplayAsSecond
+            | TabCommand::MoveIntoSecond
+            | TabCommand::OpenSecondHere
+            | TabCommand::ShowSecondTab
+            | TabCommand::HideSecondTab
+            | TabCommand::SplitPair
+            | TabCommand::CloseSecond => self.on_pair_command(hwnd, command, index),
             TabCommand::Favourite => {
                 let folder = self.tabs.entries()[index].tab.location().to_string();
                 self.toggle_favourite(hwnd, &folder);
@@ -421,8 +459,22 @@ impl App {
         let titled = |e: &Entry| (e.tab.title(), e.tab.location().to_string());
         let (closed_windows, sessions) = toplevel::history();
         let now = local_minutes_now();
+        // The second panes hidden from the strip (moved in), under their owner.
+        let seconds = (0..self.tabs.len())
+            .filter(|&i| self.tabs.partner_index(i).is_none())
+            .filter_map(|i| {
+                let partner = self.tabs.partner(i)?;
+                Some((
+                    i,
+                    self.tabs.entries()[i].tab.title(),
+                    partner.tab.title(),
+                    partner.tab.location().to_string(),
+                ))
+            })
+            .collect();
         let list = tabmenu::ListMenu {
             tabs: self.tabs.entries().iter().map(titled).collect(),
+            seconds,
             active: self.tabs.active_index(),
             closed_tabs: self.tabs.closed_tabs().map(titled).collect(),
             closed_windows: closed_windows
@@ -461,6 +513,7 @@ impl App {
     pub(super) fn on_list_pick(&mut self, hwnd: HWND, picked: Picked) {
         match picked {
             Picked::Tab(index) => self.switch_to_tab(hwnd, index),
+            Picked::Second(index) => self.show_tab_pane(hwnd, index, true),
             Picked::ClosedTab(nth) => {
                 self.remember_active_view();
                 if self.tabs.reopen_closed(nth).is_some() {

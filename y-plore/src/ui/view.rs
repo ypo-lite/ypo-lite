@@ -23,7 +23,7 @@ use windows::Win32::Graphics::Gdi::{
 use windows::Win32::Storage::FileSystem::{FILE_ATTRIBUTE_DIRECTORY, FILE_ATTRIBUTE_NORMAL};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     GetFocus, GetKeyState, SetFocus, VK_ADD, VK_BACK, VK_CONTROL, VK_DELETE, VK_ESCAPE, VK_F2,
-    VK_F5, VK_F9, VK_OEM_MINUS, VK_OEM_PLUS, VK_RETURN, VK_SHIFT, VK_SUBTRACT,
+    VK_F5, VK_F9, VK_OEM_MINUS, VK_OEM_PLUS, VK_RETURN, VK_SHIFT, VK_SUBTRACT, VK_TAB,
 };
 use windows::Win32::UI::WindowsAndMessaging::{IsWindow, MoveWindow};
 use windows::core::Result;
@@ -31,7 +31,6 @@ use y_plore::controls::dark::UxDark;
 use y_plore::controls::text::{format_size, group_digits, message_font};
 use y_plore::listing::fileicons;
 use y_plore::listing::icons::IconIndex;
-use y_plore::listing::lister::WM_LISTED;
 use y_plore::listing::lister::{Lister, Update, take};
 use y_plore::listing::{Collation, Listing, SortKey};
 use y_plore::model;
@@ -62,6 +61,9 @@ const SUM_LIMIT: usize = 2000;
 pub enum Event {
     /// Enter or a double-click on this row.
     Open(usize),
+    /// `Tab` (or `Shift+Tab`): the keyboard and the focus pane go to the
+    /// other list (dual pane).
+    OtherPane,
     Up,
     Refresh,
     ToggleHidden,
@@ -171,6 +173,17 @@ pub struct View {
     edge: edgescroll::EdgeScroll,
 }
 
+/// The names of the paths of `made` that are right in `dir` (case ignored,
+/// as the file system does).
+fn arrived_here(dir: &str, made: &[String]) -> Vec<String> {
+    let dir = dir.trim_end_matches('\\');
+    made.iter()
+        .filter_map(|path| path.rsplit_once('\\'))
+        .filter(|(parent, name)| !name.is_empty() && parent.eq_ignore_ascii_case(dir))
+        .map(|(_, name)| name.to_string())
+        .collect()
+}
+
 /// How one listing went, for the `--stats` log.
 pub struct Report {
     pub dir: String,
@@ -193,8 +206,8 @@ pub struct Report {
 
 impl View {
     /// Creates the list as a child of `parent`; results of the lister are
-    /// posted to `parent` as [`WM_LISTED`].
-    pub fn new(parent: HWND, dpi: u32, hide_hidden: bool) -> Result<Self> {
+    /// posted to `parent` as `listed` (`WM_LISTED` for the main pane).
+    pub fn new(parent: HWND, dpi: u32, hide_hidden: bool, listed: u32) -> Result<Self> {
         let font = message_font(dpi);
         let model = Rc::new(RefCell::new(Rows {
             listing: Listing::default(),
@@ -217,7 +230,7 @@ impl View {
         Ok(Self {
             list,
             model,
-            lister: Lister::new(parent, WM_LISTED, false),
+            lister: Lister::new(parent, listed, false),
             generation: 0,
             sort: (SortKey::Name, false),
             column: None,
@@ -282,6 +295,20 @@ impl View {
             rows.text_color = rgba(colors(dark).1);
         }
         self.list.apply_theme(ux, dark);
+    }
+
+    /// How the selection is painted: as the focus pane's or not, or as the
+    /// keyboard says (`None`, one pane).
+    pub fn set_emphasis(&mut self, emphasis: Option<bool>) {
+        self.list.set_emphasis(emphasis);
+    }
+
+    /// Reads the folder shown again, keeping the selection and the place in
+    /// the list (something changed on disk).
+    pub fn reread(&mut self) {
+        let dir = self.dir().to_string();
+        self.remember_selection();
+        self.show(&dir, self.sort);
     }
 
     /// Lists `dir` (on the lister's thread; a newer call cancels an older
@@ -654,7 +681,7 @@ impl View {
         });
     }
 
-    /// Handles [`WM_LISTED`]; whether the status line changed.
+    /// Handles `WM_LISTED`; whether the status line changed.
     pub fn on_listed(&mut self, wparam: WPARAM, lparam: LPARAM) -> bool {
         // SAFETY: the lister posted this box for this message, taken once.
         let update = unsafe { take(lparam) };
@@ -768,6 +795,24 @@ impl View {
         });
     }
 
+    /// Selects what a copy or a move put here (`made`, whole paths), once the
+    /// listing has it; what went elsewhere (a drop on a folder row) is left
+    /// out. The keyboard focus stays where it is. Whether anything is waited
+    /// for.
+    pub fn select_arrived(&mut self, made: &[String]) -> bool {
+        let names = arrived_here(&self.dir(), made);
+        if names.is_empty() {
+            return false;
+        }
+        self.pending = Some(Pending {
+            names,
+            rename: false,
+            top: None,
+            focus: false,
+        });
+        true
+    }
+
     /// What is selected and where the list is scrolled to, to be put back
     /// later (a quiet refresh, or coming back to a tab).
     pub fn capture(&self) -> ViewMemory {
@@ -840,6 +885,11 @@ impl View {
     /// Drops the wish above (the operation was cancelled or failed).
     pub fn forget_pending(&mut self) {
         self.pending = None;
+    }
+
+    /// Whether rows are waited for (to be selected once listed).
+    pub fn has_pending(&self) -> bool {
+        self.pending.is_some()
     }
 
     /// If the items waited for are listed: selects them, brings the first into
@@ -1118,8 +1168,10 @@ impl View {
         }
     }
 
-    /// The line the status bar shows.
-    pub fn status(&self) -> String {
+    /// The status line in its parts, for a status bar that gives some up
+    /// when narrow: the line (items, deleted, hidden), what is selected (`3
+    /// selected`), and its size.
+    pub fn status_parts(&self) -> (String, Option<String>, Option<String>) {
         match &self.state {
             State::Loading => {
                 // A slow place (a share, a distribution starting) says how
@@ -1131,7 +1183,7 @@ impl View {
                     String::new()
                 };
                 let count = self.rows();
-                return if count == 0 {
+                let line = if count == 0 {
                     format!("Reading the folder…{waiting}")
                 } else {
                     format!(
@@ -1139,8 +1191,11 @@ impl View {
                         group_digits(count as u64)
                     )
                 };
+                return (line, None, None);
             }
-            State::Failed(error) => return format!("Cannot read this folder: {error}"),
+            State::Failed(error) => {
+                return (format!("Cannot read this folder: {error}"), None, None);
+            }
             State::Done => {}
         }
         // What is deleted is counted apart.
@@ -1178,13 +1233,14 @@ impl View {
             line += " · hidden files shown (Ctrl+H hides them)";
         }
         let (count, size) = self.selection();
-        if count > 0 {
-            line += &format!(" · {} selected", group_digits(count as u64));
-            if let Some(size) = size {
-                line += &format!(" ({})", format_size(size));
-            }
+        if count == 0 {
+            return (line, None, None);
         }
-        line
+        (
+            line,
+            Some(format!("{} selected", group_digits(count as u64))),
+            size.map(format_size),
+        )
     }
 
     /// A `WM_NOTIFY` of the window: `None` if it is not the list's. The
@@ -1214,6 +1270,7 @@ impl View {
     fn on_key(&self, key: u16, ctrl: bool, shift: bool) -> Option<Event> {
         match key {
             k if k == VK_BACK.0 => Some(Event::Up),
+            k if !ctrl && k == VK_TAB.0 => Some(Event::OtherPane),
             k if k == VK_F5.0 => Some(Event::Refresh),
             k if ctrl && k == VK_RETURN.0 => Some(Event::OpenInTabs { foreground: shift }),
             k if k == VK_F2.0 => Some(Event::Rename),

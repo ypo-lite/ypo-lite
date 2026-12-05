@@ -66,6 +66,11 @@ pub enum Target {
         window: isize,
         index: usize,
     },
+    /// Switch to a tab and to its hidden second pane (dual pane).
+    SecondPane {
+        window: isize,
+        index: usize,
+    },
     /// Open the folder.
     Folder(String),
     /// Bring back a closed tab of this window, a closed window, a previous

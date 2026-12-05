@@ -188,6 +188,20 @@
   </file-types>
 
   <!--
+    Two panes side by side (a tab with a second pane). When the window is too
+    narrow for the sidebar and both panes, what gives way first:
+
+      narrow   "sidebar"  the sidebar hides; then the second pane, if that is
+                          not enough
+               "second"   the second pane hides; the sidebar only shrinks
+               "nothing"  nothing hides: both panes stop at their least
+
+    Only for lack of room: when the window is wide again, it is back. The
+    navbar's Second pane button hides and shows a pair's second pane by hand.
+  -->
+  <second-pane narrow="sidebar"/>
+
+  <!--
     How the file list marks the files cut (Ctrl+X) or copied (Ctrl+C) while
     the clipboard holds them, wherever they were put there (Explorer too).
     Esc in the list cancels a cut. One <mark> per kind, "cut" or "copy":

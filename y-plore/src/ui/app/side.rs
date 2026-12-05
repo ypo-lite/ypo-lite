@@ -4,7 +4,7 @@
 
 use windows::Win32::Foundation::{HWND, POINT, WPARAM};
 use windows::Win32::Graphics::Gdi::{ClientToScreen, InvalidateRect};
-use windows::Win32::UI::Input::KeyboardAndMouse::SetFocus;
+use windows::Win32::UI::Input::KeyboardAndMouse::{GetFocus, SetFocus};
 use windows::Win32::UI::Shell::{SHOP_FILEPATH, SHObjectProperties};
 use windows::Win32::UI::WindowsAndMessaging::{KillTimer, SetTimer};
 use windows::core::PCWSTR;
@@ -24,6 +24,7 @@ use crate::ui::sidebar::{self, Event as SideEvent, Sidebar};
 use crate::ui::view::Event as ViewEvent;
 use crate::ui::{drivetip, lookpicker, toplevel};
 
+use super::pane::Side;
 use super::{App, DRIVE_TIP_MS, DRIVE_TIP_TIMER};
 
 /// A menu of commands about the folder `path` at `at` (screen): `items` are
@@ -60,6 +61,13 @@ impl App {
         let Some(sidebar) = &mut self.sidebar else {
             return;
         };
+        // Shown, but hidden for lack of room: hiding it would not be seen.
+        if sidebar.is_squeezed() {
+            self.notice =
+                Some("No room for the sidebar beside two panes: widen the window".to_string());
+            self.update_status(hwnd);
+            return;
+        }
         let had_keyboard = sidebar.is_active();
         sidebar.set_shown(!sidebar.is_shown());
         if sidebar.is_shown() {
@@ -78,7 +86,8 @@ impl App {
         if let Some(sidebar) = &mut self.sidebar {
             sidebar.set_active(false);
         }
-        if let Some(list) = self.list_window() {
+        // The focus pane's list (the main one while there is one pane).
+        if let Some(list) = self.pane_window(self.focus_side()) {
             // SAFETY: our own child.
             let _ = unsafe { SetFocus(Some(list)) };
         }
@@ -100,18 +109,24 @@ impl App {
     /// F6 / Shift+F6: the focus to the next part, the bar, the sidebar (if
     /// shown) and the list, around.
     pub(super) fn cycle_focus(&mut self, hwnd: HWND, forward: bool) {
-        let shown = self.sidebar.as_ref().is_some_and(Sidebar::is_shown);
+        let shown = self.sidebar.as_ref().is_some_and(Sidebar::is_visible);
         let panel = self.git_panel_visible(hwnd);
+        // Two panes: the second one is a part, right after the main one.
+        let two = self.divider.is_some();
+        // SAFETY: a plain query.
+        let keyboard = unsafe { GetFocus() };
         let now = if self.navbar.as_ref().is_some_and(NavBar::is_open) {
             0
         } else if self.sidebar.as_ref().is_some_and(Sidebar::is_active) {
             1
         } else if self.git_panel_has_focus() {
             3
+        } else if two && self.pane_window(Side::Second) == Some(keyboard) {
+            4
         } else {
             2
         };
-        let parts: Vec<usize> = [(0, true), (1, shown), (2, true), (3, panel)]
+        let parts: Vec<usize> = [(0, true), (1, shown), (2, true), (4, two), (3, panel)]
             .into_iter()
             .filter_map(|(part, there)| there.then_some(part))
             .collect();
@@ -131,6 +146,16 @@ impl App {
                 }
             }
             1 => self.focus_sidebar(hwnd),
+            4 | 2 if two => {
+                if let Some(navbar) = &mut self.navbar {
+                    navbar.close_box(false);
+                }
+                if let Some(sidebar) = &mut self.sidebar {
+                    sidebar.set_active(false);
+                }
+                let side = if next == 4 { Side::Second } else { Side::Main };
+                self.focus_pane_keyboard(hwnd, side);
+            }
             3 => {
                 if let Some(navbar) = &mut self.navbar {
                     navbar.close_box(false);
@@ -156,7 +181,7 @@ impl App {
             SideEvent::Menu(path, at) => self.sidebar_menu(hwnd, path, at),
             SideEvent::ToList => self.focus_list(),
             SideEvent::ViewChanged => self.session_changed(hwnd),
-            SideEvent::Refresh => self.on_event(hwnd, ViewEvent::Refresh),
+            SideEvent::Refresh => self.on_event(hwnd, Side::Main, ViewEvent::Refresh),
             SideEvent::ReorderShelf(from, to) => {
                 if toplevel::reorder_shelf(from, to) {
                     sidebar::shelf_reordered();

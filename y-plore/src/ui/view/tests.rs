@@ -28,6 +28,7 @@ use y_plore::vcs::style::GitStyle;
 
 use super::rows::folder_on_disk;
 use super::*;
+use y_plore::listing::lister::WM_LISTED;
 
 const DIR: &str = r"C:\nowhere";
 const HIDDEN: u32 = 0x2;
@@ -83,7 +84,7 @@ impl Fixture {
             )
         }
         .expect("a hidden window");
-        let view = View::new(parent, 96, true).expect("the list");
+        let view = View::new(parent, 96, true, WM_LISTED).expect("the list");
         {
             let mut rows = view.model.borrow_mut();
             rows.dir = DIR.to_string();
@@ -2161,4 +2162,25 @@ fn a_long_name_selected_in_the_grid_opens_over_the_cell_below() {
         Some(0)
     );
     let_go(&fixture);
+}
+
+#[test]
+fn only_what_arrived_in_the_folder_shown_is_selected() {
+    let made = [
+        r"C:\Work\a.txt".to_string(),
+        r"c:\work\a (2).txt".to_string(),
+        r"C:\Work\sub\b.txt".to_string(),
+        r"D:\c.txt".to_string(),
+    ];
+    assert_eq!(
+        super::arrived_here(r"C:\Work", &made),
+        ["a.txt", "a (2).txt"],
+        "case ignored; a subfolder and another drive left out"
+    );
+    assert_eq!(super::arrived_here(r"C:\Work\", &made).len(), 2);
+    assert_eq!(
+        super::arrived_here(r"D:\", &made),
+        ["c.txt"],
+        "a drive's root"
+    );
 }

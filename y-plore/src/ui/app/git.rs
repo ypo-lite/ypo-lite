@@ -1,9 +1,12 @@
 //! Git in a window (`docs/design/git-plan.md`): the look at the folder shown
 //! (on a worker), what the status bar says of it, `Ctrl+G`, the menu's
 //! entries and the trust dialog. What is decided is in `y_plore::vcs`
-//! (`session`, `ask`); this asks and shows. While a repository is shown, it is
-//! watched and read again after its changes, as `refresh` paces them. The git
-//! panel ([`crate::ui::gitpanel`]) shows the same.
+//! (`session`, `ask`, `onscreen`); this asks and shows. Each pane looks for its
+//! own folder; the repositories on screen (one or two) each have a state, which
+//! the panes in it share. While a repository is shown, it is watched and read
+//! again after its changes, as `refresh` paces them. `Ctrl+G` and the menus act
+//! on the focus pane's repository; the git panel ([`crate::ui::gitpanel`])
+//! shows the main pane's.
 
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
@@ -23,8 +26,9 @@ use y_plore::shell::treewatch::TreeWatcher;
 use y_plore::state::Pane;
 use y_plore::vcs::ask::{self, Proposal};
 use y_plore::vcs::marks::RowStates;
+use y_plore::vcs::onscreen::OnScreen;
 use y_plore::vcs::panel;
-use y_plore::vcs::refresh::{self, Pace};
+use y_plore::vcs::refresh;
 use y_plore::vcs::session::{self, Looked, Request, Seen, Toggle, Turns};
 
 use crate::ui::contextmenu::GitMenu;
@@ -33,6 +37,7 @@ use crate::ui::gitpanel::{self, GitPanel};
 use crate::ui::toplevel;
 use crate::ui::view::Event as ViewEvent;
 
+use super::pane::Side;
 use super::side::command_menu;
 use super::{App, GIT_TIMER};
 
@@ -45,19 +50,10 @@ const COPY_PATH: u32 = 7;
 /// What a window keeps of git.
 #[derive(Default)]
 pub(super) struct GitPane {
-    /// What git is in the folder shown, as far as known.
-    seen: Seen,
-    turns: Turns,
-    /// The look running was asked for under settings since changed.
-    stale: bool,
+    /// The panes' folders and the repositories on screen.
+    screen: OnScreen<Watch>,
     /// A trust question is being prepared or asked: one at a time.
     asking: bool,
-    /// How soon the repository is read again, and which one that is about.
-    pace: Pace,
-    paced: String,
-    /// A repository's git folder when it is elsewhere: its root, the folder.
-    elsewhere: Option<(String, PathBuf)>,
-    watch: Option<Watch>,
     /// The panel, made when first shown; whether the user has it open, and
     /// the width wanted for it, in device-independent pixels.
     panel: Option<GitPanel>,
@@ -84,15 +80,28 @@ impl GitPane {
         }
     }
 
-    /// Whether the repository shown is watched.
-    pub(super) fn watching(&self) -> bool {
-        self.watch.is_some()
+    /// Whether the repository `side` shows is watched.
+    pub(super) fn watching(&self, side: Side) -> bool {
+        self.screen
+            .repo_of(at(side))
+            .is_some_and(|repo| repo.watch.is_some())
     }
 }
 
-/// What is watched of the repository shown.
+/// A pane's number in [`OnScreen`].
+fn at(side: Side) -> usize {
+    match side {
+        Side::Main => 0,
+        Side::Second => 1,
+    }
+}
+
+fn side_at(pane: usize) -> Side {
+    if pane == 0 { Side::Main } else { Side::Second }
+}
+
+/// What is watched of a repository on screen.
 struct Watch {
-    root: String,
     elsewhere: Option<PathBuf>,
     /// They watch until dropped.
     _watchers: Vec<TreeWatcher>,
@@ -100,8 +109,8 @@ struct Watch {
 
 impl Watch {
     /// Watches the repository at `root`, and its git folder if `elsewhere`:
-    /// `window` is told with [`WM_GIT_CHANGED`].
-    fn new(window: HWND, root: String, elsewhere: Option<PathBuf>) -> Self {
+    /// `window` is told with [`WM_GIT_CHANGED`], `id` in `wParam`.
+    fn new(window: HWND, id: usize, root: &str, elsewhere: Option<PathBuf>) -> Self {
         let window = window.0 as isize;
         let start = |folder: &str, git_folder: bool| {
             TreeWatcher::start(
@@ -113,20 +122,19 @@ impl Watch {
                         PostMessageW(
                             Some(HWND(window as _)),
                             WM_GIT_CHANGED,
-                            WPARAM(0),
+                            WPARAM(id),
                             LPARAM(0),
                         )
                     };
                 },
             )
         };
-        let own = start(&root, false);
+        let own = start(root, false);
         let other = elsewhere
             .as_deref()
             .and_then(|folder| start(&folder.to_string_lossy(), true));
         Self {
             _watchers: own.into_iter().chain(other).collect(),
-            root,
             elsewhere,
         }
     }
@@ -134,6 +142,8 @@ impl Watch {
 
 /// What a look's worker posts in [`WM_GIT_LOOKED`].
 struct Answered {
+    /// The pane that looked.
+    pane: usize,
     folder: String,
     looked: Looked,
 }
@@ -146,47 +156,72 @@ struct Chosen {
 }
 
 impl App {
-    /// What the status bar adds.
-    pub(super) fn git_text(&self) -> Option<String> {
-        self.git.seen.status_text()
+    /// What `side`'s status section adds.
+    pub(super) fn git_text(&self, side: Side) -> Option<String> {
+        self.git.screen.seen(at(side)).status_text()
     }
 
-    /// Looks again at git for the folder shown: after every listing asked
+    /// The folder git is about in `side`: none for the start page or a pane
+    /// not on screen.
+    fn git_folder(&self, side: Side) -> Option<String> {
+        if side == Side::Second && !self.second_visible {
+            return None;
+        }
+        let location = self.tab_of(side)?.location();
+        (!y_plore::model::is_start(location)).then(|| location.to_string())
+    }
+
+    /// The panes' folders, as they are now, for git.
+    fn git_sync(&mut self) {
+        for side in [Side::Main, Side::Second] {
+            let folder = self.git_folder(side);
+            self.git.screen.set_folder(at(side), folder.as_deref());
+        }
+    }
+
+    /// Looks again at git for `side`'s folder: after every listing asked
     /// for, a choice, or new settings. Returns at once.
-    pub(super) fn git_look(&mut self, hwnd: HWND) {
-        let folder = self.tabs.active().location();
-        // What is known of this repository stays while it is read again.
-        if !self.settings.git.enabled || !self.git.seen.covers(folder) {
-            self.git.seen = Seen::Outside;
+    pub(super) fn git_look(&mut self, hwnd: HWND, side: Side) {
+        if !self.settings.git.enabled {
+            self.git.screen.forget();
         }
-        // The start page is in no repository: nothing is read.
-        if y_plore::model::is_start(folder) {
-            self.git_rows(hwnd);
-            self.git_panel_show();
-            return;
-        }
+        // What is known of its repository stays while it is read again.
+        self.git_sync();
         self.git_rows(hwnd);
-        if self.settings.git.enabled && self.git.turns.want() {
-            self.git_start(hwnd);
+        let pane = at(side);
+        if self.settings.git.enabled
+            && self.git.screen.folder(pane).is_some()
+            && self.git.screen.pane_mut(pane).turns.want()
+        {
+            self.git_start(hwnd, side);
         }
-        self.git_panel_show();
     }
 
-    /// Gives the list what is known of its rows: only a status read has any;
+    /// Gives each list what is known of its rows: only a status read has any;
     /// and the badges they take. After every change of what is seen, of the
-    /// folder shown, or of the badges' settings. What is watched follows too.
+    /// folders shown, or of the badges' settings. What is watched follows too.
     pub(super) fn git_rows(&mut self, hwnd: HWND) {
+        self.git_sync();
         self.git_watch(hwnd);
-        let Some(view) = &mut self.view else { return };
-        view.set_badges(self.settings.git.badges());
-        view.set_deleted(self.settings.git.deleted_rows());
-        let rows = match &self.git.seen {
-            Seen::Ready { root, status } if self.settings.git.marks_the_list() => {
-                RowStates::new(root, &view.dir(), status.clone())
-            }
-            _ => None,
-        };
-        view.set_git(rows);
+        let marks = self.settings.git.marks_the_list();
+        for side in [Side::Main, Side::Second] {
+            let seen = match self.git.screen.seen(at(side)) {
+                Seen::Ready { root, status } if marks => Some((root.clone(), status.clone())),
+                _ => None,
+            };
+            let pane = match side {
+                Side::Main => &mut self.main,
+                Side::Second => match &mut self.second {
+                    Some(pane) => pane,
+                    None => continue,
+                },
+            };
+            let Some(view) = &mut pane.view else { continue };
+            view.set_badges(self.settings.git.badges());
+            view.set_deleted(self.settings.git.deleted_rows());
+            let rows = seen.and_then(|(root, status)| RowStates::new(&root, &view.dir(), status));
+            view.set_git(rows);
+        }
         self.git_panel_show();
     }
 
@@ -194,55 +229,54 @@ impl App {
     /// status read before trust was removed must not stay), and a look under
     /// the new ones follows.
     pub(super) fn git_forget(&mut self, hwnd: HWND) {
-        self.git.seen = Seen::Outside;
-        self.git.stale = self.git.turns.busy();
-        self.git_look(hwnd);
+        self.git.screen.forget();
+        for side in [Side::Main, Side::Second] {
+            let pane = self.git.screen.pane_mut(at(side));
+            pane.stale = pane.turns.busy();
+        }
+        self.git_look(hwnd, Side::Main);
+        self.git_look(hwnd, Side::Second);
     }
 
-    /// Watches the repository git is shown for, and nothing else.
+    /// Watches the repositories git is shown for, and nothing else.
     fn git_watch(&mut self, hwnd: HWND) {
-        let root = match &self.git.seen {
-            Seen::Reading { root } | Seen::Ready { root, .. } | Seen::Failed { root, .. } => root,
-            _ => {
-                self.git.watch = None;
-                return;
+        for repo in self.git.screen.repos_mut() {
+            if !repo.read() {
+                repo.watch = None;
+                continue;
             }
-        };
-        if self.git.paced != *root {
-            self.git.paced = root.clone();
-            self.git.pace = Pace::default();
-        }
-        let elsewhere = self
-            .git
-            .elsewhere
-            .as_ref()
-            .filter(|(of, _)| of == root)
-            .map(|(_, folder)| folder.clone());
-        let same = self
-            .git
-            .watch
-            .as_ref()
-            .is_some_and(|watch| watch.root == *root && watch.elsewhere == elsewhere);
-        if !same {
-            self.git.watch = Some(Watch::new(hwnd, root.clone(), elsewhere));
+            let same = repo
+                .watch
+                .as_ref()
+                .is_some_and(|watch| watch.elsewhere == repo.elsewhere);
+            if !same {
+                repo.watch = Some(Watch::new(
+                    hwnd,
+                    repo.id,
+                    repo.root(),
+                    repo.elsewhere.clone(),
+                ));
+            }
         }
     }
 
-    /// [`WM_GIT_CHANGED`]: a read follows once the changes have stopped.
-    pub(super) fn on_git_changed(&mut self, hwnd: HWND) {
-        if self.git.watching() {
-            self.git.pace.changed(Instant::now());
+    /// [`WM_GIT_CHANGED`]: a read of that repository follows once the
+    /// changes have stopped.
+    pub(super) fn on_git_changed(&mut self, hwnd: HWND, wparam: WPARAM) {
+        if let Some(repo) = self.git.screen.repo_by_id_mut(wparam.0)
+            && repo.watch.is_some()
+        {
+            repo.pace.changed(Instant::now());
             self.git_schedule(hwnd);
         }
     }
 
-    /// Sets the timer for the read the changes ask for, if any. While a look
-    /// runs, its end does this.
+    /// Sets the timer for the soonest read the changes ask for, if any. A
+    /// repository whose pane is looking waits for the look's end, which
+    /// does this.
     pub(super) fn git_schedule(&mut self, hwnd: HWND) {
-        if self.git.turns.busy() || !self.git.watching() {
-            return;
-        }
-        if let Some(wait) = self.git.pace.wait(Instant::now()) {
+        let waits = self.git.screen.waits(Instant::now());
+        if let Some(wait) = waits.into_iter().map(|(_, wait)| wait).min() {
             let wait = wait.max(Duration::from_millis(10)).as_millis() as u32;
             // SAFETY: our own window and timer.
             let _ = unsafe { SetTimer(Some(hwnd), GIT_TIMER, wait, None) };
@@ -254,35 +288,47 @@ impl App {
         let _ = unsafe { KillTimer(Some(hwnd), GIT_TIMER) };
         // Nothing is read for a window nobody sees: restoring it does.
         // SAFETY: a query of our own window.
-        if unsafe { IsIconic(hwnd) }.as_bool() || !self.git.watching() {
+        if unsafe { IsIconic(hwnd) }.as_bool() {
             return;
         }
-        match self.git.pace.wait(Instant::now()) {
-            Some(Duration::ZERO) => {
-                if !self.git.turns.busy() && self.git.turns.want() {
-                    self.git_start(hwnd);
-                }
+        for (pane, wait) in self.git.screen.waits(Instant::now()) {
+            if wait.is_zero() && self.git.screen.pane_mut(pane).turns.want() {
+                self.git_start(hwnd, side_at(pane));
             }
-            // More changed since the timer was set.
-            _ => self.git_schedule(hwnd),
         }
+        // More changed since the timer was set.
+        self.git_schedule(hwnd);
     }
 
-    /// The window was activated: what is seen of a repository is read again
-    /// unless it just was (a change may have gone unwatched).
+    /// The window was activated: what is seen of each repository is read
+    /// again unless it just was (a change may have gone unwatched).
     pub(super) fn git_activated(&mut self, hwnd: HWND) {
-        let seen = self.git.seen.root().is_some();
-        if seen && !self.git.turns.busy() && self.git.pace.stale(Instant::now()) {
-            self.git_look(hwnd);
-        } else {
-            self.git_schedule(hwnd);
+        let now = Instant::now();
+        for side in [Side::Main, Side::Second] {
+            let pane = at(side);
+            let screen = &self.git.screen;
+            let due = screen.repo_of(pane).is_some_and(|repo| {
+                screen.reader(repo.root()) == Some(pane) && repo.pace.stale(now)
+            });
+            if due && !screen.pane(pane).turns.busy() {
+                self.git_look(hwnd, side);
+            }
         }
+        self.git_schedule(hwnd);
     }
 
-    fn git_start(&mut self, hwnd: HWND) {
-        self.git.pace.started();
+    fn git_start(&mut self, hwnd: HWND, side: Side) {
+        let pane = at(side);
+        let Some(folder) = self.git.screen.folder(pane).map(str::to_string) else {
+            // Gone to the start page meanwhile: nothing to read.
+            self.git.screen.pane_mut(pane).turns = Turns::default();
+            return;
+        };
+        if let Some(repo) = self.git.screen.repo_of_mut(pane) {
+            repo.pace.started();
+        }
         let request = Request {
-            folder: self.tabs.active().location().to_string(),
+            folder,
             list: self.settings.git.folders.clone(),
             choices: toplevel::git_choices(),
             program: self.settings.git.program.clone(),
@@ -295,21 +341,23 @@ impl App {
             let folder = request.folder.clone();
             let looked = session::look(&request, |root| {
                 let reading = (folder.clone(), root.to_string());
-                let _ = post_box(HWND(window as _), WM_GIT_READING, WPARAM(0), reading);
+                let _ = post_box(HWND(window as _), WM_GIT_READING, WPARAM(pane), reading);
             });
-            let answered = Answered { folder, looked };
+            let answered = Answered {
+                pane,
+                folder,
+                looked,
+            };
             let _ = post_box(HWND(window as _), WM_GIT_LOOKED, WPARAM(0), answered);
         });
     }
 
     /// git started to read: said, unless there is a status to keep showing.
-    pub(super) fn on_git_reading(&mut self, hwnd: HWND, lparam: LPARAM) {
+    pub(super) fn on_git_reading(&mut self, hwnd: HWND, wparam: WPARAM, lparam: LPARAM) {
         // SAFETY: posted by a look's worker for this message, taken once.
         let reading = unsafe { take_box::<(String, String)>(lparam) };
         let (folder, root) = *reading;
-        let known = matches!(self.git.seen, Seen::Ready { .. }) && self.git.seen.covers(&folder);
-        if self.settings.git.enabled && folder == self.tabs.active().location() && !known {
-            self.git.seen = Seen::Reading { root };
+        if self.settings.git.enabled && self.git.screen.reading(wparam.0, &folder, root) {
             self.git_rows(hwnd);
             self.update_status(hwnd);
         }
@@ -318,7 +366,11 @@ impl App {
     pub(super) fn on_git_looked(&mut self, hwnd: HWND, lparam: LPARAM) {
         // SAFETY: posted by a look's worker for this message, taken once.
         let answered = unsafe { take_box::<Answered>(lparam) };
-        let Answered { folder, looked } = *answered;
+        let Answered {
+            pane,
+            folder,
+            looked,
+        } = *answered;
         if let (Some(stats), Some(checked)) = (&self.stats, looked.checked) {
             let read = looked.read.map_or("not run".to_string(), |read| {
                 format!("{:.1} ms", read.as_secs_f64() * 1000.0)
@@ -332,50 +384,48 @@ impl App {
                 checked.as_secs_f64() * 1000.0
             ));
         }
+        let took = looked.checked.unwrap_or_default() + looked.read.unwrap_or_default();
         // For a folder left meanwhile, or under settings since changed,
         // another look is waiting.
-        let stale = std::mem::take(&mut self.git.stale);
-        if !stale && self.settings.git.enabled && folder == self.tabs.active().location() {
-            if let (Some(root), Some(elsewhere)) = (looked.seen.root(), looked.elsewhere) {
-                self.git.elsewhere = Some((root.to_string(), elsewhere));
-            }
-            // The same status again: the one kept, so nothing moves.
-            let same = matches!(
-                (&self.git.seen, &looked.seen),
-                (
-                    Seen::Ready { root: old, status: before },
-                    Seen::Ready { root: new, status: after },
-                ) if old == new && before == after
-            );
-            if !same {
-                self.git.seen = looked.seen;
-            }
+        let stale = std::mem::take(&mut self.git.screen.pane_mut(pane).stale);
+        if !stale
+            && self.settings.git.enabled
+            && self
+                .git
+                .screen
+                .looked(pane, &folder, looked.seen, looked.elsewhere)
+        {
             self.git_rows(hwnd);
             self.update_status(hwnd);
         }
-        let took = looked.checked.unwrap_or_default() + looked.read.unwrap_or_default();
-        self.git.pace.ended(Instant::now(), took, looked.timed_out);
-        if self.git.turns.ended() && self.settings.git.enabled {
-            self.git_start(hwnd);
+        if let Some(repo) = self.git.screen.repo_of_mut(pane) {
+            repo.pace.ended(Instant::now(), took, looked.timed_out);
+        }
+        if self.git.screen.pane_mut(pane).turns.ended() && self.settings.git.enabled {
+            self.git_start(hwnd, side_at(pane));
         } else {
             self.git_schedule(hwnd);
         }
         self.git_panel_show();
     }
 
-    /// Gives the panel, if shown, what is seen of git.
+    /// Gives the panel, if shown, what is seen of git in the main pane.
     fn git_panel_show(&self) {
         if let Some(panel) = &self.git.panel
             && self.git.open
             && self.settings.git.has_panel()
         {
-            panel.show(&self.git.seen, self.git.turns.busy());
+            let main = at(Side::Main);
+            panel.show(
+                self.git.screen.seen(main),
+                self.git.screen.pane(main).turns.busy(),
+            );
         }
     }
 
     /// How wide the panel is in this window, in physical pixels: 0 when it is
     /// closed, off, or the window has no room for it.
-    fn git_panel_width(&self, hwnd: HWND) -> i32 {
+    pub(super) fn git_panel_width(&self, hwnd: HWND) -> i32 {
         if !self.git.open || !self.settings.git.has_panel() {
             return 0;
         }
@@ -503,7 +553,7 @@ impl App {
             gitpanel::Event::Copy { path } => {
                 self.on_sidebar_command(hwnd, COPY_PATH as usize, path);
             }
-            gitpanel::Event::Refresh => self.on_event(hwnd, ViewEvent::Refresh),
+            gitpanel::Event::Refresh => self.on_event(hwnd, Side::Main, ViewEvent::Refresh),
             gitpanel::Event::Close => {
                 let had_keyboard = self.git_panel_has_focus();
                 self.git.open = false;
@@ -524,7 +574,9 @@ impl App {
     pub(super) fn on_git_located(&mut self, hwnd: HWND, lparam: LPARAM) {
         // SAFETY: posted by the worker of `on_git_panel`, taken once.
         let (folder, name) = *unsafe { take_box::<(String, Option<String>)>(lparam) };
-        let Some(view) = &mut self.view else { return };
+        let Some(view) = &mut self.main.view else {
+            return;
+        };
         view.restore(
             &ViewMemory {
                 selected: name.into_iter().collect(),
@@ -541,10 +593,11 @@ impl App {
         self.focus_list();
     }
 
-    /// Whether git is shown here, as `Ctrl+G` would switch it; `None` where
-    /// it switches nothing (git off, not a repository). For the view menu.
-    pub(super) fn git_switch(&self) -> Option<bool> {
-        match session::toggle(self.settings.git.enabled, &self.git.seen) {
+    /// Whether git is shown in `side`, as `Ctrl+G` would switch it; `None`
+    /// where it switches nothing (git off, not a repository). For the view
+    /// menu.
+    pub(super) fn git_switch(&self, side: Side) -> Option<bool> {
+        match session::toggle(self.settings.git.enabled, self.git.screen.seen(at(side))) {
             Toggle::Off | Toggle::NoRepository => None,
             Toggle::Ask(_) | Toggle::Show(_) => Some(false),
             Toggle::Hide(_) => Some(true),
@@ -552,9 +605,9 @@ impl App {
     }
 
     /// `Ctrl+G`, the context menu's "show" and "hide", the view menu's check
-    /// box.
-    pub(super) fn git_toggle(&mut self, hwnd: HWND) {
-        match session::toggle(self.settings.git.enabled, &self.git.seen) {
+    /// box: about the repository `side` is in.
+    pub(super) fn git_toggle(&mut self, hwnd: HWND, side: Side) {
+        match session::toggle(self.settings.git.enabled, self.git.screen.seen(at(side))) {
             Toggle::Off => self.git_say(hwnd, "git is off: <git enabled> in y-plore.xml"),
             Toggle::NoRepository => self.git_say(hwnd, "not a local git repository"),
             Toggle::Ask(root) => self.git_propose(hwnd, root),
@@ -585,7 +638,7 @@ impl App {
         // SAFETY: posted by `git_propose`'s worker, taken once.
         let proposal = *unsafe { take_box::<Proposal>(lparam) };
         // Gone elsewhere while it was looked at: no question out of nowhere.
-        if !self.settings.git.enabled || self.git.seen.root() != Some(&proposal.root) {
+        if !self.settings.git.enabled || !self.git.screen.has_root(&proposal.root) {
             self.git.asking = false;
             return;
         }
@@ -633,15 +686,15 @@ impl App {
         });
     }
 
-    /// What the menu of the folder's background offers of git.
-    pub(super) fn git_menu(&self) -> GitMenu {
+    /// What the menu of `side`'s folder offers of git.
+    pub(super) fn git_menu(&self, side: Side) -> GitMenu {
         let mut menu = GitMenu::default();
         if !self.settings.git.enabled {
             return menu;
         }
         let list = &self.settings.git.folders;
         let by_default = |root: &str| Some(list.is_shown(root));
-        match &self.git.seen {
+        match self.git.screen.seen(at(side)) {
             Seen::Outside => {}
             Seen::Untrusted { .. } => menu.ask = true,
             Seen::Blocked { .. } => {
@@ -663,8 +716,8 @@ impl App {
     }
 
     /// The menu's "show (or hide) by default here".
-    pub(super) fn git_toggle_default(&mut self, hwnd: HWND) {
-        let Some(root) = self.git.seen.root().map(str::to_string) else {
+    pub(super) fn git_toggle_default(&mut self, hwnd: HWND, side: Side) {
+        let Some(root) = self.git.screen.seen(at(side)).root().map(str::to_string) else {
             return;
         };
         let show = !self.settings.git.folders.is_shown(&root);
@@ -678,8 +731,8 @@ impl App {
         );
     }
 
-    pub(super) fn git_untrust(&mut self, hwnd: HWND) {
-        let Some(root) = self.git.seen.root().map(str::to_string) else {
+    pub(super) fn git_untrust(&mut self, hwnd: HWND, side: Side) {
+        let Some(root) = self.git.screen.seen(at(side)).root().map(str::to_string) else {
             return;
         };
         match ask::untrust_change(&self.settings.git.folders, &root) {

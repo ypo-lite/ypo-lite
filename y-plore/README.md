@@ -1,8 +1,9 @@
 # y-plore
 
-**A light file explorer for Windows**, part of Ypo-Lite: tabs, a sidebar with
-your places and a folder tree, quick jump (`Ctrl+P`), the start page, and git
-in the file list. Unlike the other Ypo-Lite apps, it has no GUIPro ancestor.
+**A light file explorer for Windows**, part of Ypo-Lite: tabs, two panes side
+by side (`F7`/`F8` copy and move between them), a sidebar with your places and
+a folder tree, quick jump (`Ctrl+P`), the start page, and git in the file
+list. Unlike the other Ypo-Lite apps, it has no GUIPro ancestor.
 
 > **In development.** Built phase by phase; what exists and what is left is in
 > the [roadmap](docs/roadmap.md).

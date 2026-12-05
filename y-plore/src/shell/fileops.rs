@@ -4,27 +4,32 @@
 //! The shell does the real work: conflict dialog, progress, Recycle Bin,
 //! long paths, undo (Explorer's own undo stack). The thread takes [`Job`]s
 //! from a channel, runs each as one `IFileOperation` batch, and posts an
-//! [`Outcome`] to the window, which then refreshes its list. The window never
+//! [`Outcome`] to the window, which then refreshes its list (a copy or a move
+//! says what it made, so that the list can select it). The window never
 //! blocks on a copy: the shell's dialogs have their own message pump on the
 //! worker.
 
+use std::cell::RefCell;
+use std::rc::Rc;
 use std::sync::mpsc::{Sender, channel};
 use std::time::{Duration, Instant};
 
 use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
 use windows::Win32::Storage::FileSystem::FILE_ATTRIBUTE_DIRECTORY;
 use windows::Win32::System::Com::{
-    CLSCTX_ALL, COINIT_APARTMENTTHREADED, CoCreateInstance, CoInitializeEx, CoUninitialize,
-    IBindCtx,
+    CLSCTX_ALL, COINIT_APARTMENTTHREADED, CoCreateInstance, CoInitializeEx, CoTaskMemFree,
+    CoUninitialize, IBindCtx,
 };
 use windows::Win32::UI::Shell::{
-    FOF_ALLOWUNDO, FOF_NOCONFIRMATION, FOF_NOCONFIRMMKDIR, FileOperation, IFileOperation,
-    IFileOperationProgressSink, IShellItem, SHCreateItemFromParsingName,
+    COPYENGINE_S_NOT_HANDLED, COPYENGINE_S_USER_IGNORED, FOF_ALLOWUNDO, FOF_NOCONFIRMATION,
+    FOF_NOCONFIRMMKDIR, FileOperation, IFileOperation, IFileOperationProgressSink,
+    IFileOperationProgressSink_Impl, IShellItem, SHCreateItemFromParsingName, SIGDN_FILESYSPATH,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     IDYES, MB_DEFBUTTON2, MB_ICONWARNING, MB_YESNO, MessageBoxW,
 };
-use windows::core::{HRESULT, PCWSTR};
+use windows::core::{HRESULT, PCWSTR, Ref, Result};
+use windows_core::implement;
 use y_core::window::{post_box, take_box};
 
 use crate::controls::text::wide;
@@ -94,7 +99,11 @@ pub struct Outcome {
     /// dialogs included.
     pub elapsed: Duration,
     /// `Ok(false)`: done; `Ok(true)`: the user cancelled somewhere.
-    pub result: Result<bool, String>,
+    pub result: std::result::Result<bool, String>,
+    /// A copy or a move: the paths of what it made, with the names the shell
+    /// gave them (`a (2).txt` when the user kept both), cancelled or not.
+    /// Empty for the other jobs.
+    pub made: Vec<String>,
 }
 
 impl Outcome {
@@ -129,12 +138,15 @@ impl FileOps {
             let _ = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
             while let Ok(job) = receiver.recv() {
                 let started = Instant::now();
-                let result = run(HWND(window as _), &job).map_err(|e| e.message());
+                let (sink, made) = Made::create();
+                let result = run(HWND(window as _), &job, &sink).map_err(|e| e.message());
+                drop(sink);
                 let outcome = Outcome {
                     label: job.label(),
                     count: job.count(),
                     elapsed: started.elapsed(),
                     result,
+                    made: made.take(),
                 };
                 // The window is gone: so is the reason to go on.
                 if post_box(HWND(window as _), message, WPARAM(0), outcome).is_err() {
@@ -161,15 +173,165 @@ pub unsafe fn take(lparam: LPARAM) -> Box<Outcome> {
     unsafe { take_box(lparam) }
 }
 
-fn item(path: &str) -> windows::core::Result<IShellItem> {
+fn item(path: &str) -> Result<IShellItem> {
     let path = wide(path);
     // SAFETY: a NUL-terminated path.
     unsafe { SHCreateItemFromParsingName(PCWSTR(path.as_ptr()), None::<&IBindCtx>) }
 }
 
+/// The path of a file-system item.
+fn path_of(item: &IShellItem) -> Option<String> {
+    // SAFETY: a valid item; the string is the shell's, freed once read.
+    unsafe {
+        let name = item.GetDisplayName(SIGDN_FILESYSPATH).ok()?;
+        let path = name.to_string().ok();
+        CoTaskMemFree(Some(name.0 as *const _));
+        path
+    }
+}
+
+/// Told by the shell of each item copied or moved: keeps what was made.
+/// Lives on the operations thread, called from inside `PerformOperations`.
+#[implement(IFileOperationProgressSink)]
+struct Made {
+    paths: Rc<RefCell<Vec<String>>>,
+}
+
+impl Made {
+    /// The sink, and where it keeps what was made.
+    fn create() -> (IFileOperationProgressSink, Rc<RefCell<Vec<String>>>) {
+        let paths = Rc::new(RefCell::new(Vec::new()));
+        let sink = Made {
+            paths: paths.clone(),
+        }
+        .into();
+        (sink, paths)
+    }
+
+    fn keep(&self, result: HRESULT, made: Ref<'_, IShellItem>) {
+        // Skipped by the user, or left to another handler: nothing was made.
+        if result.is_err()
+            || result == COPYENGINE_S_USER_IGNORED
+            || result == COPYENGINE_S_NOT_HANDLED
+        {
+            return;
+        }
+        if let Some(path) = made.as_ref().and_then(path_of) {
+            self.paths.borrow_mut().push(path);
+        }
+    }
+}
+
+impl IFileOperationProgressSink_Impl for Made_Impl {
+    fn PostCopyItem(
+        &self,
+        _flags: u32,
+        _item: Ref<'_, IShellItem>,
+        _dest: Ref<'_, IShellItem>,
+        _name: &PCWSTR,
+        result: HRESULT,
+        made: Ref<'_, IShellItem>,
+    ) -> Result<()> {
+        self.keep(result, made);
+        Ok(())
+    }
+
+    fn PostMoveItem(
+        &self,
+        _flags: u32,
+        _item: Ref<'_, IShellItem>,
+        _dest: Ref<'_, IShellItem>,
+        _name: &PCWSTR,
+        result: HRESULT,
+        made: Ref<'_, IShellItem>,
+    ) -> Result<()> {
+        self.keep(result, made);
+        Ok(())
+    }
+
+    // The rest is not listened to.
+    fn StartOperations(&self) -> Result<()> {
+        Ok(())
+    }
+    fn FinishOperations(&self, _result: HRESULT) -> Result<()> {
+        Ok(())
+    }
+    fn PreRenameItem(&self, _: u32, _: Ref<'_, IShellItem>, _: &PCWSTR) -> Result<()> {
+        Ok(())
+    }
+    fn PostRenameItem(
+        &self,
+        _: u32,
+        _: Ref<'_, IShellItem>,
+        _: &PCWSTR,
+        _: HRESULT,
+        _: Ref<'_, IShellItem>,
+    ) -> Result<()> {
+        Ok(())
+    }
+    fn PreMoveItem(
+        &self,
+        _: u32,
+        _: Ref<'_, IShellItem>,
+        _: Ref<'_, IShellItem>,
+        _: &PCWSTR,
+    ) -> Result<()> {
+        Ok(())
+    }
+    fn PreCopyItem(
+        &self,
+        _: u32,
+        _: Ref<'_, IShellItem>,
+        _: Ref<'_, IShellItem>,
+        _: &PCWSTR,
+    ) -> Result<()> {
+        Ok(())
+    }
+    fn PreDeleteItem(&self, _: u32, _: Ref<'_, IShellItem>) -> Result<()> {
+        Ok(())
+    }
+    fn PostDeleteItem(
+        &self,
+        _: u32,
+        _: Ref<'_, IShellItem>,
+        _: HRESULT,
+        _: Ref<'_, IShellItem>,
+    ) -> Result<()> {
+        Ok(())
+    }
+    fn PreNewItem(&self, _: u32, _: Ref<'_, IShellItem>, _: &PCWSTR) -> Result<()> {
+        Ok(())
+    }
+    fn PostNewItem(
+        &self,
+        _: u32,
+        _: Ref<'_, IShellItem>,
+        _: &PCWSTR,
+        _: &PCWSTR,
+        _: u32,
+        _: HRESULT,
+        _: Ref<'_, IShellItem>,
+    ) -> Result<()> {
+        Ok(())
+    }
+    fn UpdateProgress(&self, _: u32, _: u32) -> Result<()> {
+        Ok(())
+    }
+    fn ResetTimer(&self) -> Result<()> {
+        Ok(())
+    }
+    fn PauseTimer(&self) -> Result<()> {
+        Ok(())
+    }
+    fn ResumeTimer(&self) -> Result<()> {
+        Ok(())
+    }
+}
+
 /// Runs one batch. `Ok(true)` if the user cancelled (reported by the shell
-/// as an error or as "any operation aborted").
-fn run(owner: HWND, job: &Job) -> windows::core::Result<bool> {
+/// as an error or as "any operation aborted"). A copy or a move tells `made`
+/// what it made.
+fn run(owner: HWND, job: &Job, made: &IFileOperationProgressSink) -> Result<bool> {
     // A delete we ask about ourselves (or deliberately do not): the shell
     // stays quiet, so our setting is the one that counts.
     let (job, quiet) = match job {
@@ -191,13 +353,13 @@ fn run(owner: HWND, job: &Job) -> windows::core::Result<bool> {
             Job::Copy { items, dest } => {
                 let dest = item(dest)?;
                 for path in items {
-                    op.CopyItem(&item(path)?, &dest, PCWSTR::null(), none)?;
+                    op.CopyItem(&item(path)?, &dest, PCWSTR::null(), made)?;
                 }
             }
             Job::Move { items, dest } => {
                 let dest = item(dest)?;
                 for path in items {
-                    op.MoveItem(&item(path)?, &dest, PCWSTR::null(), none)?;
+                    op.MoveItem(&item(path)?, &dest, PCWSTR::null(), made)?;
                 }
             }
             Job::Recycle(items) => {

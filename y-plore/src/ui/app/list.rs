@@ -9,6 +9,7 @@ use windows::Win32::UI::WindowsAndMessaging::{KillTimer, PostMessageW, SetTimer}
 use y_core::monitor::cursor_position;
 use y_core::window::{self, lparam_point, post_box};
 use y_plore::controls::popmenu::{self, Close, Controller, Outcome};
+use y_plore::listing::lister;
 use y_plore::msgs::{WM_DRAGDONE, WM_FILEOP, WM_MENU_DONE};
 use y_plore::shell::fileops::{self, FileOps, Job};
 use y_plore::shell::menuhost::{self, MenuResult, SpawnArgs};
@@ -25,8 +26,10 @@ use crate::ui::startpage::TileMenu;
 use crate::ui::toplevel;
 use crate::ui::view::control::Column;
 use crate::ui::view::{Event, View};
+use y_plore::model::Tab;
 
-use super::{App, CLIP_TIMER, STATUS_TIMER, WATCH_TIMER, count};
+use super::pane::Side;
+use super::{App, CLIP_TIMER, STATUS_TIMER, count};
 
 /// The header's menu needs nothing of the menu while it is open.
 struct Plain;
@@ -42,58 +45,110 @@ impl App {
     }
 
     /// A job ended: say if it failed, read the folder again (the list shows
-    /// what the shell did), and select what was created or renamed.
+    /// what the shell did), and select what was created or renamed, or what a
+    /// copy or a move (a paste, a drop) put in the folder shown.
     pub(super) fn on_file_op(&mut self, hwnd: HWND, lparam: LPARAM) {
         // SAFETY: posted by `FileOps` for this message, taken once.
         let outcome = unsafe { fileops::take(lparam) };
-        match &outcome.result {
-            Ok(false) => {}
-            Ok(true) => {
-                if let Some(view) = &mut self.view {
-                    view.forget_pending();
-                }
+        let failed = outcome.result.is_err();
+        let mut second_waits = false;
+        for side in [Side::Main, Side::Second] {
+            let Some(view) = self.view_of_mut(side) else {
+                continue;
+            };
+            // What arrived is selected even if the rest was cancelled or
+            // failed; what was waited for (a rename, a new folder) is not, if
+            // the job was cancelled or failed.
+            let arrived = view.select_arrived(&outcome.made);
+            if !arrived && (failed || outcome.result == Ok(true)) {
+                view.forget_pending();
             }
-            Err(error) => {
-                if let Some(view) = &mut self.view {
-                    view.forget_pending();
-                }
-                self.notice = Some(format!("{} failed: {error}", outcome.label));
+            if side == Side::Second {
+                second_waits = view.has_pending();
             }
+        }
+        if let Err(error) = &outcome.result {
+            self.notice = Some(format!("{} failed: {error}", outcome.label));
         }
         self.settled = None;
         self.show(hwnd);
+        // The second pane reads its folder now too, if it waits for a row of
+        // it (else its watcher will).
+        if second_waits && self.divider.is_some() {
+            let sort = self.tab_of(Side::Second).map(Tab::sort);
+            if let (Some(view), Some(sort)) = (self.view_of_mut(Side::Second), sort) {
+                let dir = view.dir().to_string();
+                view.show(&dir, sort);
+            }
+        }
     }
 
-    /// The changes stopped coming: read the folder again, keeping the
-    /// selection and the place in the list, unless that would disturb the
-    /// user (a name is being edited, a listing is under way): then later.
-    pub(super) fn on_watch_timer(&mut self, hwnd: HWND) {
-        let Some(view) = &mut self.view else { return };
-        let Some(since) = self.dirty else {
+    /// The changes stopped coming in pane `side`'s folder: read it again,
+    /// keeping the selection and the place in the list, unless that would
+    /// disturb the user (a name is being edited, a listing is under way):
+    /// then later.
+    pub(super) fn on_watch_timer(&mut self, hwnd: HWND, side: Side) {
+        let timer = side.watch_timer();
+        let Some(pane) = self.pane_mut(side) else {
             // SAFETY: our own window and timer.
-            let _ = unsafe { KillTimer(Some(hwnd), WATCH_TIMER) };
+            let _ = unsafe { KillTimer(Some(hwnd), timer) };
+            return;
+        };
+        let (Some(view), Some(since)) = (&mut pane.view, pane.dirty) else {
+            // SAFETY: our own window and timer.
+            let _ = unsafe { KillTimer(Some(hwnd), timer) };
             return;
         };
         if view.is_loading() || view.is_editing() {
             return; // the timer fires again
         }
         // SAFETY: our own window and timer.
-        let _ = unsafe { KillTimer(Some(hwnd), WATCH_TIMER) };
-        self.dirty = None;
+        let _ = unsafe { KillTimer(Some(hwnd), timer) };
+        pane.dirty = None;
         // A listing that began after the change already shows it.
         if view.requested() > since {
             return;
         }
-        view.remember_selection();
-        self.show_folder(hwnd, true);
+        match side {
+            Side::Main => {
+                view.remember_selection();
+                self.show_folder(hwnd, true);
+            }
+            // The second pane's folder is not the window's: no bar or
+            // sidebar to follow. A watched repository sees the change itself.
+            Side::Second => {
+                view.reread();
+                if !self.git.watching(Side::Second) {
+                    self.git_look(hwnd, Side::Second);
+                }
+            }
+        }
+    }
+
+    /// A listing of the second pane's folder went on (`WM_LISTED_SECOND`).
+    pub(super) fn on_second_listed(&mut self, hwnd: HWND, wparam: WPARAM, lparam: LPARAM) {
+        match self.second.as_mut().and_then(|pane| pane.view.as_mut()) {
+            Some(view) => {
+                if view.on_listed(wparam, lparam) {
+                    view.apply_pending();
+                    self.update_status(hwnd);
+                }
+            }
+            // SAFETY: posted by a lister for this message, taken once; its
+            // pane is gone, so is the reason to read it.
+            None => drop(unsafe { lister::take(lparam) }),
+        }
     }
 
     /// Right-click, Shift+F10 or the menu key on the list: our own menu (the
     /// shell's behind "More options…"). It is a modal loop, so it starts once
     /// this handler has returned (`window::defer`) and tells us how it ended
     /// with `WM_MENU_DONE`.
-    pub(super) fn on_context_menu(&mut self, hwnd: HWND, lparam: LPARAM) {
-        let Some(view) = &mut self.view else { return };
+    pub(super) fn on_context_menu(&mut self, hwnd: HWND, side: Side, lparam: LPARAM) {
+        self.menu_side = side;
+        let Some(view) = self.view_of_mut(side) else {
+            return;
+        };
         let keyboard = lparam.0 == -1;
         let at = if keyboard {
             view.focused_point()
@@ -108,7 +163,9 @@ impl App {
         if !keyboard && view.row_at(at).is_none() {
             view.clear_selection();
         }
-        let Some(view) = &self.view else { return };
+        let Some(view) = self.view_of(side) else {
+            return;
+        };
         let paths = view.selected_paths();
         let dir = view.dir().to_string();
         // The folder the menu is about: the one selected, or this one.
@@ -129,9 +186,13 @@ impl App {
                 clipfiles::has_files(),
                 favourite,
                 about.is_some_and(toplevel::is_shelved),
-                self.git_menu(),
+                self.git_menu(side),
             )
         };
+        let mut items = items;
+        if !deleted && !paths.is_empty() && self.shows_folder(side.other()) {
+            menu::add_other_pane(&mut items);
+        }
         let dark = self.frame.is_dark();
         // Shift with a mouse click goes straight to the shell menu; Shift+F10
         // is only the keyboard way to the same menu as the menu key.
@@ -160,15 +221,16 @@ impl App {
     /// about `column` if one was under the pointer. A modal loop: it starts
     /// once this handler has returned, and its choice comes back as
     /// `WM_MENU_DONE`.
-    fn on_header_menu(&mut self, hwnd: HWND, column: Option<Column>, at: (i32, i32)) {
-        let Some(columns) = self.view.as_ref().map(View::optional_columns) else {
+    fn on_header_menu(&mut self, hwnd: HWND, side: Side, column: Option<Column>, at: (i32, i32)) {
+        self.menu_side = side;
+        let Some(columns) = self.view_of(side).map(View::optional_columns) else {
             return;
         };
         self.header_column = column;
         let style = gitstyle::current();
         let has_git = columns.iter().any(|&(c, _)| c == Column::Git);
         let git = menu::HeaderGit {
-            menu: self.git_menu(),
+            menu: self.git_menu(side),
             off: !self.settings.git.enabled,
             words: has_git.then_some(style.words),
         };
@@ -205,7 +267,9 @@ impl App {
             toplevel::set_hidden_columns(hidden);
             return true;
         }
-        let Some(view) = &mut self.view else {
+        let side = self.menu_side;
+        let column = self.header_column;
+        let Some(view) = self.view_of_mut(side) else {
             return false;
         };
         match id {
@@ -218,7 +282,7 @@ impl App {
                 }
             }
             menu::ID_FIT => {
-                if let Some(column) = self.header_column {
+                if let Some(column) = column {
                     view.fit_column(column);
                 }
             }
@@ -244,8 +308,10 @@ impl App {
             .iter()
             .filter_map(|word| Column::of_word(word))
             .collect();
-        if let Some(view) = &mut self.view {
-            view.set_hidden_columns(&hidden);
+        for pane in std::iter::once(&mut self.main).chain(&mut self.second) {
+            if let Some(view) = &mut pane.view {
+                view.set_hidden_columns(&hidden);
+            }
         }
     }
 
@@ -278,6 +344,7 @@ impl App {
             return false;
         };
         match id {
+            menu::ID_START_OPEN if self.start_menu_second => self.navigate_second(hwnd, &path),
             menu::ID_START_OPEN => self.navigate(hwnd, &path),
             menu::ID_START_OPEN_TAB => self.open_in_tab(hwnd, &path, false),
             menu::ID_RECENT_REMOVE => {
@@ -317,6 +384,7 @@ impl App {
         if self.on_header_choice(id) || self.on_start_choice(hwnd, id) {
             return;
         }
+        let side = self.menu_side;
         let event = match id {
             menu::ID_CUT => Event::Copy { cut: true },
             menu::ID_COPY => Event::Copy { cut: false },
@@ -328,7 +396,9 @@ impl App {
             menu::ID_NEW_FOLDER => Event::NewFolder,
             menu::ID_REFRESH => Event::Refresh,
             menu::ID_FAVOURITE => {
-                let Some(view) = &self.view else { return };
+                let Some(view) = self.view_of(side) else {
+                    return;
+                };
                 let folder = view
                     .selected_folders()
                     .into_iter()
@@ -338,7 +408,9 @@ impl App {
                 return;
             }
             menu::ID_SHELF => {
-                let Some(view) = &self.view else { return };
+                let Some(view) = self.view_of(side) else {
+                    return;
+                };
                 let folder = view
                     .selected_folders()
                     .into_iter()
@@ -348,44 +420,65 @@ impl App {
                 return;
             }
             menu::ID_GIT_TRUST | menu::ID_GIT_TOGGLE => {
-                self.git_toggle(hwnd);
+                self.git_toggle(hwnd, self.menu_side);
                 return;
             }
             menu::ID_GIT_DEFAULT => {
-                self.git_toggle_default(hwnd);
+                self.git_toggle_default(hwnd, self.menu_side);
                 return;
             }
             menu::ID_GIT_UNTRUST => {
-                self.git_untrust(hwnd);
+                self.git_untrust(hwnd, self.menu_side);
                 return;
             }
             menu::ID_OPEN_TAB => {
-                let Some(view) = &self.view else { return };
+                let Some(view) = self.view_of(side) else {
+                    return;
+                };
                 let folders = view.selected_folders();
                 self.open_folders_in_tabs(hwnd, &folders, false);
                 return;
             }
+            menu::ID_COPY_OTHER | menu::ID_MOVE_OTHER => {
+                self.send_to_other_pane(hwnd, side, id == menu::ID_MOVE_OTHER);
+                return;
+            }
+            menu::ID_OPEN_SECOND => {
+                let Some(view) = self.view_of(side) else {
+                    return;
+                };
+                if let Some(folder) = view.selected_folders().into_iter().next() {
+                    self.open_in_second(hwnd, &folder);
+                }
+                return;
+            }
             menu::ID_OPEN => {
-                let Some(view) = &self.view else { return };
+                let Some(view) = self.view_of(side) else {
+                    return;
+                };
                 let Some(path) = view.selected_paths().into_iter().next() else {
                     return;
                 };
-                if view.first_selected_is_dir() {
-                    self.navigate(hwnd, &path);
-                } else {
+                if !view.first_selected_is_dir() {
                     y_core::shell::open(Path::new(&path));
+                } else if side == Side::Second {
+                    self.navigate_second(hwnd, &path);
+                } else {
+                    self.navigate(hwnd, &path);
                 }
                 return;
             }
             _ => return,
         };
-        self.on_event(hwnd, event);
+        self.on_event(hwnd, side, event);
     }
 
     /// Whether `event` is about what is selected (or the row it names) and
     /// that is deleted: there is nothing on disk to act on, which is said.
-    fn refused_as_deleted(&mut self, hwnd: HWND, event: &Event) -> bool {
-        let Some(view) = &self.view else { return false };
+    fn refused_as_deleted(&mut self, hwnd: HWND, side: Side, event: &Event) -> bool {
+        let Some(view) = self.view_of(side) else {
+            return false;
+        };
         let refused = match event {
             Event::Open(row) => view.is_deleted_row(*row),
             Event::Copy { .. }
@@ -401,24 +494,35 @@ impl App {
         refused
     }
 
-    pub(super) fn on_event(&mut self, hwnd: HWND, event: Event) {
-        if self.refused_as_deleted(hwnd, &event) {
+    /// An event of pane `side`'s list (or of our menu, opened on it): it acts
+    /// on that pane, the folder of its own tab.
+    pub(super) fn on_event(&mut self, hwnd: HWND, side: Side, event: Event) {
+        if self.refused_as_deleted(hwnd, side, &event) {
             return;
         }
         match event {
-            Event::HeaderMenu { column, at } => self.on_header_menu(hwnd, column, at),
+            Event::HeaderMenu { column, at } => self.on_header_menu(hwnd, side, column, at),
             Event::Open(row) => {
-                let Some((path, is_dir)) = self.view.as_ref().and_then(|v| v.path_of_row(row))
+                let Some((path, is_dir)) = self.view_of(side).and_then(|v| v.path_of_row(row))
                 else {
                     return;
                 };
-                if is_dir {
-                    self.navigate(hwnd, &path);
-                } else {
+                if !is_dir {
                     y_core::shell::open(Path::new(&path));
+                } else if side == Side::Second {
+                    self.navigate_second(hwnd, &path);
+                } else {
+                    self.navigate(hwnd, &path);
                 }
             }
+            Event::Up if side == Side::Second => self.second_moves(hwnd, Tab::up),
             Event::Up => self.go_up(hwnd),
+            Event::Refresh if side == Side::Second => {
+                if let Some(view) = self.view_of(side) {
+                    view.reload_icons();
+                }
+                self.show_second(hwnd, false);
+            }
             Event::Refresh => {
                 // Reading the same folder again: a failure stays here, with
                 // its error in the list's place (nothing to go back to).
@@ -428,13 +532,13 @@ impl App {
                 if let Some(sidebar) = &mut self.sidebar {
                     sidebar.start_verify();
                 }
-                if let Some(view) = &self.view {
+                if let Some(view) = &self.main.view {
                     view.reload_icons();
                 }
                 self.show(hwnd);
             }
             Event::ToggleHidden => {
-                if let Some(view) = &mut self.view {
+                if let Some(view) = self.view_of_mut(side) {
                     view.toggle_hidden();
                 }
                 self.update_status(hwnd);
@@ -444,11 +548,10 @@ impl App {
                     self.notice = Some("Cut cancelled: nothing will move".to_string());
                     self.update_status(hwnd);
                     // The other windows hear of the emptied clipboard.
-                    if let Some(view) = &self.view {
-                        view.repaint();
-                    }
+                    self.repaint_views();
                 }
             }
+            Event::OtherPane => self.other_pane(hwnd),
             Event::ClearFilter => {
                 // The box is emptied; its change reaches the list as the
                 // typed ones do.
@@ -469,23 +572,29 @@ impl App {
                 }
             }
             Event::Sort(key) => {
-                self.tabs.active_mut().sort_by(key);
-                if let Some(view) = &mut self.view {
-                    view.set_sort(self.tabs.active().sort());
+                let Some(tab) = self.tab_of_mut(side) else {
+                    return;
+                };
+                tab.sort_by(key);
+                let sort = tab.sort();
+                if let Some(view) = self.view_of_mut(side) {
+                    view.set_sort(sort);
                 }
             }
-            Event::Zoom(up) => self.zoom(hwnd, up),
+            Event::Zoom(up) => self.zoom(hwnd, side, up),
             Event::Selection => {
                 // SAFETY: our own window and timer.
                 let _ = unsafe { SetTimer(Some(hwnd), STATUS_TIMER, 60, None) };
             }
             Event::Rename => {
-                if let Some(view) = &mut self.view {
+                if let Some(view) = self.view_of_mut(side) {
                     view.begin_rename();
                 }
             }
             Event::NewFolder => {
-                let Some(view) = &mut self.view else { return };
+                let Some(view) = self.view_of_mut(side) else {
+                    return;
+                };
                 let name = view.unused_name("New folder");
                 let dir = view.dir().to_string();
                 view.select_when_listed(&name, true);
@@ -493,7 +602,9 @@ impl App {
                 self.submit(hwnd, Job::NewFolder { dir, name });
             }
             Event::Copy { cut } => {
-                let Some(view) = &self.view else { return };
+                let Some(view) = self.view_of(side) else {
+                    return;
+                };
                 let items = view.selected_paths();
                 if !items.is_empty() && clipfiles::put(hwnd, &items, cut) {
                     self.notice = Some(format!(
@@ -505,7 +616,9 @@ impl App {
                 }
             }
             Event::CopyPath => {
-                let Some(view) = &self.view else { return };
+                let Some(view) = self.view_of(side) else {
+                    return;
+                };
                 // Text only, so a deleted row's path can be among them.
                 let mut items = view.selected_path_texts();
                 if items.is_empty() {
@@ -521,7 +634,7 @@ impl App {
                 }
             }
             Event::Paste => {
-                let Some(dest) = self.view.as_ref().map(|v| v.dir().to_string()) else {
+                let Some(dest) = self.view_of(side).map(|v| v.dir().to_string()) else {
                     return;
                 };
                 let Some((items, cut)) = clipfiles::get() else {
@@ -539,12 +652,16 @@ impl App {
                 }
             }
             Event::OpenInTabs { foreground } => {
-                let Some(view) = &self.view else { return };
+                let Some(view) = self.view_of(side) else {
+                    return;
+                };
                 let folders = view.selected_folders();
                 self.open_folders_in_tabs(hwnd, &folders, foreground);
             }
             Event::Drag => {
-                let Some(view) = &self.view else { return };
+                let Some(view) = self.view_of(side) else {
+                    return;
+                };
                 let items = view.selected_paths();
                 if items.is_empty() {
                     return;
@@ -565,7 +682,9 @@ impl App {
                 });
             }
             Event::Delete { permanent } => {
-                let Some(view) = &self.view else { return };
+                let Some(view) = self.view_of(side) else {
+                    return;
+                };
                 let items = view.selected_paths();
                 if items.is_empty() {
                     return;
@@ -585,7 +704,9 @@ impl App {
                 );
             }
             Event::Renamed { row, name } => {
-                let Some(view) = &mut self.view else { return };
+                let Some(view) = self.view_of_mut(side) else {
+                    return;
+                };
                 let Some((item, _)) = view.path_of_row(row) else {
                     return;
                 };
@@ -601,9 +722,10 @@ impl App {
         let Some(text) = self.navbar.as_ref().map(NavBar::filter_text) else {
             return;
         };
+        let side = self.focus_side();
         if self
-            .view
-            .as_mut()
+            .pane_mut(side)
+            .and_then(|pane| pane.view.as_mut())
             .is_some_and(|view| view.set_filter(&text))
         {
             self.update_status(hwnd);
@@ -619,11 +741,7 @@ impl App {
                 // SAFETY: our own window and timer.
                 let _ = unsafe { SetTimer(Some(hwnd), CLIP_TIMER, 100, None) };
             }
-            Refresh::Done => {
-                if let Some(view) = &self.view {
-                    view.repaint();
-                }
-            }
+            Refresh::Done => self.repaint_views(),
         }
     }
 
@@ -643,8 +761,13 @@ impl App {
     /// The box shows the filter the list has (a tab was shown, a folder was
     /// left).
     pub(super) fn sync_filter_box(&mut self) {
-        if let (Some(navbar), Some(view)) = (&mut self.navbar, &self.view) {
-            navbar.set_filter_text(view.filter());
+        let side = self.focus_side();
+        let filter = self
+            .pane(side)
+            .and_then(|pane| pane.view.as_ref())
+            .map(|view| view.filter().to_string());
+        if let (Some(navbar), Some(filter)) = (&mut self.navbar, filter) {
+            navbar.set_filter_text(&filter);
         }
     }
 }

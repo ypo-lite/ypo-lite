@@ -128,7 +128,7 @@ the git work above.
 | --- | --- |
 | Resident mode (tray, hotkey) | Idea (default not decided) |
 | Default file manager | Idea (whether it is in scope is open) |
-| Split view | Idea: improvement 5 |
+| Split view | Built 2026-12-05 ([dual-pane.md](design/dual-pane.md), plan [dual-pane-plan.md](design/dual-pane-plan.md), steps A–11); step 5b (each pane in its own repository) too; live checks pending; swap later (improvement 5) |
 | Single-file preview pane | Idea (doubtful, see improvement 3) |
 | Documentation set | Part of phase 4, slice 16 |
 
@@ -140,7 +140,7 @@ the git work above.
 | 2 | Display modes, per tab; stored per-folder preference | Draft: [display-modes.md](design/display-modes.md); steps in [display-plan.md](design/display-plan.md) |
 | 3 | Image thumbnails in the list | Draft, outline only: [display-modes.md](design/display-modes.md) (needs spike S17; depends on 2) |
 | 4 | Grouping in big folders | Draft: [display-modes.md](design/display-modes.md), "Grouping" |
-| 5 | Dual pane | Idea (behaviour partly decided by the user) |
+| 5 | Dual pane | Built 2026-12-05 with step 5b, live checks pending ([dual-pane-plan.md](design/dual-pane-plan.md)) |
 | 6 | Config tool: folders that no longer exist | Designed (entries of `y-plore-folders.xml`, with a folder state: there, not found, cannot be reached): phase 9 of the [y-plore-config plan](../../y-plore-config/docs/design/plan.md) |
 
 ### Other plans and follow-ups

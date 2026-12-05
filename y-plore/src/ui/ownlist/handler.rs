@@ -548,11 +548,18 @@ fn scroll_bar(core: &Core, hwnd: HWND, code: u16) {
 /// A middle click on a row: the window decides (a folder opens in a
 /// background tab). Posted, as Windows' list view does.
 fn middle(core: &Core, x: i32, y: i32) {
-    let Some((Some(row), parent)) = with(core, |s| (s.row_at(x, y), s.parent)) else {
+    let Some((Some(row), parent, hwnd)) = with(core, |s| (s.row_at(x, y), s.parent, s.hwnd)) else {
         return;
     };
     // SAFETY: a message with no pointer, to our parent.
-    let _ = unsafe { PostMessageW(Some(parent), WM_LIST_MIDDLE, WPARAM(row), LPARAM(0)) };
+    let _ = unsafe {
+        PostMessageW(
+            Some(parent),
+            WM_LIST_MIDDLE,
+            WPARAM(row),
+            LPARAM(hwnd.0 as isize),
+        )
+    };
 }
 
 impl WindowHandler for Handler {
@@ -568,7 +575,9 @@ impl WindowHandler for Handler {
         match msg {
             WM_PAINT => {
                 // SAFETY: only asks which window has the keyboard.
-                paint::on_paint(hwnd, core, unsafe { GetFocus() } == hwnd);
+                let keyboard = unsafe { GetFocus() } == hwnd;
+                let emphasis = with(core, |s| s.emphasis).flatten();
+                paint::on_paint(hwnd, core, emphasis.unwrap_or(keyboard));
             }
             WM_ERASEBKGND => return Some(LRESULT(1)),
             WM_PRINTCLIENT => paint::print(core, HDC(wparam.0 as _)),

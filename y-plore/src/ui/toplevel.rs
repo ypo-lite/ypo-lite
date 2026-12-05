@@ -25,7 +25,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 use windows::core::Result;
 use y_core::window::{self, WindowSpec, post_box};
 use y_plore::look::{Look, Looks};
-use y_plore::model::tabs::TabSet;
+use y_plore::model::tabs::{Second, TabSet};
 use y_plore::msgs::{WM_GIT_CHOICES, WM_RECENT};
 use y_plore::settings::{Favourite, Loaded};
 use y_plore::state::store::Writer;
@@ -428,6 +428,32 @@ pub fn other_tabs(me: HWND) -> Vec<(HWND, Vec<String>)> {
                 Some((*hwnd, folders))
             })
             .collect()
+    })
+}
+
+/// The second panes hidden from the strips of the windows other than `me`
+/// (moved in, dual pane): the window, the owner's index, the owner's folder,
+/// the second pane's folder.
+pub fn other_hidden_seconds(me: HWND) -> Vec<(HWND, usize, String, String)> {
+    REGISTRY.with_borrow(|r| {
+        let mut found = Vec::new();
+        for (hwnd, state) in r.windows.iter().rev() {
+            if *hwnd == me || hwnd.is_invalid() {
+                continue;
+            }
+            let Some(state) = state else { continue };
+            for (index, entry) in state.tabs.iter().enumerate() {
+                if let Some(Second::Inside(partner)) = &entry.second {
+                    found.push((
+                        *hwnd,
+                        index,
+                        entry.tab.location().to_string(),
+                        partner.tab.location().to_string(),
+                    ));
+                }
+            }
+        }
+        found
     })
 }
 

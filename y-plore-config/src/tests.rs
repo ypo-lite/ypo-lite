@@ -536,10 +536,21 @@ fn a_problem_shows_on_its_screen_or_its_line() {
     .unwrap();
     let app = test_app(&directory);
     let tabs = app.problems.on_screen(Screen::Tabs);
-    assert!(tabs.len() == 1 && tabs[0].contains("bogus"), "{:?}", app.problems);
+    assert!(
+        tabs.len() == 1 && tabs[0].contains("bogus"),
+        "{:?}",
+        app.problems
+    );
     let said = app.problems.on_line(problems::Line::State(State::Modified));
-    assert!(said.len() == 1 && said[0].contains("odd"), "{:?}", app.problems);
-    assert!(app.problems.on_screen(Screen::Git).is_empty(), "on its line only");
+    assert!(
+        said.len() == 1 && said[0].contains("odd"),
+        "{:?}",
+        app.problems
+    );
+    assert!(
+        app.problems.on_screen(Screen::Git).is_empty(),
+        "on its line only"
+    );
     assert_eq!(app.problems.count(Screen::Git), 1);
     let _ = std::fs::remove_dir_all(&directory);
 }

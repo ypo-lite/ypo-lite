@@ -36,6 +36,7 @@ pub const SECTIONS: &[&str] = &[
     "path-bar",
     "list",
     "file-types",
+    "second-pane",
     "marks",
     "icons",
     "colors",

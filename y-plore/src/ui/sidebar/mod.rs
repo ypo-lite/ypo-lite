@@ -496,6 +496,8 @@ pub struct Sidebar {
     /// One row high, reused for every row.
     painter: Gdi,
     pane: Pane,
+    /// Hidden for lack of room (`set_squeezed`).
+    squeezed: bool,
     /// Its place on the client area (pixels); empty when hidden.
     left: i32,
     top: i32,
@@ -674,6 +676,7 @@ impl Sidebar {
             parent,
             painter: Gdi::new(),
             pane,
+            squeezed: false,
             left: 0,
             top: 0,
             width: 0,
@@ -738,9 +741,41 @@ impl Sidebar {
         }
     }
 
+    /// Hidden for lack of room (a narrow window with two panes): the user's
+    /// choice (`is_shown`) stays. Whether that changed.
+    pub fn set_squeezed(&mut self, squeezed: bool) -> bool {
+        if self.squeezed == squeezed {
+            return false;
+        }
+        self.squeezed = squeezed;
+        if squeezed {
+            self.active = false;
+        }
+        true
+    }
+
+    /// On screen: shown, and not hidden for lack of room.
+    pub fn is_visible(&self) -> bool {
+        self.pane.shown && !self.squeezed
+    }
+
+    /// Shown, but hidden for lack of room.
+    pub fn is_squeezed(&self) -> bool {
+        self.pane.shown && self.squeezed
+    }
+
     /// The width it takes of a client `client_width` wide at `scale` (0 if
     /// hidden).
     pub fn width_for(&self, client_width: i32, scale: f32) -> i32 {
+        if self.is_visible() {
+            width_px(f32::from(self.pane.width), scale, client_width)
+        } else {
+            0
+        }
+    }
+
+    /// The width it would take if it had the room (0 if hidden by the user).
+    pub fn wanted_width(&self, client_width: i32, scale: f32) -> i32 {
         if self.pane.shown {
             width_px(f32::from(self.pane.width), scale, client_width)
         } else {
@@ -1347,7 +1382,7 @@ impl Sidebar {
     }
 
     fn contains(&self, x: i32, y: i32) -> bool {
-        self.pane.shown
+        self.is_visible()
             && x >= self.left
             && x < self.left + self.width
             && y >= self.top
@@ -1356,7 +1391,7 @@ impl Sidebar {
 
     /// In the header (the views' names)? The edge there still resizes.
     fn in_header(&self, x: i32, y: i32) -> bool {
-        self.pane.shown
+        self.is_visible()
             && x >= self.left
             && x < self.left + self.width
             && y >= self.top - self.head
@@ -1404,7 +1439,7 @@ impl Sidebar {
 
     /// Paints it at its place on `hdc`, a row at a time.
     pub fn paint(&mut self, hdc: HDC) {
-        if !self.pane.shown || self.width <= 0 {
+        if !self.is_visible() || self.width <= 0 {
             return;
         }
         let geometry = self.geometry();
@@ -2003,13 +2038,13 @@ impl Sidebar {
     // --- Keyboard -----------------------------------------------------------------
 
     pub fn is_active(&self) -> bool {
-        self.active && self.pane.shown
+        self.active && self.is_visible()
     }
 
     /// The keyboard comes to the sidebar (F6, a click), or leaves it.
     pub fn set_active(&mut self, active: bool) {
         if self.active != active {
-            self.active = active && self.pane.shown;
+            self.active = active && self.is_visible();
             if self.active {
                 // The cursor starts on the current folder, if it is listed.
                 if let Some(index) = self.row_of(&self.current) {

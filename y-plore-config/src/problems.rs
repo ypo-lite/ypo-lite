@@ -37,7 +37,7 @@ fn screen_of(place: &[Step]) -> Screen {
     match (first, second) {
         (Some("tabs" | "start-page"), _) => Screen::Tabs,
         (Some("sidebar" | "quick-jump" | "path-bar"), _) => Screen::Sidebar,
-        (Some("list" | "file-types"), _) => Screen::FileList,
+        (Some("list" | "file-types" | "second-pane"), _) => Screen::FileList,
         (Some("marks"), _) => Screen::Marks,
         (Some("icons" | "colors"), _) => Screen::Catalog,
         (Some("git"), Some("folder")) => Screen::GitTrust,

@@ -4,7 +4,7 @@
 //! The module that sends or handles a message re-exports it, so it is still
 //! reached as `navbar::WM_NAV_KEY` and the like.
 //!
-//! Free: 2 to 9. Next after the last: 62.
+//! Free: 2 to 9. Next after the last: 65.
 //!
 //! A `Box<T>` in `lParam` is put there by `y_core::window::post_box` and
 //! taken back, once, by `y_core::window::take_box` (or the sending module's
@@ -30,14 +30,15 @@ pub const WM_LISTED: u32 = WM_APP + 1;
 pub const WM_LIST_ROW_SHOWN: u32 = WM_APP + 55;
 /// Sent to a file list: paint the row `wParam` again.
 pub const WM_LIST_ROW_REDRAW: u32 = WM_APP + 56;
-/// The start page: open a folder (`lParam` a box of its path; `wParam` 1:
-/// in a background tab).
+/// The start page: open a folder (`lParam` a box of its path; `wParam` bit 1:
+/// in a background tab; bit 2: from the second pane's page).
 pub const WM_START_OPEN: u32 = WM_APP + 57;
 /// The recent folders changed (one visited, removed, cleared): a start page
 /// shown lists them again. No parameters.
 pub const WM_RECENT: u32 = WM_APP + 58;
 /// The start page: the menu of a tile (`lParam` a box of
-/// `(path, is a recent folder, screen x, screen y)`).
+/// `(path, is a recent folder, screen x, screen y)`; `wParam` 1: from the
+/// second pane's page).
 pub const WM_START_MENU: u32 = WM_APP + 59;
 
 // --- The navigation bar, its popup, the rename box (`ui/navbar`, `ui/popup`,
@@ -93,7 +94,7 @@ pub const WM_MENU_DONE: u32 = WM_APP + 23;
 /// (`tabmenu::Picked`), or 0.
 pub const WM_TAB_PICKED: u32 = WM_APP + 24;
 /// A middle click on a row of the list, posted to the window: `wParam` is
-/// the row.
+/// the row, `lParam` the list's window (which pane it is).
 pub const WM_LIST_MIDDLE: u32 = WM_APP + 25;
 /// A command of a tab's menu: `wParam` its id (0: dismissed), `lParam` the tab.
 pub const WM_TAB_COMMAND: u32 = WM_APP + 26;
@@ -151,8 +152,9 @@ pub const WM_FILE_ICON: u32 = WM_APP + 46;
 
 /// A look at git ended: `lParam` = a `Box<Answered>`.
 pub const WM_GIT_LOOKED: u32 = WM_APP + 47;
-/// git started to read: `lParam` = a `Box<(String, String)>`, the folder
-/// looked at and the repository's root.
+/// git started to read: `wParam` = the pane that looked (0 main, 1 second),
+/// `lParam` = a `Box<(String, String)>`, the folder looked at and the
+/// repository's root.
 pub const WM_GIT_READING: u32 = WM_APP + 48;
 /// A repository was looked at, to be asked about: `lParam` = a
 /// `Box<Proposal>`.
@@ -161,7 +163,8 @@ pub const WM_GIT_PROPOSAL: u32 = WM_APP + 49;
 pub const WM_GIT_ANSWER: u32 = WM_APP + 50;
 /// git was shown or hidden somewhere: every window looks again.
 pub const WM_GIT_CHOICES: u32 = WM_APP + 51;
-/// Something changed in the repository shown, posted by its watcher.
+/// Something changed in a repository shown, posted by its watcher: `wParam` =
+/// the repository's id (`vcs::onscreen::Repo::id`).
 pub const WM_GIT_CHANGED: u32 = WM_APP + 52;
 /// The git panel's: `lParam` = a `Box<gitpanel::Event>`.
 pub const WM_GIT_PANEL: u32 = WM_APP + 53;
@@ -175,6 +178,7 @@ pub const WM_GIT_LOCATED: u32 = WM_APP + 54;
 pub const WM_NAV_JUMP: u32 = WM_APP + 40;
 /// Another window asks this one to show its tab `wParam` and come to the
 /// front (quick jump chose a tab here).
+/// `lParam` 1: with the focus on that tab's second pane (dual pane).
 pub const WM_SWITCH_TAB: u32 = WM_APP + 41;
 /// A key of the filter box the window decides on: `wParam` = the key (Esc,
 /// Enter, Down or Tab).
@@ -193,3 +197,14 @@ pub const WM_TREE_LISTED: u32 = WM_APP + 44;
 pub const WM_VIEW_CHOSEN: u32 = WM_APP + 60;
 /// The view menu closed (its owner's View button no longer shows it open).
 pub const WM_VIEW_MENU_CLOSED: u32 = WM_APP + 61;
+
+// --- The second pane (dual pane, `ui/app/pane.rs`) -----------------------------
+// Its list, its lister and its watcher cannot say which pane they are: they
+// post the main pane's messages under these numbers instead.
+
+/// [`WM_LISTED`], for the second pane's lister.
+pub const WM_LISTED_SECOND: u32 = WM_APP + 62;
+/// [`WM_LIST_DRAG`], from the second pane's list's `RoutedTarget`.
+pub const WM_LIST_DRAG_SECOND: u32 = WM_APP + 63;
+/// [`WM_CHANGED`], from the second pane's folder watcher.
+pub const WM_CHANGED_SECOND: u32 = WM_APP + 64;

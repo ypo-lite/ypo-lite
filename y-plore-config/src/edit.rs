@@ -20,7 +20,7 @@ use y_plore::settings::edit::{
 };
 use y_plore::settings::git::GitView;
 use y_plore::settings::marks::{Bar, MarkColor, MarkIcon, MarkStyle};
-use y_plore::settings::{CloseButton, InstanceOpen, NewTab, Restore, Settings};
+use y_plore::settings::{CloseButton, InstanceOpen, Narrow, NewTab, Restore, Settings};
 use y_plore::tree::Reveal;
 use y_plore::vcs::badge::{BadgeLook, DeletedFade, Edge, FolderBadge};
 use y_plore::vcs::git::EngineChoice;
@@ -240,6 +240,8 @@ pub enum Edit {
     Layout(Layout),
     Size(i32),
     Spacing(Spacing),
+    /// `<second-pane narrow>`: what gives way in a narrow window.
+    SecondPaneNarrow(Narrow),
     /// A file type's extensions, as typed (see [`extensions`]).
     TypeExtensions(usize, String),
     TypeIcon(usize, Option<Arc<str>>),
@@ -750,6 +752,7 @@ fn apply_to(settings: &mut Settings, edit: Edit) -> bool {
             let display = settings.new_tab_display.with_spacing(spacing);
             set(&mut settings.new_tab_display, display)
         }
+        Edit::SecondPaneNarrow(narrow) => set(&mut settings.second_pane_narrow, narrow),
         Edit::TypeExtensions(index, text) => match settings.list.types.get_mut(index) {
             Some(rule) => set(&mut rule.extensions, extensions(&text).0),
             None => false,
@@ -964,6 +967,7 @@ mod tests {
             Edit::Layout(Layout::Grid),
             Edit::Size(128),
             Edit::Spacing(Spacing::Normal),
+            Edit::SecondPaneNarrow(Narrow::Nothing),
             Edit::AddType,
             Edit::TypeExtensions(7, "log .out".into()),
             Edit::TypeIcon(7, Some("code".into())),

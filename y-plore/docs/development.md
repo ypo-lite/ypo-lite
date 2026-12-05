@@ -61,20 +61,20 @@ their results stay in [`spikes.md`](spikes.md)).
 
 | Where | What |
 | --- | --- |
-| `model/` | A tab without any window handle (`mod.rs`: location, history, up, sort, the path helpers); `tabs.rs`, the window's list of tabs and the text a tab travels to another window as; `names.rs`, what a new name may be; `gobox.rs`, the go-to box's state machine (text in, text out, no window, no disk); `complete.rs`, its helpers. Unit tested. |
+| `model/` | A tab without any window handle (`mod.rs`: location, history, up, sort, the path helpers); `tabs.rs`, the window's list of tabs, their pairs (dual pane: an owner's `Second`, a partner displayed by id or moved in, stored inside its owner) and the text a tab travels to another window as; `names.rs`, what a new name may be; `gobox.rs`, the go-to box's state machine (text in, text out, no window, no disk); `complete.rs`, its helpers. Unit tested. |
 | `listing/` | `mod.rs`: one folder's entries in a compact store, natural sort, hidden filter, type-ahead, and the type-to-filter (slice 10: `set_filter` keeps the unfiltered order beside the shown one, so typing never sorts; the filter is a view of the sort, tested); `lister.rs`: reads a folder on its own thread (one per request) and posts batches; `icons.rs`: icons by extension. |
 | `controls/` | `text.rs` (was `list.rs`, with the `ListView` it held until 2026-12-05): wide strings, the message font at a DPI, times and sizes as the list shows them; `paint.rs`: the GDI painter of the parts we draw (`Gdi`, `Rect`, `Rgba`, glyphs; was `ui/paint.rs`); `popmenu.rs`: our popup menu, modal like `TrackPopupMenu`, drawn with `Gdi` (was `shell/popmenu.rs`, with GDI calls of its own); `dark.rs`: dark mode for controls (uxtheme). |
 | `metrics.rs` | The process's memory figures. |
 | `settings/` | The user's settings, `y-plore.xml` (see `docs/design/phase-3-plan.md`): `mod.rs` reading the file (severity split, tested); `favourites.rs` `<favourites>` (their keys, `Alt+1…9` by default) and the two edits the app makes to the file as text, one `<folder/>` line added or removed, everything else untouched (tested). A file that cannot be parsed is never edited. |
 | `state/` | The app's own state, `y-plore-state.txt` next to the `y-plore.xml` in use (phase 4, D7): `mod.rs` what it holds (the session: windows, their place and tabs, the windows closed in it, the shelf; the previous sessions; the columns of the list hidden), its text format and what a start opens, tested; `history.rs` how many sessions and closed windows are kept and how the menu names them, tested; `recent.rs` the recent folders (for quick jump), tested; `shelf.rs` the shelf's operations (put, take off, move, merge; one list for the process), tested; `store.rs` reading it at start and the thread that writes it (debounced, atomically). New things kept across starts (folder looks) go here. |
-| `shell/` | The watcher of a folder and all under it, with the names that changed (`treewatch`, for git); file operations (`fileops`), clipboard (`clipfiles`), drag and drop (`dragdrop`: `RoutedTarget`, which asks the window what a drop at the pointer does, for the list and the strip; `choose_effect`, the rules, a folder never into itself), folder watcher (`watch`), the shell menu in a helper process (`menuhost`, `shellmenu`), behind our popup menu (`controls::popmenu`). |
+| `shell/` | The watcher of a folder and all under it, with the names that changed (`treewatch`, for git); file operations (`fileops`: a copy or a move reports the paths it made through an `IFileOperationProgressSink`, `Made`, which the list selects when they are in the folder shown), clipboard (`clipfiles`), drag and drop (`dragdrop`: `RoutedTarget`, which asks the window what a drop at the pointer does, for the list and the strip; `choose_effect`, the rules, a folder never into itself), folder watcher (`watch`), the shell menu in a helper process (`menuhost`, `shellmenu`), behind our popup menu (`controls::popmenu`). |
 | `places/` | What the sidebar lists (phase 4, D2): `mod.rs` the sections (Favourites; This PC: home, Desktop, Documents, Downloads, the drives; WSL; Shelf) made from what `gather` read on a worker, tested (each favourite and each shelf folder is checked to be a folder, with the drives' time limit: `probe`); `drives.rs` the drives, each read on a thread of its own with a time limit (label, file system, free and total space; one that does not answer is greyed). The Shelf section comes last, empty it is not shown. |
 | `tree/` | The sidebar's folder tree (phase 4, slice 15, D13; `docs/design/folder-tree.md`): `cache.rs` the folder cache, one per process (slots with their parent and name, no path stored; what each window holds, the sweep, the 256 KB of unused listings, tested); `mod.rs` the tree: a tab's part is `TabTree` (the folders opened by hand, the deepest only, each with its root; a folded folder of the way), on the tab's `Entry`; a window's `Tree` makes its rows of the cache, the current folder and the shown tab's part (`rebuild`, which also returns what to list: an open folder that comes to be shown), `toggle` and `failed` change the tab's part. The folders on the way to the current one are listed too; with `<sidebar tree-reveal="path">` (`tree-network` for a share, a network drive or WSL) one not opened by hand is not read and shows the way and a "… more folders" row (a ghost), as does one that could not be listed. A big folder, more subfolders than `<sidebar tree-max-folders>`, shows only the ones gone into and an "N more folders" row; the listing is `complete::subfolders_limited`, which leaves out the dot folders with `<sidebar tree-dot-folders="hide">`, the default. The sidebar tells the cache what every tab of its window refers to (`keep_tabs`, `tab_slots`). `<session tree="yes">` writes the open folders in the state file. Freshness (design §4): a folder the user opens is listed; one that comes to be shown again (`recheck`: another tab, the window activated) shows from the cache and a worker asks only its last-write time (`complete::probe`, `Ask::Check`, `after_probe`; FAT is listed instead); the list and the go-to box give the cache what they read; F5 lists what the tree shows, then verifies the rest of the cache (`to_verify`), dropping what is gone. No window, no disk, tested. The sidebar paints it and starts the listings. |
 | `folders.rs`, `folders/` (library) | `y-plore-folders.xml` (the favourites, the looks, git trust): read, written whole through `update` by y-plore and the settings app; `check.rs` whether each folder is still there (*there*, *not found*, *cannot be reached* and why), each root (drive, share, WSL distribution) tried once with a time limit on a thread of its own; tested. |
 | `look/` | A folder's own look (phase 4, D11): `mod.rs` the 24 glyphs and 8 colours by name, `Look` (an icon: the folder's, a glyph or a file's, and a tint), `Looks` (the folders that have one, kept in the state file as `look` lines), and the two texts (`icon`, `color`) a look is written and read as, in `y-plore.xml` and in the state file; no window, no disk, tested. |
 | `quickjump/` | Quick jump (phase 4, slice 9): `mod.rs` the items (a tab, a favourite, the shelf, a recent folder, a drive, something to bring back), their order and tags, the removal of a folder that is in several sources, the ranking with `y_core::matcher` (a word matches the name or the path), and the `<quick-jump>` settings (`Sources`, `QuickJump`); no window, no disk, tested. The box is the go-to box in a second mode (`ui/navbar`: `open_jump`, `take_choice`, `WM_NAV_JUMP`), its rows are `ui/popup.rs` rows with a glyph, a tag, a dimmed path and the matched letters; `ui/app/jump.rs` gathers the items (`quick_jump_items`) and acts on the choice (`on_jump_chosen`, `WM_SWITCH_TAB` for a tab of another window). |
 | `vcs/` | Git, without any window (see [Git](#git)); and `wsl.rs`, from the spikes (the sidebar lists the distributions from the registry; phase 7 for the rest). |
-| `ui/app.rs`, `ui/app/` | Owns the pieces and routes the window's messages; the events of the bar and the list come back to the model here. One `App` per window. `app.rs` holds the struct, navigation, layout, status line, painting and the router; `app/` the rest of `impl App` by feature: `tabs.rs`, `drag.rs` (drops on the list, into a folder row or the folder shown; the strip; the shelf), `list.rs` (the list, file operations, context menu, watcher, filter), `side.rs` (the sidebar and its menus, drive overlay, looks, shelf, favourites), `jump.rs` (quick jump). |
+| `ui/app.rs`, `ui/app/` | Owns the pieces and routes the window's messages; the events of the bar and the list come back to the model here. One `App` per window. `app.rs` holds the struct, navigation, layout, status line, painting and the router; `app/` the rest of `impl App` by feature: `tabs.rs`, `drag.rs` (drops on the list, into a folder row or the folder shown; the strip; the shelf), `list.rs` (the list, file operations, context menu, watcher, filter), `side.rs` (the sidebar and its menus, drive overlay, looks, shelf, favourites), `jump.rs` (quick jump), `second.rs` (dual pane: the second pane on screen, the pair commands, the divider), `pane.rs` (dual pane: `ListPane`, what each list owns, its view, watcher and drop target; `Side`, main or second, and the messages each pane's lister, watcher and drop target post: the second pane's have their own numbers, `WM_LISTED_SECOND` and the like; `WM_NOTIFY`, `WM_CONTEXTMENU` and `WM_LIST_MIDDLE` say the list's window). |
 | `ui/toplevel.rs` | The windows of the process: opening one (or one of the last session, where it was), the list of them (the process ends with the last), telling ours apart (the window class). The list is the session: each `App` reports what it holds (`session_changed`, called from `sync_strip`, the end of a listing, a move or resize, `WM_DESTROY`) and the state goes to the writer; it also keeps the closed windows and the previous sessions that `tabmenu.rs` (the chevron's menu) offers, and the **shelf** (one list for the process: `shelve`, `unshelve`, `reorder_shelf`; saved with the session, a previous session's shelf is merged in when it is brought back). |
 | `ui/settings_watch.rs` | `y-plore.xml` read again when it changes (phase 4, slice 6): a thread waits on its folder, parses a changed file and posts it to the most recently active window, which hands it to every window (`toplevel::settings_read`, `WM_SETTINGS_APPLY`); what is the process's (the favourites in the sidebar, their keys) is set by `apply_process_wide`. A malformed file changes nothing and is said. |
 | `ui/instance.rs` | One process (phase 4, D8): a second start finds a running y-plore of the same executable, hands it the folder as `WM_COPYDATA` and exits; where it opens (`<instance open>`, `where_to`, tested). `--stats` and `--config` keep a process of their own. |
@@ -93,6 +93,47 @@ their results stay in [`spikes.md`](spikes.md)).
 Code that another app of the suite could use (`controls/dark.rs`,
 `controls/paint.rs`, `controls/popmenu.rs`) is noted for `y-core` but stays
 here until a second app needs it.
+
+## Dual pane
+
+Spec [`design/dual-pane.md`](design/dual-pane.md), build plan and what each
+step made [`design/dual-pane-plan.md`](design/dual-pane-plan.md).
+
+- **The model**: a pair is an owner tab's `Entry::second`, `Second::Shown(id)`
+  (the partner is in the strip) or `Second::Inside(entry)` (moved in: stored
+  inside its owner, so the strip, `Ctrl+Tab` and `Ctrl+1…9` never meet it).
+  `split` and `second_off` are the owner's. The state file writes an inside
+  partner's block just before its owner's (`inside`), and a shown one by its
+  place (`second <n>`); ids are given back on reading (`number_read`,
+  `TabSet::restored`).
+- **Two `ListPane`s** (`ui/app/pane.rs`), `App::main` and `App::second` (made
+  the first time a pair shows). A message a list's lister, watcher or drop
+  target posts has a number of its own for the second pane
+  (`WM_LISTED_SECOND`, …, `Side::of_*`); a message that names its window
+  (`WM_NOTIFY`, `WM_CONTEXTMENU`, `WM_LIST_MIDDLE`) is routed by it
+  (`App::side_of_list`).
+- **What acts on which pane**: every list event goes through
+  `on_event(side, …)`; menus remember the pane they were opened on
+  (`menu_side`); `tab_of`/`view_of` give a pane's tab and list. The focus
+  pane (`App::focus`, `focus_side`) is what the View button, the filter box,
+  `F7`/`F8` and the status bar's bright part follow; navigation stays the
+  main pane's. `Tab` is a list key (`Event::OtherPane`), not a window-wide
+  shortcut, so the address bar keeps it.
+- **On screen** (`ui/app/second.rs`): `show_second` is the one place that puts
+  the partner in the second pane, or takes the pane away (no partner, hidden
+  by hand, or no room: `narrow_now`, `pane::narrow`). `layout` calls it when
+  the room changes what the pane can be; it calls `layout` back, which then
+  agrees. What the second list showed is written into the partner before it
+  goes (`remember_second_view`).
+- **Git** (plan step 5b): one reader per window, a state per repository on
+  screen (`vcs::onscreen::OnScreen`, tested). Each pane looks for its own
+  folder, one look at a time (`Turns` per pane; `WM_GIT_READING`'s `wParam`
+  and `Answered::pane` say which); the panes in one repository share its
+  `Seen`, `Pace` and `Watch` (`WM_GIT_CHANGED`'s `wParam` is the repository's
+  id), and a repository no pane shows goes with its watcher. `git_sync` gives
+  `OnScreen` the panes' folders before rows are given (`git_rows`, both
+  lists). `Ctrl+G` and the menus take the focus pane's (`menu_side` for the
+  list menu); the panel the main pane's.
 
 ## Git
 

@@ -160,9 +160,8 @@ impl Drop for Writer {
 mod tests {
     use super::*;
     use crate::model::Tab;
-    use crate::model::tabs::{Entry, ViewMemory};
+    use crate::model::tabs::Entry;
     use crate::state::{Session, WindowState};
-    use crate::tree::TabTree;
 
     fn scratch(name: &str) -> PathBuf {
         let directory =
@@ -177,13 +176,7 @@ mod tests {
                 windows: vec![WindowState {
                     place: None,
                     active: 0,
-                    tabs: vec![Entry {
-                        id: 0,
-                        tab: Tab::new(path),
-                        memory: ViewMemory::default(),
-                        tree: TabTree::default(),
-                        pinned: false,
-                    }],
+                    tabs: vec![Entry::new(Tab::new(path))],
                     pane: Default::default(),
                 }],
                 ..Default::default()

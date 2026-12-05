@@ -15,6 +15,7 @@ pub mod index;
 #[cfg(feature = "libgit2")]
 pub mod libgit;
 pub mod marks;
+pub mod onscreen;
 pub mod panel;
 pub mod refresh;
 pub mod session;

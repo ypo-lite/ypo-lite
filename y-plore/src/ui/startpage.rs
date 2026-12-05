@@ -64,6 +64,8 @@ const FULL: f32 = 0.9;
 struct Page {
     hwnd: HWND,
     parent: HWND,
+    /// The page of the second pane (dual pane): its messages say so.
+    second: bool,
     groups: Vec<Group>,
     layout: Layout,
     metrics: Metrics,
@@ -90,8 +92,9 @@ pub struct StartPage {
 }
 
 impl StartPage {
-    /// The page, hidden, as a child of `parent`.
-    pub fn create(parent: HWND, scale: f32, colors: Palette) -> Result<StartPage> {
+    /// The page, hidden, as a child of `parent`; `second` for the second
+    /// pane's (its messages say so).
+    pub fn create(parent: HWND, scale: f32, colors: Palette, second: bool) -> Result<StartPage> {
         let core: Core = Rc::default();
         let spec = WindowSpec::new(CLASS, "Start")
             .with_style(WS_CHILD | WS_TABSTOP | WS_CLIPSIBLINGS, WINDOW_EX_STYLE(0))
@@ -100,6 +103,7 @@ impl StartPage {
         *core.borrow_mut() = Some(Page {
             hwnd,
             parent,
+            second,
             groups: Vec::new(),
             layout: Layout::default(),
             metrics: Metrics::at(scale),
@@ -261,7 +265,12 @@ impl Page {
                 recent: tile.recent,
                 at: (at.x, at.y),
             };
-            let _ = post_box(self.parent, WM_START_MENU, WPARAM(0), menu);
+            let _ = post_box(
+                self.parent,
+                WM_START_MENU,
+                WPARAM(usize::from(self.second)),
+                menu,
+            );
         }
     }
 
@@ -271,7 +280,7 @@ impl Page {
             let _ = post_box(
                 self.parent,
                 WM_START_OPEN,
-                WPARAM(usize::from(background)),
+                WPARAM(usize::from(background) | usize::from(self.second) << 1),
                 path,
             );
         }
@@ -703,8 +712,8 @@ mod tests {
             )
         }
         .expect("a hidden window");
-        let page =
-            StartPage::create(parent, 1.0, crate::ui::frame::palette(false)).expect("the page");
+        let page = StartPage::create(parent, 1.0, crate::ui::frame::palette(false), false)
+            .expect("the page");
         page.place(0, 0, 800, 400);
         let tile = |path: &str| Tile {
             name: path.into(),

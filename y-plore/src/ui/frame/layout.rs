@@ -18,6 +18,9 @@ const TAB_MAX: f32 = 220.0;
 const TAB_MIN: f32 = 96.0;
 /// A pinned tab shows just its icon.
 const PIN_W: f32 = 44.0;
+/// What a pinned tab with a second pane has more, for its two icons
+/// (dual pane).
+const PIN_WIDE: f32 = 8.0;
 const CLOSE_W: f32 = 20.0;
 const PLUS_W: f32 = 32.0;
 const TOOL_W: f32 = 40.0;
@@ -116,13 +119,14 @@ impl Layout {
     /// A strip of `count` tabs, none pinned.
     #[cfg(test)]
     pub fn new(width: f32, scale: f32, count: usize, opts: Opts) -> Self {
-        Self::with_pins(width, scale, count, 0, opts)
+        Self::with_pins(width, scale, count, &[], opts)
     }
 
-    /// A strip of `count` tabs of which the first `pinned` are pinned: small,
-    /// icon only, no close button.
-    pub fn with_pins(width: f32, scale: f32, count: usize, pinned: usize, opts: Opts) -> Self {
-        let pinned = pinned.min(count);
+    /// A strip of `count` tabs of which the first are pinned, one per item of
+    /// `pins`: small, icon only, no close button; a little wider where `pins`
+    /// says `true` (a tab with a second pane: two icons).
+    pub fn with_pins(width: f32, scale: f32, count: usize, pins: &[bool], opts: Opts) -> Self {
+        let pinned = pins.len().min(count);
         let normal = count - pinned;
         let s = |value: f32| value * scale;
         let strip_h = s(STRIP_H);
@@ -157,14 +161,18 @@ impl Layout {
         // Never into the tools or the caption buttons.
         let hard_right = search.x;
         let room = (hard_right - left - plus_w - s(2.0)).max(0.0);
-        let pin_w = s(PIN_W);
-        let after_pins = (room - pin_w * pinned as f32).max(0.0);
+        let pin_ws: Vec<f32> = pins[..pinned]
+            .iter()
+            .map(|&wide| s(PIN_W) + if wide { s(PIN_WIDE) } else { 0.0 })
+            .collect();
+        let pins_w: f32 = pin_ws.iter().sum();
+        let after_pins = (room - pins_w).max(0.0);
         let each = match opts.fixed_w {
             Some(fixed) => fixed,
             None if normal == 0 => 0.0,
             None => ((after_pins - s(GRAB)).max(0.0) / normal as f32).clamp(s(TAB_MIN), s(TAB_MAX)),
         };
-        let content = pin_w * pinned as f32 + each * normal as f32;
+        let content = pins_w + each * normal as f32;
         let scrollable = content > room + 0.5;
         // A row that scrolls has an arrow at each end, inside the room.
         let arrow_w = if scrollable { s(ARROW_W) } else { 0.0 };
@@ -187,9 +195,10 @@ impl Layout {
         let tabs: Vec<Rect> = (0..count)
             .map(|i| {
                 if i < pinned {
-                    Rect::new(start + pin_w * i as f32 - scroll, top, pin_w, tab_h)
+                    let x = start + pin_ws[..i].iter().sum::<f32>();
+                    Rect::new(x - scroll, top, pin_ws[i], tab_h)
                 } else {
-                    let x = start + pin_w * pinned as f32 + each * (i - pinned) as f32;
+                    let x = start + pins_w + each * (i - pinned) as f32;
                     Rect::new(x - scroll, top, each, tab_h)
                 }
             })
@@ -356,7 +365,7 @@ mod tests {
 
     #[test]
     fn a_dropped_tab_goes_between_the_middles_and_in_its_group() {
-        let layout = Layout::with_pins(1000.0, 1.0, 4, 1, Opts::default());
+        let layout = Layout::with_pins(1000.0, 1.0, 4, &[false; 1], Opts::default());
         let pinned = [true, false, false, false];
         let slots = &layout.tabs;
         let mid = |i: usize| slots[i].x + slots[i].w / 2.0;
@@ -609,7 +618,7 @@ mod tests {
 
     #[test]
     fn pinned_tabs_are_small_first_and_have_no_close_button() {
-        let layout = Layout::with_pins(1000.0, 1.0, 4, 2, Opts::default());
+        let layout = Layout::with_pins(1000.0, 1.0, 4, &[false; 2], Opts::default());
         assert_eq!(layout.tabs[0].w, PIN_W);
         assert_eq!(layout.tabs[1].x, layout.tabs[0].x + PIN_W);
         assert_eq!(layout.tabs[2].x, layout.tabs[1].x + PIN_W);
@@ -624,8 +633,16 @@ mod tests {
     }
 
     #[test]
+    fn a_pinned_tab_with_a_second_pane_is_a_little_wider() {
+        let layout = Layout::with_pins(1000.0, 1.0, 3, &[true, false], Opts::default());
+        assert_eq!(layout.tabs[0].w, PIN_W + PIN_WIDE);
+        assert_eq!(layout.tabs[1].x, layout.tabs[0].x + PIN_W + PIN_WIDE);
+        assert_eq!(layout.tabs[2].x, layout.tabs[1].x + PIN_W);
+    }
+
+    #[test]
     fn all_pinned_tabs_leave_no_width_to_share() {
-        let layout = Layout::with_pins(1000.0, 1.0, 3, 3, Opts::default());
+        let layout = Layout::with_pins(1000.0, 1.0, 3, &[false; 3], Opts::default());
         assert_eq!(layout.tab_w, 0.0);
         assert!(!layout.scrollable);
         assert_eq!(layout.plus.x, layout.tabs[2].x + layout.tabs[2].w + 2.0);
@@ -636,7 +653,7 @@ mod tests {
         // Five tabs just fit at their minimum; two of them pinned (smaller),
         // the other three have more room each.
         let plain = Layout::new(700.0, 1.0, 5, Opts::default());
-        let pinned = Layout::with_pins(700.0, 1.0, 5, 2, Opts::default());
+        let pinned = Layout::with_pins(700.0, 1.0, 5, &[false; 2], Opts::default());
         assert!(pinned.tabs[2].w > plain.tabs[2].w);
         assert!(!pinned.scrollable);
         let last = pinned.tabs.last().unwrap();

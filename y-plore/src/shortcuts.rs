@@ -4,7 +4,8 @@
 //! to say which favourite key y-plore would refuse.
 
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    VK_ESCAPE, VK_F4, VK_F6, VK_LEFT, VK_NEXT, VK_OEM_COMMA, VK_PRIOR, VK_RIGHT, VK_TAB, VK_UP,
+    VK_ESCAPE, VK_F4, VK_F6, VK_F7, VK_F8, VK_LEFT, VK_NEXT, VK_OEM_COMMA, VK_PRIOR, VK_RIGHT,
+    VK_TAB, VK_UP,
 };
 
 use crate::folders::FILE_NAME;
@@ -61,9 +62,17 @@ pub enum Shortcut {
     ViewMenu,
     /// `Ctrl+,`: the settings app.
     Settings,
+    /// `F7`: the focus pane's selection copied into the other pane's folder
+    /// (dual pane); nothing with one pane.
+    CopyToOther,
+    /// `F8`: the same, moved.
+    MoveToOther,
+    /// The tab's second pane shown or hidden (dual pane): no key by default
+    /// (`<keys>`, roadmap slice 17, is to give it one).
+    SecondPane,
 }
 
-pub const ALL: [Shortcut; 33] = [
+pub const ALL: [Shortcut; 36] = [
     Shortcut::GoBox,
     Shortcut::Back,
     Shortcut::Forward,
@@ -97,6 +106,9 @@ pub const ALL: [Shortcut; 33] = [
     Shortcut::GitPanel,
     Shortcut::ViewMenu,
     Shortcut::Settings,
+    Shortcut::CopyToOther,
+    Shortcut::MoveToOther,
+    Shortcut::SecondPane,
 ];
 
 impl Shortcut {
@@ -142,6 +154,8 @@ pub fn decide(ctrl: bool, alt: bool, shift: bool, dragging: bool, key: u16) -> O
         (true, false, false) if key == VK_OEM_COMMA.0 => Some(Shortcut::Settings),
         (false, false, false) if key == VK_F6.0 => Some(Shortcut::NextPane),
         (false, false, true) if key == VK_F6.0 => Some(Shortcut::PrevPane),
+        (false, false, false) if key == VK_F7.0 => Some(Shortcut::CopyToOther),
+        (false, false, false) if key == VK_F8.0 => Some(Shortcut::MoveToOther),
         (true, false, false) if key == VK_TAB.0 || key == VK_NEXT.0 => Some(Shortcut::NextTab),
         (true, false, true) if key == VK_TAB.0 => Some(Shortcut::PrevTab),
         (true, false, false) if key == VK_PRIOR.0 => Some(Shortcut::PrevTab),
@@ -264,6 +278,15 @@ mod tests {
             decide(false, false, true, false, VK_F6.0),
             Some(Shortcut::PrevPane)
         );
+        assert_eq!(
+            decide(false, false, false, false, VK_F7.0),
+            Some(Shortcut::CopyToOther)
+        );
+        assert_eq!(
+            decide(false, false, false, false, VK_F8.0),
+            Some(Shortcut::MoveToOther)
+        );
+        assert_eq!(decide(true, false, false, false, VK_F7.0), None);
         assert_eq!(
             decide(true, false, false, false, VK_TAB.0),
             Some(Shortcut::NextTab)

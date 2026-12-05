@@ -149,6 +149,11 @@ pub trait ListControl {
     /// Where `row`'s name is, in the list's own area.
     fn name_rect(&self, row: usize) -> Option<RECT>;
 
+    /// How the selection is painted (dual pane, the focus pane): `Some(true)`
+    /// as in the list that has the keyboard, `Some(false)` as in one that has
+    /// not, whichever has it; `None`: as the keyboard says (one pane).
+    fn set_emphasis(&mut self, emphasis: Option<bool>);
+
     // --- Drop -------------------------------------------------------------
 
     /// Shows `row` as the folder that files dragged over it would go into;

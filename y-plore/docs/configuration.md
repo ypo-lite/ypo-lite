@@ -127,6 +127,18 @@ The start page's tab, with `new-tab="start"`.
 is then changed with the View button of the status bar (`Alt+V`), and keeps
 its own across restarts.
 
+### `<second-pane>`
+
+Two panes side by side (a tab with a second pane).
+
+| Attribute | Values | Default |
+| --- | --- | --- |
+| `narrow` | what gives way first when the window is too narrow for the sidebar and both panes: `sidebar` (it hides; then the second pane, if that is not enough), `second` (the second pane hides; the sidebar only shrinks), or `nothing` (both panes stop at their least) | `sidebar` |
+
+Only for lack of room: when the window is wide again, what hid is back. The
+navbar's **Second pane** button hides and shows a pair's second pane by hand;
+each pair keeps that choice, across restarts.
+
 ### `<file-types>`
 
 With `icons="glyphs"`: which symbol a file gets, by its extension. One

@@ -24,7 +24,7 @@ use y_core::xml::kept::{open_entry, write_extra, write_notes};
 use super::git::{GIT_ATTRS, GitView};
 use super::kept::{Kept, SECTIONS};
 use super::marks::{Bar, MARK_ATTRS, MarkColor, MarkIcon, MarkStyle, STYLES};
-use super::{CloseButton, InstanceOpen, NewTab, Restore, Settings};
+use super::{CloseButton, InstanceOpen, Narrow, NewTab, Restore, Settings};
 use crate::look::{ListIcons, Source};
 use crate::quickjump::Sources;
 use crate::tree::Reveal;
@@ -65,6 +65,7 @@ pub(super) fn attributes(section: &str) -> &'static [&'static str] {
             "spacing",
         ],
         "git" => GIT_ATTRS,
+        "second-pane" => &["narrow"],
         _ => &[],
     }
 }
@@ -229,6 +230,14 @@ fn values(s: &Settings, name: &str) -> Vec<(&'static str, String)> {
             out.push(("icons", icons(s.jump_icons)));
         }
         "path-bar" => out.push(("icons", icons(s.path_bar_icons))),
+        "second-pane" => {
+            let narrow = match s.second_pane_narrow {
+                Narrow::Sidebar => "sidebar",
+                Narrow::Second => "second",
+                Narrow::Nothing => "nothing",
+            };
+            out.push(("narrow", narrow.to_string()));
+        }
         "list" => {
             let display = &s.new_tab_display;
             out.push(("icons", icons(s.list.icons)));

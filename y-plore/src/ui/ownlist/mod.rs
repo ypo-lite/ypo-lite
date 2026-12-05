@@ -226,6 +226,9 @@ struct State {
     hover: Option<usize>,
     /// The folder row that files dragged over the list would go into.
     drop: Option<usize>,
+    /// The selection painted as the focus pane's or not, whatever has the
+    /// keyboard (`ListControl::set_emphasis`).
+    emphasis: Option<bool>,
     /// Pixels scrolled.
     scroll: i32,
     /// Pixels the columns are scrolled to the left.
@@ -1062,6 +1065,7 @@ impl OwnList {
             picker: Picker::default(),
             hover: None,
             drop: None,
+            emphasis: None,
             scroll: 0,
             scroll_x: 0,
             items: columns.shown().collect(),
@@ -1354,6 +1358,15 @@ impl ListControl for OwnList {
 
     fn name_rect(&self, row: usize) -> Option<RECT> {
         with(&self.core, |s| s.name_area(row)).flatten()
+    }
+
+    fn set_emphasis(&mut self, emphasis: Option<bool>) {
+        let changed = with(&self.core, |s| {
+            std::mem::replace(&mut s.emphasis, emphasis) != emphasis
+        });
+        if changed == Some(true) {
+            repaint(&self.core);
+        }
     }
 
     fn set_drop_row(&mut self, row: Option<usize>) {

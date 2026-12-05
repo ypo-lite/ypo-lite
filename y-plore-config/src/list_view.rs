@@ -1,5 +1,6 @@
-//! The File list screen (plan, Phase 5.1 and 5.2): `<list>` and
-//! `<file-types>`. The icons, the folder colour and the programs' own icons;
+//! The File list screen (plan, Phase 5.1 and 5.2): `<list>`,
+//! `<file-types>` and `<second-pane>` (two panes, what gives way in a narrow
+//! window). The icons, the folder colour and the programs' own icons;
 //! the layout, picture size and spacing a **new** tab starts with; and the
 //! file types, a table that only glyphs use.
 //!
@@ -15,7 +16,7 @@ use windows_reactor::*;
 use y_plore::ipc::Screen;
 use y_plore::look::ListIcons;
 use y_plore::model::display::{Layout, Spacing};
-use y_plore::settings::Settings;
+use y_plore::settings::{Narrow, Settings};
 
 use crate::edit::{self, Edit, TextField, Typing, shown};
 use crate::pickers::{
@@ -34,6 +35,12 @@ pub struct ListContext<'a> {
 }
 
 const SPACING: &[(Spacing, &str)] = &[(Spacing::Compact, "Compact"), (Spacing::Normal, "Normal")];
+
+const NARROW: &[(Narrow, &str)] = &[
+    (Narrow::Sidebar, "The sidebar"),
+    (Narrow::Second, "The second pane"),
+    (Narrow::Nothing, "Nothing"),
+];
 
 /// Extensions, icon, colour, then ↑ ↓ ✕.
 const COLUMNS: [Column; 4] = [
@@ -175,9 +182,22 @@ pub fn file_list_view(
         )
         .child("settings", new_tab);
 
+    let two_panes = Stack::vertical(space::S).child(
+        "narrow",
+        setting(
+            "In a narrow window, hide first",
+            "When the window is too narrow for the sidebar and both panes. The sidebar: then the second \
+             pane, if that is not enough. The second pane: the sidebar only shrinks. Nothing: both panes \
+             stop at their least. Only for lack of room: wide again, it is back.",
+            choice(context, NARROW, settings.second_pane_narrow, Edit::SecondPaneNarrow),
+            viewport,
+        ),
+    );
+
     let body = Stack::vertical(space::XL)
         .child("icons", section("Icons", icons))
         .child("new-tab", section("A new tab", new_tab))
+        .child("two-panes", section("Two panes", two_panes))
         .child(
             "types",
             section(

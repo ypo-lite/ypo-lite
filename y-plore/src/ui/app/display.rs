@@ -11,6 +11,7 @@ use crate::ui::statusbar::StatusBar;
 use crate::ui::viewmenu::{self, Shown};
 
 use super::App;
+use super::pane::Side;
 
 impl App {
     /// The status bar's rectangle, as `paint` places it.
@@ -40,7 +41,8 @@ impl App {
 
     /// The View button's area and tip when (`x`, `y`) is on it.
     pub(super) fn view_button_tip(&self, hwnd: HWND, x: i32, y: i32) -> Option<(RECT, String)> {
-        if !self.on_view_button(hwnd, x, y) || self.view.is_none() {
+        let side = self.focus_side();
+        if !self.on_view_button(hwnd, x, y) || self.view_of(side).is_none() {
             return None;
         }
         let (left, right) = self.status.button_span();
@@ -49,7 +51,7 @@ impl App {
             right,
             ..self.status_area(hwnd)
         };
-        let tab = self.tabs.active();
+        let tab = self.tab_of(side)?;
         Some((area, viewmenu::button_tip(tab.display(), tab.sort())))
     }
 
@@ -75,15 +77,16 @@ impl App {
         true
     }
 
-    /// What the menu shows for the tab now.
+    /// What the menu shows for the focus pane's tab now.
     fn view_shown(&self) -> Option<Shown> {
-        let view = self.view.as_ref()?;
-        let tab = self.tabs.active();
+        let side = self.focus_side();
+        let view = self.view_of(side)?;
+        let tab = self.tab_of(side)?;
         Some(Shown {
             display: tab.display(),
             sort: tab.sort(),
             hidden_shown: !view.hides_hidden(),
-            git_shown: self.git_switch(),
+            git_shown: self.git_switch(self.focus_side()),
             git: view.can_sort_by_git(),
         })
     }
@@ -114,58 +117,71 @@ impl App {
         }
     }
 
-    /// A choice in the view menu: the tab takes what differs.
+    /// A choice in the view menu: the focus pane's tab takes what differs.
     pub(super) fn on_view_chosen(&mut self, hwnd: HWND, chosen: Shown) {
         let Some(before) = self.view_shown() else {
             return;
         };
-        if chosen.display != before.display {
-            self.tabs.active_mut().set_display(chosen.display);
+        let side = self.focus_side();
+        if chosen.display != before.display
+            && let Some(tab) = self.tab_of_mut(side)
+        {
+            tab.set_display(chosen.display);
             self.sync_display(hwnd);
             self.session_changed(hwnd);
         }
-        if chosen.sort != before.sort {
+        if chosen.sort != before.sort
+            && let Some(tab) = self.tab_of_mut(side)
+        {
             let (key, descending) = chosen.sort;
-            self.tabs.active_mut().set_sort(key, descending);
-            if let Some(view) = &mut self.view {
+            tab.set_sort(key, descending);
+            if let Some(view) = self.view_of_mut(side) {
                 view.set_sort(chosen.sort);
             }
             self.session_changed(hwnd);
         }
         if chosen.hidden_shown != before.hidden_shown
-            && let Some(view) = &mut self.view
+            && let Some(view) = self.view_of_mut(side)
         {
             view.toggle_hidden();
             self.update_status(hwnd);
         }
         // As `Ctrl+G`: an untrusted repository is asked about first.
         if chosen.git_shown != before.git_shown {
-            self.git_toggle(hwnd);
+            self.git_toggle(hwnd, self.focus_side());
         }
     }
 
     /// `Ctrl` + wheel or `Ctrl` `+` / `-` in the list: the tab's pictures one
     /// size larger or smaller, within its layout. The wheel never changes the
     /// layout.
-    pub(super) fn zoom(&mut self, hwnd: HWND, up: bool) {
-        if self.view.is_none() {
+    pub(super) fn zoom(&mut self, hwnd: HWND, side: Side, up: bool) {
+        if self.view_of(side).is_none() {
             return;
         }
-        let mut display = self.tabs.active().display();
+        let Some(tab) = self.tab_of_mut(side) else {
+            return;
+        };
+        let mut display = tab.display();
         display.step_size(up);
-        if display != self.tabs.active().display() {
-            self.tabs.active_mut().set_display(display);
+        if display != tab.display() {
+            tab.set_display(display);
             self.sync_display(hwnd);
             self.session_changed(hwnd);
         }
     }
 
-    /// The list and the View button show the tab's display.
+    /// Each list shows its tab's display; the View button, the focus pane's.
     pub(super) fn sync_display(&mut self, hwnd: HWND) {
-        let display = self.tabs.active().display();
-        if let Some(view) = &mut self.view {
-            view.set_display(display);
+        for side in [Side::Main, Side::Second] {
+            let display = self.tab_of(side).map(|tab| tab.display());
+            if let (Some(display), Some(view)) = (display, self.view_of_mut(side)) {
+                view.set_display(display);
+            }
         }
+        let Some(display) = self.tab_of(self.focus_side()).map(|tab| tab.display()) else {
+            return;
+        };
         let (picture, word) = viewmenu::button_face(display.layout);
         if self.status.set_button(picture, word) {
             self.repaint_status(hwnd);

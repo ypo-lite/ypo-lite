@@ -14,6 +14,7 @@ use crate::ui::navbar::NavBar;
 use crate::ui::tabmenu::Picked;
 use crate::ui::{sidebar, toplevel};
 
+use super::pane::Side;
 use super::{App, local_minutes_now, session_when};
 
 impl App {
@@ -56,14 +57,41 @@ impl App {
                     index,
                 },
             };
+            // A second pane hidden from the strip (moved in): right after its
+            // owner, said whose it is.
+            let second = |window: HWND, index: usize, owner: &str, path: &str| JumpItem {
+                source: JumpSource::Tab,
+                name: format!("{} (in second pane of {})", name_of(path), name_of(owner)),
+                folder: path.to_string(),
+                target: JumpTarget::SecondPane {
+                    window: window.0 as isize,
+                    index,
+                },
+            };
             for (index, entry) in self.tabs.entries().iter().enumerate() {
                 if !entry.tab.location().is_empty() {
                     items.push(tab(hwnd, index, entry.tab.location()));
                 }
+                if self.tabs.partner_index(index).is_none()
+                    && let Some(partner) = self.tabs.partner(index)
+                {
+                    items.push(second(
+                        hwnd,
+                        index,
+                        entry.tab.location(),
+                        partner.tab.location(),
+                    ));
+                }
             }
+            let hidden = toplevel::other_hidden_seconds(hwnd);
             for (window, folders) in toplevel::other_tabs(hwnd) {
                 for (index, path) in folders.iter().enumerate().filter(|(_, p)| !p.is_empty()) {
                     items.push(tab(window, index, path));
+                    for (_, _, owner, partner) in
+                        hidden.iter().filter(|h| h.0 == window && h.1 == index)
+                    {
+                        items.push(second(window, index, owner, partner));
+                    }
                 }
             }
         }
@@ -143,8 +171,13 @@ impl App {
             return;
         };
         match item.target {
-            JumpTarget::Tab { window, index } if !alt => self.go_to_tab(hwnd, window, index),
-            JumpTarget::Tab { .. } => self.open_in_tab(hwnd, &item.folder, true),
+            JumpTarget::Tab { window, index } if !alt => self.go_to_tab(hwnd, window, index, false),
+            JumpTarget::SecondPane { window, index } if !alt => {
+                self.go_to_tab(hwnd, window, index, true);
+            }
+            JumpTarget::Tab { .. } | JumpTarget::SecondPane { .. } => {
+                self.open_in_tab(hwnd, &item.folder, true);
+            }
             JumpTarget::Folder(path) if alt => self.open_in_tab(hwnd, &path, true),
             JumpTarget::Folder(path) => self.navigate(hwnd, &path),
             JumpTarget::ClosedTab(nth) => self.on_list_pick(hwnd, Picked::ClosedTab(nth)),
@@ -156,23 +189,34 @@ impl App {
 
     /// Tab `index` of window `window` (a handle as a number) is shown: here,
     /// or in that window, which is told (it may be gone, or the tab).
-    fn go_to_tab(&mut self, hwnd: HWND, window: isize, index: usize) {
+    /// `second`: with the focus on its second pane.
+    fn go_to_tab(&mut self, hwnd: HWND, window: isize, index: usize, second: bool) {
         if window == hwnd.0 as isize {
-            self.switch_to_tab(hwnd, index);
+            self.show_tab_pane(hwnd, index, second);
             return;
         }
         let other = HWND(window as _);
         if toplevel::windows().contains(&other) {
+            let lparam = LPARAM(isize::from(second));
             // SAFETY: posting to one of our own windows.
-            let _ = unsafe { PostMessageW(Some(other), WM_SWITCH_TAB, WPARAM(index), LPARAM(0)) };
+            let _ = unsafe { PostMessageW(Some(other), WM_SWITCH_TAB, WPARAM(index), lparam) };
         }
     }
 
-    /// Another window asked for its tab `index` (`WM_SWITCH_TAB`): it is
-    /// shown, and the window comes to the front.
-    pub(super) fn on_switch_tab(&mut self, hwnd: HWND, index: usize) {
+    /// Tab `index` is shown; `second`: the focus on its second pane, if it
+    /// has one (its hidden second pane was chosen in a list).
+    pub(super) fn show_tab_pane(&mut self, hwnd: HWND, index: usize, second: bool) {
+        self.switch_to_tab(hwnd, index);
+        if second && self.paired() {
+            self.focus_pane_keyboard(hwnd, Side::Second);
+        }
+    }
+
+    /// Another window asked for its tab `index` (`WM_SWITCH_TAB`, `second`:
+    /// its second pane): it is shown, and the window comes to the front.
+    pub(super) fn on_switch_tab(&mut self, hwnd: HWND, index: usize, second: bool) {
         if index < self.tabs.len() {
-            self.switch_to_tab(hwnd, index);
+            self.show_tab_pane(hwnd, index, second);
         }
         // SAFETY: plain window calls on our own window.
         unsafe {

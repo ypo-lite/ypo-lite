@@ -205,6 +205,60 @@ pub struct TabLabel {
     pub pinned: bool,
     /// The folder's look (D11): its own glyph and colour on the tab.
     pub look: y_plore::look::Look,
+    /// Its second pane's tab, if it has one (dual pane): *A | B*, two icons.
+    pub second: Option<SecondHalf>,
+    /// The second pane's icon in front (it is the focus pane).
+    pub second_front: bool,
+    /// One of the pair of the tab shown (its partner, or its owner): the
+    /// pair's colour.
+    pub paired: bool,
+}
+
+/// What a tab shows of its second pane's tab.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SecondHalf {
+    pub title: String,
+    pub path: String,
+    pub look: y_plore::look::Look,
+}
+
+/// The title of a tab with a second pane: *a | b* in `room` as `width`
+/// measures it, each half cut with "…" where needed; the two share the room
+/// equally, a half that needs less giving the rest to the other.
+pub fn pair_title(a: &str, b: &str, room: f32, mut width: impl FnMut(&str) -> f32) -> String {
+    const BAR: &str = " | ";
+    let room = (room - width(BAR)).max(0.0);
+    let (wa, wb) = (width(a), width(b));
+    let half = room / 2.0;
+    let (ra, rb) = if wa + wb <= room {
+        (wa, wb)
+    } else if wa <= half {
+        (wa, room - wa)
+    } else if wb <= half {
+        (room - wb, wb)
+    } else {
+        (half, half)
+    };
+    let a = cut(a, ra, &mut width);
+    let b = cut(b, rb, &mut width);
+    format!("{a}{BAR}{b}")
+}
+
+/// `text`, or as much of it as fits in `room` with "…" after it.
+fn cut(text: &str, room: f32, width: &mut impl FnMut(&str) -> f32) -> String {
+    if width(text) <= room {
+        return text.to_string();
+    }
+    let chars: Vec<char> = text.chars().collect();
+    let mut keep = chars.len();
+    while keep > 0 {
+        keep -= 1;
+        let tried: String = chars[..keep].iter().collect::<String>() + "…";
+        if width(&tried) <= room {
+            return tried;
+        }
+    }
+    "…".to_string()
 }
 
 /// What a click on the strip means for the app.
@@ -253,6 +307,11 @@ fn invalidate(hwnd: HWND) {
 }
 
 impl Frame {
+    /// Whether the window is the active one.
+    pub fn is_active(&self) -> bool {
+        self.active
+    }
+
     pub fn new() -> Self {
         Self {
             dpi: 96,
@@ -347,11 +406,15 @@ impl Frame {
     }
 
     fn layout_at(&self, width: f32, count: usize, pinned: usize) -> Layout {
+        // A pinned tab with a second pane is a little wider (two icons).
+        let pins: Vec<bool> = (0..pinned)
+            .map(|i| self.labels.get(i).is_some_and(|l| l.second.is_some()))
+            .collect();
         Layout::with_pins(
             width,
             self.scale(),
             count,
-            pinned,
+            &pins,
             Opts {
                 scroll: self.scroll,
                 fixed_w: self.frozen,
@@ -402,10 +465,16 @@ impl Frame {
     pub fn hovered_tab(&self) -> Option<(usize, String)> {
         match self.hover {
             Hit::Tab(i) | Hit::TabClose(i) => self.labels.get(i).map(|l| {
-                let tip = if l.pinned {
-                    format!("{}\n{}", l.title, l.path)
-                } else {
-                    l.path.clone()
+                let tip = match (&l.second, l.pinned) {
+                    (Some(second), true) => format!(
+                        "{} | {}\nMain: {}\nSecond: {}",
+                        l.title, second.title, l.path, second.path
+                    ),
+                    (Some(second), false) => {
+                        format!("Main: {}\nSecond: {}", l.path, second.path)
+                    }
+                    (None, true) => format!("{}\n{}", l.title, l.path),
+                    (None, false) => l.path.clone(),
                 };
                 (i, tip)
             }),
@@ -1187,6 +1256,26 @@ impl Frame {
                     tab.w - 2.0,
                     tab.h - 4.0 * scale,
                 );
+                // The pair's colour: a tint of the accent and a line along
+                // the bottom, greyed while the window is not the active one.
+                if label.paired {
+                    let tint = if self.active {
+                        colors.accent
+                    } else {
+                        colors.dim
+                    };
+                    p.fill(inner, 6.0 * scale, tint.with_alpha(45));
+                    p.fill(
+                        Rect::new(
+                            inner.x + 6.0 * scale,
+                            inner.y + inner.h - 2.0 * scale,
+                            (inner.w - 12.0 * scale).max(0.0),
+                            2.0 * scale,
+                        ),
+                        scale,
+                        tint,
+                    );
+                }
                 if hovered_tab == Some(index) {
                     p.fill(inner, 6.0 * scale, colors.hover);
                 } else if hovered_path
@@ -1221,31 +1310,77 @@ impl Frame {
                 Some(color) => color.with_alpha(color.3 / 10 * 8),
                 None => tab_text,
             };
+            // With a second pane: its icon too, a quarter down and right,
+            // behind the main one's, or in front while it is the focus pane.
+            let (shift, back) = match &label.second {
+                Some(second) => {
+                    let back = sidebar::folder_icon(
+                        &second.path,
+                        glyph::FOLDER,
+                        &second.look,
+                        looks::folder_icons().tabs,
+                        colors.dark,
+                        image_size,
+                    );
+                    let color = back.color.unwrap_or(tab_text);
+                    (4.0 * scale, Some((back, color)))
+                }
+                None => (0.0, None),
+            };
+            let pair = |p: &mut Gdi, place: Rect| {
+                let main = Rect::new(place.x - shift, place.y - shift, place.w, place.h);
+                let other = Rect::new(place.x + shift, place.y + shift, place.w, place.h);
+                match &back {
+                    Some((second, color)) if label.second_front => {
+                        drawn.paint(
+                            p,
+                            main,
+                            icon * 1.3,
+                            image_size,
+                            glyph_color.with_alpha(glyph_color.3 / 10 * 6),
+                        );
+                        second.paint(p, other, icon * 1.3, image_size, *color);
+                    }
+                    Some((second, color)) => {
+                        second.paint(
+                            p,
+                            other,
+                            icon * 1.3,
+                            image_size,
+                            color.with_alpha(color.3 / 10 * 6),
+                        );
+                        drawn.paint(p, main, icon * 1.3, image_size, glyph_color);
+                    }
+                    None => drawn.paint(p, place, icon * 1.3, image_size, glyph_color),
+                }
+            };
             if label.pinned {
-                // Just the icon, in the middle.
-                drawn.paint(p, tab, icon * 1.3, image_size, glyph_color);
+                // Just the icon (the two), in the middle.
+                pair(p, tab);
                 continue;
             }
-            let glyph_box = Rect::new(tab.x + pad, tab.y, 16.0 * scale, tab.h);
-            drawn.paint(p, glyph_box, icon * 1.3, image_size, glyph_color);
+            let glyph_box = Rect::new(tab.x + pad + shift, tab.y, 16.0 * scale, tab.h);
+            pair(p, glyph_box);
             let show_close = match self.close_button {
                 CloseButton::All => true,
                 CloseButton::Active => active || hovered_tab == Some(index),
             };
-            let text_x = glyph_box.x + glyph_box.w + 8.0 * scale;
+            let text_x = glyph_box.x + glyph_box.w + shift + 8.0 * scale;
             let text_right = if show_close {
                 close.x
             } else {
                 tab.x + tab.w - pad
             };
+            let room = (text_right - 4.0 * scale - text_x).max(0.0);
+            let title = match &label.second {
+                Some(second) => pair_title(&label.title, &second.title, room, |t| {
+                    p.text_width(t, Font::Ui, ui)
+                }),
+                None => label.title.clone(),
+            };
             p.text(
-                Rect::new(
-                    text_x,
-                    tab.y,
-                    (text_right - 4.0 * scale - text_x).max(0.0),
-                    tab.h,
-                ),
-                &label.title,
+                Rect::new(text_x, tab.y, room, tab.h),
+                &title,
                 Font::Ui,
                 ui,
                 tab_text,
@@ -1389,5 +1524,34 @@ impl Frame {
         p.end(hdc);
         self.labels = labels;
         buffer_h
+    }
+}
+
+#[cfg(test)]
+mod pair_title_tests {
+    use super::pair_title;
+
+    fn width(text: &str) -> f32 {
+        text.chars().count() as f32
+    }
+
+    #[test]
+    fn the_halves_share_the_room_and_a_short_one_gives_the_rest() {
+        // " | " is 3: 17 left for the names.
+        assert_eq!(pair_title("src", "docs", 20.0, width), "src | docs");
+        assert_eq!(
+            pair_title("src", "documentation-long", 20.0, width),
+            "src | documentation…"
+        );
+        // 15 left: "xyz" needs 3, the first half takes the other 12.
+        assert_eq!(
+            pair_title("abcdefghijklmn", "xyz", 18.0, width),
+            "abcdefghijk… | xyz"
+        );
+        // Both too long: 8 each.
+        assert_eq!(
+            pair_title("abcdefghij", "klmnopqrst", 19.0, width),
+            "abcdefg… | klmnopq…"
+        );
     }
 }
