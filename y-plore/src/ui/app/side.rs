@@ -11,12 +11,12 @@ use windows::core::PCWSTR;
 use y_core::menu::PopupMenu;
 use y_core::monitor::cursor_position;
 use y_core::window::{self, post_box};
+use y_plore::controls::text::wide;
 use y_plore::folders;
 use y_plore::look::Look;
 use y_plore::model::tabs::TabSet;
 use y_plore::msgs::{WM_FAVOURITE_DONE, WM_SIDEBAR_COMMAND};
 use y_plore::settings::favourites;
-use y_plore::ui::wide;
 
 use crate::ui::navbar::NavBar;
 use crate::ui::settings_app::Screen;

@@ -8,7 +8,7 @@
 use windows::Win32::Foundation::{LPARAM, WPARAM};
 use windows::Win32::UI::Controls::{HDI_WIDTH, HDITEMW, HDM_SETITEMW};
 use windows::Win32::UI::WindowsAndMessaging::SendMessageW;
-use y_plore::ui::scale;
+use y_plore::controls::text::scale;
 
 use super::columns::Column;
 use super::rename::width_of;
@@ -33,11 +33,7 @@ pub(super) fn to_content(core: &Core, item: usize) {
                 Column::Name => rows.name(entry),
                 Column::Git => rows.git_text(entry),
                 Column::Modified | Column::Size => {
-                    rows.push_cell(
-                        listed,
-                        if column == Column::Size { 2 } else { 1 },
-                        &mut units,
-                    );
+                    rows.push_cell(listed, column, &mut units);
                     String::from_utf16_lossy(&units)
                 }
             };

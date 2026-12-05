@@ -29,7 +29,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 use windows::core::{Interface, PCSTR, PCWSTR, PSTR, Result};
 
-use crate::ui::wide;
+use crate::controls::text::wide;
 
 const CMIC_MASK_UNICODE: u32 = 0x4000;
 const CMIC_MASK_PTINVOKE: u32 = 0x2000_0000;

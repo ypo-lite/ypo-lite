@@ -2,7 +2,7 @@
 //! alone.
 //!
 //! Name, then **Git when the folder is in a repository that shows it** (after
-//! the name, as today's list shows it), then Modified and Size. A column is
+//! the name, as Windows' list view shows it), then Modified and Size. A column is
 //! known by its kind, not by a number: the git column comes and goes, and the
 //! numbers of the others would move with it.
 //!
@@ -10,8 +10,8 @@
 //! the name**. A hidden column keeps its width and its place in the order, for
 //! when it is shown again.
 
+use y_plore::controls::text::scale;
 use y_plore::listing::SortKey;
-use y_plore::ui::scale;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Column {
@@ -51,7 +51,7 @@ impl Column {
         }
     }
 
-    /// The width at 100 %: today's list's (`FileList::create`), and its git
+    /// The width at 100 %: the former `ListView`'s, and its git
     /// column's, which holds two symbols or, in words, more.
     fn base(self, words: bool) -> i32 {
         match self {

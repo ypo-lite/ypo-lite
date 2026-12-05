@@ -6,7 +6,7 @@
 //! lane to the screen; the list **one column wide**.
 //!
 //! What a row shows is asked of the shared rows ([`Rows`]); the looks copy
-//! today's list (selection, hover, spacing).
+//! Windows' list view (selection, hover, spacing).
 
 use windows::Win32::Foundation::{COLORREF, HWND, RECT};
 use windows::Win32::Graphics::Gdi::{
@@ -22,7 +22,7 @@ use windows::Win32::UI::Controls::{
     LISS_HOT, LISS_HOTSELECTED, LISS_SELECTED, LISS_SELECTEDNOTFOCUS, LVP_LISTITEM, OpenThemeData,
 };
 use windows::core::w;
-use y_plore::ui::{COLUMN_MODIFIED, COLUMN_SIZE, scale};
+use y_plore::controls::text::scale;
 
 use super::columns::Column;
 use super::{Core, GRID_GAP, State, with};
@@ -183,7 +183,7 @@ fn text(hdc: HDC, units: &mut [u16], area: RECT, color: COLORREF, right: bool) {
 }
 
 /// The background of a row's state, selected or under the pointer: drawn with
-/// the visual style of the list view, as today's list draws it (in light and
+/// the visual style of the list view, as Windows' list view draws it (in light and
 /// dark, with the shape the system gives it); the colours of `palette` only if
 /// the style cannot be had.
 fn highlight(
@@ -373,7 +373,7 @@ fn row(s: &mut State, rows: &Rows, hdc: HDC, row: usize, area: RECT, paint: &Pai
     unsafe { SelectObject(hdc, ordinary.into()) };
     let (modified, size) = (columns.left(Column::Modified), columns.left(Column::Size));
     units.clear();
-    rows.push_cell(entry, COLUMN_MODIFIED, units);
+    rows.push_cell(entry, Column::Modified, units);
     text(
         hdc,
         units,
@@ -385,7 +385,7 @@ fn row(s: &mut State, rows: &Rows, hdc: HDC, row: usize, area: RECT, paint: &Pai
         false,
     );
     units.clear();
-    rows.push_cell(entry, COLUMN_SIZE, units);
+    rows.push_cell(entry, Column::Size, units);
     text(
         hdc,
         units,
@@ -653,7 +653,7 @@ fn content_row(s: &mut State, rows: &Rows, hdc: HDC, row: usize, area: RECT, pai
     units.clear();
     if !folder && !entry.ghost {
         let name = rows.name(index);
-        let kind = y_plore::icons::type_name(&name, false);
+        let kind = y_plore::listing::icons::type_name(&name, false);
         if !kind.is_empty() {
             units.extend("Type: ".encode_utf16());
             units.extend(kind.encode_utf16());
@@ -668,11 +668,11 @@ fn content_row(s: &mut State, rows: &Rows, hdc: HDC, row: usize, area: RECT, pai
     }
     text(hdc, &mut units, places.second, dim, false);
     labelled(&mut units, "Date modified: ", |out| {
-        rows.push_cell(entry, COLUMN_MODIFIED, out)
+        rows.push_cell(entry, Column::Modified, out)
     });
     text(hdc, &mut units, places.right_first, dim, false);
     labelled(&mut units, "Size: ", |out| {
-        rows.push_cell(entry, COLUMN_SIZE, out)
+        rows.push_cell(entry, Column::Size, out)
     });
     text(hdc, &mut units, places.right_second, dim, false);
     s.units = units;

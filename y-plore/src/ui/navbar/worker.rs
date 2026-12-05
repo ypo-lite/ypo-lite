@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 
 use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
 use y_core::window::{post_box, take_box};
-use y_plore::complete::{self, Folder};
+use y_plore::model::complete::{self, Folder};
 
 use super::{Event, NavBar, WM_NAV_RESULT};
 

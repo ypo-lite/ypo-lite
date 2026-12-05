@@ -34,6 +34,7 @@ use crate::{ConfigApp, Msg};
 
 /// What the screen reads besides the settings.
 pub struct GitContext<'a> {
+    pub problems: &'a crate::problems::Problems,
     pub typing: &'a Typing,
     pub picking: Option<Pick>,
     pub pictures: Pictures<'a>,
@@ -537,7 +538,19 @@ fn states(
                     moves,
                 ],
             )
-            .detail(picker)
+            .detail({
+                let said = with.problems.on_line(crate::problems::Line::State(state));
+                (!said.is_empty() || picker.is_some()).then(|| {
+                    Stack::vertical(space::XS)
+                        .children(
+                            said.into_iter()
+                                .enumerate()
+                                .map(|(at, problem)| (at.to_string(), text::caption(problem))),
+                        )
+                        .maybe("picker", picker)
+                        .into()
+                })
+            })
         })
         .collect();
 

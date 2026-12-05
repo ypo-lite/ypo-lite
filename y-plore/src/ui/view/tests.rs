@@ -12,7 +12,7 @@ use windows::Win32::Graphics::Gdi::{
     DeleteDC, GdiFlush,
 };
 use windows::Win32::UI::Controls::{
-    ICC_LISTVIEW_CLASSES, INITCOMMONCONTROLSEX, InitCommonControlsEx, NM_CUSTOMDRAW, NMHDR,
+    ICC_LISTVIEW_CLASSES, INITCOMMONCONTROLSEX, InitCommonControlsEx, NMHDR,
 };
 use windows::Win32::UI::Shell::{DefSubclassProc, RemoveWindowSubclass, SetWindowSubclass};
 use windows::Win32::UI::WindowsAndMessaging::{
@@ -24,21 +24,13 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 use windows::core::w;
 use y_plore::vcs::status::{Priority, RepoStatus, State as GitState};
-use y_plore::vcs::style::{GitStyle, Symbol as GitSymbol};
+use y_plore::vcs::style::GitStyle;
 
 use super::rows::folder_on_disk;
 use super::*;
 
 const DIR: &str = r"C:\nowhere";
 const HIDDEN: u32 = 0x2;
-
-/// Which list the view is made with: the tests of what must stay true run on
-/// both.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-enum Kind {
-    Native,
-    Own,
-}
 
 /// A view in a hidden window of its own, destroyed after it.
 struct Fixture {
@@ -66,7 +58,7 @@ fn listing_of(entries: &[(&str, u32)]) -> Listing {
 }
 
 impl Fixture {
-    fn new(kind: Kind) -> Self {
+    fn new() -> Self {
         let classes = INITCOMMONCONTROLSEX {
             dwSize: size_of::<INITCOMMONCONTROLSEX>() as u32,
             dwICC: ICC_LISTVIEW_CLASSES,
@@ -91,7 +83,7 @@ impl Fixture {
             )
         }
         .expect("a hidden window");
-        let view = View::with_list(parent, 1, 96, true, kind == Kind::Own).expect("the list");
+        let view = View::new(parent, 96, true).expect("the list");
         {
             let mut rows = view.model.borrow_mut();
             rows.dir = DIR.to_string();
@@ -101,8 +93,8 @@ impl Fixture {
     }
 
     /// A folder read to its end, sorted by name.
-    fn listed(kind: Kind, names: &[&str]) -> Self {
-        let mut fixture = Self::new(kind);
+    fn listed(names: &[&str]) -> Self {
+        let mut fixture = Self::new();
         let entries: Vec<(&str, u32)> = names.iter().map(|&name| (name, 0)).collect();
         fixture.arrive(&entries);
         fixture.finish();
@@ -200,8 +192,9 @@ fn assert_on(fixture: &Fixture, picked: &[&str], first: &str) {
     );
 }
 
-fn a_sort_asked_for_keeps_the_selection_on_its_files(kind: Kind) {
-    let mut fixture = Fixture::listed(kind, &["a", "b", "c", "d", "e"]);
+#[test]
+fn a_sort_asked_for_keeps_the_selection_on_its_files() {
+    let mut fixture = Fixture::listed(&["a", "b", "c", "d", "e"]);
     fixture.pick(&["b", "a"]);
     fixture.view.set_sort((SortKey::Name, true));
     assert_eq!(fixture.rows(), ["e", "d", "c", "b", "a"]);
@@ -209,8 +202,9 @@ fn a_sort_asked_for_keeps_the_selection_on_its_files(kind: Kind) {
     assert_eq!(fixture.for_delete(), [path("a"), path("b")]);
 }
 
-fn showing_and_hiding_hidden_files_keeps_the_selection_on_its_files(kind: Kind) {
-    let mut fixture = Fixture::new(kind);
+#[test]
+fn showing_and_hiding_hidden_files_keeps_the_selection_on_its_files() {
+    let mut fixture = Fixture::new();
     fixture.arrive(&[("m", 0), (".h", HIDDEN), ("z", 0)]);
     fixture.finish();
     fixture.pick(&["m"]);
@@ -225,8 +219,9 @@ fn showing_and_hiding_hidden_files_keeps_the_selection_on_its_files(kind: Kind) 
     assert_eq!(fixture.for_delete(), [path("m"), path("z")]);
 }
 
-fn when_all_that_was_selected_is_hidden_nothing_is(kind: Kind) {
-    let mut fixture = Fixture::new(kind);
+#[test]
+fn when_all_that_was_selected_is_hidden_nothing_is() {
+    let mut fixture = Fixture::new();
     fixture.arrive(&[("m", 0), (".h", HIDDEN), ("z", 0)]);
     fixture.finish();
     fixture.view.toggle_hidden();
@@ -241,8 +236,9 @@ fn when_all_that_was_selected_is_hidden_nothing_is(kind: Kind) {
     assert_eq!(fixture.mark(), None);
 }
 
-fn the_sort_at_the_end_of_a_listing_keeps_what_was_picked_meanwhile(kind: Kind) {
-    let mut fixture = Fixture::new(kind);
+#[test]
+fn the_sort_at_the_end_of_a_listing_keeps_what_was_picked_meanwhile() {
+    let mut fixture = Fixture::new();
     fixture.arrive(&[("z", 0), ("a", 0), ("m", 0)]);
     fixture.pick(&["z"]);
     fixture.finish();
@@ -251,8 +247,9 @@ fn the_sort_at_the_end_of_a_listing_keeps_what_was_picked_meanwhile(kind: Kind) 
     assert_eq!(fixture.for_delete(), [path("z")]);
 }
 
-fn the_filter_leaves_the_focus_on_its_item(kind: Kind) {
-    let mut fixture = Fixture::listed(kind, &["a", "m1", "m2", "z"]);
+#[test]
+fn the_filter_leaves_the_focus_on_its_item() {
+    let mut fixture = Fixture::listed(&["a", "m1", "m2", "z"]);
     fixture.pick(&["m2"]);
     // The filter drops the selection, by design; F2 and Shift+click still
     // start from an item.
@@ -269,8 +266,9 @@ fn the_filter_leaves_the_focus_on_its_item(kind: Kind) {
     assert_eq!(fixture.mark(), None);
 }
 
-fn a_name_being_edited_ends_if_its_row_moves(kind: Kind) {
-    let mut fixture = Fixture::listed(kind, &["a", "b", "c"]);
+#[test]
+fn a_name_being_edited_ends_if_its_row_moves() {
+    let mut fixture = Fixture::listed(&["a", "b", "c"]);
     // As the control does when an edit starts, on the first row.
     fixture.view.editing = Some((0, HWND::default()));
     fixture.view.set_sort((SortKey::Name, true));
@@ -285,8 +283,9 @@ fn a_name_being_edited_ends_if_its_row_moves(kind: Kind) {
     assert!(fixture.view.editing.is_some());
 }
 
-fn deleted_rows_come_and_go_without_moving_the_selection_off_its_files(kind: Kind) {
-    let mut fixture = Fixture::listed(kind, &["m", "z"]);
+#[test]
+fn deleted_rows_come_and_go_without_moving_the_selection_off_its_files() {
+    let mut fixture = Fixture::listed(&["m", "z"]);
     fixture.pick(&["z"]);
     let status = Arc::new(RepoStatus::parse(
         b"1 .D N... 1 1 1 a b a-gone\x001 .D N... 1 1 1 a b n-gone\x00",
@@ -313,8 +312,9 @@ fn deleted_rows_come_and_go_without_moving_the_selection_off_its_files(kind: Kin
     assert_eq!(fixture.for_delete(), [path("m"), path("z")]);
 }
 
-fn the_column_follows_the_settings_and_a_sort_by_it_keeps_the_selection(kind: Kind) {
-    let mut fixture = Fixture::listed(kind, &["a", "m", "u"]);
+#[test]
+fn the_column_follows_the_settings_and_a_sort_by_it_keeps_the_selection() {
+    let mut fixture = Fixture::listed(&["a", "m", "u"]);
     let status = Arc::new(RepoStatus::parse(b"1 .M N... 1 1 1 a b m\x00? u\x00"));
     fixture.view.set_git(RowStates::new(DIR, DIR, status));
     assert!(fixture.view.list.has_git_column());
@@ -361,8 +361,9 @@ fn without_folder_marks_a_deleted_folder_keeps_its_own() {
     assert!(!marked(true));
 }
 
-fn deleted_rows_alone_are_given_to_no_action(kind: Kind) {
-    let mut fixture = Fixture::listed(kind, &["m"]);
+#[test]
+fn deleted_rows_alone_are_given_to_no_action() {
+    let mut fixture = Fixture::listed(&["m"]);
     let status = Arc::new(RepoStatus::parse(b"1 .D N... 1 1 1 a b gone/x\x00"));
     fixture.view.set_deleted(Some(DeletedFade::Windows));
     fixture.view.set_git(RowStates::new(DIR, DIR, status));
@@ -378,9 +379,10 @@ fn deleted_rows_alone_are_given_to_no_action(kind: Kind) {
 /// **The worst failure a file list can have:** `Delete`, copy or a drag
 /// given other files than the ones shown selected. Whatever the rows go
 /// through, what the actions are given is what is selected, and nothing else.
-fn the_paths_given_to_the_actions_are_those_of_the_rows_shown_selected(kind: Kind) {
+#[test]
+fn the_paths_given_to_the_actions_are_those_of_the_rows_shown_selected() {
     const DIRECTORY: u32 = 0x10;
-    let mut fixture = Fixture::new(kind);
+    let mut fixture = Fixture::new();
     fixture.arrive(&[
         ("a", 0),
         (".h", HIDDEN),
@@ -430,9 +432,10 @@ fn the_paths_given_to_the_actions_are_those_of_the_rows_shown_selected(kind: Kin
 /// Files dragged over the list go into the folder row under the pointer;
 /// over a file, a deleted folder or below the rows, into the folder shown
 /// (`folder_at` says `None`). The row is shown as the drop's while asked.
-fn a_drop_goes_into_the_folder_row_under_the_pointer(kind: Kind) {
+#[test]
+fn a_drop_goes_into_the_folder_row_under_the_pointer() {
     const DIRECTORY: u32 = 0x10;
-    let mut fixture = Fixture::new(kind);
+    let mut fixture = Fixture::new();
     fixture.arrive(&[("a.txt", 0), ("sub", DIRECTORY)]);
     fixture.finish();
     let status = Arc::new(RepoStatus::parse(b"1 .D N... 1 1 1 a b gone/x "));
@@ -477,11 +480,12 @@ fn a_drop_goes_into_the_folder_row_under_the_pointer(kind: Kind) {
 
 /// Files held near the bottom of the list scroll it down after the delay,
 /// near the top back up; in the middle, nothing moves.
-fn files_held_at_an_edge_scroll_the_list(kind: Kind) {
+#[test]
+fn files_held_at_an_edge_scroll_the_list() {
     use super::edgescroll::DELAY;
     let names: Vec<String> = (0..200).map(|i| format!("file {i:03}")).collect();
     let names: Vec<&str> = names.iter().map(String::as_str).collect();
-    let mut fixture = Fixture::listed(kind, &names);
+    let mut fixture = Fixture::listed(&names);
     fixture.view.place(0, 0, WIDE, HIGH);
     let on_screen = |y: i32| {
         let mut point = POINT { x: 100, y };
@@ -519,7 +523,7 @@ fn files_held_at_an_edge_scroll_the_list(kind: Kind) {
     }
     let down = fixture.view.list.top_row();
     assert!(down > 0, "scrolled down");
-    // Small steps add up to rows, on today's list too (whole rows only).
+    // Small steps add up to rows, on Windows' list view too (whole rows only).
     for _ in 0..area.row {
         fixture.view.list.scroll_pixels(1);
     }
@@ -538,46 +542,9 @@ fn files_held_at_an_edge_scroll_the_list(kind: Kind) {
     assert!(fixture.view.list.top_row() < down, "scrolled up");
 }
 
-/// Runs each of the tests above once with each list.
-macro_rules! on_both_lists {
-    ($($name:ident),* $(,)?) => {
-        mod native_list {
-            use super::*;
-            $(#[test]
-            fn $name() {
-                super::$name(Kind::Native);
-            })*
-        }
-        mod own_list {
-            use super::*;
-            $(#[test]
-            fn $name() {
-                super::$name(Kind::Own);
-            })*
-        }
-    };
-}
-
-on_both_lists!(
-    a_sort_asked_for_keeps_the_selection_on_its_files,
-    showing_and_hiding_hidden_files_keeps_the_selection_on_its_files,
-    when_all_that_was_selected_is_hidden_nothing_is,
-    the_sort_at_the_end_of_a_listing_keeps_what_was_picked_meanwhile,
-    the_filter_leaves_the_focus_on_its_item,
-    a_name_being_edited_ends_if_its_row_moves,
-    deleted_rows_come_and_go_without_moving_the_selection_off_its_files,
-    the_column_follows_the_settings_and_a_sort_by_it_keeps_the_selection,
-    deleted_rows_alone_are_given_to_no_action,
-    the_paths_given_to_the_actions_are_those_of_the_rows_shown_selected,
-    a_drop_goes_into_the_folder_row_under_the_pointer,
-    files_held_at_an_edge_scroll_the_list,
-);
-
 // ------------------------------------------------------------------ painting
 
 thread_local! {
-    /// How many of the list's custom-draw notifications the view answered.
-    static ANSWERED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
     /// What the list's notifications became, for the app.
     static EVENTS: std::cell::RefCell<Vec<Event>> = const { std::cell::RefCell::new(Vec::new()) };
 }
@@ -596,16 +563,11 @@ unsafe extern "system" fn to_the_view(
     view: usize,
 ) -> LRESULT {
     if msg == WM_NOTIFY {
-        // SAFETY: WM_NOTIFY carries an NMHDR.
-        let header = unsafe { &*(lparam.0 as *const NMHDR) };
         // SAFETY: the view outlives the subclass, and no other borrow of it is
         // held while the list is asked to paint.
         let view = unsafe { &mut *(view as *mut View) };
         if let Some((result, event)) = view.on_notify(lparam) {
             EVENTS.with_borrow_mut(|events| events.extend(event));
-            if header.code == NM_CUSTOMDRAW {
-                ANSWERED.set(ANSWERED.get() + 1);
-            }
             return result;
         }
     }
@@ -655,79 +617,6 @@ fn painted(window: HWND) -> Vec<u32> {
     }
 }
 
-#[test]
-fn the_list_paints_every_look_of_git_off_screen() {
-    let mut fixture = Fixture::new(Kind::Native);
-    fixture.arrive(&[
-        ("folder", 0x10),
-        ("m", 0),
-        ("new", 0),
-        ("renamed", 0),
-        ("clean", 0),
-    ]);
-    fixture.finish();
-    fixture.view.place(0, 0, WIDE, HIGH);
-    let view = &raw mut fixture.view;
-    // SAFETY: our own window; the view outlives it (the fixture destroys it).
-    let _ = unsafe { SetWindowSubclass(fixture.parent, Some(to_the_view), 7, view as usize) };
-    let list = fixture.view.hwnd();
-    let plain = painted(list);
-
-    let status = Arc::new(RepoStatus::parse(
-        b"1 MM N... 1 1 1 a b m\x00? new\x002 R. N... 1 1 1 a b R100 renamed\x00was\x00\
-          1 .M N... 1 1 1 a b folder/x\x001 .D N... 1 1 1 a b gone\x00",
-    ));
-    fixture.view.set_deleted(Some(DeletedFade::Own));
-    fixture.view.set_badges(Some(BadgeLook::default()));
-    fixture.view.set_git(RowStates::new(DIR, DIR, status));
-    ANSWERED.set(0);
-    let symbols = painted(list);
-    assert!(
-        ANSWERED.get() > 5,
-        "the custom drawing ran: {}",
-        ANSWERED.get()
-    );
-    assert!(symbols != plain, "git's marks are drawn");
-
-    let mut style = GitStyle::default();
-    style.words = true;
-    style.name_color = true;
-    gitstyle::set(&style);
-    fixture.view.looks_changed();
-    let words = painted(list);
-    assert!(words != symbols);
-
-    // Every shape, a glyph, an icon the catalog has not, and nothing.
-    style.words = false;
-    for (state, symbol) in [
-        (GitState::Modified, GitSymbol::of_shape("dotted")),
-        (GitState::Staged, Some(GitSymbol::Icon("star".into()))),
-        (GitState::Untracked, Some(GitSymbol::Icon("no such".into()))),
-        (GitState::Renamed, GitSymbol::of_shape("none")),
-        (GitState::Deleted, GitSymbol::of_shape("diamond")),
-    ] {
-        style.of_mut(state).symbol = symbol;
-    }
-    style.folders = false;
-    gitstyle::set(&style);
-    fixture.view.looks_changed();
-    assert!(painted(list) != words);
-
-    // Every state without a symbol: badges and cells empty, no picture bad.
-    for state in GitState::ALL {
-        style.of_mut(state).symbol = Some(GitSymbol::Nothing);
-    }
-    gitstyle::set(&style);
-    fixture.view.looks_changed();
-    painted(list);
-
-    gitstyle::set(&GitStyle::default());
-    fixture.view.looks_changed();
-    painted(list);
-    // SAFETY: our own subclass, taken off before the view goes.
-    let _ = unsafe { RemoveWindowSubclass(fixture.parent, Some(to_the_view), 7) };
-}
-
 // ------------------------------------------------------------- the list of ours
 
 fn send(window: HWND, message: u32, wparam: usize, lparam: isize) {
@@ -750,7 +639,7 @@ fn click(window: HWND, x: i32, y: i32, flags: usize) {
 /// is where it stays, [`attach`] has the parent pass the list's notices to the
 /// view, and [`let_go`] takes that off.
 fn own_list_with(names: &[&str]) -> Fixture {
-    let fixture = Fixture::listed(Kind::Own, names);
+    let fixture = Fixture::listed(names);
     fixture.view.place(0, 0, WIDE, HIGH);
     fixture
 }
@@ -858,23 +747,20 @@ fn the_marks_look_as_the_settings_say() {
 }
 
 /// The header's menu (N2): our list hides and shows its columns (never the
-/// name), fits one, and resets them; today's list offers none of it.
+/// name), fits one, and resets them.
 #[test]
-fn the_columns_can_be_hidden_fitted_and_reset_on_our_list_only() {
+fn the_columns_can_be_hidden_fitted_and_reset() {
     use crate::ui::view::control::Column;
     use windows::Win32::UI::Controls::{HDM_GETITEMCOUNT, WC_HEADERW};
     use windows::Win32::UI::WindowsAndMessaging::FindWindowExW;
     use windows::core::PCWSTR;
-    let native = Fixture::listed(Kind::Native, &["a"]);
-    assert_eq!(native.view.optional_columns(), None, "today's list");
-
     let mut fixture = own_list_with(&[
         "alpha",
         "a much longer name than the column holds, longer still, and longer again",
     ]);
     let list = fixture.view.hwnd();
     let all = [(Column::Modified, true), (Column::Size, true)];
-    assert_eq!(fixture.view.optional_columns(), Some(all.to_vec()));
+    assert_eq!(fixture.view.optional_columns(), all.to_vec());
     // The header's items are the columns shown.
     // SAFETY: our own windows; a message that takes nothing.
     let header =
@@ -887,7 +773,7 @@ fn the_columns_can_be_hidden_fitted_and_reset_on_our_list_only() {
         .set_hidden_columns(&[Column::Size, Column::Name]);
     assert_eq!(
         fixture.view.optional_columns(),
-        Some(vec![(Column::Modified, true), (Column::Size, false)]),
+        vec![(Column::Modified, true), (Column::Size, false)],
         "the name is never hidden"
     );
     assert_eq!(items(), 2, "the size column is gone");
@@ -902,7 +788,7 @@ fn the_columns_can_be_hidden_fitted_and_reset_on_our_list_only() {
     assert!(after.right > before.right, "{before:?} {after:?}");
 
     fixture.view.reset_columns();
-    assert_eq!(fixture.view.optional_columns(), Some(all.to_vec()));
+    assert_eq!(fixture.view.optional_columns(), all.to_vec());
     assert_eq!(items(), 3);
     assert_eq!(fixture.view.list.name_rect(1), Some(before), "as at first");
 }
@@ -1069,47 +955,34 @@ fn read_by_a_client(window: HWND) -> Option<String> {
         .map(|read| read.expect("the client read the list"))
 }
 
-/// What a client reads of each list with `names` listed and `picked` selected,
-/// as listed, sorted the other way and filtered by `filter`; the two lists
-/// must say the same each time. Said and passed if there is no UI Automation.
-fn both_lists_say_the_same(names: &[&str], picked: &[&str], filter: &str) -> Option<String> {
-    let mut said: Vec<[String; 3]> = Vec::new();
-    for kind in [Kind::Native, Kind::Own] {
-        let mut fixture = Fixture::listed(kind, names);
-        fixture.view.place(0, 0, WIDE, HIGH);
-        attach(&mut fixture);
-        fixture.pick(picked);
-        let list = fixture.view.hwnd();
-        let Some(first) = read_by_a_client(list) else {
-            println!("no UI Automation here: not checked");
-            let_go(&fixture);
-            return None;
-        };
-        // The rows move: sorted the other way, then filtered.
-        fixture.view.set_sort((SortKey::Name, true));
-        let sorted = read_by_a_client(list).expect("a client");
-        fixture.view.set_filter(filter);
-        let filtered = read_by_a_client(list).expect("a client");
+/// What a client reads of the list with `names` listed and `picked` selected,
+/// once sorted the other way and filtered by `filter` (the rows having moved
+/// twice). Said and passed if there is no UI Automation. (Until 2026-12-05 it
+/// was also compared with Windows' `ListView`, the list we replaced: S20.)
+fn what_a_screen_reader_gets(names: &[&str], picked: &[&str], filter: &str) -> Option<String> {
+    let mut fixture = Fixture::listed(names);
+    fixture.view.place(0, 0, WIDE, HIGH);
+    attach(&mut fixture);
+    fixture.pick(picked);
+    let list = fixture.view.hwnd();
+    if read_by_a_client(list).is_none() {
+        println!("no UI Automation here: not checked");
         let_go(&fixture);
-        said.push([first, sorted, filtered]);
+        return None;
     }
-    for (at, when) in ["as listed", "sorted the other way", "filtered"]
-        .iter()
-        .enumerate()
-    {
-        assert_eq!(
-            said[0][at], said[1][at],
-            "{when}\n--- today's:\n{}\n--- ours:\n{}",
-            said[0][at], said[1][at]
-        );
-    }
-    Some(said[1][1].clone())
+    // The rows move: sorted the other way, then filtered.
+    fixture.view.set_sort((SortKey::Name, true));
+    let sorted = read_by_a_client(list).expect("a client");
+    fixture.view.set_filter(filter);
+    read_by_a_client(list).expect("a client");
+    let_go(&fixture);
+    Some(sorted)
 }
 
 #[test]
-fn a_screen_reader_gets_the_same_from_both_lists_also_after_the_rows_move() {
+fn a_screen_reader_gets_the_selection_also_after_the_rows_move() {
     let names = ["alpha", "beta", "gamma", "delta", "epsilon"];
-    let Some(sorted) = both_lists_say_the_same(&names, &["beta", "delta"], "a") else {
+    let Some(sorted) = what_a_screen_reader_gets(&names, &["beta", "delta"], "a") else {
         return;
     };
     // What was said is what is there: the selected files, by name.
@@ -1118,10 +991,10 @@ fn a_screen_reader_gets_the_same_from_both_lists_also_after_the_rows_move() {
 }
 
 #[test]
-fn a_screen_reader_gets_the_same_from_both_lists_when_the_rows_need_scrolling() {
+fn a_screen_reader_is_told_when_the_rows_need_scrolling() {
     let names: Vec<String> = (0..300).map(|n| format!("file-{n:03}")).collect();
     let names: Vec<&str> = names.iter().map(String::as_str).collect();
-    let Some(sorted) = both_lists_say_the_same(&names, &["file-007", "file-150"], "-1") else {
+    let Some(sorted) = what_a_screen_reader_gets(&names, &["file-007", "file-150"], "-1") else {
         return;
     };
     assert!(sorted.contains("scroll=true"), "{sorted}");
@@ -1129,7 +1002,7 @@ fn a_screen_reader_gets_the_same_from_both_lists_when_the_rows_need_scrolling() 
 }
 
 /// The early check of step 2: everything of 100 000 selected, and a client
-/// asking for the selection, on both lists. Run by hand:
+/// asking for the selection. Run by hand:
 /// `cargo test -p y-plore --release --bin y-plore everything_selected -- --ignored`
 ///
 /// **The result is in a file**, `y-plore-everything-selected.txt` in the
@@ -1137,7 +1010,7 @@ fn a_screen_reader_gets_the_same_from_both_lists_when_the_rows_need_scrolling() 
 /// windows-subsystem program, and so is its test), so what it prints is not
 /// seen when it runs from a terminal.
 #[test]
-#[ignore = "a measurement: makes 100 000 rows twice and reads them all"]
+#[ignore = "a measurement: makes 100 000 rows and reads them all"]
 fn everything_selected_of_100_000_costs_what_with_a_screen_reader() {
     use std::io::Write;
     let file = std::env::temp_dir().join("y-plore-everything-selected.txt");
@@ -1156,33 +1029,30 @@ fn everything_selected_of_100_000_costs_what_with_a_screen_reader() {
     let names: Vec<String> = (0..100_000).map(|n| format!("file-{n:06}")).collect();
     let names: Vec<&str> = names.iter().map(String::as_str).collect();
     let all: Vec<usize> = (0..names.len()).collect();
-    for kind in [Kind::Native, Kind::Own] {
-        note(format!("{kind:?}: starting"));
-        let mut fixture = Fixture::listed(kind, &names);
-        fixture.view.place(0, 0, WIDE, HIGH);
-        attach(&mut fixture);
-        fixture.view.list.reset(names.len(), &all, Some(0), Some(0));
-        let list = fixture.view.hwnd();
-        let handle = list.0 as isize;
-        let before = y_plore::metrics::memory();
-        let said = crate::ui::ownlist::access::client::ask(move |client| {
-            client.selected(HWND(handle as _))
-        });
-        let after = y_plore::metrics::memory();
-        let_go(&fixture);
-        let Some(said) = said else {
-            note("no UI Automation here: nothing to measure".to_string());
-            return;
-        };
-        match said {
-            Ok((count, took)) => note(format!(
-                "{kind:?}: {count} selected, told in {:.2} s; private working set {:.2} MB -> {:.2} MB (the client's own thread included)",
-                took.as_secs_f64(),
-                before.private_working_set as f64 / 1_048_576.0,
-                after.private_working_set as f64 / 1_048_576.0,
-            )),
-            Err(error) => note(format!("{kind:?}: the client failed: {error}")),
-        }
+    note("starting".to_string());
+    let mut fixture = Fixture::listed(&names);
+    fixture.view.place(0, 0, WIDE, HIGH);
+    attach(&mut fixture);
+    fixture.view.list.reset(names.len(), &all, Some(0), Some(0));
+    let list = fixture.view.hwnd();
+    let handle = list.0 as isize;
+    let before = y_plore::metrics::memory();
+    let said =
+        crate::ui::ownlist::access::client::ask(move |client| client.selected(HWND(handle as _)));
+    let after = y_plore::metrics::memory();
+    let_go(&fixture);
+    let Some(said) = said else {
+        note("no UI Automation here: nothing to measure".to_string());
+        return;
+    };
+    match said {
+        Ok((count, took)) => note(format!(
+            "{count} selected, told in {:.2} s; private working set {:.2} MB -> {:.2} MB (the client's own thread included)",
+            took.as_secs_f64(),
+            before.private_working_set as f64 / 1_048_576.0,
+            after.private_working_set as f64 / 1_048_576.0,
+        )),
+        Err(error) => note(format!("the client failed: {error}")),
     }
     note("done".to_string());
 }
@@ -1365,7 +1235,7 @@ fn is_there(window: HWND) -> bool {
 
 /// The box's own text, as the user types: put in, as a keystroke would.
 fn type_in(edit: HWND, text: &str) {
-    let units = y_plore::ui::wide(text);
+    let units = y_plore::controls::text::wide(text);
     // SAFETY: our own edit control; a NUL-terminated text.
     let _ = unsafe {
         windows::Win32::UI::WindowsAndMessaging::SetWindowTextW(
@@ -1861,14 +1731,13 @@ fn the_list_of_ours_follows_the_dpi_the_window_goes_to() {
 }
 
 /// Normal spacing makes our list's rows taller, the row at the top staying at
-/// the top; today's list has one look and is not asked.
+/// the top; Windows' list view has one look and is not asked.
 #[test]
 fn normal_spacing_makes_the_rows_taller_and_keeps_the_top_row() {
     use y_plore::model::display::{Display, Spacing};
     let names: Vec<String> = (0..80).map(|n| format!("file {n:02}.txt")).collect();
     let names: Vec<&str> = names.iter().map(String::as_str).collect();
     let mut fixture = own_list_with(&names);
-    assert!(fixture.view.has_displays());
     fixture.view.list.scroll_to_top(20, names.len());
     let height = |fixture: &Fixture| {
         let rect = fixture.view.list.name_rect(20).expect("a row");
@@ -1883,9 +1752,6 @@ fn normal_spacing_makes_the_rows_taller_and_keeps_the_top_row() {
     fixture.view.set_display(Display::default());
     assert_eq!(height(&fixture), compact);
     assert_eq!(fixture.view.list.top_row(), 20);
-
-    let native = Fixture::listed(Kind::Native, &names);
-    assert!(!native.view.has_displays());
 }
 
 /// A larger size: taller rows, the pictures drawn from an image list of that

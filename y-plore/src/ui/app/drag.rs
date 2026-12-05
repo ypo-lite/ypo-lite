@@ -13,10 +13,10 @@ use windows::Win32::UI::WindowsAndMessaging::{
     SWP_NOZORDER, SendMessageW, SetForegroundWindow, SetTimer, SetWindowPos, ShowWindow, WM_CLOSE,
 };
 use y_core::window::post_box;
-use y_plore::dragdrop::{self, DragPhase, DragQuery};
-use y_plore::fileops::Job;
 use y_plore::model::tabs::{self as tabs_model, Entry, TabSet};
 use y_plore::msgs::{WM_SHELF_DROP, WM_SHELF_TAB, WM_STRIP_OPEN};
+use y_plore::shell::dragdrop::{self, DragPhase, DragQuery};
+use y_plore::shell::fileops::Job;
 
 use crate::ui::frame::{Hit, carry};
 use crate::ui::sidebar::{self, DropOn};

@@ -13,7 +13,7 @@
 use std::collections::HashMap;
 use std::time::Duration;
 
-use crate::complete::{self, Folder, Split};
+use crate::model::complete::{self, Folder, Split};
 
 /// How the listing of the base folder stands.
 #[derive(Debug, Clone, PartialEq, Eq)]

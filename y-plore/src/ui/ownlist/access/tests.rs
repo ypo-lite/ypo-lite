@@ -1,6 +1,6 @@
 //! The providers, called directly in windows never shown: what each says of
 //! an item, and when an item is not there. (What a real client gets, and the
-//! comparison with today's list, are in `ui/view/tests.rs`.)
+//! the selection read of 100 000 rows, are in `ui/view/tests.rs`.)
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -16,8 +16,8 @@ use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DestroyWindow, WINDOW_EX_STYLE, WS_POPUP,
 };
 use windows::core::{BSTR, Interface, w};
+use y_plore::controls::text::message_font;
 use y_plore::listing::{Collation, Listing, SortKey};
-use y_plore::ui::message_font;
 
 use super::*;
 use crate::ui::ownlist::OwnList;

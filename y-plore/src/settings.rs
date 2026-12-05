@@ -40,6 +40,7 @@ pub mod git;
 pub mod kept;
 mod list;
 pub mod marks;
+pub mod problems;
 mod write;
 
 use std::path::{Path, PathBuf};

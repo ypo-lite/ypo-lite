@@ -45,12 +45,12 @@ use windows::core::PCWSTR;
 use y_core::monitor::cursor_position;
 use y_core::overlay::Overlay;
 use y_core::window::{client_size, loword, lparam_point};
+use y_plore::controls::text::wide;
 use y_plore::settings::CloseButton;
-use y_plore::ui::wide;
 
 use crate::ui::looks;
-use crate::ui::paint::{Align, Font, Gdi, Rect, Rgba, glyph};
 use crate::ui::sidebar;
+use y_plore::controls::paint::{Align, Font, Gdi, Rect, Rgba, glyph};
 
 pub mod carry;
 mod layout;

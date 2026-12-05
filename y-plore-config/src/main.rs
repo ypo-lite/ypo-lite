@@ -60,6 +60,7 @@ mod list_view;
 mod marks_view;
 mod pickers;
 mod prefs;
+mod problems;
 mod screens;
 mod simple;
 mod watch;
@@ -151,6 +152,9 @@ struct ConfigApp {
     file_icons: file_icons::FileIcons,
     /// Whether Windows shows apps dark: the colours' swatches show that value.
     dark: bool,
+    /// What y-plore would say about the settings being edited, by screen
+    /// and line (recomputed after every change).
+    problems: problems::Problems,
     /// The key dialog of a favourite, while open.
     key_edit: favourite_key::KeyEditUi,
     /// An edit that gives git trust, waiting for the confirming sentence (D8).
@@ -365,8 +369,14 @@ impl Component for ConfigApp {
         let warnings = self.warnings();
         let banner = (!warnings.is_empty() && !self.warnings_dismissed)
             .then(|| warnings_banner(&warnings, context.callback(|()| Msg::WarningsDismissed)));
+        // What y-plore would say about this screen as edited, not on a line.
+        let own = (!self.screen.is_folders())
+            .then(|| self.problems.on_screen(self.screen))
+            .filter(|found| !found.is_empty())
+            .map(|found| screen_problems(&found));
         let screen: View = Stack::vertical(space::L)
             .maybe("warnings", banner)
+            .maybe("problems", own)
             .child("screen", screen)
             .into();
         let page = shell::page_frame(screen, layout);
@@ -578,6 +588,7 @@ impl ConfigApp {
             picking: None,
             file_icons: file_icons::FileIcons::default(),
             dark: false,
+            problems: problems::Problems::default(),
             key_edit: favourite_key::KeyEditUi::default(),
             confirm_trust: None,
             open_row: None,
@@ -589,6 +600,21 @@ impl ConfigApp {
             window_width: shell::INITIAL_WINDOW.0,
         }
         .with_clipboard()
+        .with_problems()
+    }
+
+    /// The problem markers computed.
+    fn with_problems(mut self) -> Self {
+        self.refresh_problems();
+        self
+    }
+
+    /// What y-plore would say about the settings as they are now.
+    fn refresh_problems(&mut self) {
+        self.problems = match &self.draft {
+            Ok(draft) => problems::Problems::of(draft),
+            Err(_) => problems::Problems::default(),
+        };
     }
 
     /// The clipboard flusher, outside the tests (it needs a window station).
@@ -649,6 +675,7 @@ impl ConfigApp {
             Screen::FileList => list_view::file_list_view(
                 settings,
                 list_view::ListContext {
+                    problems: &self.problems,
                     typing: &self.typing,
                     picking: self.picking,
                     pictures: self.pictures(),
@@ -659,6 +686,7 @@ impl ConfigApp {
             Screen::Git => git_view::git_view(
                 settings,
                 git_view::GitContext {
+                    problems: &self.problems,
                     typing: &self.typing,
                     picking: self.picking,
                     pictures: self.pictures(),
@@ -669,6 +697,7 @@ impl ConfigApp {
             Screen::Catalog => catalog_view::catalog_view(
                 draft,
                 catalog_view::CatalogContext {
+                    problems: &self.problems,
                     folders: &self.folders.folders,
                     typing: &self.typing,
                     ui: &self.catalog_ui,
@@ -717,6 +746,7 @@ impl ConfigApp {
             .undo_label(&draft.settings)
             .map(|label| (label, draft.clone()));
         if edit::apply(draft, edit) {
+            self.problems = problems::Problems::of(draft);
             self.dirty = true;
             self.saved = None;
             self.reread = false;
@@ -745,6 +775,7 @@ impl ConfigApp {
         match self.undo.take().map(|undo| undo.what) {
             Some(Undone::Settings(draft)) => {
                 self.draft = Ok(*draft);
+                self.refresh_problems();
                 self.dirty = true;
                 self.saved = None;
             }
@@ -1113,6 +1144,7 @@ impl ConfigApp {
         self.reread = false;
         self.undo = None;
         self.close_editors();
+        self.refresh_problems();
         // A file may have changed: its icons are read again.
         self.file_icons.clear();
     }
@@ -1165,7 +1197,10 @@ impl ConfigApp {
                 ),
                 SlotView::new(
                     NavigationViewItemSlot::Content,
-                    text::body(screens::title(screen)),
+                    text::body(match self.problems.count(screen) {
+                        0 => screens::title(screen).to_owned(),
+                        _ => format!("{} ⚠", screens::title(screen)),
+                    }),
                 ),
             ])
     }
@@ -1292,6 +1327,18 @@ fn summary(_draft: &Draft, folders: &folders::Folders) -> String {
         count(folders.looks.list.len(), "folder look", "folder looks"),
         count(folders.trust.0.len(), "git folder", "git folders"),
     )
+}
+
+/// What y-plore would say about the open screen's settings, as edited.
+fn screen_problems(found: &[String]) -> View {
+    let mut list = Stack::vertical(space::XS).child(
+        "title",
+        text::strong("y-plore would say about these settings"),
+    );
+    for (at, message) in found.iter().enumerate() {
+        list = list.child(at.to_string(), text::caption(format!("⚠ {message}")));
+    }
+    card().content(list)
 }
 
 /// The load-warnings banner in y-plore's words: a save keeps what the warnings

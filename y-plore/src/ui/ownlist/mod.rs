@@ -32,7 +32,7 @@
 //!
 //! Screen readers: `access/` (UI Automation), which names a row by its item.
 //!
-//! What today's list does is all here (step 7 of the plan); what is left is the
+//! What Windows' list view does is all here (step 7 of the plan); what is left is the
 //! gate, step 8.
 
 pub mod access;
@@ -69,10 +69,10 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 use windows::core::{PCWSTR, Result};
 use y_core::window::{self, WindowSpec};
-use y_plore::dark::UxDark;
+use y_plore::controls::dark::UxDark;
+use y_plore::controls::text::{scale, wide};
 use y_plore::listing::SortKey;
 use y_plore::model::display::{Display, Layout, Spacing};
-use y_plore::ui::{scale, wide};
 
 use crate::ui::listimages;
 use crate::ui::view::control::{Area, ListControl, Notice};
@@ -208,7 +208,7 @@ struct State {
     header: HWND,
     dpi: u32,
     dark: bool,
-    /// The visual style the rows' states are drawn with, as today's list
+    /// The visual style the rows' states are drawn with, as Windows' list view
     /// draws them (opened when painting; none if the style cannot be had).
     theme: HTHEME,
     /// The text colour of the header (a `COLORREF`), once a theme was applied.
@@ -1181,10 +1181,6 @@ impl ListControl for OwnList {
         with(&self.core, |s| s.columns.has_git()) == Some(true)
     }
 
-    fn has_displays(&self) -> bool {
-        true
-    }
-
     fn set_display(&mut self, display: Display) {
         let changed = with(&self.core, |s| {
             let picture = listimages::pixels(display.size());
@@ -1410,7 +1406,7 @@ impl ListControl for OwnList {
         }
     }
 
-    fn optional_columns(&self) -> Option<Vec<(Column, bool)>> {
+    fn optional_columns(&self) -> Vec<(Column, bool)> {
         with(&self.core, |s| {
             Column::OPTIONAL
                 .into_iter()
@@ -1418,6 +1414,7 @@ impl ListControl for OwnList {
                 .map(|column| (column, !s.columns.is_hidden(column)))
                 .collect()
         })
+        .unwrap_or_default()
     }
 
     fn set_hidden_columns(&mut self, hidden: &[Column]) {

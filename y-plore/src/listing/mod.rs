@@ -1,16 +1,13 @@
 //! Listing one folder into a compact store (spike S1).
 //!
-//! See `docs/design/file-explorer.md`, "Listing a folder". Two ways of reading
-//! a directory are kept side by side so the spike can compare them:
+//! See `docs/design/file-explorer.md`, "Listing a folder". A directory is
+//! opened as a handle and read with
+//! `GetFileInformationByHandleEx(FileFullDirectoryInfo)` into a 64 KB buffer,
+//! many entries per call, walked in place. (Spike S1 also compared
+//! `FindFirstFileExW`, one entry per call; it was dropped with the spikes,
+//! 2026-12-05.)
 //!
-//! * [`Method::FindFirstFile`]: `FindFirstFileExW` with `FindExInfoBasic`
-//!   (no 8.3 name) and `FIND_FIRST_EX_LARGE_FETCH` (bigger kernel buffers).
-//!   One entry per `FindNextFileW` call, copied out of the kernel's buffer.
-//! * [`Method::HandleInfo`]: the directory opened as a handle and read with
-//!   `GetFileInformationByHandleEx(FileFullDirectoryInfo)` into a 64 KB
-//!   buffer, many entries per call, walked in place.
-//!
-//! Both feed the same [`Listing`]: one UTF-16 arena for every name (each one
+//! It feeds a [`Listing`]: one UTF-16 arena for every name (each one
 //! NUL-terminated, so a name can be handed to a Win32 call or to a list
 //! control without a copy) and a fixed 32-byte [`Entry`] per item. Sorting
 //! and filtering only permute [`Listing::order`]; names never move.
@@ -25,31 +22,14 @@ use windows::Win32::Foundation::{CloseHandle, ERROR_NO_MORE_FILES, HANDLE};
 use windows::Win32::Storage::FileSystem::{
     CreateFileW, FILE_ATTRIBUTE_DIRECTORY, FILE_FLAG_BACKUP_SEMANTICS, FILE_FULL_DIR_INFO,
     FILE_LIST_DIRECTORY, FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE,
-    FIND_FIRST_EX_LARGE_FETCH, FileFullDirectoryInfo, FileFullDirectoryRestartInfo, FindClose,
-    FindExInfoBasic, FindExSearchNameMatch, FindFirstFileExW, FindNextFileW,
-    GetFileInformationByHandleEx, OPEN_EXISTING, WIN32_FIND_DATAW,
+    FileFullDirectoryInfo, FileFullDirectoryRestartInfo, GetFileInformationByHandleEx,
+    OPEN_EXISTING,
 };
 use windows::Win32::UI::Shell::StrCmpLogicalW;
 use windows::core::{Error, HRESULT, PCWSTR, Result};
 
 /// Receives (name, attributes, size, modified) for each entry; false stops.
 pub type Sink<'a> = &'a mut dyn FnMut(&[u16], u32, u64, i64) -> bool;
-
-/// How a folder is read. See the module documentation.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Method {
-    FindFirstFile,
-    HandleInfo,
-}
-
-impl Method {
-    pub fn name(self) -> &'static str {
-        match self {
-            Method::FindFirstFile => "FindFirstFileExW",
-            Method::HandleInfo => "GetFileInformationByHandleEx",
-        }
-    }
-}
 
 /// One directory entry. 32 bytes; the name lives in [`Listing`]'s arena.
 #[derive(Clone, Copy, Debug)]
@@ -659,11 +639,8 @@ impl Listing {
 /// Reads `dir` (a NUL-free UTF-16 path, without a trailing separator) and
 /// calls `sink` for every entry but `.` and `..`, with (name, attributes,
 /// size, modified). Returns early, with `Ok`, as soon as `sink` returns false.
-pub fn enumerate(dir: &[u16], method: Method, sink: Sink) -> Result<()> {
-    match method {
-        Method::FindFirstFile => enumerate_find(dir, sink),
-        Method::HandleInfo => enumerate_handle(dir, sink),
-    }
+pub fn enumerate(dir: &[u16], sink: Sink) -> Result<()> {
+    enumerate_handle(dir, sink)
 }
 
 fn is_dot(name: &[u16]) -> bool {
@@ -692,53 +669,6 @@ pub fn extended_path(dir: &[u16]) -> Vec<u16> {
         out.pop();
     }
     out
-}
-
-fn enumerate_find(dir: &[u16], sink: Sink) -> Result<()> {
-    let mut pattern = extended_path(dir);
-    pattern.extend(r"\*".encode_utf16());
-    pattern.push(0);
-
-    let mut data = WIN32_FIND_DATAW::default();
-    // SAFETY: `pattern` is NUL-terminated, `data` is a valid out-buffer.
-    let find = unsafe {
-        FindFirstFileExW(
-            PCWSTR(pattern.as_ptr()),
-            FindExInfoBasic,
-            &mut data as *mut _ as *mut c_void,
-            FindExSearchNameMatch,
-            None,
-            FIND_FIRST_EX_LARGE_FETCH,
-        )
-    }?;
-
-    let result = loop {
-        let len = data
-            .cFileName
-            .iter()
-            .position(|&c| c == 0)
-            .unwrap_or(data.cFileName.len());
-        let name = &data.cFileName[..len];
-        if !is_dot(name) {
-            let size = ((data.nFileSizeHigh as u64) << 32) | data.nFileSizeLow as u64;
-            let modified = ((data.ftLastWriteTime.dwHighDateTime as i64) << 32)
-                | data.ftLastWriteTime.dwLowDateTime as i64;
-            if !sink(name, data.dwFileAttributes, size, modified) {
-                break Ok(());
-            }
-        }
-        // SAFETY: `find` is open, `data` is a valid out-buffer.
-        if let Err(error) = unsafe { FindNextFileW(find, &mut data) } {
-            break if error.code() == HRESULT::from_win32(ERROR_NO_MORE_FILES.0) {
-                Ok(())
-            } else {
-                Err(error)
-            };
-        }
-    };
-    // SAFETY: opened above, closed once.
-    unsafe { FindClose(find) }?;
-    result
 }
 
 /// 64 KB: the largest buffer a directory query over SMB accepts in one go.
@@ -818,16 +748,6 @@ fn read_handle(handle: HANDLE, sink: Sink) -> Result<()> {
             offset += info.NextEntryOffset as usize;
         }
     }
-}
-
-/// Lists `dir` into a fresh listing (unsorted), for the benchmark.
-pub fn list(dir: &[u16], method: Method) -> Result<Listing> {
-    let mut listing = Listing::default();
-    enumerate(dir, method, &mut |name, attributes, size, modified| {
-        listing.push(name, attributes, size, modified);
-        true
-    })?;
-    Ok(listing)
 }
 
 /// An error that says which folder failed.
@@ -1251,20 +1171,18 @@ mod tests {
     }
 
     #[test]
-    fn a_drive_root_lists_with_both_methods() {
+    fn a_drive_root_lists() {
         // The system drive: always there, never needs admin to list.
         let drive = std::env::var("SystemDrive").unwrap_or_else(|_| "C:".into());
         for dir in [format!("{drive}\\"), drive.clone()] {
             let dir: Vec<u16> = dir.encode_utf16().collect();
-            for method in [Method::FindFirstFile, Method::HandleInfo] {
-                let mut count = 0;
-                let result = enumerate(&dir, method, &mut |_, _, _, _| {
-                    count += 1;
-                    true
-                });
-                assert!(result.is_ok(), "{method:?}: {result:?}");
-                assert!(count > 0, "{method:?}: nothing listed");
-            }
+            let mut count = 0;
+            let result = enumerate(&dir, &mut |_, _, _, _| {
+                count += 1;
+                true
+            });
+            assert!(result.is_ok(), "{result:?}");
+            assert!(count > 0, "nothing listed");
         }
     }
 

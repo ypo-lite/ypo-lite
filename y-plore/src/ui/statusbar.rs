@@ -7,7 +7,7 @@
 use windows::Win32::Graphics::Gdi::HDC;
 
 use crate::ui::frame::Palette;
-use crate::ui::paint::{Align, Font, Gdi, Rect, glyph};
+use y_plore::controls::paint::{Align, Font, Gdi, Rect, glyph};
 
 /// Height in device-independent pixels.
 const HEIGHT: f32 = 26.0;

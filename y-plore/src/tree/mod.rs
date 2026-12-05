@@ -49,8 +49,8 @@ use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 use std::time::Instant;
 
-use crate::complete::{Probe, is_dot_name};
 use crate::listing::natural_cmp;
+use crate::model::complete::{Probe, is_dot_name};
 use crate::places::Kind;
 use crate::places::drives::DriveKind;
 
@@ -912,7 +912,7 @@ pub fn tab_slots(current: &str, tree: &TabTree, cache: &mut FolderCache) -> Vec<
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::complete::Subfolders;
+    use crate::model::complete::Subfolders;
     use crate::places::drives::DriveKind;
 
     fn utf16(text: &str) -> Vec<u16> {

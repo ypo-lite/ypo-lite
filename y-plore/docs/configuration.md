@@ -1,10 +1,13 @@
 # y-plore — configuration reference
 
-> **This reference covers `<git>`, `<marks>` and `y-plore-folders.xml` only,
-> for now.** The other elements of `y-plore.xml` are described by the
-> comments of [`rsc/y-plore.xml`](../rsc/y-plore.xml).
+Every element of `y-plore.xml` and of `y-plore-folders.xml`. The shipped
+[`rsc/y-plore.xml`](../rsc/y-plore.xml) writes every setting at its default,
+with the same explanations as comments: as shipped it changes nothing, and a
+setting deleted takes its default again.
 
-How to use git is in the [user manual](user-manual.md).
+The settings app, `y-plore-config`, edits both files (its
+[manual](../../y-plore-config/docs/user-manual.md) follows the same order). How
+to use git is in the [user manual](user-manual.md).
 
 ## Two files
 
@@ -20,6 +23,158 @@ next to it. Both are read again whenever they change.
 A `y-plore.xml` that cannot be read as XML changes nothing while y-plore runs;
 at start, the defaults apply. A value that is not understood is reported and
 ignored: the default stays (`program` has rules of its own, below).
+
+## Behaviour
+
+### `<operations>`
+
+```xml
+<operations confirm-delete="yes" confirm-permanent-delete="yes"/>
+```
+
+| Attribute | Values | Default |
+| --- | --- | --- |
+| `confirm-delete` | ask before *Delete* (to the Recycle Bin): `yes`, `no` | `yes` |
+| `confirm-permanent-delete` | ask before *Shift+Delete* (for good): `yes`, `no` | `yes` |
+
+### `<instance>`
+
+Where a folder opens when y-plore is started again while it runs.
+
+| `open` | |
+| --- | --- |
+| `auto` (default) | a new tab if there is one window, else a new window |
+| `tab` | a new tab of the window used last |
+| `window` | a new window |
+
+### `<session>` — read at start
+
+| Attribute | Values | Default |
+| --- | --- | --- |
+| `restore` | what a start without a folder brings back: `yes` (every window and tab), `pinned` (the pinned tabs only), `no` (a new window) | `yes` |
+| `tree` | `yes`: each tab's open folders of the tree come back too | `no` |
+
+### `<recent>`
+
+`keep`: how many recent folders are remembered (quick jump, the start page),
+0 to 1000; default 50. `0` remembers none and forgets those remembered at
+once. *Stop remembering folders…* on the start page opens the settings app
+here. One folder is forgotten with its menu on the start page, or
+`Shift+Delete` in quick jump.
+
+## Tabs
+
+### `<tabs>`
+
+| Attribute | Values | Default |
+| --- | --- | --- |
+| `new-tab` | where `Ctrl+T` and the + button open: `same-folder` (the current tab's folder), `home` (your user folder), `start` (the start page), or a path (`D:\Work`; `%VAR%` is not replaced) | `same-folder` |
+| `close-button` | which tabs show one: `all`, or `active` (the current tab and the one under the pointer) | `all` |
+| `icons` | a tab's icon: `windows` (the Windows icon of what the folder is), or `glyphs` | `windows` |
+
+A folder given a look of its own shows it in both styles.
+
+### `<start-page>`
+
+The start page's tab, with `new-tab="start"`.
+
+| Attribute | Values | Default |
+| --- | --- | --- |
+| `title` | its text, and the window's title while it shows | `Start` |
+| `icon` | a name of [`<icons>`](#icons) | none: a house |
+| `color` | a name of [`<colors>`](#colors) | none |
+
+## Sidebar and navigation
+
+### `<sidebar>`
+
+| Attribute | Values | Default |
+| --- | --- | --- |
+| `places-icons` | the icons of Places (favourites, This PC, WSL, shelf): `windows` (a drive by its type, the known folders, a WSL distribution; any other folder the plain folder) or `glyphs` | `windows` |
+| `tree-icons` | the same, for the folder tree | `windows` |
+| `tree-reveal` | how the way to the current folder shows: `list` (each level shows all its folders) or `path` (only the way; nothing else is read until opened) | `list` |
+| `tree-network` | the same, for shares, network drives and WSL | `list` |
+| `tree-max-folders` | a folder with more subfolders than this is not listed in full; up to 10000, `0` no limit | `100` |
+| `tree-dot-folders` | `hide`: a folder such as `.git` shows only when you go into it; or `show` | `hide` |
+
+### `<quick-jump>` (`Ctrl+P`)
+
+| Attribute | Values | Default |
+| --- | --- | --- |
+| `sources` | what it searches, any of `tabs favourites shelf recent drives history` (`history`: closed tabs, closed windows, previous sessions) | all six |
+| `max` | how many rows it shows, 1 to 100 | `12` |
+| `icons` | `windows`: a folder's row has its Windows icon; `glyphs`: a symbol of where the row comes from | `windows` |
+
+### `<path-bar>`
+
+`icons`: the folders suggested under the path bar (the go-to box, `Ctrl+L`),
+`windows` (default) or `glyphs`.
+
+## The file list
+
+### `<list>`
+
+| Attribute | Values | Default |
+| --- | --- | --- |
+| `icons` | `windows` (the usual Windows icons) or `glyphs` (symbols from [`<icons>`](#icons), a file's from [`<file-types>`](#file-types)) | `windows` |
+| `folder-color` | with `glyphs`: the colour of folders without a look of their own, a name of [`<colors>`](#colors); empty: the text's | `yellow` |
+| `program-icons` | `yes`: a program (`.exe`), an icon (`.ico`) and a shortcut (`.lnk`) show their own icon, in both styles (not on network folders, WSL, nor files only online) | `yes` |
+| `layout` | how a **new** tab shows its folder: `details`, `list`, `content` or `grid` | `details` |
+| `size` | the pictures' size at 100 %, for that layout: details 16, 20, 24, 32, 48; list 16, 20, 24, 32; content 32, 48, 64; grid 48, 64, 96, 128, 256 | `16` |
+| `spacing` | `compact` or `normal` (more room between rows) | `compact` |
+
+`layout`, `size` and `spacing` are only what a new tab starts with: each tab
+is then changed with the View button of the status bar (`Alt+V`), and keeps
+its own across restarts.
+
+### `<file-types>`
+
+With `icons="glyphs"`: which symbol a file gets, by its extension. One
+`<file-type>` per group of extensions:
+
+| Attribute | |
+| --- | --- |
+| `extensions` | one or more, separated by spaces, without the dot; `*` is every file no other line names. Only the last part counts: `a.tar.gz` is `gz` |
+| `icon` | a name of [`<icons>`](#icons) (a file's icon shows in its own colours); none: a plain page |
+| `color` | a name of [`<colors>`](#colors); none: the text's colour |
+
+A line needs an icon, a colour or both. **The list is the whole list**:
+without `<file-types>`, the shipped lines are used. An extension in two lines
+takes the first.
+
+## Icons and colours
+
+### `<icons>`
+
+The icons a folder, a file type, the start page or a git state can be given,
+in the order the pickers show them. **The list is the whole list**: without
+`<icons>`, the 25 shipped glyphs are used. Renaming or removing an entry does
+not change the places that use it: they show the plain folder until the name
+is back.
+
+Each `<icon>` has a `name` (not `folder` nor `-`; case does not matter), then
+one of:
+
+| | |
+| --- | --- |
+| `glyph="E734"` | a character of the Windows icon font (Segoe Fluent Icons, or Segoe MDL2 Assets on Windows 10), by its code; it takes a colour |
+| `file="…"` | the icon of a `.ico`, `.exe` or `.dll`, in its own colours. `%VAR%` is replaced; a relative path starts from the folder of `y-plore.xml`. `index="…"` picks one in an `.exe` or `.dll`: 0 is the first, a negative number a resource id |
+
+```xml
+<icon name="explorer" file="%SystemRoot%\explorer.exe"/>
+<icon name="system"   file="%SystemRoot%\System32\imageres.dll" index="3"/>
+```
+
+### `<colors>`
+
+The colours a glyph can be given, in the pickers' order. **The list is the
+whole list**; without `<colors>`, the 8 shipped ones. A `name` (not `-`),
+then one value for both themes, or one per theme (both needed):
+
+```xml
+<color name="amber" value="#E3A21A"/>
+<color name="red" light="#C42B1C" dark="#FF7B72"/>
+```
 
 ## `<git>`
 

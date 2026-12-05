@@ -165,8 +165,9 @@ fn cell_text(rows: &Rows, entry: usize, column: Column) -> String {
         Column::Name => units.extend_from_slice(rows.listing.name(entry)),
         // What a screen reader says of git's symbols: the words.
         Column::Git => return rows.git_text(entry),
-        Column::Modified => rows.push_cell(rows.listing.entry(entry), 1, &mut units),
-        Column::Size => rows.push_cell(rows.listing.entry(entry), 2, &mut units),
+        Column::Modified | Column::Size => {
+            rows.push_cell(rows.listing.entry(entry), column, &mut units)
+        }
     }
     String::from_utf16_lossy(&units)
 }
@@ -380,7 +381,7 @@ impl IRawElementProviderSimple_Impl for RootProvider_Impl {
         match id {
             UIA_SelectionPatternId => pattern_of::<ISelectionProvider>(me().into()),
             UIA_SelectionPattern2Id => pattern_of::<ISelectionProvider2>(me().into()),
-            // As today's list: only when there is something to scroll.
+            // As Windows' list view: only when there is something to scroll.
             UIA_ScrollPatternId if self.ctx.ask(|s| s.geometry().max_scroll() > 0)? => {
                 pattern_of::<IScrollProvider>(me().into())
             }

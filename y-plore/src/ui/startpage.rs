@@ -53,8 +53,8 @@ pub struct TileMenu {
 }
 
 use crate::ui::frame::Palette;
-use crate::ui::paint::{Align, Font, Gdi, Rect, Rgba, fill_dc};
 use crate::ui::sidebar;
+use y_plore::controls::paint::{Align, Font, Gdi, Rect, Rgba, fill_dc};
 
 const CLASS: &str = "YpoLite.YPlore.StartPage";
 /// A drive this full has a red bar (as the drive's overlay).

@@ -33,7 +33,7 @@ use windows::Win32::UI::WindowsAndMessaging::SendMessageW;
 use windows::core::{PCWSTR, Ref, Result};
 use windows_core::implement;
 
-use crate::ui::wide;
+use crate::controls::text::wide;
 
 /// Whether two paths are on the same volume as far as their text says: the
 /// same drive letter, or the same `\\server\share`. A move inside a volume is

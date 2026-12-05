@@ -25,8 +25,8 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
 use windows::Win32::UI::WindowsAndMessaging::PostMessageW;
 use y_core::window::{post_box, take_box};
 
-use y_plore::complete::{self, Folder, Probe, Subfolders};
 use y_plore::look::{ListIcons, Look};
+use y_plore::model::complete::{self, Folder, Probe, Subfolders};
 use y_plore::places::{
     self, Found, Kind, Listed, Place, Section,
     drives::{Drive, DriveKind},
@@ -41,9 +41,9 @@ use y_plore::tree::{
 
 use crate::ui::frame::Palette;
 use crate::ui::looks;
-use crate::ui::paint::{Align, Font, Gdi, Rect, fill_dc};
 use crate::ui::toplevel;
 use layout::{EDGE_W, Geometry, Hit, ROW_H, width_dip, width_px};
+use y_plore::controls::paint::{Align, Font, Gdi, Rect, fill_dc};
 
 pub use y_plore::msgs::{WM_PLACES, WM_TREE_LISTED};
 

@@ -27,9 +27,9 @@ use y_core::overlay::{self, Overlay, OverlaySpec, TextAlign};
 use super::layout::STRIP_H;
 use super::{Palette, TabLabel};
 use crate::ui::looks;
-use crate::ui::paint::{Rgba, glyph, icon_face};
 use crate::ui::sidebar;
 use crate::ui::toplevel;
+use y_plore::controls::paint::{Rgba, glyph, icon_face};
 
 pub use y_plore::msgs::WM_TAB_HOVER;
 /// `COPYDATASTRUCT::dwData` of carried tabs ("YPLT").

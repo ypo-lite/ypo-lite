@@ -23,6 +23,8 @@ Status: ⬜ to check · ✅ checked · ✗ wrong (say what)
 | S10 | `y-plore.xml` edited by hand (and saved) while the app is open: the status says it was read again | ⬜ |
 | S11 | The window has no icon in its title bar, a Mica backdrop, and cannot be sized below the minimum | ⬜ |
 | S12 | Every screen of the pane opens its page (no placeholder is left) | ⬜ |
+| S13 | Problem markers: add `bogus="1"` to `<tabs>` and to a `<state>` by hand, Reload: *Tabs ⚠* and *Git ⚠* in the pane, the first in a card at the top of Tabs, the second under the state's line; the shipped file shows none | ⬜ |
+| S14 | Keyboard: Tab reaches every control of a screen (lines of the folders screens, ↑ ↓ ✕, pickers' choices, the dialogs' buttons); Space or Enter acts | ⬜ |
 
 ## General
 

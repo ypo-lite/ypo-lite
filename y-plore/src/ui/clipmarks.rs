@@ -21,8 +21,8 @@ use std::rc::Rc;
 
 use windows::Win32::Foundation::HWND;
 use windows::Win32::System::DataExchange::GetClipboardSequenceNumber;
-use y_plore::clipfiles::{self, Peek};
 use y_plore::settings::MarkStyles;
+use y_plore::shell::clipfiles::{self, Peek};
 
 /// What a mark says.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

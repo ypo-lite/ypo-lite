@@ -8,11 +8,11 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{GetKeyState, VK_ESCAPE, VK_SHI
 use windows::Win32::UI::WindowsAndMessaging::{KillTimer, PostMessageW, SetTimer};
 use y_core::monitor::cursor_position;
 use y_core::window::{self, lparam_point, post_box};
-use y_plore::fileops::{self, FileOps, Job};
-use y_plore::menuhost::{self, MenuResult, SpawnArgs};
+use y_plore::controls::popmenu::{self, Close, Controller, Outcome};
 use y_plore::msgs::{WM_DRAGDONE, WM_FILEOP, WM_MENU_DONE};
-use y_plore::popmenu::{self, Close, Controller, Outcome};
-use y_plore::{clipfiles, dragdrop};
+use y_plore::shell::fileops::{self, FileOps, Job};
+use y_plore::shell::menuhost::{self, MenuResult, SpawnArgs};
+use y_plore::shell::{clipfiles, dragdrop};
 
 use crate::ui::clipmarks::{self, Refresh};
 use crate::ui::contextmenu::{self as menu, items as menu_items};
@@ -157,11 +157,11 @@ impl App {
     }
 
     /// A right click on the list's header: its own menu (own list plan, N2),
-    /// about `column` if one was under the pointer. Not for today's list,
-    /// which cannot hide a column. A modal loop: it starts once this handler
-    /// has returned, and its choice comes back as `WM_MENU_DONE`.
+    /// about `column` if one was under the pointer. A modal loop: it starts
+    /// once this handler has returned, and its choice comes back as
+    /// `WM_MENU_DONE`.
     fn on_header_menu(&mut self, hwnd: HWND, column: Option<Column>, at: (i32, i32)) {
-        let Some(columns) = self.view.as_ref().and_then(View::optional_columns) else {
+        let Some(columns) = self.view.as_ref().map(View::optional_columns) else {
             return;
         };
         self.header_column = column;
@@ -223,7 +223,7 @@ impl App {
                 }
             }
             menu::ID_FIT_ALL => {
-                let shown = view.optional_columns().unwrap_or_default();
+                let shown = view.optional_columns();
                 view.fit_column(Column::Name);
                 for (column, _) in shown.into_iter().filter(|&(_, shown)| shown) {
                     view.fit_column(column);

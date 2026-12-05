@@ -21,8 +21,8 @@ use std::collections::{HashMap, HashSet};
 use std::hash::{Hash, Hasher};
 use std::time::{Duration, Instant};
 
-use crate::complete::Subfolders;
 use crate::listing::{fold_unit, natural_cmp};
+use crate::model::complete::Subfolders;
 
 /// What the listings of the folders nobody uses may take.
 pub const UNUSED_BUDGET: usize = 256 * 1024;

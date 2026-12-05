@@ -91,6 +91,7 @@ const KINDS: [(IconKind, &str); 2] = [(IconKind::Glyph, "Glyph"), (IconKind::Fil
 
 /// What the screen reads besides the settings.
 pub struct CatalogContext<'a> {
+    pub problems: &'a crate::problems::Problems,
     pub folders: &'a Folders,
     pub typing: &'a Typing,
     pub ui: &'a CatalogUi,
@@ -336,7 +337,12 @@ fn icons(
                     actions,
                 ],
             )
-            .detail(Some(detail(problems, &uses, editor)))
+            .detail(Some(detail(
+                with.problems
+                    .or_line(problems, crate::problems::Line::Icon(index)),
+                &uses,
+                editor,
+            )))
         })
         .collect();
 
@@ -607,7 +613,12 @@ fn colors(
                     actions,
                 ],
             )
-            .detail(Some(detail(problems, &uses, editor)))
+            .detail(Some(detail(
+                with.problems
+                    .or_line(problems, crate::problems::Line::Color(index)),
+                &uses,
+                editor,
+            )))
         })
         .collect();
 

@@ -518,3 +518,28 @@ fn missing_folders_are_listed_selected_and_removed_in_one_undo() {
     assert!(app.folder_states.is_empty());
     let _ = std::fs::remove_dir_all(&directory);
 }
+
+#[test]
+fn a_problem_shows_on_its_screen_or_its_line() {
+    use y_plore::vcs::status::State;
+    let directory = scratch("problems");
+    std::fs::write(
+        directory.join(y_plore::settings::FILE_NAME),
+        r#"<y-plore>
+	<tabs bogus="1"/>
+	<git>
+		<state name="modified" odd="2"/>
+	</git>
+</y-plore>
+"#,
+    )
+    .unwrap();
+    let app = test_app(&directory);
+    let tabs = app.problems.on_screen(Screen::Tabs);
+    assert!(tabs.len() == 1 && tabs[0].contains("bogus"), "{:?}", app.problems);
+    let said = app.problems.on_line(problems::Line::State(State::Modified));
+    assert!(said.len() == 1 && said[0].contains("odd"), "{:?}", app.problems);
+    assert!(app.problems.on_screen(Screen::Git).is_empty(), "on its line only");
+    assert_eq!(app.problems.count(Screen::Git), 1);
+    let _ = std::fs::remove_dir_all(&directory);
+}

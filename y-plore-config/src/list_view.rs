@@ -27,6 +27,7 @@ use crate::{ConfigApp, Msg};
 
 /// What the screen reads besides the settings.
 pub struct ListContext<'a> {
+    pub problems: &'a crate::problems::Problems,
     pub typing: &'a Typing,
     pub picking: Option<Pick>,
     pub pictures: Pictures<'a>,
@@ -290,7 +291,10 @@ fn file_types(
                     ),
                 )
                 .into();
-            let problems = problems(settings, index, &typed);
+            let problems = with.problems.or_line(
+                problems(settings, index, &typed),
+                crate::problems::Line::FileType(index),
+            );
             let detail = (!problems.is_empty() || picker.is_some()).then(|| {
                 Stack::vertical(space::XS)
                     .children(

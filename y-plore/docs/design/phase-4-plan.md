@@ -1025,7 +1025,19 @@ an old file still loads).
         "slice n", "spike Sn", "Dn" in the code), which mean nothing once
         the plans are closed; reword the terse ones a reader cannot follow
         without the plan.
-    * **C. The library and the app, once the spikes are gone.** One rule:
+    * **C. The library and the app, once the spikes are gone.** **Built
+      2026-12-05, but for the popup menu's painter**: the spikes were removed
+      (`samples/`, their `[[bin]]`s and `libgit2-sys`), and with them
+      `browser.rs`, `vcs/gitstatus.rs` and the `ListView` of
+      `controls/list.rs` (`FileList`; its helpers stay, in
+      `controls/text.rs`); the aliases of `lib.rs` are gone (every path is
+      the module's own); `Method` is gone (one way of reading a folder);
+      `ui/paint.rs` is `controls/paint.rs` and `shell/popmenu.rs`
+      `controls/popmenu.rs`, moved as they were. `push_cell` takes a
+      `Column` instead of a column number. **Left**: `popmenu` still draws
+      with its own GDI code; drawing with `Gdi` would change its look a
+      little (anti-aliased corners, hover), so it waits for the user. One
+      rule:
       the library is what has no window of its own and can be tested, the
       app the windows.
       * The aliases of `lib.rs` go (`y_plore::ui`, `lister`, `popmenu`…),

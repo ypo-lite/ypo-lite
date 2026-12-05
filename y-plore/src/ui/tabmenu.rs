@@ -12,7 +12,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
     MF_SEPARATOR, MF_STRING, SetForegroundWindow, TPM_RETURNCMD, TPM_RIGHTBUTTON, TrackPopupMenu,
 };
 use windows::core::PCWSTR;
-use y_plore::ui::wide;
+use y_plore::controls::text::wide;
 
 /// Doubles the `&` of a text: in a menu it would mark a mnemonic.
 fn escape(text: &str) -> String {

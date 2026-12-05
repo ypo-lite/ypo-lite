@@ -21,7 +21,7 @@ use windows::Win32::System::Threading::{
 };
 use windows::core::PCWSTR;
 
-use crate::ui::wide;
+use crate::controls::text::wide;
 
 /// Words of the buffer the changes arrive in: 64 KB.
 const WORDS: usize = 16 * 1024;

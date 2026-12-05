@@ -29,16 +29,16 @@ use windows::Win32::UI::WindowsAndMessaging::{
 use windows::core::{PCWSTR, Result, w};
 use y_core::menu::PopupMenu;
 
-use y_plore::complete::{self, Folder};
-use y_plore::dark::UxDark;
-use y_plore::gobox::{GoBox, TabAction};
+use y_plore::controls::dark::UxDark;
+use y_plore::controls::text::{message_font, wide};
+use y_plore::model::complete::{self, Folder};
+use y_plore::model::gobox::{GoBox, TabAction};
 use y_plore::model::segments;
 use y_plore::quickjump::{Hit as JumpHit, Item as JumpItem, Jump, QuickJump, Source};
-use y_plore::ui::{message_font, wide};
 
 use crate::ui::frame::Palette;
-use crate::ui::paint::{Align, Font, Gdi, Rect, Rgba};
 use crate::ui::popup::{Colors, Popup, Row, VISIBLE};
+use y_plore::controls::paint::{Align, Font, Gdi, Rect, Rgba};
 
 mod crumbs;
 mod shortcut;

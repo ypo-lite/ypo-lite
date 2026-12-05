@@ -20,12 +20,12 @@ use std::rc::Rc;
 
 use windows::Win32::Foundation::{COLORREF, HWND, RECT};
 use windows::Win32::Graphics::Gdi::{COLOR_WINDOW, COLOR_WINDOWTEXT, GetSysColor, HDC, HFONT};
-use y_plore::fileicons;
+use y_plore::controls::text::{push_size, push_time};
 use y_plore::imagecache::Stamp;
+use y_plore::listing::fileicons;
 use y_plore::listing::{Entry, Listing};
 use y_plore::look::{ListIcons, Look};
 use y_plore::model;
-use y_plore::ui::{COLUMN_MODIFIED, COLUMN_SIZE, push_size, push_time};
 use y_plore::vcs::badge::{BadgeLook, DeletedFade};
 use y_plore::vcs::marks::RowStates;
 use y_plore::vcs::style::{Symbol, words};
@@ -35,7 +35,8 @@ use crate::ui::gitcolumn;
 use crate::ui::gitstyle;
 use crate::ui::listimages;
 use crate::ui::looks;
-use crate::ui::paint::Rgba;
+use crate::ui::ownlist::Column;
+use y_plore::controls::paint::Rgba;
 
 /// A deleted row's text, in a dark and a light theme.
 const DIMMED_DARK: u32 = 0x0080_8080;
@@ -261,14 +262,14 @@ impl Rows {
 
     /// Appends the text of `entry`'s cell in `column` (Modified or Size; the
     /// name is the listing's own). What is deleted has neither.
-    pub fn push_cell(&self, entry: &Entry, column: i32, out: &mut Vec<u16>) {
+    pub fn push_cell(&self, entry: &Entry, column: Column, out: &mut Vec<u16>) {
         if entry.ghost {
             return;
         }
         match column {
-            COLUMN_MODIFIED => push_time(out, entry.modified),
-            COLUMN_SIZE if !entry.is_dir() => push_size(out, entry.size),
-            _ => {}
+            Column::Modified => push_time(out, entry.modified),
+            Column::Size if !entry.is_dir() => push_size(out, entry.size),
+            Column::Name | Column::Git | Column::Size => {}
         }
     }
 

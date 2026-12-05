@@ -45,7 +45,7 @@ use windows::core::Result;
 use y_core::monitor::Monitor;
 use y_core::window::{self, WindowHandler, WindowSpec, lparam_point};
 
-use crate::ui::{message_font, scale, wide};
+use crate::controls::text::{message_font, scale, wide};
 
 /// One icon button of the first row.
 #[derive(Clone)]

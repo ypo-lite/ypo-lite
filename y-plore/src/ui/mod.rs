@@ -18,7 +18,6 @@ pub mod lookpicker;
 pub mod looks;
 pub mod navbar;
 pub mod ownlist;
-pub mod paint;
 pub mod popup;
 pub mod rename;
 pub mod settings_app;

@@ -3,8 +3,8 @@
 //! menu. Only the content is here; the menu itself is `popmenu`, and the
 //! shell's is `menuhost`. The header's menu too ([`header_items`]).
 
-use y_plore::menuhost::ID_MORE;
-use y_plore::popmenu::{Button, Entry, Item};
+use y_plore::controls::popmenu::{Button, Entry, Item};
+use y_plore::shell::menuhost::ID_MORE;
 
 use crate::ui::view::control::Column;
 

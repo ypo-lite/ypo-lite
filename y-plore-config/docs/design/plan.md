@@ -48,8 +48,11 @@ Git trust). The three screens reworked as lists of lines that open on a click
 (the user, 2026-12-05). **Phase 9 built 2026-12-05**: the check in the library
 (`y_plore::folders::check`), the marks on the lines, the Missing folders screen;
 every screen exists, the placeholders are gone; 50 tests; live check the
-user's (`ui-checklist.md`, Missing folders). **Next: Phase 11** (polish, docs,
-live pass), Phase 10 (real previews) being optional.
+user's (`ui-checklist.md`, Missing folders). **Phase 11 built 2026-12-05**,
+but its live pass (11.4), which is the user's: problem markers (`problems.rs`
+over `y_plore::settings::problems`), the keyboard audit, the docs (y-plore's
+`configuration.md` complete, a README for y-plore); 53 tests. **Left: 11.4**,
+the live pass, and Phase 10 (real previews), optional.
 
 - **Two files, decided** (the user, 2026-12-04): `y-plore.xml` for the
   settings, which only the editor (or a person) writes, and
@@ -361,9 +364,9 @@ and the git dialog passes.
 
 | # | Item | Status | Notes |
 | --- | --- | --- | --- |
-| 11.1 | Problem markers | ⬜ | Every warning of either reader on its row. |
-| 11.2 | Keyboard paths | ⬜ | Every action a real control. |
-| 11.3 | Docs | ⬜ | The crate's README, user manual, `development.md`, `ui-checklist.md`; y-plore's README and manual get a *Settings* section; `configuration.md` complete; the roadmap. |
+| 11.1 | Problem markers | 👁 | Every warning of either reader on its row. **As built:** for `y-plore.xml`, the settings as Save would write them are read back by y-plore's reader, and each warning's `(line N)` finds its element (`y_plore::settings::problems`: the way to it, each step a name, a rank and its `name`); `problems.rs` makes that a screen and a line. On the pane (*Title ⚠*), under a line (file type, icon, colour, git state; the reader's words only where the screen's own check found nothing), else in a card at the top. Recomputed after every change, so a marker goes when fixed. **Not per row for the folders file**: a folders file with any warning is written by neither program, so its three screens grey and point at the banner, which lists them. |
+| 11.2 | Keyboard paths | 👁 | Every action a real control. **As built:** audited: every action is a button, combo, switch, check box, box or the colour picker; no pointer-only handler (`ui-checklist.md` S14). |
+| 11.3 | Docs | 👁 | The crate's README, user manual, `development.md`, `ui-checklist.md`; y-plore's README and manual get a *Settings* section; `configuration.md` complete; the roadmap. **As built:** `configuration.md` now has every element of both files; y-plore had no README: one written (what it is, the two files and the settings app, the docs); its manual's *Settings* section was there since Phase 2. |
 | 11.4 | Live pass | ⬜ | With the user: a change on each screen, Save, y-plore applies it; `Ctrl+D` and the git dialog in y-plore while the editor shows Favourites and Git trust; a removal in the editor while y-plore runs. |
 
 ## Changes outside the new crate
@@ -375,6 +378,8 @@ and the git dialog passes.
 | 1 | `y-core`, `y-coustic` | `y_core::xml::kept` lifted, y-coustic on it (decided by the user, built 2026-12-04); a comment's inner indentation fixed in `y_core::xml` |
 | 2 | `y-plore` | `ipc`; *Settings…*; `--screen` entries in the sidebar's menus |
 | 6 | `ui-kit`, `y-core` | the glyph grid (`ui-kit/src/glyphs.rs`) over `y_core::font::has_glyphs` (which characters a font draws); the icon-file picker not lifted |
+| 11 | `y-plore` (lib), docs | `settings/problems.rs` (each warning with its element); `docs/configuration.md` complete; `README.md` new |
+| 9 | `y-plore` (lib) | `folders/check.rs`, the folder check |
 | 8 | `y-plore` (lib and window) | `shortcuts.rs`: the shortcut table (`Shortcut`, `decide`, `favourite_keys`) moved from `ui/navbar/shortcut.rs`, its tests with it; its warning now names `y-plore-folders.xml` (it said `y-plore.xml`) |
 | 7 | `y-plore` (lib) | `settings::git::is_full_path` public, re-exported by `settings::edit` |
 | 6 | `y-plore` (lib) | `Draft::reset_list`, `unknown_icons`, `unknown_colors`; `edit::name_problem`, `glyph_of` and `free_name` public |

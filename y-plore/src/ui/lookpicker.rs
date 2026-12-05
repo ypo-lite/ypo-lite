@@ -27,7 +27,7 @@ use y_plore::look::{Catalog, Look, Source};
 
 use crate::ui::frame::Palette;
 use crate::ui::looks;
-use crate::ui::paint::{Align, Font, Gdi, Rect, Rgba};
+use y_plore::controls::paint::{Align, Font, Gdi, Rect, Rgba};
 
 pub use y_plore::msgs::WM_LOOK_CHOSEN;
 

@@ -9,13 +9,13 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 use windows::core::PCWSTR;
 use y_core::window;
+use y_plore::controls::text::wide;
 use y_plore::model::Tab;
 use y_plore::model::is_start;
 use y_plore::model::tabs::{Closed, Entry, TabSet, display_titles};
 use y_plore::msgs::{WM_TAB_COMMAND, WM_TAB_PICKED};
 use y_plore::settings::{Loaded, NewTab};
 use y_plore::state::{WindowState, history};
-use y_plore::ui::wide;
 
 use crate::ui::frame::{StripEvent, TabLabel};
 use crate::ui::instance::{self, Where};

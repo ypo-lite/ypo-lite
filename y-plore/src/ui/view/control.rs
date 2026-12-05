@@ -14,7 +14,7 @@
 //!   and gets the context menu's message;
 //! * a middle click on a row posts [`WM_LIST_MIDDLE`] to the parent;
 //! * the rename box is given to [`rename::install`](crate::ui::rename) by the
-//!   view, when the list says an edit started;
+//!   view, when the list gives it back from [`ListControl::edit_name`];
 //! * the window answers [`WM_LIST_ROW_SHOWN`] and [`WM_LIST_ROW_REDRAW`],
 //!   which the file icons' cache sends with the window alone.
 //!
@@ -24,7 +24,7 @@
 
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT};
 use windows::Win32::Graphics::Gdi::InvalidateRect;
-use y_plore::dark::UxDark;
+use y_plore::controls::dark::UxDark;
 use y_plore::listing::SortKey;
 use y_plore::model::display::Display;
 
@@ -52,12 +52,6 @@ pub enum Notice {
     DragStarted,
     /// `Ctrl` and the wheel: the pictures larger (`true`) or smaller.
     Zoom(bool),
-    /// `row`'s name is being edited, in `edit`. Never for a deleted row: the
-    /// list refuses that edit itself.
-    EditStarted {
-        row: usize,
-        edit: HWND,
-    },
     /// The edit ended: what was typed, or `None` if it was cancelled. The
     /// list goes on showing the names of the rows, not the text typed.
     EditEnded(Option<String>),
@@ -175,24 +169,18 @@ pub trait ListControl {
 
     // --- Rename -----------------------------------------------------------
 
-    /// Starts editing `row`'s name in place. A list that makes the edit box
-    /// itself gives it back, and the view puts its subclass on it; one that
-    /// tells the view by [`Notice::EditStarted`] (today's, from inside the call)
-    /// gives `None`.
+    /// Starts editing `row`'s name in place and gives the edit box back, for
+    /// the view to put its subclass on; `None` if no box could be made.
     fn edit_name(&mut self, row: usize) -> Option<HWND>;
 
     /// Ends an edit without renaming.
     fn cancel_edit(&mut self);
 
     // --- Columns (the header's menu) --------------------------------------
-    // Today's list has none of these: it shows every column (`None`, nothing
-    // done).
 
     /// The columns a user may hide that this list has now (git only when it
     /// is there), and whether each is shown.
-    fn optional_columns(&self) -> Option<Vec<(Column, bool)>> {
-        None
-    }
+    fn optional_columns(&self) -> Vec<(Column, bool)>;
 
     /// Hides exactly `hidden` (never the name).
     fn set_hidden_columns(&mut self, _hidden: &[Column]) {}
@@ -202,12 +190,6 @@ pub trait ListControl {
 
     /// The columns as at first: widths, order, none hidden.
     fn reset_columns(&mut self) {}
-
-    /// Whether this list shows a tab's [`Display`]: today's list does not
-    /// (`--legacy-list`), it has one look.
-    fn has_displays(&self) -> bool {
-        false
-    }
 
     /// Shows the rows as `display` says, the same rows staying in view.
     fn set_display(&mut self, _display: Display) {}

@@ -1,7 +1,7 @@
 //! The breadcrumb's layout: which parts are shown for the segments' widths, and
 //! what the pointer can be over. Pure, tested.
 
-use crate::ui::paint::Rect;
+use y_plore::controls::paint::Rect;
 
 /// What is under the pointer in the bar.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]

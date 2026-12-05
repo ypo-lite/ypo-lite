@@ -43,8 +43,8 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 use windows::core::{PCWSTR, PWSTR, Result};
 use y_core::window::{self, WindowHandler, WindowSpec, client_size, lparam_point, post_box};
-use y_plore::dark::UxDark;
-use y_plore::ui::{message_font, scale, wide};
+use y_plore::controls::dark::UxDark;
+use y_plore::controls::text::{message_font, scale, wide};
 use y_plore::vcs::panel::{Folds, Key, Line, Model, empty_text, full_path, title};
 use y_plore::vcs::session::Seen;
 
@@ -52,7 +52,7 @@ pub use y_plore::msgs::WM_GIT_PANEL;
 
 use crate::ui::frame::Palette;
 use crate::ui::gitcolumn;
-use crate::ui::paint::{Align, Font, Gdi, Rect, Rgba};
+use y_plore::controls::paint::{Align, Font, Gdi, Rect, Rgba};
 
 /// The widths it takes, in device-independent pixels: the least it is shown
 /// at, and what it is never dragged beyond.

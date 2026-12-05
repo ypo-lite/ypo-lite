@@ -28,8 +28,8 @@ use windows::Win32::UI::WindowsAndMessaging::{
 use windows::core::Result;
 use y_core::window::{self, WindowHandler, WindowSpec};
 
-use crate::popmenu::{self, Close, Controller, Item};
-use crate::shellmenu::{self, Prepared};
+use crate::controls::popmenu::{self, Close, Controller, Item};
+use crate::shell::shellmenu::{self, Prepared};
 
 use crate::msgs::{WM_HELPER_PREPARE, WM_HELPER_READY, WM_HELPER_SHOW};
 

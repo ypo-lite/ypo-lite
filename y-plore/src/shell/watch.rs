@@ -21,7 +21,7 @@ use windows::Win32::System::Threading::{
 use windows::Win32::UI::WindowsAndMessaging::PostMessageW;
 use windows::core::PCWSTR;
 
-use crate::ui::wide;
+use crate::controls::text::wide;
 
 /// The event that tells a watching thread to stop; closed when the last
 /// owner (the watcher, the thread) lets go.

@@ -1,9 +1,9 @@
 # The own list — the gate (step 8): the checklist
 
 Status: **the gate is passed** (user, 2026-12-02: daily use, the feeling is good,
-memory nearly identical); ours is now the default and today's is
-`y-plore --legacy-list`. The lines not filled in stay as live checks: read
-"today's" as `--legacy-list` and "ours" as plain `y-plore`. Was: ready to fill
+memory nearly identical); ours is now the default, and today's list with
+`--legacy-list` was removed on 2026-12-05. The lines not filled in stay as live
+checks of ours (plain `y-plore`); "today's" can no longer be run. Was: ready to fill
 in (2026-12-02). Part of
 [own-list-plan.md](own-list-plan.md), step 8. The question it answers: *can our
 list become y-plore's list?* The plan says: **done when you say so.**

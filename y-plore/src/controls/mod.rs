@@ -1,5 +1,8 @@
-//! Win32 controls the app builds on: the virtual list, and dark mode for
-//! controls (uxtheme).
+//! Win32 helpers and widgets the app builds on: text as shown (`text`: wide
+//! strings, fonts, times, sizes), the GDI painter of the parts we draw
+//! (`paint`), our popup menu (`popmenu`) and dark mode for controls (uxtheme).
 
 pub mod dark;
-pub mod list;
+pub mod paint;
+pub mod popmenu;
+pub mod text;

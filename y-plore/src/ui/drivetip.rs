@@ -24,7 +24,7 @@ use y_plore::places::drives::{Drive, DriveKind};
 use y_plore::places::{space_text, used_fraction};
 
 use crate::ui::frame::Palette;
-use crate::ui::paint::{Align, Font, Gdi, Rect, Rgba};
+use y_plore::controls::paint::{Align, Font, Gdi, Rect, Rgba};
 
 // Geometry in device-independent pixels.
 const WIDTH: f32 = 250.0;

@@ -191,6 +191,12 @@ fn colorref(c: Rgba) -> COLORREF {
     COLORREF(c.0 as u32 | (c.1 as u32) << 8 | (c.2 as u32) << 16)
 }
 
+impl Default for Gdi {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl Gdi {
     pub fn new() -> Self {
         Self {

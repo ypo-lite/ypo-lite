@@ -25,8 +25,8 @@ use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx, CoUn
 use windows::Win32::UI::WindowsAndMessaging::{KillTimer, SendMessageW, SetTimer};
 use y_core::icon::Icon;
 use y_core::window::post_box;
-use y_plore::fileicons;
 use y_plore::imagecache::{ImageCache, Load, Stamp, folder_key};
+use y_plore::listing::fileicons;
 use y_plore::msgs::{WM_LIST_ROW_REDRAW, WM_LIST_ROW_SHOWN};
 
 use crate::ui::listimages;

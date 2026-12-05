@@ -27,7 +27,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 use windows::core::{HRESULT, PCWSTR};
 use y_core::window::{post_box, take_box};
 
-use crate::ui::wide;
+use crate::controls::text::wide;
 
 /// `HRESULT_FROM_WIN32(ERROR_CANCELLED)`: what the shell returns when the
 /// user cancels in its dialogs.

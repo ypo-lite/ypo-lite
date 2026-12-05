@@ -23,8 +23,8 @@ use y_core::window::{self, WindowHandler, WindowSpec, hiword, lparam_point};
 use y_plore::look::{ListIcons, Look};
 
 use crate::ui::looks;
-use crate::ui::paint::{Align, Font, Gdi, Rect, Rgba, glyph};
 use crate::ui::{sidebar, toplevel};
+use y_plore::controls::paint::{Align, Font, Gdi, Rect, Rgba, glyph};
 
 pub use y_plore::msgs::WM_NAV_PICK;
 /// Rows shown at once; more scroll.

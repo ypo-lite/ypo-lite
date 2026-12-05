@@ -37,7 +37,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
     WM_CHAR, WM_KEYDOWN, WM_KILLFOCUS, WM_NCDESTROY, WM_SETFONT, WS_BORDER, WS_CHILD, WS_VISIBLE,
 };
 use windows::core::{PCWSTR, w};
-use y_plore::ui::{scale, wide};
+use y_plore::controls::text::{scale, wide};
 
 use super::{Core, notify, show_row, with};
 use crate::ui::view::control::Notice;

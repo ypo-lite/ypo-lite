@@ -7,6 +7,10 @@ controls go in dark mode, how fast one gets to a folder (S8), and whether a
 Finder-like column view earns its place (S9). Throwaway
 code; the parts worth keeping (`listing`, `icons`, `lister`, `complete`) are in the crate's library.
 
+> **The spikes' code was removed on 2026-12-05; the last commit with them is `3f6e4d5`.** This page keeps their results. To run
+> one again: `git worktree add ../y-plore-spikes 3f6e4d5`, then the commands
+> below in that folder. The "to run" headings below are as they were then.
+
 Build once, in release (the numbers only mean something there):
 
 ```sh

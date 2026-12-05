@@ -10,7 +10,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
     GetWindowTextLengthW, GetWindowTextW, SendMessageW, WM_CHAR, WM_KEYDOWN,
 };
 use windows::core::PCWSTR;
-use y_plore::ui::wide;
+use y_plore::controls::text::wide;
 
 pub use y_plore::msgs::WM_RENAME_KEY;
 

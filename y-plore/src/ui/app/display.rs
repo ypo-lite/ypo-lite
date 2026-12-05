@@ -85,7 +85,6 @@ impl App {
             hidden_shown: !view.hides_hidden(),
             git_shown: self.git_switch(),
             git: view.can_sort_by_git(),
-            displays: view.has_displays(),
         })
     }
 
@@ -149,7 +148,7 @@ impl App {
     /// size larger or smaller, within its layout. The wheel never changes the
     /// layout.
     pub(super) fn zoom(&mut self, hwnd: HWND, up: bool) {
-        if !self.view.as_ref().is_some_and(|v| v.has_displays()) {
+        if self.view.is_none() {
             return;
         }
         let mut display = self.tabs.active().display();

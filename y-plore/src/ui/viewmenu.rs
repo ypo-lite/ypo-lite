@@ -12,9 +12,7 @@
 //! down by rows), Tab too, Space or Enter chooses, `Ctrl+H` toggles hidden
 //! files as in the list.
 //!
-//! The menu never offers what does nothing: a layout appears when it is built,
-//! and with `--legacy-list` (a list with one look) layouts and spacing are
-//! replaced by a word saying why.
+//! The menu never offers what does nothing: a layout appears when it is built.
 //!
 //! Not done yet: screen readers do not see the choices (the look picker does
 //! not give them either); the plan's step 1 notes it.
@@ -42,7 +40,7 @@ use y_plore::listing::SortKey;
 use y_plore::model::display::{Display, Layout, Spacing};
 
 use crate::ui::frame::Palette;
-use crate::ui::paint::{Align, Font, Gdi, Rect, Rgba, glyph};
+use y_plore::controls::paint::{Align, Font, Gdi, Rect, Rgba, glyph};
 
 pub use y_plore::msgs::{WM_VIEW_CHOSEN, WM_VIEW_MENU_CLOSED};
 
@@ -58,8 +56,6 @@ pub struct Shown {
     pub git_shown: Option<bool>,
     /// The rows can be sorted by git state (there is a git column).
     pub git: bool,
-    /// The list shows a tab's display (not `--legacy-list`'s).
-    pub displays: bool,
 }
 
 /// One choice.
@@ -168,24 +164,19 @@ struct Grid {
 
 impl Grid {
     /// `sizes`: the current layout's; `git_row`: the git switch is offered.
-    fn new(git: bool, displays: bool, sizes: &[i32], git_row: bool) -> Self {
+    fn new(git: bool, sizes: &[i32], git_row: bool) -> Self {
         let mut items = Vec::new();
         let mut y = PAD;
         // The layouts, under a title.
         let layouts_top = y;
         y += TITLE_H;
-        if displays {
-            for (n, layout) in Layout::ALL.into_iter().enumerate() {
-                let x = PAD + n as f32 * (LAYOUT_W + 4.0);
-                items.push((Item::Layout(layout), (x, y, LAYOUT_W, LAYOUT_H)));
-            }
-            y += LAYOUT_H;
-        } else {
-            y += ROW_H;
+        for (n, layout) in Layout::ALL.into_iter().enumerate() {
+            let x = PAD + n as f32 * (LAYOUT_W + 4.0);
+            items.push((Item::Layout(layout), (x, y, LAYOUT_W, LAYOUT_H)));
         }
+        y += LAYOUT_H;
         y += GAP;
-        // The sizes, then spacing: segments after their labels. A list with
-        // one look has neither.
+        // The sizes, then spacing: segments after their labels.
         let mut segments = |y: f32, items_of: Vec<Item>| {
             let w = (WIDTH - 2.0 * PAD - LABEL_W) / items_of.len().max(1) as f32;
             for (n, item) in items_of.into_iter().enumerate() {
@@ -194,15 +185,11 @@ impl Grid {
             }
         };
         let size_top = y;
-        if displays {
-            segments(y, sizes.iter().map(|&size| Item::Size(size)).collect());
-            y += ROW_H;
-        }
+        segments(y, sizes.iter().map(|&size| Item::Size(size)).collect());
+        y += ROW_H;
         let spacing_top = y;
-        if displays {
-            segments(y, Spacing::ALL.into_iter().map(Item::Spacing).collect());
-            y += ROW_H;
-        }
+        segments(y, Spacing::ALL.into_iter().map(Item::Spacing).collect());
+        y += ROW_H;
         // Sort: the keys, then the direction.
         let sort_top = y;
         let keys: Vec<SortKey> = sort_keys(git).collect();
@@ -396,11 +383,7 @@ pub fn show(owner: HWND, corner: POINT, shown: Shown, colors: Palette, keyboard:
     let dpi = unsafe { GetDpiForWindow(owner) }.max(96);
     let scale = dpi as f32 / 96.0;
     let grid = grid_for(&shown);
-    let focus = if shown.displays {
-        Item::Layout(shown.display.layout)
-    } else {
-        Item::Sort(shown.sort.0)
-    };
+    let focus = Item::Layout(shown.display.layout);
     let (w, h) = grid.size;
     let menu = Menu {
         owner,
@@ -442,7 +425,6 @@ pub fn show(owner: HWND, corner: POINT, shown: Shown, colors: Palette, keyboard:
 fn grid_for(shown: &Shown) -> Grid {
     Grid::new(
         shown.git,
-        shown.displays,
         shown.display.layout.sizes(),
         shown.git_shown.is_some(),
     )
@@ -560,19 +542,8 @@ impl Menu {
             colors.dim,
             Align::Left,
         );
-        if shown.displays {
-            label(p, rows[1], "Size");
-            label(p, rows[2], "Spacing");
-        } else {
-            p.text(
-                Rect::new(s(PAD), s(rows[0] + TITLE_H), s(WIDTH - 2.0 * PAD), s(ROW_H)),
-                "Details only, with --legacy-list",
-                Font::Ui,
-                s(12.0),
-                colors.dim,
-                Align::Left,
-            );
-        }
+        label(p, rows[1], "Size");
+        label(p, rows[2], "Spacing");
         label(p, rows[3], "Sort by");
         // A line between the display and the rest.
         let line_y = rows[3] - GAP / 2.0 - 2.0;
@@ -743,7 +714,7 @@ impl WindowHandler for Menu {
                 Some(LRESULT(0))
             }
             // `Ctrl` + wheel, as in the list: the size.
-            WM_MOUSEWHEEL if wparam.0 & 0x8 != 0 && self.shown.displays => {
+            WM_MOUSEWHEEL if wparam.0 & 0x8 != 0 => {
                 let up = (hiword(wparam.0) as i16) > 0;
                 let mut display = self.shown.display;
                 display.step_size(up);
@@ -795,21 +766,20 @@ impl WindowHandler for Menu {
 mod tests {
     use super::*;
 
-    fn shown(git: bool, displays: bool) -> Shown {
+    fn shown(git: bool) -> Shown {
         Shown {
             display: Display::default(),
             sort: (SortKey::Name, false),
             hidden_shown: false,
             git_shown: None,
             git,
-            displays,
         }
     }
 
     #[test]
     fn every_choice_is_inside_the_menu_and_none_overlap() {
-        for (git, displays) in [(false, false), (false, true), (true, false), (true, true)] {
-            let grid = Grid::new(git, displays, Layout::Details.sizes(), git);
+        for git in [false, true] {
+            let grid = Grid::new(git, Layout::Details.sizes(), git);
             let (w, h) = grid.size;
             for (n, (item, (x, y, iw, ih))) in grid.items.iter().enumerate() {
                 assert!(
@@ -827,28 +797,22 @@ mod tests {
     }
 
     #[test]
-    fn a_list_with_one_look_offers_no_layout_nor_spacing() {
-        let grid = Grid::new(false, false, Layout::Details.sizes(), false);
-        assert!(
-            grid.items
-                .iter()
-                .all(|(i, _)| !matches!(i, Item::Layout(_) | Item::Spacing(_)))
-        );
+    fn the_git_sort_is_offered_only_with_a_git_column() {
+        let grid = Grid::new(false, Layout::Details.sizes(), false);
         assert!(
             grid.rect(Item::Sort(SortKey::Git)).is_none(),
             "no git column"
         );
         assert!(
-            Grid::new(true, true, Layout::Details.sizes(), false)
+            Grid::new(true, Layout::Details.sizes(), false)
                 .rect(Item::Sort(SortKey::Git))
                 .is_some()
         );
-        assert!(grid.items.iter().all(|(i, _)| !matches!(i, Item::Size(_))));
     }
 
     #[test]
     fn another_layout_offers_its_own_sizes() {
-        let details = shown(true, true);
+        let details = shown(true);
         let sizes = |shown: &Shown| -> Vec<i32> {
             grid_for(shown)
                 .items
@@ -889,7 +853,7 @@ mod tests {
 
     #[test]
     fn the_arrows_move_by_lines_and_along_them() {
-        let grid = Grid::new(true, true, Layout::Details.sizes(), false);
+        let grid = Grid::new(true, Layout::Details.sizes(), false);
         let details = Item::Layout(Layout::Details);
         let down = grid.step(details, VK_DOWN.0);
         assert_eq!(down, Item::Size(16), "the nearest of the line below");
@@ -925,7 +889,7 @@ mod tests {
 
     #[test]
     fn choosing_a_sort_key_starts_it_as_its_column_would() {
-        let start = shown(true, true);
+        let start = shown(true);
         let by_date = start.chosen(Item::Sort(SortKey::Modified));
         assert_eq!(by_date.sort, (SortKey::Modified, true), "newest first");
         assert_eq!(

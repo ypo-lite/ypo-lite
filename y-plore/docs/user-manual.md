@@ -26,6 +26,10 @@ The settings app, `y-plore-config.exe`, edits both. y-plore opens it, next to
 | *Manage folder looks…* in the same menu | the looks given to folders |
 | *Stop remembering folders…* in a recent folder's menu on the start page | the general settings, where `recent keep` is |
 
+The settings app also lists the entries of `y-plore-folders.xml` whose folder
+is no longer there (*Missing folders*), telling a folder gone from one on a
+disk that is not plugged in, so you can remove the ones gone for good.
+
 Without the settings app, the file is opened in the program Windows gives
 `.xml` files, and the status bar says what to change in it. The settings app
 saves `y-plore.xml`; y-plore sees the file change and takes the new settings
@@ -76,9 +80,6 @@ hover over it for the whole name; the selected item's opens whole, over the
 cells below it. There is no header, so the sort is chosen in
 the view menu. The rename box is centred on the name, on one line (a long name
 scrolls in it).
-
-With `--legacy-list` (the former list), the menu offers the sort and hidden
-files only.
 
 ## Git
 

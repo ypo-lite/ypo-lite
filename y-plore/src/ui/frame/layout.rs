@@ -6,7 +6,7 @@
 //! even the minimum does not fit they keep it and the row scrolls, with `+`
 //! staying put at its right end and an arrow at each end of the row.
 
-use crate::ui::paint::Rect;
+use y_plore::controls::paint::Rect;
 
 /// The height of the strip, in device-independent pixels.
 pub(super) const STRIP_H: f32 = 40.0;

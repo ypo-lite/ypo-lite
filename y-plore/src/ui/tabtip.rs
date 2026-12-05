@@ -14,8 +14,8 @@ use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, MSG, SendMessageW, WINDOW_EX_STYLE, WM_THEMECHANGED, WS_EX_TOPMOST, WS_POPUP,
 };
 use windows::core::PCWSTR;
-use y_plore::dark::UxDark;
-use y_plore::ui::wide;
+use y_plore::controls::dark::UxDark;
+use y_plore::controls::text::wide;
 
 /// What [`TabTip::hover`] is given for the View button, as its "tab".
 pub const VIEW_BUTTON: usize = usize::MAX;

@@ -16,14 +16,14 @@ use windows::Win32::Graphics::Gdi::{
     DT_SINGLELINE, DT_VCENTER, DeleteDC, DeleteObject, DrawTextW, HDC, HFONT, SelectObject,
     SetBkMode, SetTextColor, TRANSPARENT,
 };
+use y_plore::controls::text::scale;
 use y_plore::look::{Catalog, Source};
-use y_plore::ui::scale;
 use y_plore::vcs::marks::{self, coverage};
 use y_plore::vcs::status::State;
 use y_plore::vcs::style::{Symbol, words};
 
-use crate::ui::paint::Rgba;
 use crate::ui::{gitstyle, listimages, looks};
+use y_plore::controls::paint::Rgba;
 
 /// A symbol's side, the room of each of the two places, and the room before
 /// the words.

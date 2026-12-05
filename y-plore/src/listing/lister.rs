@@ -21,8 +21,8 @@ use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
 use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx, CoUninitialize};
 use y_core::window::{post_box, take_box};
 
-use crate::icons::IconIndex;
-use crate::listing::{Listing, Method, describe, enumerate};
+use crate::listing::icons::IconIndex;
+use crate::listing::{Listing, describe, enumerate};
 
 pub use crate::msgs::WM_LISTED;
 
@@ -46,7 +46,6 @@ pub enum Update {
 struct Request {
     generation: u64,
     dir: Vec<u16>,
-    method: Method,
 }
 
 pub struct Lister {
@@ -87,35 +86,31 @@ fn run(
     let mut batch = Listing::default();
     let mut last_post = Instant::now();
     let dir = request.dir.clone();
-    let written = crate::complete::last_write(&dir);
-    let result = enumerate(
-        &request.dir,
-        request.method,
-        &mut |name, attributes, size, modified| {
-            if superseded() {
-                return false;
-            }
-            batch.push(name, attributes, size, modified);
-            let last = batch.len() - 1;
-            if let Ok(mut icons) = icons.lock() {
-                batch.entry_mut(last).icon = icons.index(&dir, name, attributes);
-            }
-            let wanted = if first_batch.is_none() {
-                FIRST_BATCH
-            } else {
-                BATCH
-            };
-            if batch.len() >= wanted || last_post.elapsed() >= BATCH_TIME {
-                first_batch.get_or_insert_with(|| started.elapsed());
-                post(
-                    request.generation,
-                    Update::Batch(std::mem::take(&mut batch)),
-                );
-                last_post = Instant::now();
-            }
-            true
-        },
-    );
+    let written = crate::model::complete::last_write(&dir);
+    let result = enumerate(&request.dir, &mut |name, attributes, size, modified| {
+        if superseded() {
+            return false;
+        }
+        batch.push(name, attributes, size, modified);
+        let last = batch.len() - 1;
+        if let Ok(mut icons) = icons.lock() {
+            batch.entry_mut(last).icon = icons.index(&dir, name, attributes);
+        }
+        let wanted = if first_batch.is_none() {
+            FIRST_BATCH
+        } else {
+            BATCH
+        };
+        if batch.len() >= wanted || last_post.elapsed() >= BATCH_TIME {
+            first_batch.get_or_insert_with(|| started.elapsed());
+            post(
+                request.generation,
+                Update::Batch(std::mem::take(&mut batch)),
+            );
+            last_post = Instant::now();
+        }
+        true
+    });
     if !superseded() {
         if !batch.is_empty() {
             first_batch.get_or_insert_with(|| started.elapsed());
@@ -156,12 +151,11 @@ impl Lister {
 
     /// Asks for `dir` and returns the generation its updates will carry. Any
     /// listing still going on stops at its next entry.
-    pub fn list(&self, dir: &[u16], method: Method) -> u64 {
+    pub fn list(&self, dir: &[u16]) -> u64 {
         let generation = self.generation.fetch_add(1, Ordering::Relaxed) + 1;
         let request = Request {
             generation,
             dir: dir.to_vec(),
-            method,
         };
         let (window, message) = (self.window, self.message);
         let current = self.generation.clone();

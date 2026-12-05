@@ -10,9 +10,9 @@ a change by itself.
 **Being built:** the window, Save, Reload and Undo, watching both files, and the
 seven settings screens (General, Tabs, Sidebar and navigation, File list, Cut and
 copy, Icons and colours, Git) and the three folders screens (Favourites, Folder
-looks, Git trust, Missing folders) are in place (Phases 3 to 9 of the
-[plan](docs/design/plan.md)): every screen exists. Polish and the live pass
-come next. The other screens come phase by phase;
+looks, Git trust, Missing folders) are in place, with problem markers
+(Phases 3 to 9 and 11 of the [plan](docs/design/plan.md)). What remains is the
+live pass with y-plore running beside it, and the optional real previews. The other screens come phase by phase;
 until then each one says what it will edit.
 
 ## Use it

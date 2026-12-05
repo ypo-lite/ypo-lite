@@ -311,7 +311,7 @@ fn scroll_tick(core: &Core, hwnd: HWND) {
 /// A right click: the row under it is what the menu is about. If it is not
 /// selected it becomes the selection, alone, as in Explorer: **a menu that
 /// offers Delete must not act on other files than the one clicked**. On a
-/// row that is selected the selection stays. (The rules of today's list, to
+/// row that is selected the selection stays. (The rules of Windows' list view, to
 /// check at step 4.)
 fn right_press(core: &Core, hwnd: HWND, x: i32, y: i32) {
     // SAFETY: our own window; nothing is borrowed.
@@ -546,7 +546,7 @@ fn scroll_bar(core: &Core, hwnd: HWND, code: u16) {
 }
 
 /// A middle click on a row: the window decides (a folder opens in a
-/// background tab). Posted, as today's list does.
+/// background tab). Posted, as Windows' list view does.
 fn middle(core: &Core, x: i32, y: i32) {
     let Some((Some(row), parent)) = with(core, |s| (s.row_at(x, y), s.parent)) else {
         return;

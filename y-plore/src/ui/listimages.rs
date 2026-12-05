@@ -49,13 +49,13 @@ use windows::Win32::UI::Controls::{
 };
 use windows::core::PCWSTR;
 use y_core::icon::Icon;
-use y_plore::icons::{self, Larger, system_image_list, system_image_list_small};
+use y_plore::listing::icons::{self, Larger, system_image_list, system_image_list_small};
 use y_plore::look::{ListIcons, Look, Source};
 use y_plore::vcs::badge::{self, BadgeLook};
 use y_plore::vcs::status::State;
 
-use crate::ui::paint::{Rgba, icon_face};
 use crate::ui::{gitcolumn, gitstyle, looks};
+use y_plore::controls::paint::{Rgba, icon_face};
 
 /// The glyphs of a folder and of a file that nothing else is said of.
 const FOLDER_SHAPE: char = '\u{E8B7}';
@@ -96,7 +96,7 @@ struct Images {
 impl Drop for Images {
     fn drop(&mut self) {
         // SAFETY: our own list; no list view holds it (ours draws from it
-        // while painting only, and today's list uses the small one, never
+        // while painting only, and Windows' list view uses the small one, never
         // dropped).
         let _ = unsafe { ImageList_Destroy(Some(self.list)) };
     }

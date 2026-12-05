@@ -44,7 +44,7 @@ plan does not repeat them, it says **in what steps they get into the app**.
 | A popup of our own drawing | The look picker (`ui/lookpicker.rs`): a grid of cells, keys, Esc, a click outside closes it. The pattern for the menu |
 | A tab's memory (`model/tabs.rs`) | Selection, top row, filter; **no display value** |
 | Pictures (`ui/listimages.rs`) | One image list per process, one size |
-| Today's list (`--legacy-list`) | Kept until the user says to remove it (P4) |
+| Today's list (`--legacy-list`) | Kept until the user says to remove it (P4); **removed 2026-12-05** |
 
 ## Rules for the whole plan
 
@@ -57,7 +57,7 @@ plan does not repeat them, it says **in what steps they get into the app**.
    on another file than the one shown as selected.
 4. **Rich things are made when shown and freed on leaving**: larger image
    lists, larger fonts, buffers. Compact details is measured again at each step.
-5. **`--legacy-list` is not taught the new layouts.** There the button offers
+5. **`--legacy-list` is not taught the new layouts** (removed 2026-12-05). There the button offers
    only what that list can do (sort, hidden files); the rest is greyed with a
    word saying why.
 

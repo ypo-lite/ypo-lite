@@ -23,7 +23,7 @@ recent one.
 
 | Area | State | Plan |
 | --- | --- | --- |
-| Spikes | Done (kept in `samples/` until removed) | [spikes.md](spikes.md) |
+| Spikes | Done; **code removed 2026-12-05** (last in `3f6e4d5`), results kept | [spikes.md](spikes.md) |
 | Phase 1: skeleton | **Done** | [phase-1-plan.md](design/phase-1-plan.md) |
 | Phase 2: tabs | **Done** (some comments kept for later) | [phase-2-plan.md](design/phase-2-plan.md) |
 | Phase 3: file operations | **Done** | [phase-3-plan.md](design/phase-3-plan.md) |
@@ -35,8 +35,8 @@ recent one.
 | File list icon size | Draft | [icon-size-plan.md](design/icon-size-plan.md) |
 | Display modes (layouts, sizes, thumbnails) | Draft | [display-modes.md](design/display-modes.md) |
 | Choosing the display: View button in the status bar, then content, grid, list | Steps 1 (View button, menu, display per tab, normal spacing), 2 (S18's layout code under the list, nothing visible) and 3 (sizes 16 to 48 in details, image lists per size) built 2026-12-04, step 4 (grid, 48 to 256) built the same day and checked, its selected name opening and the View button's tip (size, spacing, sort) built after; step 5 (content, 32 to 64) built and checked; step 6 (list, 16 to 32, scrolling sideways, also when dragging files) built; checks of 3 and 6 pending; the plan's six steps done; tiles: draft plan [tiles-plan.md](design/tiles-plan.md) (2026-12-04, questions T1-T6 open, nothing built); grouping next with a plan of its own | [display-plan.md](design/display-plan.md) |
-| A list of our own in the app (first: as today, compact details) | **Done**: steps 0 to 9 built; gate passed on the user's daily use 2026-12-02 (feeling good, memory nearly identical), **ours is the default**, the former list with `--legacy-list`. Unrun lines of the [checklist](design/own-list-checklist.md) stay as live checks; removing the former list waits for the user | [own-list-plan.md](design/own-list-plan.md) |
-| Settings app `y-plore-config` | **In progress**: two files decided 2026-12-04 (`y-plore.xml` written by the editor only; `y-plore-folders.xml` for favourites, folder looks and git trust, written by both); **Phases 0 (the split), 1 (an editable `Settings`) and 2 (`ipc`, *Settings…*, `Ctrl+,`) built 2026-12-04 in y-plore**; **Phase 3 (the `y-plore-config` crate and its shell, both files watched) built the same day**, Phase 4 (General, Tabs, Sidebar screens) Phase 5 (File list, Cut and copy, Undo) and Phase 6 (Icons and colours, pickers by name), Phase 7 (Git) Phase 8 (Favourites, Folder looks, Git trust, written at once, Undo) and Phase 9 (Missing folders, the folder check in the library) too: every screen exists; live checks partly done; next Phase 11 (polish, live pass), Phase 10 optional | [y-plore-config plan](../../y-plore-config/docs/design/plan.md) |
+| A list of our own in the app (first: as today, compact details) | **Done**: steps 0 to 9 built; gate passed on the user's daily use 2026-12-02 (feeling good, memory nearly identical), **ours is the default**; the former list and `--legacy-list` **removed 2026-12-05** (user). Unrun lines of the [checklist](design/own-list-checklist.md) stay as live checks of ours; `controls/list.rs` stays for the spikes (slice 19) | [own-list-plan.md](design/own-list-plan.md) |
+| Settings app `y-plore-config` | **In progress**: two files decided 2026-12-04 (`y-plore.xml` written by the editor only; `y-plore-folders.xml` for favourites, folder looks and git trust, written by both); **Phases 0 (the split), 1 (an editable `Settings`) and 2 (`ipc`, *Settings…*, `Ctrl+,`) built 2026-12-04 in y-plore**; **Phase 3 (the `y-plore-config` crate and its shell, both files watched) built the same day**, Phase 4 (General, Tabs, Sidebar screens) Phase 5 (File list, Cut and copy, Undo) and Phase 6 (Icons and colours, pickers by name), Phase 7 (Git) Phase 8 (Favourites, Folder looks, Git trust, written at once, Undo) and Phase 9 (Missing folders, the folder check in the library) and Phase 11 (problem markers, docs) too: every screen exists; live checks partly done; left the live pass (11.4) and Phase 10, optional | [y-plore-config plan](../../y-plore-config/docs/design/plan.md) |
 | Phases 5, 7, 8 and noted improvements | Mostly Idea | [Below](#later) |
 
 ## What is next
@@ -82,7 +82,7 @@ Each slice's live checks are listed under it in the plan.
 | --- | --- |
 | A. Mechanical | Done (`cargo fmt --check` is clean on 2026-11-29) |
 | B. Shorter files and functions | In progress: `ui/app.rs` split built; long functions and comments left |
-| C. Library and app, once the spikes are gone | Designed; waits for the spikes' removal |
+| C. Library and app, once the spikes are gone | **Done** 2026-12-05 but one point: spikes removed with `browser.rs`, `vcs/gitstatus.rs`, the `ListView` (`FileList`), `libgit2-sys` and `Method::FindFirstFile`; the short aliases gone, `controls::list` named `text`; the painter and the popup menu moved to `controls`. Left, for the user to decide: the popup menu drawing with the shared painter (its look would change slightly) |
 | D. Memory measures (back buffers, OLE and COM) | Designed; run by the user |
 
 ## Folder tree, icons, git
@@ -110,7 +110,7 @@ the git work above.
 | Per-file icons (`.exe`, `.lnk`, `.ico`) | To check | [icons.md](design/icons.md), step 4 |
 | Properties | In progress | In the breadcrumb and sidebar menus, and through "More options…" |
 | Open with | Designed | |
-| Drop onto a folder row in the list (move or copy into it) | **Built 2026-12-02**, both lists; live check pending | `RoutedTarget` on the list asks the app (`on_list_drag`, `app/drag.rs`): a folder row under the pointer takes the files and is highlighted (ours: painted selected and hot; the former list: `LVIS_DROPHILITED`); a file, a deleted row or the empty part: the folder shown, as before. `Shift` moves, `Ctrl` copies; a move into the same folder and **a folder onto itself or one of its own subfolders** are refused (`dragdrop::into_itself`, also for tabs and the sidebar). Tested: the refusals, the row under the pointer on both lists. **Scrolling while files are held near the top or the bottom** built 2026-12-02 too, both lists, live check pending (`view/edgescroll.rs`: no timer, each `DragOver` scrolls by the time gone; a 250 ms wait so a drag crossing an edge on its way in does not scroll; 5 to 20 rows a second, faster towards the border; up and down only) |
+| Drop onto a folder row in the list (move or copy into it) | **Built 2026-12-02** (then on both lists); live check pending | `RoutedTarget` on the list asks the app (`on_list_drag`, `app/drag.rs`): a folder row under the pointer takes the files and is highlighted (ours: painted selected and hot; the former list: `LVIS_DROPHILITED`); a file, a deleted row or the empty part: the folder shown, as before. `Shift` moves, `Ctrl` copies; a move into the same folder and **a folder onto itself or one of its own subfolders** are refused (`dragdrop::into_itself`, also for tabs and the sidebar). Tested: the refusals, the row under the pointer on both lists. **Scrolling while files are held near the top or the bottom** built 2026-12-02 too, both lists, live check pending (`view/edgescroll.rs`: no timer, each `DragOver` scrolls by the time gone; a 250 ms wait so a drag crossing an edge on its way in does not scroll; 5 to 20 rows a second, faster towards the border; up and down only) |
 | Hidden files toggle | In progress | `Ctrl+H` works; keeping the choice is left |
 | Columns and sort persistence | In progress | A tab keeps its sort; per folder: improvement 2 |
 
@@ -176,6 +176,7 @@ the git work above.
 | [development.md](development.md) | How the code is organized, and its rules |
 | [user-manual.md](user-manual.md), [configuration.md](configuration.md) | For users. **Git only** so far |
 | [spikes.md](spikes.md) | How to run the spikes, and their results |
+| [review-2026-12-05.md](review-2026-12-05.md) | A review of the whole app: state, risks, TODO sorted, gaps, new ideas, questions Q1–Q4 |
 
 Status lines known to be out of date:
 

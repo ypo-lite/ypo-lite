@@ -1,5 +1,5 @@
 //! The tip over a name: **the whole name when it is cut off** by its column,
-//! and what git knows (*Renamed from …*), as today's list shows them.
+//! and what git knows (*Renamed from …*), as Windows' list view shows them.
 //!
 //! One tooltip control, one tool: its place is the name's cell of the row the
 //! pointer is on (it follows the pointer from row to row, [`track`]), and **its
@@ -18,8 +18,8 @@ use windows::Win32::UI::WindowsAndMessaging::{
     WS_POPUP,
 };
 use windows::core::{PCWSTR, PWSTR};
-use y_plore::dark::UxDark;
-use y_plore::ui::wide;
+use y_plore::controls::dark::UxDark;
+use y_plore::controls::text::wide;
 
 use super::columns::Column;
 use super::rename::{lines_of, width_of};

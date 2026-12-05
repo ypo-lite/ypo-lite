@@ -19,8 +19,8 @@ use y_plore::msgs::{
     WM_GIT_PROPOSAL, WM_GIT_READING,
 };
 use y_plore::settings::git::Change;
+use y_plore::shell::treewatch::TreeWatcher;
 use y_plore::state::Pane;
-use y_plore::treewatch::TreeWatcher;
 use y_plore::vcs::ask::{self, Proposal};
 use y_plore::vcs::marks::RowStates;
 use y_plore::vcs::panel;

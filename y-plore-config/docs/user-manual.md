@@ -57,6 +57,13 @@ The bar along the bottom:
 If y-plore would report problems in either file, a banner above every screen
 lists them. Closing it keeps it closed until the next Reload.
 
+**Problem markers.** What y-plore would say about the settings **as you are
+editing them** is shown where it belongs, and goes as soon as it is fixed: a ⚠
+after a screen's name in the pane, the messages about a line of a list (a file
+type, an icon, a colour, a git state) under that line, and the others in a
+card at the top of the screen. The banner speaks of the files on disk; the
+markers of what Save would write.
+
 **A file changed outside the app.** The folders file is read again whenever it
 changes (a favourite added in y-plore with `Ctrl+D` shows at once). For
 `y-plore.xml`: with nothing pending, it is read again and the status says so;

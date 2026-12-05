@@ -11,7 +11,7 @@ use windows::Win32::Storage::FileSystem::{
 };
 use windows::core::{PCWSTR, Result};
 
-use crate::listing::{self, Method, natural_cmp};
+use crate::listing::{self, natural_cmp};
 
 const DIRECTORY: u32 = 0x10;
 const HIDDEN: u32 = 0x2;
@@ -157,7 +157,7 @@ fn listed_path(dir: &str) -> Vec<u16> {
 pub fn subfolders(dir: &str) -> Result<Vec<Folder>> {
     let path = listed_path(dir);
     let mut names: Vec<(Vec<u16>, bool)> = Vec::new();
-    listing::enumerate(&path, Method::HandleInfo, &mut |name, attributes, _, _| {
+    listing::enumerate(&path, &mut |name, attributes, _, _| {
         if attributes & DIRECTORY != 0 {
             names.push((name.to_vec(), attributes & HIDDEN != 0));
         }
@@ -250,7 +250,7 @@ pub fn subfolders_limited(dir: &str, max: usize, hide_dots: bool) -> Result<Subf
         written: last_write(&path),
         ..Default::default()
     };
-    listing::enumerate(&path, Method::HandleInfo, &mut |name, attributes, _, _| {
+    listing::enumerate(&path, &mut |name, attributes, _, _| {
         found.entry(name, attributes, max, hide_dots);
         true
     })?;

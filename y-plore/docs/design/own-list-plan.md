@@ -3,7 +3,8 @@
 Status: **all steps built; ours is y-plore's list** (step 9, 2026-12-02). The
 gate was passed on the user's word after daily use ("the feeling is good",
 memory nearly identical); the checklist's lines not run stay to do as live
-checks. Today's list: `y-plore --legacy-list`. The drop onto a folder row is
+checks. Today's list and `--legacy-list` were **removed on 2026-12-05** (the
+user: "we can drop `--legacy-list`"). The drop onto a folder row is
 built (2026-12-02, roadmap, phase 5), its check pending. N1 (the mark on files
 cut or copied) and N1b (its settings) built 2026-12-02, N2 (the header's menu)
 too, their checks pending.
@@ -604,6 +605,14 @@ starts, with ours). `--legacy-list` keeps a process of its own, as `--stats` and
 for later, when you say so: removing today's list (`view/native.rs`, and
 `controls/list.rs` once the spikes go, slice 19); the tests run on both lists
 until then.
+
+**Removed (2026-12-05).** `view/native.rs`, `view::own_list`, `--legacy-list`
+and what only that list needed (`Notice::EditStarted`, `has_displays`, the
+`None` of `optional_columns`, the view menu's "Details only") are gone; the
+tests run on ours alone (the screen reader tests check what ours says, no
+longer that it says the same as the `ListView`; the painting test of git's
+marks in the `ListView` went with it, ours has its own). `controls/list.rs`
+stays for the spikes, slice 19.
 
 ## Noted at the checks (user, 2026-12-02)
 

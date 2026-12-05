@@ -22,8 +22,8 @@ use y_core::icon::Icon;
 use y_core::window::post_box;
 use y_plore::look::{Catalog, ListIcons, ListStyle, Look, Source, catalog};
 
-use crate::ui::paint::{Align, Font, Gdi, Rect, Rgba};
 use crate::ui::settings_watch;
+use y_plore::controls::paint::{Align, Font, Gdi, Rect, Rgba};
 
 pub use y_plore::msgs::WM_ICON_LOADED;
 

@@ -19,9 +19,9 @@ use windows::Win32::UI::WindowsAndMessaging::{
     WS_CHILD, WS_VISIBLE,
 };
 use windows::core::{PCWSTR, PWSTR, Result, w};
-use y_plore::dark::UxDark;
+use y_plore::controls::dark::UxDark;
+use y_plore::controls::text::wide;
 use y_plore::listing::SortKey;
-use y_plore::ui::wide;
 
 use super::columns::{Column, Columns};
 use super::{Core, notify, with};

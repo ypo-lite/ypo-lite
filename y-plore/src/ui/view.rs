@@ -3,13 +3,12 @@
 //! entries kept out of sight unless asked for. It turns what its list tells it
 //! into [`Event`]s for the app, which owns the model.
 //!
-//! The list itself is behind [`ListControl`] (`control.rs`); today's is
-//! Windows' virtual `ListView` (`native.rs`). What the rows show is in
-//! [`Rows`] (`rows.rs`), which the view and the list share.
+//! The list itself is behind [`ListControl`] (`control.rs`): ours, drawn by
+//! us ([`OwnList`]). What the rows show is in [`Rows`] (`rows.rs`), which the
+//! view and the list share.
 
 pub mod control;
 mod edgescroll;
-mod native;
 pub mod rows;
 
 use std::cell::{Ref, RefCell};
@@ -28,18 +27,18 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
 };
 use windows::Win32::UI::WindowsAndMessaging::{IsWindow, MoveWindow};
 use windows::core::Result;
-use y_plore::complete::Subfolders;
-use y_plore::dark::UxDark;
-use y_plore::fileicons;
-use y_plore::icons::IconIndex;
-use y_plore::lister::WM_LISTED;
-use y_plore::lister::{Lister, Update, take};
-use y_plore::listing::{Collation, Listing, Method, SortKey};
+use y_plore::controls::dark::UxDark;
+use y_plore::controls::text::{format_size, group_digits, message_font};
+use y_plore::listing::fileicons;
+use y_plore::listing::icons::IconIndex;
+use y_plore::listing::lister::WM_LISTED;
+use y_plore::listing::lister::{Lister, Update, take};
+use y_plore::listing::{Collation, Listing, SortKey};
 use y_plore::model;
+use y_plore::model::complete::Subfolders;
 use y_plore::model::display::Display;
 use y_plore::model::names::{self, NameError};
 use y_plore::model::tabs::ViewMemory;
-use y_plore::ui::{format_size, group_digits, message_font};
 use y_plore::vcs::badge::{BadgeLook, DeletedFade};
 use y_plore::vcs::marks::RowStates;
 
@@ -51,7 +50,6 @@ use crate::ui::toplevel;
 
 use crate::ui::ownlist::OwnList;
 use control::{Column, ListControl, Notice};
-use native::NativeList;
 use rows::{Rows, SharedRows, colors, rgba};
 
 pub use y_plore::msgs::WM_LIST_MIDDLE;
@@ -196,18 +194,7 @@ pub struct Report {
 impl View {
     /// Creates the list as a child of `parent`; results of the lister are
     /// posted to `parent` as [`WM_LISTED`].
-    pub fn new(parent: HWND, id: i32, dpi: u32, hide_hidden: bool) -> Result<Self> {
-        Self::with_list(parent, id, dpi, hide_hidden, own_list())
-    }
-
-    /// As [`View::new`], with the list of our own if `own`.
-    pub fn with_list(
-        parent: HWND,
-        id: i32,
-        dpi: u32,
-        hide_hidden: bool,
-        own: bool,
-    ) -> Result<Self> {
+    pub fn new(parent: HWND, dpi: u32, hide_hidden: bool) -> Result<Self> {
         let font = message_font(dpi);
         let model = Rc::new(RefCell::new(Rows {
             listing: Listing::default(),
@@ -225,11 +212,8 @@ impl View {
             pixels: listimages::base(),
         }));
         listimages::hold(listimages::base());
-        let list: Box<dyn ListControl> = if own {
-            Box::new(OwnList::create(parent, dpi, font, model.clone())?)
-        } else {
-            Box::new(NativeList::create(parent, id, dpi, font, model.clone())?)
-        };
+        let list: Box<dyn ListControl> =
+            Box::new(OwnList::create(parent, dpi, font, model.clone())?);
         Ok(Self {
             list,
             model,
@@ -337,7 +321,7 @@ impl View {
         self.first_rows = None;
         self.ended = None;
         let path: Vec<u16> = dir.encode_utf16().collect();
-        self.generation = self.lister.list(&path, Method::HandleInfo);
+        self.generation = self.lister.list(&path);
     }
 
     /// A folder's look, or what one draws, may have changed: the rows show it.
@@ -353,12 +337,9 @@ impl View {
         filecache::reload(self.hwnd());
     }
 
-    /// Shows the rows as the tab's `display` says (our list only): its
-    /// pictures from the image list of its size, held while shown.
+    /// Shows the rows as the tab's `display` says: its pictures from the
+    /// image list of its size, held while shown.
     pub fn set_display(&mut self, display: Display) {
-        if !self.list.has_displays() {
-            return;
-        }
         let pixels = listimages::pixels(display.size());
         let before = std::mem::replace(&mut self.model.borrow_mut().pixels, pixels);
         if before != pixels {
@@ -376,11 +357,6 @@ impl View {
             listimages::let_go(before);
         }
         self.list.set_display(display);
-    }
-
-    /// Whether the list shows a tab's display: not `--legacy-list`'s.
-    pub fn has_displays(&self) -> bool {
-        self.list.has_displays()
     }
 
     /// Whether hidden files are hidden now (`Ctrl+H`).
@@ -915,8 +891,7 @@ impl View {
         }
     }
 
-    /// Opens `row`'s name for editing. A list that gives the box back is
-    /// followed from here; today's tells by a notice.
+    /// Opens `row`'s name for editing, its box followed from here.
     fn start_edit(&mut self, row: usize) {
         if let Some(edit) = self.list.edit_name(row) {
             self.edit_started(row, edit);
@@ -1072,8 +1047,8 @@ impl View {
     }
 
     /// The columns a user may hide that the list has now, and whether each is
-    /// shown; `None` for a list that cannot hide them (today's).
-    pub fn optional_columns(&self) -> Option<Vec<(Column, bool)>> {
+    /// shown.
+    pub fn optional_columns(&self) -> Vec<(Column, bool)> {
         self.list.optional_columns()
     }
 
@@ -1232,10 +1207,6 @@ impl View {
             Notice::SelectionChanged => Some(Event::Selection),
             Notice::DragStarted => Some(Event::Drag),
             Notice::Zoom(up) => Some(Event::Zoom(up)),
-            Notice::EditStarted { row, edit } => {
-                self.edit_started(row, edit);
-                None
-            }
             Notice::EditEnded(typed) => self.on_edit_ended(typed),
         }
     }
@@ -1278,15 +1249,6 @@ impl View {
             _ => None,
         }
     }
-}
-
-/// Whether this process shows the list of our own: the default since it took
-/// over (step 9 of `docs/design/own-list-plan.md`); `--legacy-list` asks for
-/// today's `ListView` instead, for as long as it is kept.
-pub fn own_list() -> bool {
-    !std::env::args()
-        .skip(1)
-        .any(|argument| argument.eq_ignore_ascii_case("--legacy-list"))
 }
 
 /// Names the entry of a row through a change of the rows.

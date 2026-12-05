@@ -22,7 +22,7 @@ use windows::Win32::UI::Shell::{
 use windows::core::{HSTRING, Interface, PCWSTR};
 use y_core::icon::Icon;
 
-use crate::icons::{IconIndex, system_image_list_small};
+use crate::listing::icons::{IconIndex, system_image_list_small};
 use crate::look::catalog::resolve;
 
 /// A file that is not on this machine: `FILE_ATTRIBUTE_OFFLINE`,

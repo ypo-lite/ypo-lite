@@ -27,6 +27,7 @@ cargo test -p y-plore-config     # the shell's logic, no window needed
 | `src/folders_view.rs` | Favourites, Folder looks, Git trust: each a list of lines (`line_button`, `line_content`, which also marks a missing folder), one line's fields open under it (`ConfigApp::open_row`, by path); Missing folders (`missing_entries`, `missing_view`); over the folders file as last read; the trust question (`trust_modal`) |
 | `src/folders_edit.rs` | every change of the folders file (`FolderEdit`, by path), pure (`apply`), written at once through `folders::update` (`write`); `FolderUndo`, the before and after of the last write |
 | `src/favourite_key.rs` | a favourite's key: `ui-kit`'s picker in a dialog; what y-plore would say of a key (`y_plore::shortcuts`) |
+| `src/problems.rs` | problem markers: the settings as Save would write them, read back by y-plore's reader (`y_plore::settings::problems`), each warning given its screen and line (`Problems::of`, after every change) |
 | `src/pickers.rs` | choosing an icon or a colour of the catalog by sight (`Pick`, the field button and the grid of choices), and the pictures every screen draws them with |
 | `src/file_icons.rs` | the icons read from files, and how many a file has, on the thread pool (`ConfigApp::request_icons` after every message) |
 | `src/screens.rs` | each screen's title, symbol, lede and group; the placeholders of those not built yet |
@@ -64,6 +65,14 @@ y-plore runs).
   is read again; an entry is named by its path, since y-plore may have moved
   rows since the drawing. A file with any warning is written by neither
   program: the screens grey everything and say so.
+- **Problem markers are what Save would write**, read back by y-plore's own
+  reader: the warning's line finds its element, the element its screen and
+  line (`problems.rs`). A screen that checks a line itself (file types, icons,
+  colours) shows the reader's words only when it found nothing, so nothing is
+  said twice. The banner stays about the files on disk.
+- **Every action is a control** (11.2): buttons, combos, switches, check
+  boxes, boxes, the colour picker; no pointer-only handler, so Tab reaches all
+  of it.
 - **Folders checked in the background.** `ConfigApp::request_checks` (after
   every message, as `request_icons`) sends the paths never checked to
   `y_plore::folders::check` on the thread pool, 5 s a root; the answers are

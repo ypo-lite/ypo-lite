@@ -45,12 +45,10 @@ use y_core::monitor::cursor_position;
 use y_core::window::{
     self, WindowHandler, client_size, hiword, loword, lparam_point, post_box, take_box,
 };
-use y_plore::dark::{AppMode, UxDark};
-use y_plore::dragdrop::{self, DragQuery, RoutedTarget};
-use y_plore::fileops::FileOps;
-use y_plore::lister::WM_LISTED;
+use y_plore::controls::dark::{AppMode, UxDark};
+use y_plore::controls::text::local_minutes as list_local_minutes;
+use y_plore::listing::lister::WM_LISTED;
 use y_plore::look::Look;
-use y_plore::menuhost::MenuResult;
 use y_plore::model::Tab;
 use y_plore::model::tabs::{self as tabs_model, TabSet};
 use y_plore::msgs::{
@@ -60,9 +58,11 @@ use y_plore::msgs::{
     WM_STRIP_DRAG, WM_STRIP_OPEN, WM_SWITCH_TAB, WM_TAB_COMMAND, WM_TAB_PICKED,
 };
 use y_plore::settings::{Loaded, Settings};
+use y_plore::shell::dragdrop::{self, DragQuery, RoutedTarget};
+use y_plore::shell::fileops::FileOps;
+use y_plore::shell::menuhost::MenuResult;
+use y_plore::shell::watch::Watcher;
 use y_plore::state::{Pane, WindowState, history};
-use y_plore::ui::local_minutes as list_local_minutes;
-use y_plore::watch::Watcher;
 
 use crate::ui::filecache;
 use crate::ui::frame::{ANIM_TIMER, Frame, SC_EXIT, SC_SETTINGS, WM_TAB_HOVER, carry};
@@ -73,7 +73,6 @@ use crate::ui::navbar::{
     EDIT_ID, Event as NavEvent, FAVOURITE_BASE, FILTER_ID, NavBar, Shortcut, WM_FILTER_CHANGED,
     WM_FILTER_KEY, WM_NAV_CHANGED, WM_NAV_JUMP, WM_NAV_KEY, WM_NAV_RESULT, WM_NAV_SHORTCUT,
 };
-use crate::ui::paint::fill_dc;
 use crate::ui::popup::WM_NAV_PICK;
 use crate::ui::rename::WM_RENAME_KEY;
 use crate::ui::settings_app::Screen;
@@ -88,6 +87,7 @@ use crate::ui::toplevel;
 use crate::ui::view::control::Column;
 use crate::ui::view::{View, WM_LIST_MIDDLE};
 use crate::ui::viewmenu;
+use y_plore::controls::paint::fill_dc;
 use y_plore::model::is_start;
 use y_plore::msgs::WM_RECENT;
 
@@ -99,7 +99,6 @@ mod list;
 mod side;
 mod tabs;
 
-const LIST_ID: i32 = 100;
 /// Refreshes the status line shortly after the selection stops changing (a
 /// select-all fires a notification per row).
 const STATUS_TIMER: usize = 1;
@@ -828,7 +827,7 @@ impl WindowHandler for App {
                 self.frame.set_close_button(self.settings.close_button);
                 self.ux.set_app_mode(AppMode::AllowDark);
                 let dpi = self.frame.dpi();
-                match View::new(hwnd, LIST_ID, dpi, true) {
+                match View::new(hwnd, dpi, true) {
                     Ok(view) => self.view = Some(view),
                     Err(_) => return Some(LRESULT(-1)),
                 }

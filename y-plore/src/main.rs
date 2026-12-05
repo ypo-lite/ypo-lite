@@ -7,7 +7,7 @@
 //! executable (see `stats.rs`); F9 then trims the working set.
 //!
 //! ```text
-//! y-plore [folder] [--stats] [--legacy-list] [--config <y-plore.xml>]
+//! y-plore [folder] [--stats] [--config <y-plore.xml>]
 //! ```
 //!
 //! Without a folder, the last session's windows come back (phase 4, see
@@ -120,7 +120,7 @@ fn main() -> Result<()> {
     // The shell menu's helper process is this executable (see menuhost.rs).
     let args: Vec<String> = std::env::args().skip(1).collect();
     if args.first().map(String::as_str) == Some("--host") {
-        return y_plore::menuhost::run_host(&args[1..]);
+        return y_plore::shell::menuhost::run_host(&args[1..]);
     }
     let started = Instant::now();
     // One process: a y-plore already running takes the folder (see
