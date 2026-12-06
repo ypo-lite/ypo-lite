@@ -257,8 +257,7 @@ impl App {
         let code = u32::from(hiword(wparam.0));
         if code == EN_CHANGE {
             // Read later: this arrives while we set the text too.
-            // SAFETY: posted to our own window.
-            let _ = unsafe { PostMessageW(Some(hwnd), WM_NAV_CHANGED, WPARAM(0), LPARAM(0)) };
+            y_core::window::post(hwnd, WM_NAV_CHANGED, WPARAM(0), LPARAM(0));
         } else if code == EN_KILLFOCUS
             && let Some(navbar) = &mut self.navbar
         {
@@ -272,8 +271,7 @@ impl App {
         if code == EN_CHANGE {
             // Read later, as the go-to box's: it also fires when we set
             // the text ourselves.
-            // SAFETY: posted to our own window.
-            let _ = unsafe { PostMessageW(Some(hwnd), WM_FILTER_CHANGED, WPARAM(0), LPARAM(0)) };
+            y_core::window::post(hwnd, WM_FILTER_CHANGED, WPARAM(0), LPARAM(0));
         } else if (code == EN_SETFOCUS || code == EN_KILLFOCUS)
             && let Some(navbar) = &mut self.navbar
         {

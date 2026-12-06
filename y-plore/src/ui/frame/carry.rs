@@ -16,11 +16,10 @@ use windows::Win32::Graphics::Dwm::{
 };
 use windows::Win32::Graphics::Gdi::ScreenToClient;
 use windows::Win32::System::DataExchange::COPYDATASTRUCT;
-use windows::Win32::UI::HiDpi::GetDpiForWindow;
 use windows::Win32::UI::WindowsAndMessaging::{
     GW_HWNDNEXT, GWL_EXSTYLE, GetClassNameW, GetTopWindow, GetWindow, GetWindowLongPtrW,
-    GetWindowRect, IsIconic, IsWindowVisible, PostMessageW, SMTO_ABORTIFHUNG, SendMessageTimeoutW,
-    WM_COPYDATA, WS_EX_TRANSPARENT,
+    GetWindowRect, IsIconic, IsWindowVisible, SMTO_ABORTIFHUNG, SendMessageTimeoutW, WM_COPYDATA,
+    WS_EX_TRANSPARENT,
 };
 use y_core::overlay::{self, Overlay, OverlaySpec, TextAlign};
 
@@ -117,7 +116,7 @@ pub fn strip_under(point: POINT) -> Option<HWND> {
     unsafe {
         let mut client = point;
         let _ = ScreenToClient(window, &mut client);
-        let strip = (STRIP_H * GetDpiForWindow(window) as f32 / 96.0) as i32;
+        let strip = (STRIP_H * y_core::window::dpi_scale(window)) as i32;
         (client.y >= 0 && client.y < strip).then_some(window)
     }
 }
@@ -175,15 +174,7 @@ fn window_under(point: POINT) -> Option<HWND> {
 /// Tells `target` where a dragged tab is over its strip (see
 /// [`WM_TAB_HOVER`]); `state` 0 when it left.
 pub fn post_hover(target: HWND, state: usize, x: i32) {
-    // SAFETY: a posted message; the window may be gone, which is harmless.
-    let _ = unsafe {
-        PostMessageW(
-            Some(target),
-            WM_TAB_HOVER,
-            WPARAM(state),
-            LPARAM(x as isize),
-        )
-    };
+    y_core::window::post(target, WM_TAB_HOVER, WPARAM(state), LPARAM(x as isize));
 }
 
 /// Gives `target` (any process) the carried tabs `text`; whether it took

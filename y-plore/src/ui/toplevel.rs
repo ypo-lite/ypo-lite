@@ -16,11 +16,10 @@ use std::cell::RefCell;
 
 use windows::Win32::Foundation::{HWND, LPARAM, RECT, WPARAM};
 use windows::Win32::Graphics::Gdi::{MONITOR_DEFAULTTONULL, MonitorFromRect};
-use windows::Win32::UI::HiDpi::GetDpiForWindow;
 use windows::Win32::UI::WindowsAndMessaging::{
     CW_USEDEFAULT, GetClassNameW, GetWindowPlacement, GetWindowRect, IsIconic, IsZoomed,
-    PostMessageW, SHOW_WINDOW_CMD, SW_SHOW, SW_SHOWMAXIMIZED, ShowWindow, WINDOW_EX_STYLE,
-    WINDOWPLACEMENT, WM_CLOSE, WPF_RESTORETOMAXIMIZED, WS_CLIPCHILDREN, WS_OVERLAPPEDWINDOW,
+    SHOW_WINDOW_CMD, SW_SHOW, SW_SHOWMAXIMIZED, WINDOW_EX_STYLE, WINDOWPLACEMENT, WM_CLOSE,
+    WPF_RESTORETOMAXIMIZED, WS_CLIPCHILDREN, WS_OVERLAPPEDWINDOW,
 };
 use windows::core::Result;
 use y_core::window::{self, WindowSpec, post_box};
@@ -235,8 +234,7 @@ pub fn remembers_folders() -> bool {
 /// Every window is told that the recent folders changed.
 fn recent_changed() {
     for window in windows() {
-        // SAFETY: posting to our own windows.
-        let _ = unsafe { PostMessageW(Some(window), WM_RECENT, WPARAM(0), LPARAM(0)) };
+        y_core::window::post(window, WM_RECENT, WPARAM(0), LPARAM(0));
     }
 }
 
@@ -272,8 +270,7 @@ pub use y_plore::msgs::WM_LOOKS;
 /// What a look draws may have changed: every window repaints.
 pub fn looks_changed() {
     for window in windows() {
-        // SAFETY: posting to our own windows.
-        let _ = unsafe { PostMessageW(Some(window), WM_LOOKS, WPARAM(0), LPARAM(0)) };
+        y_core::window::post(window, WM_LOOKS, WPARAM(0), LPARAM(0));
     }
 }
 
@@ -655,8 +652,7 @@ pub fn git_choices() -> Choices {
 pub fn set_git_choice(root: &str, shown: Option<bool>) {
     REGISTRY.with_borrow_mut(|r| r.git_choices.set(root, shown));
     for hwnd in windows() {
-        // SAFETY: posting to our own window.
-        let _ = unsafe { PostMessageW(Some(hwnd), WM_GIT_CHOICES, WPARAM(0), LPARAM(0)) };
+        y_core::window::post(hwnd, WM_GIT_CHOICES, WPARAM(0), LPARAM(0));
     }
 }
 
@@ -678,8 +674,7 @@ pub fn exit() {
             .collect()
     });
     for hwnd in windows {
-        // SAFETY: posting to our own windows.
-        let _ = unsafe { PostMessageW(Some(hwnd), WM_CLOSE, WPARAM(0), LPARAM(0)) };
+        y_core::window::post(hwnd, WM_CLOSE, WPARAM(0), LPARAM(0));
     }
 }
 
@@ -817,8 +812,7 @@ fn show(
         .with_style(WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN, WINDOW_EX_STYLE(0))
         .with_bounds(position, size);
     let hwnd = window::create(&spec, Box::new(App::new(tabs, stats, loaded, pane)))?;
-    // SAFETY: our own window.
-    let _ = unsafe { ShowWindow(hwnd, command) };
+    y_core::window::show(hwnd, command);
     Ok(hwnd)
 }
 
@@ -840,8 +834,7 @@ pub fn beside(hwnd: HWND) -> Bounds {
     let mut rect = RECT::default();
     // SAFETY: our own window.
     let _ = unsafe { GetWindowRect(hwnd, &mut rect) };
-    // SAFETY: our own window.
-    let offset = (32 * unsafe { GetDpiForWindow(hwnd) } / 96) as i32;
+    let offset = (32 * y_core::window::dpi(hwnd) / 96) as i32;
     let (w, h) = restored_size(hwnd);
     Bounds {
         x: rect.left + offset,

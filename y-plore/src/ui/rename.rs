@@ -6,9 +6,7 @@ use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::UI::Controls::{EDITBALLOONTIP, EM_SHOWBALLOONTIP, TTI_ERROR};
 use windows::Win32::UI::Input::KeyboardAndMouse::VK_RETURN;
 use windows::Win32::UI::Shell::{DefSubclassProc, SetWindowSubclass};
-use windows::Win32::UI::WindowsAndMessaging::{
-    GetWindowTextLengthW, GetWindowTextW, SendMessageW, WM_CHAR, WM_KEYDOWN,
-};
+use windows::Win32::UI::WindowsAndMessaging::{SendMessageW, WM_CHAR, WM_KEYDOWN};
 use windows::core::PCWSTR;
 use y_plore::controls::text::wide;
 
@@ -45,17 +43,6 @@ unsafe extern "system" fn subclass(
     }
     // SAFETY: the default for everything else.
     unsafe { DefSubclassProc(hwnd, msg, wparam, lparam) }
-}
-
-/// What is typed in the edit box.
-pub fn text(edit: HWND) -> String {
-    // SAFETY: reading the text of a live control into a buffer of the size it announced.
-    unsafe {
-        let length = GetWindowTextLengthW(edit).max(0) as usize;
-        let mut buffer = vec![0u16; length + 1];
-        let copied = GetWindowTextW(edit, &mut buffer).max(0) as usize;
-        String::from_utf16_lossy(&buffer[..copied])
-    }
 }
 
 /// The error tip under the edit box.

@@ -35,16 +35,13 @@
 use std::fmt;
 
 use windows::Win32::Foundation::HWND;
-use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     GetAsyncKeyState, HOT_KEY_MODIFIERS, MOD_ALT, MOD_CONTROL, MOD_NOREPEAT, MOD_SHIFT, MOD_WIN,
     RegisterHotKey, UnregisterHotKey, VIRTUAL_KEY, VK_CONTROL, VK_LWIN, VK_MENU, VK_RWIN, VK_SHIFT,
 };
-use windows::Win32::UI::WindowsAndMessaging::{
-    HHOOK, SetWindowsHookExW, UnhookWindowsHookEx, WH_KEYBOARD_LL,
-};
 use windows::core::Result;
 
+use crate::hook::Hook;
 use crate::keyboard::{unwatch_foreground, watch_foreground};
 use hook::{keyboard_hook, reconcile_overrides, state};
 
@@ -199,7 +196,7 @@ pub struct HotkeyManager {
     owner: HWND,
     /// Ids registered through `RegisterHotKey`, in registration order.
     system: Vec<u32>,
-    hook: Option<HHOOK>,
+    hook: Option<Hook>,
 }
 
 impl HotkeyManager {
@@ -276,19 +273,7 @@ impl HotkeyManager {
             return Ok(());
         }
 
-        // For WH_KEYBOARD_LL the hook procedure lives in this process, so the
-        // module handle is only used to keep it loaded.
-        let instance = unsafe { GetModuleHandleW(None)? };
-        let hook = unsafe {
-            SetWindowsHookExW(
-                WH_KEYBOARD_LL,
-                Some(keyboard_hook),
-                Some(instance.into()),
-                0,
-            )?
-        };
-
-        self.hook = Some(hook);
+        self.hook = Some(Hook::keyboard(keyboard_hook)?);
         watch_foreground(reconcile_overrides);
         Ok(())
     }
@@ -296,10 +281,7 @@ impl HotkeyManager {
     /// Keystrokes are cheap to let through but not free: drop the hook as
     /// soon as no override needs it.
     fn uninstall_hook_if_idle(&mut self) {
-        if state(|state| state.is_empty())
-            && let Some(hook) = self.hook.take()
-        {
-            let _ = unsafe { UnhookWindowsHookEx(hook) };
+        if state(|state| state.is_empty()) && self.hook.take().is_some() {
             unwatch_foreground(reconcile_overrides);
         }
     }

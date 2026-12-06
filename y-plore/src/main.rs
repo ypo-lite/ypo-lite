@@ -30,7 +30,7 @@ use std::time::Instant;
 use windows::Win32::Foundation::{LPARAM, WPARAM};
 use windows::Win32::System::Ole::{OleInitialize, OleUninitialize};
 use windows::Win32::UI::WindowsAndMessaging::{
-    DispatchMessageW, GA_ROOT, GetAncestor, GetMessageW, MSG, PostMessageW, TranslateMessage,
+    DispatchMessageW, GA_ROOT, GetAncestor, GetMessageW, MSG, TranslateMessage,
 };
 use windows::core::Result;
 use y_plore::folders;
@@ -167,7 +167,7 @@ fn main() -> Result<()> {
             if let (Some(value), Some(root)) = (value, root)
                 && toplevel::is_ours(root)
             {
-                let _ = PostMessageW(Some(root), WM_NAV_SHORTCUT, WPARAM(value), LPARAM(0));
+                y_core::window::post(root, WM_NAV_SHORTCUT, WPARAM(value), LPARAM(0));
                 continue;
             }
             let _ = TranslateMessage(&msg);

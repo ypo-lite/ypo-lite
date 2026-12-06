@@ -20,8 +20,8 @@ use std::ffi::c_void;
 use windows::Win32::Foundation::{HWND, LPARAM};
 use windows::Win32::Graphics::Dwm::{DWMWA_CLOAKED, DwmGetWindowAttribute};
 use windows::Win32::UI::WindowsAndMessaging::{
-    EnumWindows, GW_OWNER, GWL_EXSTYLE, GetClassNameW, GetWindow, GetWindowLongW,
-    GetWindowTextLengthW, GetWindowTextW, IsWindowVisible, WS_EX_APPWINDOW, WS_EX_TOOLWINDOW,
+    EnumWindows, GW_OWNER, GWL_EXSTYLE, GetClassNameW, GetWindow, GetWindowLongW, IsWindowVisible,
+    WS_EX_APPWINDOW, WS_EX_TOOLWINDOW,
 };
 use windows::core::BOOL;
 
@@ -80,16 +80,10 @@ fn program_of(window: HWND) -> Option<RunningProgram> {
         return None;
     }
 
-    let length = unsafe { GetWindowTextLengthW(window) };
-    if length <= 0 {
+    let title = crate::window::text(window);
+    if title.is_empty() {
         return None;
     }
-    let mut title = vec![0u16; length as usize + 1];
-    let copied = unsafe { GetWindowTextW(window, &mut title) };
-    if copied <= 0 {
-        return None;
-    }
-    let title = String::from_utf16_lossy(&title[..copied as usize]);
 
     let mut class = [0u16; 256];
     let class_length = unsafe { GetClassNameW(window, &mut class) };

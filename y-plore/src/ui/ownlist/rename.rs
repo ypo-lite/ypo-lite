@@ -29,16 +29,15 @@ use windows::Win32::Graphics::Gdi::{
     SetBkColor, SetTextColor,
 };
 use windows::Win32::UI::Controls::{EM_POSFROMCHAR, EM_SETSEL};
-use windows::Win32::UI::Input::KeyboardAndMouse::{SetFocus, VK_ESCAPE, VK_RETURN};
+use windows::Win32::UI::Input::KeyboardAndMouse::{VK_ESCAPE, VK_RETURN};
 use windows::Win32::UI::Shell::{DefSubclassProc, RemoveWindowSubclass, SetWindowSubclass};
 use windows::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DestroyWindow, ES_AUTOHSCROLL, ES_CENTER, GetWindowTextLengthW,
-    GetWindowTextW, MoveWindow, SetWindowTextW, WINDOW_EX_STYLE, WINDOW_STYLE, WM_CHAR, WM_KEYDOWN,
+    DestroyWindow, ES_AUTOHSCROLL, ES_CENTER, MoveWindow, WINDOW_STYLE, WM_CHAR, WM_KEYDOWN,
     WM_KILLFOCUS, WM_NCDESTROY, WM_SETFONT, WS_BORDER, WS_CHILD, WS_VISIBLE,
 };
-use windows::core::{PCWSTR, w};
+use windows::core::w;
 use y_plore::controls::message::send;
-use y_plore::controls::text::{scale, wide};
+use y_plore::controls::text::scale;
 
 use super::{Core, notify, show_row, with};
 use crate::ui::view::control::Notice;
@@ -57,16 +56,6 @@ pub struct Edit {
     /// The item it is for, and the listing that item is of.
     entry: usize,
     generation: u64,
-}
-
-fn text_of(edit: HWND) -> String {
-    // SAFETY: our own edit control, and a buffer of the length it says.
-    unsafe {
-        let length = GetWindowTextLengthW(edit).max(0) as usize;
-        let mut units = vec![0u16; length + 1];
-        let got = GetWindowTextW(edit, &mut units).max(0) as usize;
-        String::from_utf16_lossy(&units[..got])
-    }
 }
 
 /// The width of `text` in the font of `edit`.
@@ -174,14 +163,14 @@ fn finish(core: &Core, hwnd: HWND, commit: bool) {
     }) else {
         return;
     };
-    let typed = commit.then(|| text_of(hwnd));
+    let typed = commit.then(|| y_core::window::text(hwnd));
     // SAFETY: our own box, which the state no longer holds, and our list.
     unsafe {
         let _ = DestroyWindow(hwnd);
         // The keyboard goes back to the list, whatever ended the box (but a
         // click on another window keeps what it took).
         if commit && typed.is_some() {
-            let _ = SetFocus(Some(list));
+            y_core::window::focus(list);
         }
     }
     notify(list, parent, Notice::EditEnded(typed));
@@ -220,24 +209,11 @@ pub(super) fn start(core: &Core, row: usize) -> Option<HWND> {
     let grid = with(core, |s| s.grid()) == Some(true);
     let centred = if grid { ES_CENTER as u32 } else { 0 };
     let style = WS_CHILD | WS_VISIBLE | WS_BORDER | WINDOW_STYLE(ES_AUTOHSCROLL as u32 | centred);
-    // SAFETY: plain child creation.
-    let edit = unsafe {
-        CreateWindowExW(
-            WINDOW_EX_STYLE(0),
-            w!("EDIT"),
-            PCWSTR::null(),
-            style,
-            0,
-            0,
-            scale(80, dpi),
-            scale(20, dpi),
-            Some(list),
-            None,
-            None,
-            None,
-        )
-    }
-    .ok()?;
+    let edit = y_core::window::Control::child(w!("EDIT"), list)
+        .style(style & !WS_CHILD)
+        .size(scale(80, dpi), scale(20, dpi))
+        .create()
+        .ok()?;
     // The box's own subclass, with the list's state to end it by.
     let boxed = Box::into_raw(Box::new(core.clone()));
     // SAFETY: our own control, and a procedure that outlives it; the box is
@@ -253,9 +229,7 @@ pub(super) fn start(core: &Core, row: usize) -> Option<HWND> {
     send(edit, WM_SETFONT, font.0 as usize, 1);
     // No margin of its own: the text's place is ours to say.
     send(edit, EM_SETMARGINS, EC_MARGINS, 0);
-    let units = wide(&name);
-    // SAFETY: our own edit control; a NUL-terminated text.
-    let _ = unsafe { SetWindowTextW(edit, PCWSTR(units.as_ptr())) };
+    y_core::window::set_text(edit, &name);
     with(core, |s| {
         s.edit = Some(Edit {
             hwnd: edit,
@@ -270,8 +244,7 @@ pub(super) fn start(core: &Core, row: usize) -> Option<HWND> {
         _ => name.encode_utf16().count(),
     };
     send(edit, EM_SETSEL, 0, stem as isize);
-    // SAFETY: our own box.
-    let _ = unsafe { SetFocus(Some(edit)) };
+    y_core::window::focus(edit);
     Some(edit)
 }
 
@@ -356,7 +329,7 @@ pub(super) fn fit(core: &Core) {
         return;
     }
     let pad = scale(3, place.dpi);
-    let typed = text_of(place.edit);
+    let typed = y_core::window::text(place.edit);
     let wide = width_of(place.edit, place.font, &typed);
     // Room for the caret and a letter to come, never past the column.
     let room = match place.centre {

@@ -170,7 +170,7 @@ impl Picture {
                 if (0..self.side).contains(&at_x) && (0..self.side).contains(&at_y) {
                     let at = (at_y * self.side + at_x) as usize;
                     let from = (row * over.side + column) as usize;
-                    self.pixels[at] = blend(self.pixels[at], over.pixels[from]);
+                    self.pixels[at] = y_core::color::over(self.pixels[at], over.pixels[from]);
                 }
             }
         }
@@ -244,23 +244,6 @@ impl Picture {
             pixels,
         }
     }
-}
-
-/// `over` on `under`, straight alpha.
-fn blend(under: u32, over: u32) -> u32 {
-    let top = over >> 24;
-    // How much of each shows, in 255²ths.
-    let bottom = (under >> 24) * (255 - top);
-    let top = top * 255;
-    let both = top + bottom;
-    if both == 0 {
-        return 0;
-    }
-    let channel = |shift: u32| {
-        let sum = ((over >> shift) & 0xFF) * top + ((under >> shift) & 0xFF) * bottom;
-        ((sum + both / 2) / both) << shift
-    };
-    ((both + 127) / 255) << 24 | channel(16) | channel(8) | channel(0)
 }
 
 /// The side of a badge's symbol on an icon of `icon` pixels, before its edge:

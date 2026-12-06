@@ -8,7 +8,7 @@ use std::cell::Cell;
 
 use windows::Win32::{
     Foundation::{HWND, LPARAM, POINT, RECT, WPARAM},
-    UI::WindowsAndMessaging::{PostMessageW, SWP_NOACTIVATE, SWP_NOZORDER, SetWindowPos},
+    UI::WindowsAndMessaging::{SWP_NOACTIVATE, SWP_NOZORDER, SetWindowPos},
 };
 use y_core::monitor::Monitor;
 
@@ -28,7 +28,7 @@ thread_local! {
 pub(super) fn queue_apply(owner: HWND, window: HWND, rect: RECT) {
     let already_queued = PENDING_APPLY.with(|cell| cell.replace(Some((window, rect))).is_some());
     if !already_queued {
-        let _ = unsafe { PostMessageW(Some(owner), WM_APPLY_GESTURE, WPARAM(0), LPARAM(0)) };
+        y_core::window::post(owner, WM_APPLY_GESTURE, WPARAM(0), LPARAM(0));
     }
 }
 
@@ -62,7 +62,7 @@ thread_local! {
 pub(super) fn queue_monitor(owner: HWND, window: HWND, pt: POINT) {
     let already_queued = PENDING_MONITOR.with(|cell| cell.replace(Some((window, pt))).is_some());
     if !already_queued {
-        let _ = unsafe { PostMessageW(Some(owner), WM_GESTURE_MONITOR, WPARAM(0), LPARAM(0)) };
+        y_core::window::post(owner, WM_GESTURE_MONITOR, WPARAM(0), LPARAM(0));
     }
 }
 

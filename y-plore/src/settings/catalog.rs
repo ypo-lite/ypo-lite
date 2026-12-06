@@ -16,7 +16,7 @@
 
 use y_core::xml::{Element, kept};
 
-use super::{FILE_NAME, Loaded};
+use super::{FILE_NAME, Loaded, warn};
 use crate::look::{ColorDef, IconDef, Source};
 
 /// What `<icon>` and `<color>` read: the rest is kept as it is written.
@@ -229,12 +229,6 @@ pub(super) fn is_entry(
         element.line(),
     );
     false
-}
-
-fn warn(loaded: &mut Loaded, what: String, line: u32) {
-    loaded
-        .warnings
-        .push(format!("{FILE_NAME}: {what} (line {line})"));
 }
 
 fn unknown(attribute: &str, tag: &str, line: u32, loaded: &mut Loaded) {

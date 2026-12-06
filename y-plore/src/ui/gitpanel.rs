@@ -34,15 +34,14 @@ use windows::Win32::UI::Controls::{
     WM_MOUSELEAVE,
 };
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    GetCapture, GetFocus, GetKeyState, ReleaseCapture, SetCapture, SetFocus, VK_CONTROL, VK_ESCAPE,
-    VK_F5, VK_LEFT, VK_RETURN, VK_RIGHT,
+    GetFocus, GetKeyState, VK_CONTROL, VK_ESCAPE, VK_F5, VK_LEFT, VK_RETURN, VK_RIGHT,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DestroyWindow, GetClientRect, IDC_SIZEWE, LoadCursorW, MoveWindow, SW_HIDE,
-    SW_SHOWNA, SendMessageW, SetCursor, ShowWindow, WINDOW_EX_STYLE, WINDOW_STYLE,
-    WM_CAPTURECHANGED, WM_CONTEXTMENU, WM_ERASEBKGND, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE,
-    WM_NOTIFY, WM_PAINT, WM_SETCURSOR, WM_SETFOCUS, WM_SETFONT, WM_THEMECHANGED, WS_CHILD,
-    WS_CLIPCHILDREN, WS_CLIPSIBLINGS, WS_TABSTOP,
+    DestroyWindow, GetClientRect, IDC_SIZEWE, LoadCursorW, MoveWindow, SW_HIDE, SW_SHOWNA,
+    SendMessageW, SetCursor, WINDOW_EX_STYLE, WINDOW_STYLE, WM_CAPTURECHANGED, WM_CONTEXTMENU,
+    WM_ERASEBKGND, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_NOTIFY, WM_PAINT, WM_SETCURSOR,
+    WM_SETFOCUS, WM_SETFONT, WM_THEMECHANGED, WS_CHILD, WS_CLIPCHILDREN, WS_CLIPSIBLINGS,
+    WS_TABSTOP,
 };
 use windows::core::{PCWSTR, PWSTR, Result};
 use y_core::window::{
@@ -212,25 +211,10 @@ impl GitPanel {
             | LVS_SINGLESEL
             | LVS_SHOWSELALWAYS
             | LVS_SHAREIMAGELISTS;
-        // SAFETY: plain child creation; the panel outlives its list.
-        let list = unsafe {
-            CreateWindowExW(
-                WINDOW_EX_STYLE(0),
-                WC_LISTVIEW,
-                PCWSTR::null(),
-                // Shown once it has lines: until then it would cover why
-                // there are none.
-                WS_CHILD | WS_TABSTOP | WS_CLIPSIBLINGS | WINDOW_STYLE(style),
-                0,
-                0,
-                0,
-                0,
-                Some(hwnd),
-                None,
-                None,
-                None,
-            )
-        }?;
+        // Shown once it has lines: until then it would cover why there are none.
+        let list = y_core::window::Control::child(WC_LISTVIEW, hwnd)
+            .style(WS_TABSTOP | WS_CLIPSIBLINGS | WINDOW_STYLE(style))
+            .create()?;
         let extended = LVS_EX_FULLROWSELECT | LVS_EX_DOUBLEBUFFER | LVS_EX_LABELTIP;
         send(
             list,
@@ -315,11 +299,11 @@ impl GitPanel {
         // SAFETY: our own windows.
         unsafe {
             if width <= 0 {
-                let _ = ShowWindow(self.hwnd, SW_HIDE);
+                y_core::window::show(self.hwnd, SW_HIDE);
                 return;
             }
             let _ = MoveWindow(self.hwnd, x, y, width, height, true);
-            let _ = ShowWindow(self.hwnd, SW_SHOWNA);
+            y_core::window::show(self.hwnd, SW_SHOWNA);
         }
         place_list(self.hwnd, list, dpi);
         self.repaint();
@@ -347,8 +331,7 @@ impl GitPanel {
             let state = self.state.borrow();
             (state.list, state.lines.is_empty())
         };
-        // SAFETY: our own windows.
-        let _ = unsafe { SetFocus(Some(if empty { self.hwnd } else { list })) };
+        y_core::window::focus(if empty { self.hwnd } else { list });
         if !empty && focused_row(list).is_none() {
             select_row(list, 0);
         }
@@ -429,7 +412,9 @@ mod tests {
     #[test]
     fn the_panel_paints_every_state_off_screen() {
         use std::sync::Arc;
-        use windows::Win32::UI::WindowsAndMessaging::{PRF_CLIENT, WM_PRINTCLIENT, WS_POPUP};
+        use windows::Win32::UI::WindowsAndMessaging::{
+            CreateWindowExW, PRF_CLIENT, WM_PRINTCLIENT, WS_POPUP,
+        };
         use y_core::gdi::MemoryDc;
         use y_plore::vcs::status::RepoStatus;
 

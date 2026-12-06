@@ -7,12 +7,10 @@
 
 use windows::Win32::Foundation::{HWND, LPARAM, RECT, WPARAM};
 use windows::Win32::UI::Controls::{
-    NMTTDISPINFOW, SetWindowTheme, TOOLTIPS_CLASSW, TTF_TRANSPARENT, TTM_ADDTOOLW,
-    TTM_NEWTOOLRECTW, TTM_POP, TTM_RELAYEVENT, TTS_ALWAYSTIP, TTS_NOPREFIX, TTTOOLINFOW,
+    NMTTDISPINFOW, SetWindowTheme, TTF_TRANSPARENT, TTM_ADDTOOLW, TTM_NEWTOOLRECTW, TTM_POP,
+    TTM_RELAYEVENT, TTS_ALWAYSTIP, TTS_NOPREFIX, TTTOOLINFOW,
 };
-use windows::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, MSG, SendMessageW, WINDOW_EX_STYLE, WM_THEMECHANGED, WS_EX_TOPMOST, WS_POPUP,
-};
+use windows::Win32::UI::WindowsAndMessaging::{MSG, SendMessageW, WM_THEMECHANGED};
 use windows::core::PCWSTR;
 use y_plore::controls::dark::UxDark;
 use y_plore::controls::text::wide;
@@ -34,27 +32,9 @@ pub struct TabTip {
 
 impl TabTip {
     pub fn new(owner: HWND) -> Option<Self> {
-        // SAFETY: a tooltip window owned by our window.
-        let hwnd = unsafe {
-            CreateWindowExW(
-                WS_EX_TOPMOST | WINDOW_EX_STYLE(0),
-                TOOLTIPS_CLASSW,
-                PCWSTR::null(),
-                WS_POPUP
-                    | windows::Win32::UI::WindowsAndMessaging::WINDOW_STYLE(
-                        TTS_ALWAYSTIP | TTS_NOPREFIX,
-                    ),
-                0,
-                0,
-                0,
-                0,
-                Some(owner),
-                None,
-                None,
-                None,
-            )
-        }
-        .ok()?;
+        let hwnd = y_core::window::Control::tooltip(owner, TTS_ALWAYSTIP | TTS_NOPREFIX)
+            .create()
+            .ok()?;
         // Several lines (the View button's): a width makes the control break
         // at the newlines.
         // SAFETY: a plain message to our own control.

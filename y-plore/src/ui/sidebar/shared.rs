@@ -88,8 +88,7 @@ pub unsafe fn received(hwnd: HWND, lparam: LPARAM) {
         refresh(hwnd);
     }
     for window in toplevel::windows() {
-        // SAFETY: posting to our own windows.
-        let _ = unsafe { PostMessageW(Some(window), WM_PLACES, WPARAM(0), LPARAM(0)) };
+        y_core::window::post(window, WM_PLACES, WPARAM(0), LPARAM(0));
     }
 }
 
@@ -118,8 +117,7 @@ pub fn set_favourites(favourites: &[Favourite]) {
     });
     if changed {
         for window in toplevel::windows() {
-            // SAFETY: posting to our own windows.
-            let _ = unsafe { PostMessageW(Some(window), WM_PLACES, WPARAM(0), LPARAM(0)) };
+            y_core::window::post(window, WM_PLACES, WPARAM(0), LPARAM(0));
         }
     }
 }
@@ -166,8 +164,7 @@ pub fn shelf_reordered() {
         s.sections = places::sections(&s.found);
     });
     for window in toplevel::windows() {
-        // SAFETY: posting to our own windows.
-        let _ = unsafe { PostMessageW(Some(window), WM_PLACES, WPARAM(0), LPARAM(0)) };
+        y_core::window::post(window, WM_PLACES, WPARAM(0), LPARAM(0));
     }
 }
 

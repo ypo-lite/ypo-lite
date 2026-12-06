@@ -143,6 +143,8 @@ pub mod font;
 #[cfg(feature = "win")]
 pub mod gdi;
 #[cfg(feature = "win")]
+pub mod hook;
+#[cfg(feature = "win")]
 pub mod hotkey;
 #[cfg(feature = "win")]
 pub mod icon;

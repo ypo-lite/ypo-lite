@@ -6,7 +6,6 @@ use std::path::Path;
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, WPARAM};
 use windows::Win32::UI::Controls::{NMHDR, TTN_GETDISPINFOW};
 use windows::Win32::UI::Input::KeyboardAndMouse::{GetKeyState, VK_ESCAPE, VK_SHIFT};
-use windows::Win32::UI::WindowsAndMessaging::PostMessageW;
 use y_core::monitor::cursor_position;
 use y_core::window::{self, lparam_point, post_box, take_box};
 use y_plore::controls::popmenu::{self, Close, Controller, Outcome};
@@ -703,8 +702,7 @@ impl App {
                 Ok(effect) => effect as usize,
                 Err(_) => usize::MAX,
             };
-            // SAFETY: posting to our own window.
-            let _ = unsafe { PostMessageW(Some(hwnd), WM_DRAGDONE, WPARAM(effect), LPARAM(0)) };
+            y_core::window::post(hwnd, WM_DRAGDONE, WPARAM(effect), LPARAM(0));
         });
     }
 

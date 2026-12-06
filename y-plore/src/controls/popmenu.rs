@@ -29,16 +29,15 @@ use windows::Win32::Graphics::Gdi::{
     BeginPaint, EndPaint, HDC, InvalidateRect, PAINTSTRUCT, ScreenToClient, UpdateWindow,
 };
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    ReleaseCapture, SetCapture, VK_DOWN, VK_END, VK_ESCAPE, VK_HOME, VK_LEFT, VK_RETURN, VK_RIGHT,
-    VK_SPACE, VK_TAB, VK_UP,
+    VK_DOWN, VK_END, VK_ESCAPE, VK_HOME, VK_LEFT, VK_RETURN, VK_RIGHT, VK_SPACE, VK_TAB, VK_UP,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    DestroyWindow, DispatchMessageW, GA_ROOT, GetAncestor, GetForegroundWindow, GetMessageW,
-    KillTimer, MSG, PostMessageW, PostQuitMessage, SW_SHOWNOACTIVATE, SetTimer, ShowWindow,
-    WINDOW_EX_STYLE, WM_CAPTURECHANGED, WM_CHAR, WM_ERASEBKGND, WM_KEYDOWN, WM_KEYUP,
-    WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MBUTTONDOWN, WM_MOUSEACTIVATE, WM_MOUSEMOVE, WM_PAINT,
-    WM_QUIT, WM_RBUTTONDOWN, WM_RBUTTONUP, WM_SYSCHAR, WM_SYSKEYDOWN, WM_SYSKEYUP, WM_TIMER,
-    WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP, WindowFromPoint,
+    DestroyWindow, DispatchMessageW, GA_ROOT, GetAncestor, GetForegroundWindow, GetMessageW, MSG,
+    PostQuitMessage, SW_SHOWNOACTIVATE, WINDOW_EX_STYLE, WM_CAPTURECHANGED, WM_CHAR, WM_ERASEBKGND,
+    WM_KEYDOWN, WM_KEYUP, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MBUTTONDOWN, WM_MOUSEACTIVATE,
+    WM_MOUSEMOVE, WM_PAINT, WM_QUIT, WM_RBUTTONDOWN, WM_RBUTTONUP, WM_SYSCHAR, WM_SYSKEYDOWN,
+    WM_SYSKEYUP, WM_TIMER, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP,
+    WindowFromPoint,
 };
 use windows::core::Result;
 use y_core::monitor::Monitor;
@@ -497,8 +496,8 @@ pub fn track(
     });
     // SAFETY: our own window, timer and capture.
     unsafe {
-        let _ = KillTimer(Some(popup), TIMER);
-        let _ = ReleaseCapture();
+        y_core::window::kill_timer(popup, TIMER);
+        y_core::window::release_capture();
         let _ = DestroyWindow(popup);
     }
     if let Some(point) = replay {
@@ -532,10 +531,10 @@ fn open(owner: HWND, position: POINT, size: (i32, i32), state: State) -> Result<
             &DWMWCP_ROUND as *const _ as *const _,
             size_of_val(&DWMWCP_ROUND) as u32,
         );
-        let _ = ShowWindow(popup, SW_SHOWNOACTIVATE);
+        y_core::window::show(popup, SW_SHOWNOACTIVATE);
         let _ = UpdateWindow(popup);
-        SetCapture(popup);
-        SetTimer(Some(popup), TIMER, 20, None);
+        y_core::window::capture_mouse(popup);
+        y_core::window::set_timer(popup, TIMER, 20);
     }
     Ok(popup)
 }
@@ -604,7 +603,7 @@ fn run(
             WM_CAPTURECHANGED if message.hwnd == popup => {
                 // Someone else took the mouse (a menu of ours, another app).
                 // SAFETY: a plain query.
-                if unsafe { windows::Win32::UI::Input::KeyboardAndMouse::GetCapture() } != popup {
+                if !y_core::window::has_capture(popup) {
                     close = Some(Close::Dismissed("capture lost"));
                 }
             }
@@ -721,11 +720,8 @@ fn replay_right_click(screen: POINT) {
             as isize,
     );
     const MK_RBUTTON: usize = 0x2;
-    // SAFETY: posts to a window; no pointer is passed.
-    unsafe {
-        let _ = PostMessageW(Some(target), WM_RBUTTONDOWN, WPARAM(MK_RBUTTON), at);
-        let _ = PostMessageW(Some(target), WM_RBUTTONUP, WPARAM(0), at);
-    }
+    y_core::window::post(target, WM_RBUTTONDOWN, WPARAM(MK_RBUTTON), at);
+    y_core::window::post(target, WM_RBUTTONUP, WPARAM(0), at);
 }
 
 fn chevron_at(hot: Option<usize>) -> bool {

@@ -14,11 +14,11 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
     VIRTUAL_KEY, VK_CONTROL, VK_LWIN, VK_MENU, VK_RWIN, VK_SHIFT,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    CallNextHookEx, HC_ACTION, KBDLLHOOKSTRUCT, PostMessageW, WM_HOTKEY, WM_KEYDOWN, WM_KEYUP,
-    WM_SYSKEYDOWN, WM_SYSKEYUP,
+    PostMessageW, WM_HOTKEY, WM_KEYDOWN, WM_KEYUP, WM_SYSKEYDOWN, WM_SYSKEYUP,
 };
 
 use super::Hotkey;
+use crate::hook::{KeyEvent, pass_on};
 use crate::keyboard::absorb_modifier_tap;
 
 /// State reachable from the hook procedure, which is a bare C callback with
@@ -253,11 +253,8 @@ pub(super) unsafe extern "system" fn keyboard_hook(
     lparam: LPARAM,
 ) -> LRESULT {
     // Anything other than HC_ACTION must be passed on untouched.
-    if code == HC_ACTION as i32 {
-        // SAFETY: for `HC_ACTION`, `lparam` points to the system's
-        // `KBDLLHOOKSTRUCT`, valid for the duration of this call.
-        let info = unsafe { &*(lparam.0 as *const KBDLLHOOKSTRUCT) };
-        let key = VIRTUAL_KEY(info.vkCode as u16);
+    if let Some(info) = KeyEvent::of(code, lparam) {
+        let key = VIRTUAL_KEY(info.vk as u16);
 
         // Injected keystrokes are handled like typed ones (`LLKHF_INJECTED` is
         // not looked at): on-screen keyboards, remote desktop, macro tools and
@@ -276,7 +273,7 @@ pub(super) unsafe extern "system" fn keyboard_hook(
         }
     }
 
-    unsafe { CallNextHookEx(None, code, wparam, lparam) }
+    pass_on(code, wparam, lparam)
 }
 
 #[cfg(test)]

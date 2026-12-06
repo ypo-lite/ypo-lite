@@ -26,15 +26,15 @@ use windows::Win32::Graphics::Gdi::{
 };
 use windows::Win32::UI::Controls::WM_MOUSELEAVE;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    GetKeyState, ReleaseCapture, SetCapture, SetFocus, VK_APPS, VK_DOWN, VK_END, VK_F10, VK_HOME,
-    VK_LEFT, VK_NEXT, VK_PRIOR, VK_RETURN, VK_RIGHT, VK_SHIFT, VK_SPACE, VK_UP,
+    GetKeyState, VK_APPS, VK_DOWN, VK_END, VK_F10, VK_HOME, VK_LEFT, VK_NEXT, VK_PRIOR, VK_RETURN,
+    VK_RIGHT, VK_SHIFT, VK_SPACE, VK_UP,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     DLGC_WANTARROWS, DLGC_WANTCHARS, DestroyWindow, GetClientRect, SW_HIDE, SW_SHOWNA,
-    SWP_NOACTIVATE, SWP_NOZORDER, SetWindowPos, ShowWindow, WINDOW_EX_STYLE, WM_ERASEBKGND,
-    WM_GETDLGCODE, WM_KEYDOWN, WM_KILLFOCUS, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MBUTTONDOWN,
-    WM_MBUTTONUP, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_PAINT, WM_RBUTTONUP, WM_SETFOCUS, WM_SIZE,
-    WM_SYSKEYDOWN, WS_CHILD, WS_CLIPSIBLINGS, WS_TABSTOP,
+    SWP_NOACTIVATE, SWP_NOZORDER, SetWindowPos, WINDOW_EX_STYLE, WM_ERASEBKGND, WM_GETDLGCODE,
+    WM_KEYDOWN, WM_KILLFOCUS, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MBUTTONDOWN, WM_MBUTTONUP,
+    WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_PAINT, WM_RBUTTONUP, WM_SETFOCUS, WM_SIZE, WM_SYSKEYDOWN,
+    WS_CHILD, WS_CLIPSIBLINGS, WS_TABSTOP,
 };
 use windows::core::Result;
 use y_core::window::{self, WindowHandler, WindowSpec, lparam_point, post_box, track_mouse_leave};
@@ -129,8 +129,7 @@ impl StartPage {
     }
 
     pub fn show(&self, shown: bool) {
-        // SAFETY: our own child.
-        let _ = unsafe { ShowWindow(self.hwnd, if shown { SW_SHOWNA } else { SW_HIDE }) };
+        y_core::window::show(self.hwnd, if shown { SW_SHOWNA } else { SW_HIDE });
     }
 
     pub fn place(&self, x: i32, y: i32, w: i32, h: i32) {
@@ -680,20 +679,16 @@ impl WindowHandler for Handler {
             WM_LBUTTONDOWN | WM_MBUTTONDOWN => {
                 let at = lparam_point(lparam);
                 let middle = msg == WM_MBUTTONDOWN;
-                // SAFETY: our own window.
-                unsafe {
-                    if !middle {
-                        let _ = SetFocus(Some(hwnd));
-                    }
-                    SetCapture(hwnd);
+                if !middle {
+                    y_core::window::focus(hwnd);
                 }
+                y_core::window::capture_mouse(hwnd);
                 with(core, |page| page.press(at, middle));
                 Some(LRESULT(0))
             }
             WM_LBUTTONUP | WM_MBUTTONUP => {
                 let at = lparam_point(lparam);
-                // SAFETY: our own capture.
-                let _ = unsafe { ReleaseCapture() };
+                y_core::window::release_capture();
                 with(core, |page| page.release(at, msg == WM_MBUTTONUP));
                 Some(LRESULT(0))
             }

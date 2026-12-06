@@ -12,9 +12,9 @@ use windows::Win32::Graphics::Gdi::{
 };
 use windows::Win32::UI::Controls::WM_MOUSELEAVE;
 use windows::Win32::UI::WindowsAndMessaging::{
-    GetClientRect, HWND_TOP, MA_NOACTIVATE, PostMessageW, SW_HIDE, SWP_NOACTIVATE, SWP_SHOWWINDOW,
-    SetWindowPos, ShowWindow, WINDOW_EX_STYLE, WM_ERASEBKGND, WM_LBUTTONDOWN, WM_MOUSEACTIVATE,
-    WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_PAINT, WS_BORDER, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_POPUP,
+    GetClientRect, HWND_TOP, MA_NOACTIVATE, SW_HIDE, SWP_NOACTIVATE, SWP_SHOWWINDOW, SetWindowPos,
+    WINDOW_EX_STYLE, WM_ERASEBKGND, WM_LBUTTONDOWN, WM_MOUSEACTIVATE, WM_MOUSEMOVE, WM_MOUSEWHEEL,
+    WM_PAINT, WS_BORDER, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_POPUP,
 };
 use windows::core::Result;
 use y_core::window::{self, WindowHandler, WindowSpec, hiword, lparam_point, track_mouse_leave};
@@ -178,8 +178,7 @@ impl Popup {
     }
 
     pub fn hide(&self) {
-        // SAFETY: our own popup.
-        let _ = unsafe { ShowWindow(self.hwnd, SW_HIDE) };
+        y_core::window::show(self.hwnd, SW_HIDE);
     }
 
     pub fn repaint(&self) {
@@ -394,10 +393,7 @@ impl WindowHandler for Handler {
             }
             WM_LBUTTONDOWN => {
                 if let Some(row) = self.row_at(y) {
-                    // SAFETY: posted to the owner window.
-                    let _ = unsafe {
-                        PostMessageW(Some(self.owner), WM_NAV_PICK, WPARAM(row), LPARAM(0))
-                    };
+                    y_core::window::post(self.owner, WM_NAV_PICK, WPARAM(row), LPARAM(0));
                 }
                 Some(LRESULT(0))
             }

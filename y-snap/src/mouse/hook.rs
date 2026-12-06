@@ -8,16 +8,14 @@ use std::cell::{Cell, RefCell};
 
 use windows::Win32::{
     Foundation::{HWND, LPARAM, LRESULT, POINT, WPARAM},
-    System::LibraryLoader::GetModuleHandleW,
     UI::Input::KeyboardAndMouse::HOT_KEY_MODIFIERS,
     UI::WindowsAndMessaging::{
-        CallNextHookEx, GetCursorPos, HC_ACTION, HHOOK, KillTimer, MSLLHOOKSTRUCT, PostMessageW,
-        SetTimer, SetWindowsHookExW, UnhookWindowsHookEx, WH_MOUSE_LL, WM_LBUTTONDOWN,
-        WM_LBUTTONUP, WM_MBUTTONDOWN, WM_MBUTTONUP, WM_MOUSEHWHEEL, WM_MOUSEMOVE, WM_RBUTTONDOWN,
-        WM_RBUTTONUP, WM_XBUTTONDOWN, WM_XBUTTONUP,
+        GetCursorPos, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MBUTTONDOWN, WM_MBUTTONUP, WM_MOUSEHWHEEL,
+        WM_MOUSEMOVE, WM_RBUTTONDOWN, WM_RBUTTONUP, WM_XBUTTONDOWN, WM_XBUTTONUP,
     },
 };
 use windows::core::Result;
+use y_core::hook::{Hook, MouseEvent, pass_on};
 use y_core::hotkey::modifiers_held;
 use y_core::target;
 
@@ -42,7 +40,7 @@ thread_local! {
 /// Owns the hook for as long as it lives. Uninstalled on drop.
 pub struct MouseHook {
     owner: HWND,
-    hook: Option<HHOOK>,
+    hook: Option<Hook>,
 }
 
 impl MouseHook {
@@ -91,11 +89,11 @@ impl MouseHook {
         });
         LAST_POINT.with(|cell| cell.set(None));
 
-        let hook = install_hook()?;
+        let hook = Hook::mouse(mouse_hook)?;
 
         // Ignored beyond firing WM_TIMER at `owner`; failure here just means
         // no watchdog, not a broken hook, so it is not itself fatal.
-        unsafe { SetTimer(Some(owner), REHOOK_TIMER_ID, REHOOK_INTERVAL_MS, None) };
+        y_core::window::set_timer(owner, REHOOK_TIMER_ID, REHOOK_INTERVAL_MS);
 
         Ok(Self {
             owner,
@@ -119,10 +117,8 @@ impl MouseHook {
         // a live hook would have caught up already. Reinstall from scratch;
         // HookState (gesture, hover) is untouched, it simply starts
         // receiving events again.
-        if let Some(old) = self.hook.take() {
-            let _ = unsafe { UnhookWindowsHookEx(old) };
-        }
-        if let Ok(hook) = install_hook() {
+        self.hook = None;
+        if let Ok(hook) = Hook::mouse(mouse_hook) {
             self.hook = Some(hook);
         }
 
@@ -134,19 +130,10 @@ impl MouseHook {
     }
 }
 
-/// Ignored for a low-level hook per its own documentation, but every other
-/// hook in this codebase passes it, and there is no cost to matching that.
-fn install_hook() -> Result<HHOOK> {
-    let instance = unsafe { GetModuleHandleW(None)? };
-    unsafe { SetWindowsHookExW(WH_MOUSE_LL, Some(mouse_hook), Some(instance.into()), 0) }
-}
-
 impl Drop for MouseHook {
     fn drop(&mut self) {
-        let _ = unsafe { KillTimer(Some(self.owner), REHOOK_TIMER_ID) };
-        if let Some(hook) = self.hook.take() {
-            let _ = unsafe { UnhookWindowsHookEx(hook) };
-        }
+        y_core::window::kill_timer(self.owner, REHOOK_TIMER_ID);
+        self.hook = None;
         STATE.with(|cell| *cell.borrow_mut() = None);
     }
 }
@@ -166,7 +153,7 @@ pub fn take_min_hover_target() -> HWND {
     let mut target = HWND::default();
     with_state(|state| {
         target = state.hover.hovered();
-        let _ = unsafe { KillTimer(Some(state.owner), MIN_HOVER_TIMER_ID) };
+        y_core::window::kill_timer(state.owner, MIN_HOVER_TIMER_ID);
     });
     target
 }
@@ -276,14 +263,12 @@ impl HookState {
             }
         }
 
-        let _ = unsafe {
-            PostMessageW(
-                Some(self.owner),
-                WM_MOUSE_SHORTCUT,
-                WPARAM(index),
-                LPARAM(window.0 as isize),
-            )
-        };
+        y_core::window::post(
+            self.owner,
+            WM_MOUSE_SHORTCUT,
+            WPARAM(index),
+            LPARAM(window.0 as isize),
+        );
         true
     }
 
@@ -304,10 +289,7 @@ impl HookState {
 }
 
 unsafe extern "system" fn mouse_hook(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
-    if code == HC_ACTION as i32 {
-        // SAFETY: for `HC_ACTION`, Windows passes a pointer to an `MSLLHOOKSTRUCT`
-        // that stays valid for the duration of this call.
-        let info = unsafe { &*(lparam.0 as *const MSLLHOOKSTRUCT) };
+    if let Some(info) = MouseEvent::of(code, lparam) {
         let message = wparam.0 as u32;
         // The pointer is confined (a game in play, a remote desktop...): y-snap
         // stays out of it, unless a drag it started is still going on. The
@@ -316,9 +298,9 @@ unsafe extern "system" fn mouse_hook(code: i32, wparam: WPARAM, lparam: LPARAM) 
             && !with_state_bool(|state| state.gesture.active())
         {
             if message == WM_MOUSEMOVE {
-                LAST_POINT.with(|cell| cell.set(Some(info.pt)));
+                LAST_POINT.with(|cell| cell.set(Some(info.point)));
             }
-            return unsafe { CallNextHookEx(None, code, wparam, lparam) };
+            return pass_on(code, wparam, lparam);
         }
         if matches!(
             message,
@@ -329,19 +311,19 @@ unsafe extern "system" fn mouse_hook(code: i32, wparam: WPARAM, lparam: LPARAM) 
 
         let consumed = match message {
             WM_MOUSEMOVE => {
-                LAST_POINT.with(|cell| cell.set(Some(info.pt)));
+                LAST_POINT.with(|cell| cell.set(Some(info.point)));
                 y_snap::finder::input::on_move(
-                    info.pt.x,
-                    info.pt.y,
+                    info.point.x,
+                    info.point.y,
                     info.time,
-                    info.flags & 1 != 0,
+                    info.injected(),
                 );
-                with_state(|state| state.on_move(info.pt));
+                with_state(|state| state.on_move(info.point));
                 false
             }
             WM_LBUTTONDOWN => with_state_bool(|state| {
-                state.on_press(MouseTrigger::Left, info.pt)
-                    || state.gesture.on_button_down(Button::Left, info.pt)
+                state.on_press(MouseTrigger::Left, info.point)
+                    || state.gesture.on_button_down(Button::Left, info.point)
             }),
             WM_LBUTTONUP => with_state_bool(|state| {
                 state.shortcuts.release(MouseTrigger::Left)
@@ -353,36 +335,36 @@ unsafe extern "system" fn mouse_hook(code: i32, wparam: WPARAM, lparam: LPARAM) 
             // one (an edge case, not the common shape of either gesture) is
             // never shadowed by it.
             WM_RBUTTONDOWN => with_state_bool(|state| {
-                state.on_press(MouseTrigger::Right, info.pt)
-                    || state.hover.on_right_down(info.pt)
-                    || state.gesture.on_button_down(Button::Right, info.pt)
+                state.on_press(MouseTrigger::Right, info.point)
+                    || state.hover.on_right_down(info.point)
+                    || state.gesture.on_button_down(Button::Right, info.point)
             }),
             WM_RBUTTONUP => with_state_bool(|state| {
                 state.shortcuts.release(MouseTrigger::Right)
-                    || state.hover.on_right_up(info.pt)
+                    || state.hover.on_right_up(info.point)
                     || state.gesture.on_button_up(Button::Right)
             }),
             WM_MBUTTONDOWN => with_state_bool(|state| {
-                state.on_press(MouseTrigger::Middle, info.pt)
-                    || state.gesture.on_button_down(Button::Middle, info.pt)
+                state.on_press(MouseTrigger::Middle, info.point)
+                    || state.gesture.on_button_down(Button::Middle, info.point)
             }),
             WM_MBUTTONUP => with_state_bool(|state| {
                 state.shortcuts.release(MouseTrigger::Middle)
                     || state.gesture.on_button_up(Button::Middle)
             }),
             // Which side button is in the high word of `mouseData`.
-            WM_XBUTTONDOWN => match side_button(info.mouseData) {
-                Some(trigger) => with_state_bool(|state| state.on_press(trigger, info.pt)),
+            WM_XBUTTONDOWN => match side_button(info.data) {
+                Some(trigger) => with_state_bool(|state| state.on_press(trigger, info.point)),
                 None => false,
             },
-            WM_XBUTTONUP => match side_button(info.mouseData) {
+            WM_XBUTTONUP => match side_button(info.data) {
                 Some(trigger) => with_state_bool(|state| state.shortcuts.release(trigger)),
                 None => false,
             },
             // The high word is the signed delta, positive for right. Plain
             // `WM_MOUSEWHEEL` is left alone, so ordinary scrolling costs
             // nothing new.
-            WM_MOUSEHWHEEL => match (info.mouseData >> 16) as i16 {
+            WM_MOUSEHWHEEL => match info.high_word() {
                 0 => false,
                 delta => {
                     let trigger = if delta > 0 {
@@ -401,7 +383,7 @@ unsafe extern "system" fn mouse_hook(code: i32, wparam: WPARAM, lparam: LPARAM) 
         }
     }
 
-    unsafe { CallNextHookEx(None, code, wparam, lparam) }
+    pass_on(code, wparam, lparam)
 }
 
 /// `XBUTTON1` or `XBUTTON2`, from the high word of a `WM_XBUTTON*` event's

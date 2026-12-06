@@ -39,7 +39,9 @@ impl View {
                 _ => None,
             }
         } else if key == usize::from(VK_RETURN.0) {
-            match names::clean_name(&rename::text(edit), &|n| self.name_taken(n, Some(row))) {
+            match names::clean_name(&y_core::window::text(edit), &|n| {
+                self.name_taken(n, Some(row))
+            }) {
                 Err(NameError::Empty) | Ok(_) => None,
                 Err(error) => Some(error),
             }

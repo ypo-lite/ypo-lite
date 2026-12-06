@@ -23,7 +23,7 @@
 
 use y_core::xml::{Element, kept};
 
-use super::{FILE_NAME, Loaded};
+use super::{Loaded, warn};
 use crate::vcs::badge::{BadgeLook, DeletedFade, Edge, FolderBadge};
 use crate::vcs::git::EngineChoice;
 use crate::vcs::status::{Priority, State};
@@ -546,12 +546,6 @@ fn folder(element: Element<'_>, file: &str, warnings: &mut Vec<String>) -> Optio
         entry.allow.clear();
     }
     Some(entry)
-}
-
-fn warn(loaded: &mut Loaded, what: String, line: u32) {
-    loaded
-        .warnings
-        .push(format!("{FILE_NAME}: {what} (line {line})"));
 }
 
 /// One change to where git may run.

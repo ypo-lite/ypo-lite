@@ -9,14 +9,10 @@
 
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, RECT};
 use windows::Win32::UI::Controls::{
-    NMHDR, NMTTDISPINFOW, SetWindowTheme, TOOLTIPS_CLASSW, TTF_SUBCLASS, TTM_ADDTOOLW,
-    TTM_NEWTOOLRECTW, TTM_POP, TTM_SETMAXTIPWIDTH, TTN_GETDISPINFOW, TTS_ALWAYSTIP, TTS_NOPREFIX,
-    TTTOOLINFOW,
+    NMHDR, NMTTDISPINFOW, SetWindowTheme, TTF_SUBCLASS, TTM_ADDTOOLW, TTM_NEWTOOLRECTW, TTM_POP,
+    TTM_SETMAXTIPWIDTH, TTN_GETDISPINFOW, TTS_ALWAYSTIP, TTS_NOPREFIX, TTTOOLINFOW,
 };
-use windows::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, SendMessageW, WINDOW_EX_STYLE, WINDOW_STYLE, WM_THEMECHANGED, WS_EX_TOPMOST,
-    WS_POPUP,
-};
+use windows::Win32::UI::WindowsAndMessaging::{SendMessageW, WM_THEMECHANGED};
 use windows::core::{PCWSTR, PWSTR};
 use y_plore::controls::dark::UxDark;
 use y_plore::controls::message::send;
@@ -37,23 +33,7 @@ fn on_demand() -> PWSTR {
 
 /// Makes the tooltip of the list `list`, and gives it to the state.
 pub(super) fn create(core: &Core, list: HWND) {
-    // SAFETY: plain window creation, owned by our list.
-    let tip = unsafe {
-        CreateWindowExW(
-            WINDOW_EX_STYLE(WS_EX_TOPMOST.0),
-            TOOLTIPS_CLASSW,
-            PCWSTR::null(),
-            WS_POPUP | WINDOW_STYLE(TTS_NOPREFIX | TTS_ALWAYSTIP),
-            0,
-            0,
-            0,
-            0,
-            Some(list),
-            None,
-            None,
-            None,
-        )
-    };
+    let tip = y_core::window::Control::tooltip(list, TTS_NOPREFIX | TTS_ALWAYSTIP).create();
     let Ok(tip) = tip else { return };
     let tool = TTTOOLINFOW {
         cbSize: size_of::<TTTOOLINFOW>() as u32,

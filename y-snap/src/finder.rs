@@ -15,9 +15,7 @@
 use std::time::Instant;
 
 use windows::Win32::Foundation::{HWND, POINT, RECT};
-use windows::Win32::UI::WindowsAndMessaging::{
-    KillTimer, SetTimer, SetWindowDisplayAffinity, WINDOW_DISPLAY_AFFINITY,
-};
+use windows::Win32::UI::WindowsAndMessaging::{SetWindowDisplayAffinity, WINDOW_DISPLAY_AFFINITY};
 use y_core::monitor::{self, Monitor};
 use y_core::overlay::{Color, Overlay, OverlaySpec};
 
@@ -232,7 +230,7 @@ impl Player {
         });
         // Cannot realistically fail on an existing window; if it did, the
         // animation would show its first frame only.
-        let _ = unsafe { SetTimer(Some(self.owner), TIMER_ID, FRAME_MS, None) };
+        y_core::window::set_timer(self.owner, TIMER_ID, FRAME_MS);
         self.tick();
     }
 
@@ -251,7 +249,7 @@ impl Player {
     /// Ends the animation: the timer, then the window.
     pub fn stop(&mut self) {
         if self.run.take().is_some() {
-            let _ = unsafe { KillTimer(Some(self.owner), TIMER_ID) };
+            y_core::window::kill_timer(self.owner, TIMER_ID);
         }
     }
 }

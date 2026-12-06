@@ -30,8 +30,8 @@ impl NavBar {
         let cue = wide(words.map_or("Jump to a tab, a folder, a favourite…", |(cue, _)| cue));
         // SAFETY: our own child; a NUL-terminated text that outlives the call.
         unsafe {
-            let _ = ShowWindow(self.edit, SW_SHOW);
-            let _ = SetFocus(Some(self.edit));
+            y_core::window::show(self.edit, SW_SHOW);
+            y_core::window::focus(self.edit);
             SendMessageW(
                 self.edit,
                 EM_SETCUEBANNER,
@@ -167,8 +167,7 @@ impl NavBar {
         };
         self.chosen = Some((jump.jump.items()[hit.item].clone(), alt));
         self.close_box(false);
-        // SAFETY: posting to our own window.
-        let _ = unsafe { PostMessageW(Some(self.parent), WM_NAV_JUMP, WPARAM(0), LPARAM(0)) };
+        y_core::window::post(self.parent, WM_NAV_JUMP, WPARAM(0), LPARAM(0));
     }
 
     /// A key from the edit while jumping; whether it was handled here.

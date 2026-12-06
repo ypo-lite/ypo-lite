@@ -3,12 +3,8 @@
 //! sessions and the windows closed lately).
 
 use windows::Win32::Foundation::{HWND, LPARAM, POINT, WPARAM};
-use windows::Win32::UI::WindowsAndMessaging::{
-    IsIconic, PostMessageW, SW_RESTORE, SetForegroundWindow, SetWindowTextW, ShowWindow, WM_CLOSE,
-};
-use windows::core::PCWSTR;
+use windows::Win32::UI::WindowsAndMessaging::{IsIconic, SW_RESTORE, WM_CLOSE};
 use y_core::window;
-use y_plore::controls::text::wide;
 use y_plore::model::Tab;
 use y_plore::model::is_start;
 use y_plore::model::tabs::{Closed, Entry, TabSet, display_titles};
@@ -34,9 +30,7 @@ impl App {
         } else {
             self.tabs.active().title()
         };
-        let window_title = wide(&format!("{title} — y-plore"));
-        // SAFETY: our own window; a NUL-terminated title.
-        let _ = unsafe { SetWindowTextW(hwnd, PCWSTR(window_title.as_ptr())) };
+        y_core::window::set_text(hwnd, &format!("{title} — y-plore"));
         // Every change of the tabs, and every navigation, comes through here.
         self.session_changed(hwnd);
     }
@@ -169,8 +163,7 @@ impl App {
         match self.tabs.close(index) {
             Closed::Window => {
                 // The last tab: the window goes with it.
-                // SAFETY: posting to our own window.
-                let _ = unsafe { PostMessageW(Some(hwnd), WM_CLOSE, WPARAM(0), LPARAM(0)) };
+                y_core::window::post(hwnd, WM_CLOSE, WPARAM(0), LPARAM(0));
             }
             Closed::Tab(_) if was_active => self.show_active_tab(hwnd),
             Closed::Tab(_) => self.sync_strip(hwnd),
@@ -246,15 +239,12 @@ impl App {
         window::defer(move || {
             let hwnd = HWND(window as _);
             let chosen = tabmenu::context(hwnd, at, &enabled);
-            // SAFETY: posting to our own window.
-            let _ = unsafe {
-                PostMessageW(
-                    Some(hwnd),
-                    WM_TAB_COMMAND,
-                    WPARAM(chosen.map_or(0, |c| c.id())),
-                    LPARAM(index as isize),
-                )
-            };
+            y_core::window::post(
+                hwnd,
+                WM_TAB_COMMAND,
+                WPARAM(chosen.map_or(0, |c| c.id())),
+                LPARAM(index as isize),
+            );
         });
     }
 
@@ -385,9 +375,9 @@ impl App {
             // SAFETY: our own window; the second start allowed us the front.
             unsafe {
                 if IsIconic(front).as_bool() {
-                    let _ = ShowWindow(front, SW_RESTORE);
+                    y_core::window::show(front, SW_RESTORE);
                 }
-                let _ = SetForegroundWindow(front);
+                y_core::window::set_foreground(front);
             }
         }
     }
@@ -491,15 +481,12 @@ impl App {
         window::defer(move || {
             let hwnd = HWND(window as _);
             let picked = tabmenu::pick(hwnd, at, &list);
-            // SAFETY: posting to our own window.
-            let _ = unsafe {
-                PostMessageW(
-                    Some(hwnd),
-                    WM_TAB_PICKED,
-                    WPARAM(picked.map_or(0, Picked::id)),
-                    LPARAM(0),
-                )
-            };
+            y_core::window::post(
+                hwnd,
+                WM_TAB_PICKED,
+                WPARAM(picked.map_or(0, Picked::id)),
+                LPARAM(0),
+            );
         });
     }
 

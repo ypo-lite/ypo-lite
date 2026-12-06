@@ -219,8 +219,8 @@ fn on_button_up(shared: &Rc<RefCell<State>>, hwnd: HWND, lparam: LPARAM) -> Opti
     };
     if dragged {
         // SAFETY: a query, then our own capture given up.
-        if unsafe { GetCapture() } == hwnd {
-            let _ = unsafe { ReleaseCapture() };
+        if y_core::window::has_capture(hwnd) {
+            y_core::window::release_capture();
         }
         tell(main, Event::Resized);
     } else if let Some(button) = button {
@@ -257,8 +257,7 @@ impl WindowHandler for Handler {
             WM_NOTIFY => on_notify(&shared, lparam),
             WM_SETFOCUS => {
                 let list = shared.try_borrow().ok()?.list;
-                // SAFETY: our own child.
-                let _ = unsafe { SetFocus(Some(list)) };
+                y_core::window::focus(list);
                 Some(LRESULT(0))
             }
             WM_CONTEXTMENU => {
@@ -274,8 +273,7 @@ impl WindowHandler for Handler {
                     state.dragging
                 };
                 if edge {
-                    // SAFETY: our own window.
-                    unsafe { SetCapture(hwnd) };
+                    y_core::window::capture_mouse(hwnd);
                 }
                 Some(LRESULT(0))
             }

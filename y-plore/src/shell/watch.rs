@@ -18,7 +18,6 @@ use windows::Win32::Storage::FileSystem::{
 use windows::Win32::System::Threading::{
     CreateEventW, INFINITE, SetEvent, WaitForMultipleObjects, WaitForSingleObject,
 };
-use windows::Win32::UI::WindowsAndMessaging::PostMessageW;
 use windows::core::PCWSTR;
 
 use crate::controls::text::wide;
@@ -89,7 +88,7 @@ impl Watcher {
                     return;
                 }
                 while WaitForMultipleObjects(&[change, stop.0], false, INFINITE) == WAIT_OBJECT_0 {
-                    let _ = PostMessageW(Some(HWND(window as _)), message, WPARAM(0), LPARAM(0));
+                    y_core::window::post(HWND(window as _), message, WPARAM(0), LPARAM(0));
                     if FindNextChangeNotification(change).is_err() {
                         break;
                     }

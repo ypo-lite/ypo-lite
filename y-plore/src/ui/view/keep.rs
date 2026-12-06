@@ -162,8 +162,7 @@ impl View {
             None => self.list.ensure_visible(first),
         }
         if pending.focus {
-            // SAFETY: our own child.
-            let _ = unsafe { SetFocus(Some(self.hwnd())) };
+            y_core::window::focus(self.hwnd());
         }
         if pending.rename && found.len() == 1 {
             self.start_edit(first);

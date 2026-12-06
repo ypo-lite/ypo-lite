@@ -8,8 +8,8 @@ use windows::Win32::System::Ole::{
 };
 use windows::Win32::UI::HiDpi::GetSystemMetricsForDpi;
 use windows::Win32::UI::WindowsAndMessaging::{
-    IsZoomed, PostMessageW, SM_CXFRAME, SM_CXPADDEDBORDER, SW_RESTORE, SWP_NOSIZE, SWP_NOZORDER,
-    SendMessageW, SetForegroundWindow, SetWindowPos, ShowWindow, WM_CLOSE,
+    IsZoomed, SM_CXFRAME, SM_CXPADDEDBORDER, SW_RESTORE, SWP_NOSIZE, SWP_NOZORDER, SendMessageW,
+    SetWindowPos, WM_CLOSE,
 };
 use y_core::window::{self, post_box};
 use y_plore::model::tabs::{self as tabs_model, Entry, TabSet};
@@ -141,11 +141,9 @@ impl App {
                 // Its only tab left: the window goes (not a window closed:
                 // its tab lives on in the other one).
                 self.carried_away = true;
-                // SAFETY: posting to our own window.
-                let _ = unsafe { PostMessageW(Some(hwnd), WM_CLOSE, WPARAM(0), LPARAM(0)) };
+                y_core::window::post(hwnd, WM_CLOSE, WPARAM(0), LPARAM(0));
             }
-            // SAFETY: a plain window call; we are the foreground window.
-            let _ = unsafe { SetForegroundWindow(target) };
+            y_core::window::set_foreground(target);
             return;
         }
         let (x, y) = self.window_origin_for(at, grab_dx);
@@ -153,7 +151,7 @@ impl App {
             // SAFETY: our own window.
             unsafe {
                 if IsZoomed(hwnd).as_bool() {
-                    let _ = ShowWindow(hwnd, SW_RESTORE);
+                    y_core::window::show(hwnd, SW_RESTORE);
                 }
                 let _ = SetWindowPos(hwnd, None, x, y, 0, 0, SWP_NOSIZE | SWP_NOZORDER);
             }

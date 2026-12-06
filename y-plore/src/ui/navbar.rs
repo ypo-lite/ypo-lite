@@ -20,15 +20,14 @@ use windows::Win32::Graphics::Gdi::{
 };
 use windows::Win32::UI::Controls::{EM_SETCUEBANNER, EM_SETSEL, SetWindowTheme};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    SetFocus, VK_BACK, VK_CONTROL, VK_DELETE, VK_DOWN, VK_ESCAPE, VK_MENU, VK_NEXT, VK_PRIOR,
-    VK_RETURN, VK_RIGHT, VK_SHIFT, VK_TAB, VK_UP,
+    VK_BACK, VK_CONTROL, VK_DELETE, VK_DOWN, VK_ESCAPE, VK_MENU, VK_NEXT, VK_PRIOR, VK_RETURN,
+    VK_RIGHT, VK_SHIFT, VK_TAB, VK_UP,
 };
 use windows::Win32::UI::Shell::{DefSubclassProc, SetWindowSubclass};
 use windows::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, ES_AUTOHSCROLL, GetWindowTextLengthW, GetWindowTextW, HMENU, PostMessageW,
-    SW_HIDE, SW_SHOW, SWP_NOACTIVATE, SWP_NOZORDER, SendMessageW, SetWindowPos, SetWindowTextW,
-    ShowWindow, WINDOW_EX_STYLE, WM_CHAR, WM_KEYDOWN, WM_SETFONT, WM_SYSKEYDOWN, WM_THEMECHANGED,
-    WS_CHILD, WS_VISIBLE,
+    ES_AUTOHSCROLL, GetWindowTextLengthW, SW_HIDE, SW_SHOW, SWP_NOACTIVATE, SWP_NOZORDER,
+    SendMessageW, SetWindowPos, WINDOW_STYLE, WM_CHAR, WM_KEYDOWN, WM_SETFONT, WM_SYSKEYDOWN,
+    WM_THEMECHANGED, WS_VISIBLE,
 };
 use windows::core::{PCWSTR, Result, w};
 use y_core::menu::PopupMenu;
@@ -144,45 +143,17 @@ struct JumpBox {
 
 impl NavBar {
     pub fn new(parent: HWND, dpi: u32, colors: Palette) -> Result<Self> {
-        // SAFETY: plain child creation; hidden until the box opens.
-        let edit = unsafe {
-            CreateWindowExW(
-                WINDOW_EX_STYLE(0),
-                w!("EDIT"),
-                PCWSTR::null(),
-                WS_CHILD
-                    | windows::Win32::UI::WindowsAndMessaging::WINDOW_STYLE(ES_AUTOHSCROLL as u32),
-                0,
-                0,
-                0,
-                0,
-                Some(parent),
-                Some(HMENU(EDIT_ID as _)),
-                None,
-                None,
-            )?
-        };
+        // Hidden until the box opens.
+        let edit = y_core::window::Control::child(w!("EDIT"), parent)
+            .style(WINDOW_STYLE(ES_AUTOHSCROLL as u32))
+            .id(EDIT_ID as isize)
+            .create()?;
         // The filter box: shown all the time (at the right of the bar), with
         // a cue in it while it is empty.
-        // SAFETY: plain child creation.
-        let filter = unsafe {
-            CreateWindowExW(
-                WINDOW_EX_STYLE(0),
-                w!("EDIT"),
-                PCWSTR::null(),
-                WS_CHILD
-                    | WS_VISIBLE
-                    | windows::Win32::UI::WindowsAndMessaging::WINDOW_STYLE(ES_AUTOHSCROLL as u32),
-                0,
-                0,
-                0,
-                0,
-                Some(parent),
-                Some(HMENU(FILTER_ID as _)),
-                None,
-                None,
-            )?
-        };
+        let filter = y_core::window::Control::child(w!("EDIT"), parent)
+            .style(WS_VISIBLE | WINDOW_STYLE(ES_AUTOHSCROLL as u32))
+            .id(FILTER_ID as isize)
+            .create()?;
         // SAFETY: our own children and procedures that outlive them.
         unsafe {
             let _ = SetWindowSubclass(edit, Some(edit_subclass), 1, parent.0 as usize);
@@ -303,7 +274,7 @@ impl NavBar {
         // SAFETY: our own child.
         unsafe {
             if filter.w <= 0.0 {
-                let _ = ShowWindow(self.filter, SW_HIDE);
+                y_core::window::show(self.filter, SW_HIDE);
             } else {
                 let _ = SetWindowPos(
                     self.filter,
@@ -314,7 +285,7 @@ impl NavBar {
                     h as i32,
                     SWP_NOZORDER | SWP_NOACTIVATE,
                 );
-                let _ = ShowWindow(self.filter, SW_SHOW);
+                y_core::window::show(self.filter, SW_SHOW);
             }
         }
     }
@@ -408,7 +379,7 @@ impl NavBar {
         }
         // SAFETY: our own child.
         unsafe {
-            let _ = SetFocus(Some(self.filter));
+            y_core::window::focus(self.filter);
             SendMessageW(self.filter, EM_SETSEL, Some(WPARAM(0)), Some(LPARAM(-1)));
         }
         true
@@ -416,7 +387,7 @@ impl NavBar {
 
     /// What is typed in the filter box.
     pub fn filter_text(&self) -> String {
-        text_of(self.filter)
+        y_core::window::text(self.filter)
     }
 
     /// The filter box shows `text` (a tab brought its own, a folder dropped
@@ -425,9 +396,7 @@ impl NavBar {
         if self.filter_text() == text {
             return;
         }
-        let wide_text = wide(text);
-        // SAFETY: our own child; a NUL-terminated text.
-        let _ = unsafe { SetWindowTextW(self.filter, PCWSTR(wide_text.as_ptr())) };
+        y_core::window::set_text(self.filter, text);
     }
 
     /// The filter box got or lost the focus: its edge shows it.
@@ -448,16 +417,6 @@ impl NavBar {
             popup.repaint();
         }
     }
-}
-
-/// The text of the edit `edit`.
-fn text_of(edit: HWND) -> String {
-    // SAFETY: one of our own children.
-    let length = unsafe { GetWindowTextLengthW(edit) } as usize;
-    let mut buffer = vec![0u16; length + 1];
-    // SAFETY: a buffer of the right size.
-    let copied = unsafe { GetWindowTextW(edit, &mut buffer) } as usize;
-    String::from_utf16_lossy(&buffer[..copied])
 }
 
 impl Drop for NavBar {
@@ -508,9 +467,7 @@ unsafe extern "system" fn filter_subclass(
     if msg == WM_KEYDOWN {
         let key = wparam.0 as u16;
         if key == VK_ESCAPE.0 || key == VK_RETURN.0 || key == VK_DOWN.0 || key == VK_TAB.0 {
-            // SAFETY: posted to our own top-level window.
-            let _ =
-                unsafe { PostMessageW(Some(HWND(parent as _)), WM_FILTER_KEY, wparam, LPARAM(0)) };
+            y_core::window::post(HWND(parent as _), WM_FILTER_KEY, wparam, LPARAM(0));
             return LRESULT(0);
         }
     }

@@ -39,10 +39,10 @@ impl Frame {
         unsafe {
             match button {
                 Button::Min => {
-                    let _ = ShowWindow(hwnd, SW_MINIMIZE);
+                    y_core::window::show(hwnd, SW_MINIMIZE);
                 }
                 Button::Max => {
-                    let _ = ShowWindow(
+                    y_core::window::show(
                         hwnd,
                         if IsZoomed(hwnd).as_bool() {
                             SW_RESTORE
@@ -52,7 +52,7 @@ impl Frame {
                     );
                 }
                 Button::Close => {
-                    let _ = PostMessageW(Some(hwnd), WM_CLOSE, WPARAM(0), LPARAM(0));
+                    y_core::window::post(hwnd, WM_CLOSE, WPARAM(0), LPARAM(0));
                 }
             }
         }
@@ -98,7 +98,7 @@ impl Frame {
             }
             // The menu closes by a click elsewhere only if its window is the
             // foreground one.
-            let _ = SetForegroundWindow(hwnd);
+            y_core::window::set_foreground(hwnd);
             let command = TrackPopupMenu(
                 menu,
                 TPM_RETURNCMD | TPM_RIGHTBUTTON,
@@ -111,12 +111,7 @@ impl Frame {
             if command.0 != 0 {
                 // lParam 0, as from the keyboard: Move and Size then work
                 // with the arrow keys, as from Windows' own system menu.
-                let _ = PostMessageW(
-                    Some(hwnd),
-                    WM_SYSCOMMAND,
-                    WPARAM(command.0 as usize),
-                    LPARAM(0),
-                );
+                y_core::window::post(hwnd, WM_SYSCOMMAND, WPARAM(command.0 as usize), LPARAM(0));
             }
         }
     }

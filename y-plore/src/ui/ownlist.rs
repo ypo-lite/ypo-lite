@@ -74,8 +74,8 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     MoveWindow, SB_HORZ, SB_VERT, SCROLLINFO, SIF_PAGE, SIF_POS, SIF_RANGE, SW_HIDE, SW_INVALIDATE,
-    SW_SHOW, ScrollWindowEx, SendMessageW, ShowWindow, WINDOW_EX_STYLE, WM_NOTIFY, WM_THEMECHANGED,
-    WS_CHILD, WS_CLIPCHILDREN, WS_HSCROLL, WS_TABSTOP, WS_VISIBLE, WS_VSCROLL,
+    SW_SHOW, ScrollWindowEx, SendMessageW, WINDOW_EX_STYLE, WM_NOTIFY, WM_THEMECHANGED, WS_CHILD,
+    WS_CLIPCHILDREN, WS_HSCROLL, WS_TABSTOP, WS_VISIBLE, WS_VSCROLL,
 };
 use windows::core::{PCWSTR, Result};
 use y_core::window::{self, WindowSpec};

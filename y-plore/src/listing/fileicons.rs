@@ -180,26 +180,9 @@ fn with_arrow(base: &Icon, size: i32) -> Option<Icon> {
         .to_straight_pixels(size)?
         .into_iter()
         .zip(arrow.to_straight_pixels(size)?)
-        .map(|(under, over)| blend(under, over))
+        .map(|(under, over)| y_core::color::over(under, over))
         .collect();
     Icon::from_pixels(size, &pixels)
-}
-
-/// `over` on `under`, all `0xAARRGGBB` with straight alpha.
-fn blend(under: u32, over: u32) -> u32 {
-    let top = over >> 24;
-    // How much of each shows, in 255²ths.
-    let bottom = (under >> 24) * (255 - top);
-    let top = top * 255;
-    let both = top + bottom;
-    if both == 0 {
-        return 0;
-    }
-    let channel = |shift: u32| {
-        let sum = ((over >> shift) & 0xFF) * top + ((under >> shift) & 0xFF) * bottom;
-        ((sum + both / 2) / both) << shift
-    };
-    ((both + 127) / 255) << 24 | channel(16) | channel(8) | channel(0)
 }
 
 #[cfg(test)]
@@ -240,14 +223,5 @@ mod tests {
         }
         let windows = std::env::var("SystemRoot").unwrap();
         assert!(!is_remote(&windows));
-    }
-
-    #[test]
-    fn an_arrow_covers_what_is_under_it_by_its_alpha() {
-        assert_eq!(blend(0xFF11_2233, 0), 0xFF11_2233);
-        assert_eq!(blend(0xFF11_2233, 0xFFAA_BBCC), 0xFFAA_BBCC);
-        assert_eq!(blend(0, 0x80FF_0000), 0x80FF_0000);
-        assert_eq!(blend(0xFF00_00FF, 0x80FF_0000), 0xFF80_007F);
-        assert_eq!(blend(0x0012_3456, 0), 0);
     }
 }

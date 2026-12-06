@@ -12,7 +12,6 @@ use std::cell::Cell;
 
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows::Win32::Graphics::Gdi::{BeginPaint, EndPaint, PAINTSTRUCT};
-use windows::Win32::UI::HiDpi::GetDpiForWindow;
 use windows::Win32::UI::WindowsAndMessaging::{
     DestroyWindow, GetClientRect, HWND_TOP, MA_NOACTIVATE, SWP_NOACTIVATE, SWP_SHOWWINDOW,
     SetWindowPos, WINDOW_EX_STYLE, WM_ERASEBKGND, WM_MOUSEACTIVATE, WM_NCDESTROY, WM_PAINT,
@@ -89,8 +88,7 @@ struct Tip {
 /// corner at the screen point `at`, replacing one that is open.
 pub fn show(owner: HWND, at: POINT, name: &str, drive: &Drive, colors: Palette) {
     hide();
-    // SAFETY: a plain query on a window of ours.
-    let scale = unsafe { GetDpiForWindow(owner) }.max(96) as f32 / 96.0;
+    let scale = y_core::window::dpi_scale(owner);
     let space = drive.free.zip(drive.total);
     let tip = Tip {
         name: name.to_string(),

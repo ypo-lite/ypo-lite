@@ -36,8 +36,7 @@ use windows::Win32::UI::HiDpi::GetSystemMetricsForDpi;
 use windows::Win32::UI::WindowsAndMessaging::{
     GWL_STYLE, GetClassNameW, GetWindowLongW, HTBOTTOM, HTBOTTOMLEFT, HTBOTTOMRIGHT, HTCLOSE,
     HTHELP, HTHSCROLL, HTLEFT, HTMAXBUTTON, HTMINBUTTON, HTRIGHT, HTSYSMENU, HTTOP, HTTOPLEFT,
-    HTTOPRIGHT, HTVSCROLL, KillTimer, PostMessageW, SM_CXSIZE, SM_CYCAPTION, SetTimer,
-    WS_MINIMIZEBOX, WindowFromPoint,
+    HTTOPRIGHT, HTVSCROLL, SM_CXSIZE, SM_CYCAPTION, WS_MINIMIZEBOX, WindowFromPoint,
 };
 use y_core::monitor::Monitor;
 
@@ -125,10 +124,10 @@ impl Hover {
         let hwnd = min_button_target(pt).unwrap_or_default();
         if hwnd != self.hovered {
             self.hovered = hwnd;
-            let _ = unsafe { PostMessageW(Some(self.owner), WM_MIN_HOVER, WPARAM(0), LPARAM(0)) };
+            y_core::window::post(self.owner, WM_MIN_HOVER, WPARAM(0), LPARAM(0));
 
             if hwnd.is_invalid() {
-                let _ = unsafe { KillTimer(Some(self.owner), MIN_HOVER_TIMER_ID) };
+                y_core::window::kill_timer(self.owner, MIN_HOVER_TIMER_ID);
             } else if self.show_popup {
                 self.arm_dwell();
             }
@@ -138,7 +137,7 @@ impl Hover {
     }
 
     fn arm_dwell(&self) {
-        let _ = unsafe { SetTimer(Some(self.owner), MIN_HOVER_TIMER_ID, self.dwell_ms, None) };
+        y_core::window::set_timer(self.owner, MIN_HOVER_TIMER_ID, self.dwell_ms);
     }
 
     /// A right (or any other non-left) button just went down — claims
@@ -168,14 +167,12 @@ impl Hover {
             return false;
         };
         if min_button_target(pt) == Some(window) {
-            let _ = unsafe {
-                PostMessageW(
-                    Some(self.owner),
-                    WM_MIN_RIGHTCLICK,
-                    WPARAM(window.0 as usize),
-                    LPARAM(0),
-                )
-            };
+            y_core::window::post(
+                self.owner,
+                WM_MIN_RIGHTCLICK,
+                WPARAM(window.0 as usize),
+                LPARAM(0),
+            );
         }
         true
     }

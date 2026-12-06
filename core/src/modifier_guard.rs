@@ -51,19 +51,16 @@
 //! [`GetAsyncKeyState`] and force-clears (and, if nothing is left armed,
 //! uninstalls) whatever the hook missed.
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 
+use crate::hook::{Hook, KeyEvent, pass_on};
 use crate::keyboard::{absorb_modifier_tap, unwatch_foreground, watch_foreground};
 use windows::Win32::Foundation::{LPARAM, LRESULT, WPARAM};
-use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     GetAsyncKeyState, HOT_KEY_MODIFIERS, MOD_ALT, MOD_WIN, VIRTUAL_KEY, VK_LMENU, VK_LWIN, VK_MENU,
     VK_RMENU, VK_RWIN,
 };
-use windows::Win32::UI::WindowsAndMessaging::{
-    CallNextHookEx, HC_ACTION, HHOOK, KBDLLHOOKSTRUCT, SetWindowsHookExW, UnhookWindowsHookEx,
-    WH_KEYBOARD_LL, WM_KEYUP, WM_SYSKEYUP,
-};
+use windows::Win32::UI::WindowsAndMessaging::{WM_KEYUP, WM_SYSKEYUP};
 
 thread_local! {
     /// The Alt/Win bits (from [`MOD_ALT`] / [`MOD_WIN`]) at least one
@@ -71,7 +68,9 @@ thread_local! {
     /// together with the hook installed to watch for it — `None` when
     /// nothing is armed. A `Cell` rather than a `RefCell`: nothing here ever
     /// needs a borrow that outlives one statement.
-    static ARMED: Cell<(u32, Option<HHOOK>)> = const { Cell::new((0, None)) };
+    static ARMED: Cell<u32> = const { Cell::new(0) };
+    /// The hook that watches for it, while anything is armed.
+    static HOOK: RefCell<Option<Hook>> = const { RefCell::new(None) };
 }
 
 /// Arms the guard for whichever of `modifiers`' Alt/Win bits are set,
@@ -86,20 +85,13 @@ pub fn arm(modifiers: HOT_KEY_MODIFIERS) {
         return;
     }
 
-    ARMED.with(|cell| {
-        let (armed, hook) = cell.get();
-        let hook = hook.or_else(|| unsafe {
-            let instance = GetModuleHandleW(None).ok()?;
-            SetWindowsHookExW(
-                WH_KEYBOARD_LL,
-                Some(keyboard_hook),
-                Some(instance.into()),
-                0,
-            )
-            .ok()
-        });
-        cell.set((armed | bits, hook));
+    HOOK.with(|cell| {
+        let mut hook = cell.borrow_mut();
+        if hook.is_none() {
+            *hook = Hook::keyboard(keyboard_hook).ok();
+        }
     });
+    ARMED.with(|cell| cell.set(cell.get() | bits));
 
     // See this module's doc comment on the elevated-focus gap. Idempotent,
     // like the hook install above — safe to call on every activation.
@@ -112,20 +104,22 @@ pub fn arm(modifiers: HOT_KEY_MODIFIERS) {
 /// (which just discovered the hook can no longer do it).
 fn disarm(bits: u32) {
     ARMED.with(|cell| {
-        let (armed, hook) = cell.get();
+        let armed = cell.get();
         let remaining = armed & !bits;
         if remaining == armed {
             return;
         }
 
+        cell.set(remaining);
         if remaining == 0 {
-            if let Some(hook) = hook {
-                let _ = unsafe { UnhookWindowsHookEx(hook) };
-            }
-            cell.set((0, None));
+            // Dropping the hook removes it. Nothing else holds the cell, even
+            // from inside the procedure itself.
+            HOOK.with(|hook| {
+                if let Ok(mut hook) = hook.try_borrow_mut() {
+                    *hook = None;
+                }
+            });
             unwatch_foreground(reconcile);
-        } else {
-            cell.set((remaining, hook));
         }
     });
 }
@@ -133,7 +127,7 @@ fn disarm(bits: u32) {
 /// Registered with [`crate::keyboard::watch_foreground`] while armed — see
 /// this module's doc comment on the elevated-focus gap.
 fn reconcile() {
-    let armed = ARMED.with(|cell| cell.get().0);
+    let armed = ARMED.with(Cell::get);
     if armed == 0 {
         return;
     }
@@ -172,14 +166,12 @@ fn family_of(vk: u16) -> u32 {
 }
 
 unsafe extern "system" fn keyboard_hook(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
-    if code == HC_ACTION as i32 {
+    if let Some(info) = KeyEvent::of(code, lparam) {
         let message = wparam.0 as u32;
         if message == WM_KEYUP || message == WM_SYSKEYUP {
-            // SAFETY: for HC_ACTION, `lparam` points to a KBDLLHOOKSTRUCT.
-            let info = unsafe { &*(lparam.0 as *const KBDLLHOOKSTRUCT) };
-            let family = family_of(info.vkCode as u16);
+            let family = family_of(info.vk as u16);
 
-            if family != 0 && ARMED.with(|cell| cell.get().0) & family != 0 {
+            if family != 0 && ARMED.with(Cell::get) & family != 0 {
                 // Fire the correction now, synchronously, before this real
                 // key-up is allowed to continue below — see this module's
                 // doc comment for why the timing is the whole point.
@@ -192,5 +184,5 @@ unsafe extern "system" fn keyboard_hook(code: i32, wparam: WPARAM, lparam: LPARA
     // Never swallowed: the real key-up must always reach the rest of the
     // system, or every application ends up thinking the modifier is still
     // held.
-    unsafe { CallNextHookEx(None, code, wparam, lparam) }
+    pass_on(code, wparam, lparam)
 }

@@ -70,3 +70,36 @@ impl Color {
         COLORREF((self.b as u32) << 16 | (self.g as u32) << 8 | self.r as u32)
     }
 }
+
+/// `over` drawn on `under`, both `0xAARRGGBB` words with *straight* alpha (not
+/// premultiplied): the Porter-Duff "over", rounded to the nearest channel
+/// value. Nothing over nothing gives 0.
+pub fn over(under: u32, over: u32) -> u32 {
+    let top = over >> 24;
+    // How much of each shows, in 255²ths.
+    let bottom = (under >> 24) * (255 - top);
+    let top = top * 255;
+    let both = top + bottom;
+    if both == 0 {
+        return 0;
+    }
+    let channel = |shift: u32| {
+        let sum = ((over >> shift) & 0xFF) * top + ((under >> shift) & 0xFF) * bottom;
+        ((sum + both / 2) / both) << shift
+    };
+    ((both + 127) / 255) << 24 | channel(16) | channel(8) | channel(0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::over;
+
+    #[test]
+    fn a_pixel_covers_what_is_under_it_by_its_alpha() {
+        assert_eq!(over(0xFF11_2233, 0), 0xFF11_2233);
+        assert_eq!(over(0xFF11_2233, 0xFFAA_BBCC), 0xFFAA_BBCC);
+        assert_eq!(over(0, 0x80FF_0000), 0x80FF_0000);
+        assert_eq!(over(0xFF00_00FF, 0x80FF_0000), 0xFF80_007F);
+        assert_eq!(over(0x0012_3456, 0), 0);
+    }
+}

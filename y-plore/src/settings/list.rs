@@ -11,7 +11,7 @@
 
 use y_core::xml::{Element, kept};
 
-use super::{FILE_NAME, Loaded};
+use super::{FILE_NAME, Loaded, warn};
 use crate::look::{FileType, ListIcons, Look, OTHERS};
 use crate::model::display::{Layout, Spacing};
 
@@ -221,12 +221,6 @@ pub(super) fn check_names(loaded: &mut Loaded, folder_color: bool, types: bool) 
         }
     }
     loaded.warnings.extend(missing);
-}
-
-fn warn(loaded: &mut Loaded, what: String, line: u32) {
-    loaded
-        .warnings
-        .push(format!("{FILE_NAME}: {what} (line {line})"));
 }
 
 #[cfg(test)]

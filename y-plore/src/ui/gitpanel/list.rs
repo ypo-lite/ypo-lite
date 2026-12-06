@@ -70,8 +70,7 @@ pub(super) fn relist(state: &Rc<RefCell<State>>, change: impl FnOnce(&mut State)
     if let Some(row) = selected {
         select_row(list, row);
     }
-    // SAFETY: our own child.
-    let _ = unsafe { ShowWindow(list, if count == 0 { SW_HIDE } else { SW_SHOWNA }) };
+    y_core::window::show(list, if count == 0 { SW_HIDE } else { SW_SHOWNA });
     // SAFETY: repaint our own child.
     let _ = unsafe { InvalidateRect(Some(list), None, false) };
 }

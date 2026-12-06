@@ -60,8 +60,7 @@ use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows::Win32::UI::Controls::WM_MOUSELEAVE;
 use windows::Win32::UI::Input::KeyboardAndMouse::{VIRTUAL_KEY, VK_1, VK_ESCAPE};
 use windows::Win32::UI::WindowsAndMessaging::{
-    GetForegroundWindow, PostMessageW, WM_KEYDOWN, WM_KILLFOCUS, WM_LBUTTONUP, WM_MOUSEMOVE,
-    WM_SYSKEYDOWN,
+    GetForegroundWindow, WM_KEYDOWN, WM_KILLFOCUS, WM_LBUTTONUP, WM_MOUSEMOVE, WM_SYSKEYDOWN,
 };
 use y_core::{
     Result,
@@ -881,8 +880,7 @@ impl ClickHandler {
     /// [`WM_OVERLAY_ACTION`] and [`WM_OVERLAY_CLOSE`] both just need an
     /// index (0 for close) delivered this way.
     fn post(&self, msg: u32, param: usize) {
-        // Fails only once the window is gone; nobody is left to read the message.
-        let _ = unsafe { PostMessageW(Some(self.owner), msg, WPARAM(param), LPARAM(0)) };
+        y_core::window::post(self.owner, msg, WPARAM(param), LPARAM(0));
     }
 
     fn post_hover(&self) {

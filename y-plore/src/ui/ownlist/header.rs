@@ -15,8 +15,7 @@ use windows::Win32::UI::Controls::{
     SetWindowTheme, WC_HEADERW,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, SendMessageW, WINDOW_EX_STYLE, WINDOW_STYLE, WM_SETFONT, WM_THEMECHANGED,
-    WS_CHILD, WS_VISIBLE,
+    SendMessageW, WINDOW_STYLE, WM_SETFONT, WM_THEMECHANGED, WS_CHILD, WS_VISIBLE,
 };
 use windows::core::{PCWSTR, PWSTR, Result, w};
 use y_plore::controls::dark::UxDark;
@@ -47,23 +46,9 @@ fn format(column: Column, arrow: Option<bool>) -> HEADER_CONTROL_FORMAT_FLAGS {
 pub fn make(parent: HWND, font: HFONT, columns: &Columns, sort: (SortKey, bool)) -> Result<HWND> {
     let style =
         WINDOW_STYLE(HDS_HORZ | HDS_BUTTONS | HDS_FULLDRAG | HDS_DRAGDROP) | WS_CHILD | WS_VISIBLE;
-    // SAFETY: plain child creation.
-    let header = unsafe {
-        CreateWindowExW(
-            WINDOW_EX_STYLE(0),
-            WC_HEADERW,
-            PCWSTR::null(),
-            style,
-            0,
-            0,
-            0,
-            0,
-            Some(parent),
-            None,
-            None,
-            None,
-        )
-    }?;
+    let header = y_core::window::Control::child(WC_HEADERW, parent)
+        .style(style & !WS_CHILD)
+        .create()?;
     send(header, WM_SETFONT, font.0 as usize, 0);
     rebuild(header, columns, sort);
     // SAFETY: our own child; literals.

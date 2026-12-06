@@ -95,7 +95,7 @@ pub(super) fn place_header(core: &Core) {
     };
     // SAFETY: our own child; nothing is borrowed.
     unsafe {
-        let _ = ShowWindow(header, if grid { SW_HIDE } else { SW_SHOW });
+        y_core::window::show(header, if grid { SW_HIDE } else { SW_SHOW });
         if !grid {
             let _ = MoveWindow(header, left, 0, width, top, true);
         }

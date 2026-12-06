@@ -24,15 +24,12 @@
 use std::cell::{Cell, RefCell};
 
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
-use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     GetAsyncKeyState, VK_LBUTTON, VK_LCONTROL, VK_LMENU, VK_LSHIFT, VK_LWIN, VK_MBUTTON,
     VK_RBUTTON, VK_RCONTROL, VK_RMENU, VK_RSHIFT, VK_RWIN, VK_XBUTTON1, VK_XBUTTON2,
 };
-use windows::Win32::UI::WindowsAndMessaging::{
-    CallNextHookEx, HC_ACTION, HHOOK, KBDLLHOOKSTRUCT, PostMessageW, SetWindowsHookExW,
-    UnhookWindowsHookEx, WH_KEYBOARD_LL, WM_KEYDOWN, WM_KEYUP, WM_SYSKEYDOWN, WM_SYSKEYUP,
-};
+use windows::Win32::UI::WindowsAndMessaging::{WM_KEYDOWN, WM_KEYUP, WM_SYSKEYDOWN, WM_SYSKEYUP};
+use y_core::hook::{Hook, KeyEvent, pass_on};
 use y_core::ids::WM_APP_FIRST;
 
 use crate::config::{Finder, TapKey};
@@ -41,9 +38,6 @@ use crate::finder::detect::{Held, Shakes, Taps};
 /// Posted to the owner window when an automatic trigger fires. `wParam` is the
 /// index of the style to play. Handled by `crate`'s own `find_mouse`.
 pub const WM_FINDER_TRIGGER: u32 = WM_APP_FIRST + 10;
-
-/// `LLKHF_INJECTED` of a keyboard event, `LLMHF_INJECTED` of a mouse one.
-const KEY_INJECTED: u32 = 0x10;
 
 struct Input {
     owner: HWND,
@@ -59,7 +53,7 @@ thread_local! {
 
 /// Owns what the triggers installed. Everything is undone on drop.
 pub struct FinderInput {
-    hook: Option<HHOOK>,
+    hook: Option<Hook>,
 }
 
 impl FinderInput {
@@ -88,17 +82,7 @@ impl FinderInput {
         WATCHING_SHAKES.with(|cell| cell.set(wants_shakes));
 
         let hook = if wants_keys {
-            let installed = unsafe {
-                GetModuleHandleW(None).ok().and_then(|instance| {
-                    SetWindowsHookExW(
-                        WH_KEYBOARD_LL,
-                        Some(keyboard_hook),
-                        Some(instance.into()),
-                        0,
-                    )
-                    .ok()
-                })
-            };
+            let installed = Hook::keyboard(keyboard_hook).ok();
             if installed.is_none() && !wants_shakes {
                 INPUT.with(|cell| *cell.borrow_mut() = None);
                 return None;
@@ -113,9 +97,7 @@ impl FinderInput {
 
 impl Drop for FinderInput {
     fn drop(&mut self) {
-        if let Some(hook) = self.hook.take() {
-            let _ = unsafe { UnhookWindowsHookEx(hook) };
-        }
+        self.hook = None;
         WATCHING_SHAKES.with(|cell| cell.set(false));
         INPUT.with(|cell| *cell.borrow_mut() = None);
     }
@@ -132,15 +114,7 @@ fn with_input(body: impl FnOnce(&mut Input)) {
 }
 
 fn post(owner: HWND, style: u16) {
-    // Fails only once the window is gone; nobody is left to read the message.
-    let _ = unsafe {
-        PostMessageW(
-            Some(owner),
-            WM_FINDER_TRIGGER,
-            WPARAM(style as usize),
-            LPARAM(0),
-        )
-    };
+    y_core::window::post(owner, WM_FINDER_TRIGGER, WPARAM(style as usize), LPARAM(0));
 }
 
 /// The pointer moved. Called by the mouse hook for every move.
@@ -189,28 +163,25 @@ fn modifier_of(vk: u32) -> Option<(TapKey, bool)> {
 }
 
 unsafe extern "system" fn keyboard_hook(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
-    if code == HC_ACTION as i32 {
-        // SAFETY: for `HC_ACTION`, Windows passes a pointer to a `KBDLLHOOKSTRUCT`
-        // that stays valid for the duration of this call.
-        let info = unsafe { &*(lparam.0 as *const KBDLLHOOKSTRUCT) };
-        if info.flags.0 & KEY_INJECTED == 0 {
-            let message = wparam.0 as u32;
-            let down = matches!(message, WM_KEYDOWN | WM_SYSKEYDOWN);
-            let up = matches!(message, WM_KEYUP | WM_SYSKEYUP);
-            if down || up {
-                with_input(|input| match modifier_of(info.vkCode) {
-                    Some((key, right)) => {
-                        if let Some(style) = input.taps.key(key, right, down, info.time) {
-                            post(input.owner, style);
-                        }
+    if let Some(info) = KeyEvent::of(code, lparam)
+        && !info.injected()
+    {
+        let message = wparam.0 as u32;
+        let down = matches!(message, WM_KEYDOWN | WM_SYSKEYDOWN);
+        let up = matches!(message, WM_KEYUP | WM_SYSKEYUP);
+        if down || up {
+            with_input(|input| match modifier_of(info.vk) {
+                Some((key, right)) => {
+                    if let Some(style) = input.taps.key(key, right, down, info.time) {
+                        post(input.owner, style);
                     }
-                    // Any other key spoils a tap, going down; its release
-                    // changes nothing.
-                    None if down => input.taps.other(),
-                    None => {}
-                });
-            }
+                }
+                // Any other key spoils a tap, going down; its release
+                // changes nothing.
+                None if down => input.taps.other(),
+                None => {}
+            });
         }
     }
-    unsafe { CallNextHookEx(None, code, wparam, lparam) }
+    pass_on(code, wparam, lparam)
 }

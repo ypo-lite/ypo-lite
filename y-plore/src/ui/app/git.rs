@@ -12,7 +12,7 @@ use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
-use windows::Win32::UI::WindowsAndMessaging::{IsIconic, PostMessageW};
+use windows::Win32::UI::WindowsAndMessaging::IsIconic;
 use y_core::window::{self, client_size, post_box, take_box};
 use y_plore::folders;
 use y_plore::model::tabs::ViewMemory;
@@ -116,15 +116,7 @@ impl Watch {
                 folder,
                 move |path, modified| refresh::wakes(path, modified, git_folder),
                 move || {
-                    // SAFETY: a post to our window; one gone takes nothing.
-                    let _ = unsafe {
-                        PostMessageW(
-                            Some(HWND(window as _)),
-                            WM_GIT_CHANGED,
-                            WPARAM(id),
-                            LPARAM(0),
-                        )
-                    };
+                    y_core::window::post(HWND(window as _), WM_GIT_CHANGED, WPARAM(id), LPARAM(0));
                 },
             )
         };

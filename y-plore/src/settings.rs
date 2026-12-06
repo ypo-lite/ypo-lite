@@ -282,6 +282,13 @@ pub struct Loaded {
     pub kept: Kept,
 }
 
+/// Adds a warning about `what`, at `line` of the file, to what the user is told.
+fn warn(loaded: &mut Loaded, what: String, line: u32) {
+    loaded
+        .warnings
+        .push(format!("{FILE_NAME}: {what} (line {line})"));
+}
+
 impl Settings {
     /// Reads the settings from where [`path`] finds the file, and the
     /// folders' file next to it. No file is no warning: the defaults are the

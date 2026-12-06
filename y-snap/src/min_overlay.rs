@@ -19,7 +19,7 @@ use windows::Win32::{
     Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM},
     UI::{
         Controls::WM_MOUSELEAVE,
-        WindowsAndMessaging::{PostMessageW, WM_LBUTTONUP, WM_MOUSEMOVE},
+        WindowsAndMessaging::{WM_LBUTTONUP, WM_MOUSEMOVE},
     },
 };
 use y_core::{
@@ -277,15 +277,7 @@ struct ClickHandler {
 impl ClickHandler {
     fn post_hover(&self) {
         let index = self.hovered.unwrap_or(usize::MAX);
-        // Fails only once the window is gone; nobody is left to read the message.
-        let _ = unsafe {
-            PostMessageW(
-                Some(self.owner),
-                WM_MIN_TILE_HOVER,
-                WPARAM(index),
-                LPARAM(0),
-            )
-        };
+        y_core::window::post(self.owner, WM_MIN_TILE_HOVER, WPARAM(index), LPARAM(0));
     }
 }
 
@@ -303,10 +295,7 @@ impl WindowHandler for ClickHandler {
         match msg {
             WM_LBUTTONUP => {
                 if let Some(index) = tile_at(x, y, self.columns, self.tiles) {
-                    // Fails only once the window is gone; nobody is left to read the message.
-                    let _ = unsafe {
-                        PostMessageW(Some(self.owner), WM_MIN_ACTION, WPARAM(index), LPARAM(0))
-                    };
+                    y_core::window::post(self.owner, WM_MIN_ACTION, WPARAM(index), LPARAM(0));
                 }
                 Some(LRESULT(0))
             }

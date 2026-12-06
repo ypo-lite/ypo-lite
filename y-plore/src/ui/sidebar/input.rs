@@ -121,8 +121,7 @@ impl Sidebar {
         match self.hit(x, y) {
             Hit::Edge => {
                 self.resizing = Some(self.left + self.width - x);
-                // SAFETY: our own window.
-                unsafe { SetCapture(self.parent) };
+                y_core::window::capture_mouse(self.parent);
                 true
             }
             Hit::Row(index) => {
@@ -143,8 +142,7 @@ impl Sidebar {
                         dragging: false,
                         over: index,
                     });
-                    // SAFETY: our own window.
-                    unsafe { SetCapture(self.parent) };
+                    y_core::window::capture_mouse(self.parent);
                 }
                 self.invalidate();
                 true
@@ -156,13 +154,11 @@ impl Sidebar {
     /// A release at (`x`, `y`): the end of a resize, or a click on a row.
     pub fn button_up(&mut self, x: i32, y: i32) -> Option<Event> {
         if self.resizing.take().is_some() {
-            // SAFETY: we hold the capture.
-            let _ = unsafe { ReleaseCapture() };
+            y_core::window::release_capture();
             return Some(Event::Resized);
         }
         if let Some(press) = self.press.take() {
-            // SAFETY: we hold the capture.
-            let _ = unsafe { ReleaseCapture() };
+            y_core::window::release_capture();
             if press.dragging {
                 self.invalidate();
                 let (from, over) = (press.index, press.over);
@@ -420,8 +416,7 @@ impl Sidebar {
                 if self.press.take().is_some_and(|p| p.dragging) {
                     self.invalidate();
                 }
-                // SAFETY: releases our own capture; harmless if we hold none.
-                let _ = unsafe { ReleaseCapture() };
+                y_core::window::release_capture();
             }
             k if k == VK_ESCAPE.0 => return Some(Event::ToList),
             k if k == VK_APPS.0 || (k == VK_F10.0 && shift) => {

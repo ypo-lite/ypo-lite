@@ -9,7 +9,7 @@
 use windows::Win32::Foundation::{HWND, POINT};
 use windows::Win32::UI::WindowsAndMessaging::{
     AppendMenuW, CreatePopupMenu, DestroyMenu, HMENU, MF_CHECKED, MF_GRAYED, MF_POPUP,
-    MF_SEPARATOR, MF_STRING, SetForegroundWindow, TPM_RETURNCMD, TPM_RIGHTBUTTON, TrackPopupMenu,
+    MF_SEPARATOR, MF_STRING, TPM_RETURNCMD, TPM_RIGHTBUTTON, TrackPopupMenu,
 };
 use windows::core::PCWSTR;
 use y_plore::controls::text::wide;
@@ -174,7 +174,7 @@ pub fn pick(owner: HWND, at: POINT, list: &ListMenu) -> Option<Picked> {
         });
         // The menu closes by a click elsewhere only if its window is the
         // foreground one.
-        let _ = SetForegroundWindow(owner);
+        y_core::window::set_foreground(owner);
         let command = TrackPopupMenu(
             menu,
             TPM_RETURNCMD | TPM_RIGHTBUTTON,
@@ -320,7 +320,7 @@ pub fn context(owner: HWND, at: POINT, enabled: &Enabled) -> Option<TabCommand> 
                 }
             }
         }
-        let _ = SetForegroundWindow(owner);
+        y_core::window::set_foreground(owner);
         let command = TrackPopupMenu(
             menu,
             TPM_RETURNCMD | TPM_RIGHTBUTTON,

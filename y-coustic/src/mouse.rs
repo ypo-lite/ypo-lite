@@ -44,18 +44,17 @@
 use std::cell::RefCell;
 
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
-use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     HOT_KEY_MODIFIERS, INPUT, INPUT_0, INPUT_MOUSE, MOUSEEVENTF_HWHEEL, MOUSEEVENTF_WHEEL,
     MOUSEINPUT, SendInput,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    CallNextHookEx, HC_ACTION, HHOOK, MSLLHOOKSTRUCT, SetWindowsHookExW, UnhookWindowsHookEx,
-    WH_MOUSE_LL, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MBUTTONDOWN, WM_MBUTTONUP, WM_MOUSEHWHEEL,
-    WM_MOUSEWHEEL, WM_RBUTTONDOWN, WM_RBUTTONUP, WM_XBUTTONDOWN, WM_XBUTTONUP,
+    WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MBUTTONDOWN, WM_MBUTTONUP, WM_MOUSEHWHEEL, WM_MOUSEWHEEL,
+    WM_RBUTTONDOWN, WM_RBUTTONUP, WM_XBUTTONDOWN, WM_XBUTTONUP,
 };
 
 use crate::messages::{WM_MOUSE_ACTION, WM_MOUSE_WHEEL};
+use y_core::hook::{Hook, MouseEvent, pass_on};
 use y_core::hotkey::modifiers_held;
 use y_core::modifier_guard;
 use y_core::window::post;
@@ -76,7 +75,7 @@ thread_local! {
 
 /// Owns the hook for as long as it lives. Uninstalled on drop.
 pub struct MouseHook {
-    hook: Option<HHOOK>,
+    hook: Option<Hook>,
 }
 
 impl MouseHook {
@@ -91,11 +90,7 @@ impl MouseHook {
             });
         });
 
-        let instance = unsafe { GetModuleHandleW(None) };
-        let hook = instance.and_then(|instance| unsafe {
-            SetWindowsHookExW(WH_MOUSE_LL, Some(mouse_hook), Some(instance.into()), 0)
-        });
-        match hook {
+        match Hook::mouse(mouse_hook) {
             Ok(hook) => Ok(Self { hook: Some(hook) }),
             Err(error) => {
                 STATE.with(|cell| *cell.borrow_mut() = None);
@@ -107,9 +102,7 @@ impl MouseHook {
 
 impl Drop for MouseHook {
     fn drop(&mut self) {
-        if let Some(hook) = self.hook.take() {
-            let _ = unsafe { UnhookWindowsHookEx(hook) };
-        }
+        self.hook = None;
         STATE.with(|cell| *cell.borrow_mut() = None);
     }
 }
@@ -233,17 +226,13 @@ impl HookState {
 }
 
 unsafe extern "system" fn mouse_hook(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
-    if code == HC_ACTION as i32 {
-        // SAFETY: for `HC_ACTION` a low-level mouse hook's `lParam` points to a valid
-        // `MSLLHOOKSTRUCT` for the duration of the call.
-        let info = unsafe { &*(lparam.0 as *const MSLLHOOKSTRUCT) };
-        // The signed delta of a wheel, the button of an X event: both sit in
-        // the high word of `mouseData`.
-        let high_word = (info.mouseData >> 16) as i16;
+    if let Some(info) = MouseEvent::of(code, lparam) {
+        // The signed delta of a wheel, the button of an X event.
+        let high_word = info.high_word();
 
         let consumed = match wparam.0 as u32 {
             // Our own re-injected wheel passes.
-            WM_MOUSEWHEEL | WM_MOUSEHWHEEL if info.dwExtraInfo == REINJECTED => false,
+            WM_MOUSEWHEEL | WM_MOUSEHWHEEL if info.extra == REINJECTED => false,
             WM_MOUSEWHEEL => with_state_bool(|state| state.on_wheel(Input::Wheel, high_word)),
             WM_MOUSEHWHEEL => with_state_bool(|state| state.on_wheel(Input::WheelTilt, high_word)),
             WM_LBUTTONDOWN => with_state_bool(|state| state.on_down(Input::Left)),
@@ -267,7 +256,7 @@ unsafe extern "system" fn mouse_hook(code: i32, wparam: WPARAM, lparam: LPARAM) 
             return LRESULT(1);
         }
     }
-    unsafe { CallNextHookEx(None, code, wparam, lparam) }
+    pass_on(code, wparam, lparam)
 }
 
 /// `XBUTTON1` or `XBUTTON2`, from the high word of an X event's `mouseData`.

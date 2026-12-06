@@ -45,14 +45,12 @@ use std::time::{Duration, Instant};
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows::Win32::Graphics::Gdi::ScreenToClient;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    GetCapture, GetKeyState, ReleaseCapture, SetCapture, SetFocus, VIRTUAL_KEY, VK_DOWN, VK_END,
-    VK_ESCAPE, VK_HOME, VK_LEFT, VK_NEXT, VK_NUMPAD0, VK_PRIOR, VK_RIGHT, VK_SHIFT, VK_SPACE,
-    VK_UP, VK_VOLUME_DOWN, VK_VOLUME_MUTE, VK_VOLUME_UP,
+    GetKeyState, VIRTUAL_KEY, VK_DOWN, VK_END, VK_ESCAPE, VK_HOME, VK_LEFT, VK_NEXT, VK_NUMPAD0,
+    VK_PRIOR, VK_RIGHT, VK_SHIFT, VK_SPACE, VK_UP, VK_VOLUME_DOWN, VK_VOLUME_MUTE, VK_VOLUME_UP,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    GetForegroundWindow, SetForegroundWindow, WM_APPCOMMAND, WM_KEYDOWN, WM_KILLFOCUS,
-    WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MBUTTONUP, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_SETFOCUS,
-    WM_SYSCHAR, WM_SYSKEYDOWN,
+    GetForegroundWindow, WM_APPCOMMAND, WM_KEYDOWN, WM_KILLFOCUS, WM_LBUTTONDOWN, WM_LBUTTONUP,
+    WM_MBUTTONUP, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_SETFOCUS, WM_SYSCHAR, WM_SYSKEYDOWN,
 };
 use windows::core::Result;
 
@@ -409,54 +407,25 @@ fn place(
     monitor: &Monitor,
 ) -> (POINT, bool) {
     let margin = monitor.scaled(MARGIN);
-    let area = monitor.work_area;
-    let (position, grow_up) = match (anchor, tray) {
-        // Above the icon when it sits in the lower half of the screen (a
-        // bottom taskbar), below it otherwise; centred on it.
-        (Anchor::Tray, Some(icon)) => {
-            let x = (icon.left + icon.right) / 2 - size.0 / 2;
-            let middle = area.top + (area.bottom - area.top) / 2;
-            if icon.top >= middle {
-                (
-                    POINT {
-                        x,
-                        y: icon.top - size.1 - margin,
-                    },
-                    true,
-                )
-            } else {
-                (
-                    POINT {
-                        x,
-                        y: icon.bottom + margin,
-                    },
-                    false,
-                )
-            }
+    match (anchor, tray) {
+        // Beside the icon, centred on it.
+        (Anchor::Tray, Some(icon)) => monitor.beside(icon, size, margin),
+        (Anchor::Hud, _) => {
+            let spot = hud::layout::place(monitor.work_area, size, hud_position, monitor);
+            (monitor.keep_inside(spot, size), hud_position.is_bottom())
         }
-        (Anchor::Hud, _) => (
-            hud::layout::place(area, size, hud_position, monitor),
-            hud_position.is_bottom(),
-        ),
         // The pointer's place: the corner nearest the middle of the screen
         // stays on it, so the panel opens toward the content.
         _ => {
-            let middle = area.top + (area.bottom - area.top) / 2;
-            let below = pointer.y < middle;
-            (
-                POINT {
-                    x: pointer.x - size.0 / 2,
-                    y: if below {
-                        pointer.y + margin
-                    } else {
-                        pointer.y - size.1 - margin
-                    },
-                },
-                !below,
-            )
+            let at = RECT {
+                left: pointer.x,
+                top: pointer.y,
+                right: pointer.x,
+                bottom: pointer.y,
+            };
+            monitor.beside(at, size, margin)
         }
-    };
-    (monitor.keep_inside(position, size), grow_up)
+    }
 }
 
 impl Open {
@@ -640,7 +609,7 @@ impl Open {
         if unsafe { GetForegroundWindow() } != self.overlay.hwnd() {
             self.focused = false;
             self.awaiting.set(true);
-            let _ = unsafe { SetCapture(self.overlay.hwnd()) };
+            y_core::window::capture_mouse(self.overlay.hwnd());
         }
     }
 

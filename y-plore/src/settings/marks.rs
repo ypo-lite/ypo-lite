@@ -13,7 +13,7 @@ use std::sync::Arc;
 
 use y_core::xml::{Element, kept};
 
-use super::{FILE_NAME, Loaded};
+use super::{FILE_NAME, Loaded, warn};
 
 /// The bar at the row's left edge.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -287,12 +287,6 @@ pub(super) fn check_names(loaded: &mut Loaded) {
         }
     }
     loaded.warnings.extend(missing);
-}
-
-fn warn(loaded: &mut Loaded, what: String, line: u32) {
-    loaded
-        .warnings
-        .push(format!("{FILE_NAME}: {what} (line {line})"));
 }
 
 #[cfg(test)]

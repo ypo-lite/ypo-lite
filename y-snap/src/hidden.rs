@@ -34,7 +34,7 @@
 //! wake up for this.
 
 use windows::Win32::Foundation::HWND;
-use windows::Win32::UI::WindowsAndMessaging::{KillTimer, SetTimer};
+use windows::Win32::UI::WindowsAndMessaging::SetTimer;
 
 use crate::messages::PURGE_TIMER_ID;
 
@@ -296,7 +296,7 @@ impl Hidden {
         if self.entries.is_empty()
             && let Some(owner) = self.timer.take()
         {
-            let _ = unsafe { KillTimer(Some(owner), PURGE_TIMER_ID) };
+            y_core::window::kill_timer(owner, PURGE_TIMER_ID);
         }
         self.changed();
         Some(entry)

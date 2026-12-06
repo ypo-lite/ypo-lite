@@ -23,8 +23,8 @@ impl NavBar {
         self.pending_check = None;
         // SAFETY: our own child.
         unsafe {
-            let _ = ShowWindow(self.edit, SW_SHOW);
-            let _ = SetFocus(Some(self.edit));
+            y_core::window::show(self.edit, SW_SHOW);
+            y_core::window::focus(self.edit);
             // No cue: the box shows the folder.
             SendMessageW(
                 self.edit,
@@ -49,21 +49,17 @@ impl NavBar {
         if let Some(popup) = &self.popup {
             popup.hide();
         }
-        // SAFETY: our own children.
-        unsafe {
-            let _ = ShowWindow(self.edit, SW_HIDE);
-            if refocus && !self.refocus.is_invalid() {
-                let _ = SetFocus(Some(self.refocus));
-            }
+        y_core::window::show(self.edit, SW_HIDE);
+        if refocus && !self.refocus.is_invalid() {
+            y_core::window::focus(self.refocus);
         }
         self.invalidate();
     }
 
     pub(super) fn set_text(&self, text: &str) {
-        let wide_text = wide(text);
-        // SAFETY: our own child; a NUL-terminated text.
+        y_core::window::set_text(self.edit, text);
+        // SAFETY: our own child.
         unsafe {
-            let _ = SetWindowTextW(self.edit, PCWSTR(wide_text.as_ptr()));
             let length = GetWindowTextLengthW(self.edit) as usize;
             SendMessageW(
                 self.edit,
@@ -75,7 +71,7 @@ impl NavBar {
     }
 
     pub(super) fn box_text(&self) -> String {
-        text_of(self.edit)
+        y_core::window::text(self.edit)
     }
 
     /// `text` is the box's text, now to be taken as typed: filter, and list
@@ -153,8 +149,7 @@ impl NavBar {
         if let Some(text) = self.go.as_ref().and_then(|go| go.accept(Some(row))) {
             self.set_text(&text);
             self.retype(&text);
-            // SAFETY: our own child.
-            let _ = unsafe { SetFocus(Some(self.edit)) };
+            y_core::window::focus(self.edit);
         }
     }
 

@@ -2,9 +2,7 @@
 //! tab of another window included.
 
 use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
-use windows::Win32::UI::WindowsAndMessaging::{
-    IsIconic, PostMessageW, SW_RESTORE, SetForegroundWindow, ShowWindow,
-};
+use windows::Win32::UI::WindowsAndMessaging::{IsIconic, SW_RESTORE};
 use y_plore::msgs::WM_SWITCH_TAB;
 use y_plore::quickjump::{Item as JumpItem, Source as JumpSource, Target as JumpTarget};
 use y_plore::settings::favourites;
@@ -214,8 +212,7 @@ impl App {
         let other = HWND(window as _);
         if toplevel::windows().contains(&other) {
             let lparam = LPARAM(isize::from(second));
-            // SAFETY: posting to one of our own windows.
-            let _ = unsafe { PostMessageW(Some(other), WM_SWITCH_TAB, WPARAM(index), lparam) };
+            y_core::window::post(other, WM_SWITCH_TAB, WPARAM(index), lparam);
         }
     }
 
@@ -237,9 +234,9 @@ impl App {
         // SAFETY: plain window calls on our own window.
         unsafe {
             if IsIconic(hwnd).as_bool() {
-                let _ = ShowWindow(hwnd, SW_RESTORE);
+                y_core::window::show(hwnd, SW_RESTORE);
             }
-            let _ = SetForegroundWindow(hwnd);
+            y_core::window::set_foreground(hwnd);
         }
         self.focus_list();
     }

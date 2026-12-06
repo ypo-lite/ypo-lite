@@ -65,8 +65,7 @@ impl Frame {
         });
         DRAGGING.store(true, Ordering::Relaxed);
         // The tab keeps following the pointer outside the window too.
-        // SAFETY: our own window.
-        let _ = unsafe { SetCapture(hwnd) };
+        y_core::window::capture_mouse(hwnd);
     }
 
     /// The pointer moved with a tab held: once past the click threshold the
@@ -214,8 +213,7 @@ impl Frame {
     fn animate(&mut self, hwnd: HWND) {
         if !self.animating {
             self.animating = true;
-            // SAFETY: our own window.
-            unsafe { SetTimer(Some(hwnd), ANIM_TIMER, ANIM_MS, None) };
+            y_core::window::set_timer(hwnd, ANIM_TIMER, ANIM_MS);
         }
         invalidate(hwnd);
     }
@@ -234,8 +232,7 @@ impl Frame {
         }
         if !moving {
             self.animating = false;
-            // SAFETY: our own window and timer.
-            let _ = unsafe { KillTimer(Some(hwnd), ANIM_TIMER) };
+            y_core::window::kill_timer(hwnd, ANIM_TIMER);
         }
         invalidate(hwnd);
     }
@@ -249,8 +246,7 @@ impl Frame {
         // must find no drag left.
         let Some(drag) = self.drag.take() else { return };
         DRAGGING.store(false, Ordering::Relaxed);
-        // SAFETY: we hold the capture (or just lost it, which is harmless).
-        let _ = unsafe { ReleaseCapture() };
+        y_core::window::release_capture();
         // SAFETY: reads the keyboard state of this thread.
         let copy = unsafe { GetKeyState(i32::from(VK_CONTROL.0)) } < 0;
         if drag.out {

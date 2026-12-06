@@ -297,16 +297,7 @@ impl Geometry {
 /// when the icon is in the lower half of the monitor (a bottom taskbar), below
 /// otherwise, a small gap between. Kept inside the work area.
 pub fn against(icon: RECT, size: (i32, i32), monitor: &Monitor) -> POINT {
-    let gap = monitor.scaled(GAP / 2);
-    let area = monitor.work_area;
-    let x = (icon.left + icon.right) / 2 - size.0 / 2;
-    let middle = area.top + (area.bottom - area.top) / 2;
-    let y = if icon.top >= middle {
-        icon.top - size.1 - gap
-    } else {
-        icon.bottom + gap
-    };
-    monitor.keep_inside(POINT { x, y }, size)
+    monitor.beside(icon, size, monitor.scaled(GAP / 2)).0
 }
 
 /// Where the top left of a `size` HUD goes in `area`. `follow-cursor` is

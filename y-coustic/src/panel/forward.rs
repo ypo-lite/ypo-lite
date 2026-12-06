@@ -84,19 +84,19 @@ impl WindowHandler for Forwarder {
 
             // While waiting for a click to take the focus, the mouse is captured:
             // a click on the panel takes it, one outside closes.
-            WM_LBUTTONDOWN if self.awaiting.get() && unsafe { GetCapture() } == hwnd => {
+            WM_LBUTTONDOWN if self.awaiting.get() && y_core::window::has_capture(hwnd) => {
                 let (x, y) = (
                     (lparam.0 & 0xFFFF) as i16 as i32,
                     ((lparam.0 >> 16) & 0xFFFF) as i16 as i32,
                 );
                 let (width, height) = self.size.get();
-                let _ = unsafe { ReleaseCapture() };
+                y_core::window::release_capture();
                 self.awaiting.set(false);
                 if (0..width).contains(&x) && (0..height).contains(&y) {
                     self.swallow_release = true;
-                    let _ = unsafe { SetForegroundWindow(hwnd) };
+                    y_core::window::set_foreground(hwnd);
                     // Refused when the window is gone or disabled: nothing to do then.
-                    let _ = unsafe { SetFocus(Some(hwnd)) };
+                    y_core::window::focus(hwnd);
                 } else {
                     self.post(WM_PANEL_CLOSE, 0);
                 }
@@ -106,19 +106,19 @@ impl WindowHandler for Forwarder {
             // The button is captured for the length of a press, so a drag that
             // leaves the panel keeps reporting.
             WM_LBUTTONDOWN => {
-                let _ = unsafe { SetCapture(hwnd) };
+                y_core::window::capture_mouse(hwnd);
                 self.post(WM_PANEL_DOWN, lparam.0);
                 Some(LRESULT(0))
             }
             WM_MOUSEMOVE => {
-                if unsafe { GetCapture() } == hwnd {
+                if y_core::window::has_capture(hwnd) {
                     self.post(WM_PANEL_MOVE, lparam.0);
                 }
                 Some(LRESULT(0))
             }
             WM_LBUTTONUP => {
-                if unsafe { GetCapture() } == hwnd {
-                    let _ = unsafe { ReleaseCapture() };
+                if y_core::window::has_capture(hwnd) {
+                    y_core::window::release_capture();
                 }
                 if std::mem::take(&mut self.swallow_release) {
                     return Some(LRESULT(0));

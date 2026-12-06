@@ -9,20 +9,18 @@ use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows::Win32::Graphics::Gdi::{HDC, InvalidateRect, ScreenToClient};
 use windows::Win32::UI::Controls::WM_MOUSELEAVE;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    GetCapture, GetDoubleClickTime, GetFocus, GetKeyState, ReleaseCapture, SetCapture, SetFocus,
-    VK_CONTROL, VK_F2, VK_MENU, VK_SHIFT,
+    GetDoubleClickTime, GetFocus, GetKeyState, VK_CONTROL, VK_F2, VK_MENU, VK_SHIFT,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    DLGC_WANTARROWS, DLGC_WANTCHARS, GetCursorPos, GetScrollInfo, GetSystemMetrics, KillTimer,
-    PostMessageW, SB_HORZ, SB_LINEDOWN, SB_LINELEFT, SB_LINERIGHT, SB_LINEUP, SB_PAGEDOWN,
-    SB_PAGELEFT, SB_PAGERIGHT, SB_PAGEUP, SB_THUMBPOSITION, SB_THUMBTRACK, SB_VERT, SCROLLINFO,
-    SIF_TRACKPOS, SM_CXDOUBLECLK, SM_CXDRAG, SM_CYDOUBLECLK, SM_CYDRAG, SPI_GETWHEELSCROLLCHARS,
-    SPI_GETWHEELSCROLLLINES, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, SetTimer, SystemParametersInfoW,
-    WM_CANCELMODE, WM_CAPTURECHANGED, WM_CHAR, WM_COMMAND, WM_CTLCOLOREDIT, WM_DESTROY,
-    WM_ERASEBKGND, WM_GETDLGCODE, WM_GETOBJECT, WM_HSCROLL, WM_KEYDOWN, WM_KILLFOCUS,
-    WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MBUTTONUP, WM_MOUSEHWHEEL, WM_MOUSEMOVE, WM_MOUSEWHEEL,
-    WM_NOTIFY, WM_PAINT, WM_PRINTCLIENT, WM_RBUTTONDOWN, WM_SETFOCUS, WM_SIZE, WM_THEMECHANGED,
-    WM_TIMER, WM_VSCROLL,
+    DLGC_WANTARROWS, DLGC_WANTCHARS, GetCursorPos, GetScrollInfo, GetSystemMetrics, SB_HORZ,
+    SB_LINEDOWN, SB_LINELEFT, SB_LINERIGHT, SB_LINEUP, SB_PAGEDOWN, SB_PAGELEFT, SB_PAGERIGHT,
+    SB_PAGEUP, SB_THUMBPOSITION, SB_THUMBTRACK, SB_VERT, SCROLLINFO, SIF_TRACKPOS, SM_CXDOUBLECLK,
+    SM_CXDRAG, SM_CYDOUBLECLK, SM_CYDRAG, SPI_GETWHEELSCROLLCHARS, SPI_GETWHEELSCROLLLINES,
+    SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, SystemParametersInfoW, WM_CANCELMODE, WM_CAPTURECHANGED,
+    WM_CHAR, WM_COMMAND, WM_CTLCOLOREDIT, WM_DESTROY, WM_ERASEBKGND, WM_GETDLGCODE, WM_GETOBJECT,
+    WM_HSCROLL, WM_KEYDOWN, WM_KILLFOCUS, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MBUTTONUP,
+    WM_MOUSEHWHEEL, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_NOTIFY, WM_PAINT, WM_PRINTCLIENT,
+    WM_RBUTTONDOWN, WM_SETFOCUS, WM_SIZE, WM_THEMECHANGED, WM_TIMER, WM_VSCROLL,
 };
 use y_core::window::{WindowHandler, hiword, loword, lparam_point, track_mouse_leave};
 use y_plore::msgs::{WM_LIST_MIDDLE, WM_LIST_ROW_REDRAW, WM_LIST_ROW_SHOWN};
@@ -63,8 +61,8 @@ pub(super) fn selection_changed(core: &Core) {
 fn press(core: &Core, hwnd: HWND, x: i32, y: i32, flags: usize) {
     // SAFETY: our own window; nothing is borrowed. A second click ends the wait
     // for one.
-    let _ = unsafe { SetFocus(Some(hwnd)) };
-    let _ = unsafe { KillTimer(Some(hwnd), RENAME_TIMER) };
+    y_core::window::focus(hwnd);
+    y_core::window::kill_timer(hwnd, RENAME_TIMER);
     let keys = Keys {
         shift: flags & MK_SHIFT != 0,
         control: flags & MK_CONTROL != 0,
@@ -133,8 +131,7 @@ fn press(core: &Core, hwnd: HWND, x: i32, y: i32, flags: usize) {
     };
     if gesture {
         // The pointer is followed outside the window, up to the release.
-        // SAFETY: our own window; nothing is borrowed.
-        let _ = unsafe { SetCapture(hwnd) };
+        y_core::window::capture_mouse(hwnd);
     }
     if let Some(row) = row {
         show_row(core, row);
@@ -151,13 +148,11 @@ fn press(core: &Core, hwnd: HWND, x: i32, y: i32, flags: usize) {
 /// rectangle ends.
 fn release(core: &Core, hwnd: HWND) {
     // SAFETY: only asks which window has the mouse.
-    if unsafe { GetCapture() } == hwnd {
+    if y_core::window::has_capture(hwnd) {
         // The gesture is taken first: this sends `WM_CAPTURECHANGED`.
         let gesture = with(core, |s| std::mem::take(&mut s.gesture));
-        // SAFETY: our own capture.
-        let _ = unsafe { ReleaseCapture() };
-        // SAFETY: our own timer.
-        let _ = unsafe { KillTimer(Some(hwnd), SCROLL_TIMER) };
+        y_core::window::release_capture();
+        y_core::window::kill_timer(hwnd, SCROLL_TIMER);
         match gesture {
             Some(Gesture::Press {
                 row,
@@ -176,11 +171,10 @@ fn release(core: &Core, hwnd: HWND) {
                     // it: if none comes, the name is edited.
                     // SAFETY: our own timer; a plain query.
                     unsafe {
-                        SetTimer(
-                            Some(hwnd),
+                        y_core::window::set_timer(
+                            hwnd,
                             RENAME_TIMER,
                             GetDoubleClickTime().saturating_add(50),
-                            None,
                         );
                     }
                 }
@@ -199,8 +193,7 @@ fn release(core: &Core, hwnd: HWND) {
 fn cancel(core: &Core, hwnd: HWND) {
     let gesture = with(core, |s| std::mem::take(&mut s.gesture));
     if matches!(gesture, Some(Gesture::Rubber { .. })) {
-        // SAFETY: our own timer.
-        let _ = unsafe { KillTimer(Some(hwnd), SCROLL_TIMER) };
+        y_core::window::kill_timer(hwnd, SCROLL_TIMER);
         repaint(core);
     }
 }
@@ -241,20 +234,16 @@ fn drag_move(core: &Core, hwnd: HWND, x: i32, y: i32) {
         Next::Nothing => {}
         Next::Drag(parent) => {
             // The drag takes the mouse itself.
-            // SAFETY: our own capture.
-            let _ = unsafe { ReleaseCapture() };
+            y_core::window::release_capture();
             notify(hwnd, parent, Notice::DragStarted);
         }
         Next::Rubber { outside } => {
             repaint(core);
             selection_changed(core);
-            // SAFETY: our own timer.
-            unsafe {
-                if outside {
-                    SetTimer(Some(hwnd), SCROLL_TIMER, 50, None);
-                } else {
-                    let _ = KillTimer(Some(hwnd), SCROLL_TIMER);
-                }
+            if outside {
+                y_core::window::set_timer(hwnd, SCROLL_TIMER, 50);
+            } else {
+                y_core::window::kill_timer(hwnd, SCROLL_TIMER);
             }
         }
     }
@@ -292,8 +281,7 @@ fn scroll_tick(core: &Core, hwnd: HWND) {
     .flatten();
     let Some((by, sideways)) = step else {
         // Back inside, or over: nothing to scroll.
-        // SAFETY: our own timer.
-        let _ = unsafe { KillTimer(Some(hwnd), SCROLL_TIMER) };
+        y_core::window::kill_timer(hwnd, SCROLL_TIMER);
         return;
     };
     if sideways {
@@ -314,8 +302,7 @@ fn scroll_tick(core: &Core, hwnd: HWND) {
 /// row that is selected the selection stays. (The rules of Windows' list view, to
 /// check at step 4.)
 fn right_press(core: &Core, hwnd: HWND, x: i32, y: i32) {
-    // SAFETY: our own window; nothing is borrowed.
-    let _ = unsafe { SetFocus(Some(hwnd)) };
+    y_core::window::focus(hwnd);
     let Some(Some(row)) = with(core, |s| {
         let row = s.row_at(x, y)?;
         let selected = s.pick(|picker, order| picker.is_selected(row, order));
@@ -335,8 +322,7 @@ fn right_press(core: &Core, hwnd: HWND, x: i32, y: i32) {
 /// view is told it is `F2`, which it answers as for the key (a deleted row
 /// refuses it).
 fn rename_tick(core: &Core, hwnd: HWND) {
-    // SAFETY: our own timer.
-    let _ = unsafe { KillTimer(Some(hwnd), RENAME_TIMER) };
+    y_core::window::kill_timer(hwnd, RENAME_TIMER);
     let Some((true, parent)) = with(core, |s| {
         (
             s.edit.is_none()
@@ -352,8 +338,7 @@ fn rename_tick(core: &Core, hwnd: HWND) {
 }
 
 fn key_down(core: &Core, hwnd: HWND, code: u16) {
-    // SAFETY: our own timer.
-    let _ = unsafe { KillTimer(Some(hwnd), RENAME_TIMER) };
+    y_core::window::kill_timer(hwnd, RENAME_TIMER);
     let keys = Keys {
         shift: held(VK_SHIFT.0),
         control: held(VK_CONTROL.0),
@@ -544,15 +529,7 @@ fn middle(core: &Core, x: i32, y: i32) {
     let Some((Some(row), parent, hwnd)) = with(core, |s| (s.row_at(x, y), s.parent, s.hwnd)) else {
         return;
     };
-    // SAFETY: a message with no pointer, to our parent.
-    let _ = unsafe {
-        PostMessageW(
-            Some(parent),
-            WM_LIST_MIDDLE,
-            WPARAM(row),
-            LPARAM(hwnd.0 as isize),
-        )
-    };
+    y_core::window::post(parent, WM_LIST_MIDDLE, WPARAM(row), LPARAM(hwnd.0 as isize));
 }
 
 impl WindowHandler for Handler {

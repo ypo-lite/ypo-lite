@@ -481,19 +481,6 @@ fn an_empty_configuration_saves_into_a_new_folder_and_loads_back() {
 }
 
 #[test]
-fn expands_environment_variables_in_a_path() {
-    unsafe { std::env::set_var("Y_SNAP_TEST_DIR", "C:\\somewhere") };
-
-    assert_eq!(
-        expand("%Y_SNAP_TEST_DIR%\\y-snap.xml"),
-        "C:\\somewhere\\y-snap.xml"
-    );
-    assert_eq!(expand("%NOT_SET_ANYWHERE%\\x"), "%NOT_SET_ANYWHERE%\\x");
-    assert_eq!(expand("50% done"), "50% done");
-    assert_eq!(expand("plain"), "plain");
-}
-
-#[test]
 fn reads_modifier_sets() {
     assert_eq!(parse_modifiers("Win+Alt"), Some(MOD_WIN | MOD_ALT));
     assert_eq!(parse_modifiers(" alt "), Some(MOD_ALT));

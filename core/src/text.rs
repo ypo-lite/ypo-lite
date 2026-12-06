@@ -12,3 +12,56 @@
 pub fn wide(text: &str) -> Vec<u16> {
     text.encode_utf16().chain(Some(0)).collect()
 }
+
+/// Replaces `%NAME%` with the environment variable, leaving an unset one as
+/// written: a path with a stray `%` in it is better shown back intact than
+/// silently emptied.
+pub fn expand_env(text: &str) -> String {
+    let mut expanded = String::with_capacity(text.len());
+    let mut rest = text;
+
+    while let Some(start) = rest.find('%') {
+        expanded.push_str(&rest[..start]);
+        let after = &rest[start + 1..];
+
+        match after.find('%') {
+            Some(end) => {
+                match std::env::var(&after[..end]) {
+                    Ok(value) => expanded.push_str(&value),
+                    Err(_) => expanded.push_str(&rest[start..=start + end + 1]),
+                }
+                rest = &after[end + 1..];
+            }
+            None => {
+                expanded.push_str(&rest[start..]);
+                return expanded;
+            }
+        }
+    }
+
+    expanded.push_str(rest);
+    expanded
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn expands_environment_variables_in_a_path() {
+        // SAFETY: no other test of this crate reads or writes this variable.
+        unsafe { std::env::set_var("Y_CORE_TEST_DIR", "C:/somewhere") };
+
+        assert_eq!(
+            expand_env("%Y_CORE_TEST_DIR%/app.xml"),
+            "C:/somewhere/app.xml"
+        );
+        assert_eq!(
+            expand_env("%Y_CORE_SURELY_UNSET%/x"),
+            "%Y_CORE_SURELY_UNSET%/x"
+        );
+        assert_eq!(expand_env("50% done"), "50% done");
+        assert_eq!(expand_env("100%"), "100%");
+        assert_eq!(expand_env("plain"), "plain");
+    }
+}

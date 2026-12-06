@@ -868,15 +868,3 @@ fn saves_and_reloads_through_a_file() {
         Err(LoadError::Missing(_))
     ));
 }
-
-#[test]
-fn expands_environment_variables_in_paths() {
-    assert_eq!(expand("100%"), "100%");
-    assert_eq!(
-        expand("%Y_COUSTIC_SURELY_UNSET%\\a"),
-        "%Y_COUSTIC_SURELY_UNSET%\\a"
-    );
-    // SAFETY: tests in this crate touch no other variable.
-    unsafe { std::env::set_var("Y_COUSTIC_TEST_DIR", "C:\\x") };
-    assert_eq!(expand("%Y_COUSTIC_TEST_DIR%\\a.xml"), "C:\\x\\a.xml");
-}

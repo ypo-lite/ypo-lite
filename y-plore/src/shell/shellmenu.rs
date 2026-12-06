@@ -24,8 +24,8 @@ use windows::Win32::UI::Shell::{
     SHParseDisplayName,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    CreatePopupMenu, DestroyMenu, HMENU, SW_SHOWNORMAL, SetForegroundWindow, TPM_RETURNCMD,
-    TPM_RIGHTBUTTON, TrackPopupMenuEx, WM_DRAWITEM, WM_INITMENUPOPUP, WM_MEASUREITEM, WM_MENUCHAR,
+    CreatePopupMenu, DestroyMenu, HMENU, SW_SHOWNORMAL, TPM_RETURNCMD, TPM_RIGHTBUTTON,
+    TrackPopupMenuEx, WM_DRAWITEM, WM_INITMENUPOPUP, WM_MEASUREITEM, WM_MENUCHAR,
 };
 use windows::core::{Interface, PCSTR, PCWSTR, PSTR, Result};
 
@@ -162,7 +162,7 @@ impl Prepared {
                     menu3: menu.cast().ok(),
                 });
             });
-            let _ = SetForegroundWindow(owner);
+            y_core::window::set_foreground(owner);
             let command = TrackPopupMenuEx(
                 hmenu,
                 (TPM_RETURNCMD | TPM_RIGHTBUTTON).0,

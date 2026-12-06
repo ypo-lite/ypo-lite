@@ -22,8 +22,7 @@ use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, WPARAM};
 use windows::Win32::System::Ole::{OleFlushClipboard, OleInitialize, OleUninitialize};
 use windows::Win32::UI::WindowsAndMessaging::{
     AllowSetForegroundWindow, DispatchMessageW, IsWindow, MSG, PM_REMOVE, PeekMessageW,
-    PostMessageW, SetForegroundWindow, SetTimer, TranslateMessage, WM_TIMER, WS_EX_TOOLWINDOW,
-    WS_POPUP,
+    PostMessageW, TranslateMessage, WM_TIMER, WS_EX_TOOLWINDOW, WS_POPUP,
 };
 use windows::core::Result;
 use y_core::window::{self, WindowHandler, WindowSpec};
@@ -290,15 +289,12 @@ impl WindowHandler for Host {
                 {
                     Ok(prepared) => {
                         self.prepared = Some(prepared);
-                        // SAFETY: a plain post to the explorer's window.
-                        let _ = unsafe {
-                            PostMessageW(
-                                Some(HWND(self.args.parent as _)),
-                                WM_HELPER_READY,
-                                WPARAM(0),
-                                LPARAM(hwnd.0 as isize),
-                            )
-                        };
+                        y_core::window::post(
+                            HWND(self.args.parent as _),
+                            WM_HELPER_READY,
+                            WPARAM(0),
+                            LPARAM(hwnd.0 as isize),
+                        );
                     }
                     Err(_) => window::quit(1),
                 }
@@ -310,8 +306,7 @@ impl WindowHandler for Host {
                         x: wparam.0 as isize as i32,
                         y: lparam.0 as i32,
                     };
-                    // SAFETY: lets our menu come to the front.
-                    let _ = unsafe { SetForegroundWindow(hwnd) };
+                    y_core::window::set_foreground(hwnd);
                     if let Ok(shown) = prepared.track(hwnd, at)
                         && shown.chosen.is_some()
                     {
@@ -319,8 +314,7 @@ impl WindowHandler for Host {
                         // opens its dialog from one): stay until their
                         // windows are gone.
                         self.invoked_at = Some(Instant::now());
-                        // SAFETY: our own window.
-                        unsafe { SetTimer(Some(hwnd), TIMER_LINGER, 500, None) };
+                        y_core::window::set_timer(hwnd, TIMER_LINGER, 500);
                         return Some(LRESULT(0));
                     }
                 }
@@ -377,11 +371,8 @@ pub fn run_host(args: &[String]) -> Result<()> {
         invoked_at: None,
     };
     let hwnd = window::create(&spec, Box::new(host))?;
-    // SAFETY: our own window.
-    unsafe {
-        SetTimer(Some(hwnd), 1, 1000, None);
-        let _ = PostMessageW(Some(hwnd), WM_HELPER_PREPARE, WPARAM(0), LPARAM(0));
-    }
+    y_core::window::set_timer(hwnd, 1, 1000);
+    y_core::window::post(hwnd, WM_HELPER_PREPARE, WPARAM(0), LPARAM(0));
     let result = window::run_message_loop();
     // A Cut or Copy from the shell menu put a lazy data object on the clipboard
     // that only this process can serve: hand the data over before exiting.

@@ -25,16 +25,19 @@ use windows::Win32::Foundation::{
 };
 use windows::Win32::Graphics::Gdi::{ClientToScreen, HBRUSH, InvalidateRect, ScreenToClient};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+use windows::Win32::UI::Controls::TOOLTIPS_CLASSW;
+use windows::Win32::UI::HiDpi::GetDpiForWindow;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     GetCapture, ReleaseCapture, SetCapture, SetFocus, TME_LEAVE, TRACKMOUSEEVENT, TrackMouseEvent,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     CREATESTRUCTW, CS_HREDRAW, CS_VREDRAW, CreateWindowExW, DefWindowProcW, DispatchMessageW,
-    GWLP_USERDATA, GetClientRect, GetForegroundWindow, GetMessageW, GetWindowLongPtrW, HICON,
-    IDC_ARROW, KillTimer, LoadCursorW, MSG, PostMessageW, PostQuitMessage, RegisterClassExW,
-    SHOW_WINDOW_CMD, SetForegroundWindow, SetTimer, SetWindowLongPtrW, ShowWindow,
-    TranslateMessage, WINDOW_EX_STYLE, WINDOW_STYLE, WM_NCCREATE, WM_NCDESTROY, WNDCLASSEXW,
-    WS_OVERLAPPEDWINDOW,
+    GWLP_USERDATA, GetClientRect, GetForegroundWindow, GetMessageW, GetWindowLongPtrW,
+    GetWindowTextLengthW, GetWindowTextW, HICON, HMENU, IDC_ARROW, KillTimer, LoadCursorW, MSG,
+    PostMessageW, PostQuitMessage, RegisterClassExW, SHOW_WINDOW_CMD, SetForegroundWindow,
+    SetTimer, SetWindowLongPtrW, SetWindowTextW, ShowWindow, TranslateMessage, WINDOW_EX_STYLE,
+    WINDOW_STYLE, WM_NCCREATE, WM_NCDESTROY, WNDCLASSEXW, WS_CHILD, WS_EX_TOPMOST,
+    WS_OVERLAPPEDWINDOW, WS_POPUP,
 };
 use windows::core::{Error, HSTRING, PCWSTR, Result};
 
@@ -197,6 +200,102 @@ pub fn create(spec: &WindowSpec<'_>, handler: Box<dyn WindowHandler>) -> Result<
     }
 }
 
+/// A window of a system class (an edit box, a list view, a header, a tooltip)
+/// made inside another window: what [`create`] is not for, since that one
+/// registers a class of ours and hands the window a handler.
+///
+/// The window is made at (0, 0) with the given size (0 by default), for the
+/// caller to place; it is shown only if [`Control::style`] gave it
+/// `WS_VISIBLE`. The class must be registered already (the common controls
+/// are, by the application's manifest).
+///
+/// ```text
+/// let edit = Control::child(w!("EDIT"), parent)
+///     .style(WINDOW_STYLE(ES_AUTOHSCROLL as u32))
+///     .id(EDIT_ID)
+///     .create()?;
+/// ```
+pub struct Control {
+    class: PCWSTR,
+    parent: HWND,
+    style: WINDOW_STYLE,
+    ex_style: WINDOW_EX_STYLE,
+    id: isize,
+    size: (i32, i32),
+}
+
+impl Control {
+    /// A child of `parent` (`WS_CHILD`) of the class `class`.
+    pub fn child(class: PCWSTR, parent: HWND) -> Self {
+        Self {
+            class,
+            parent,
+            style: WS_CHILD,
+            ex_style: WINDOW_EX_STYLE(0),
+            id: 0,
+            size: (0, 0),
+        }
+    }
+
+    /// A tooltip window owned by `owner`: always on top, a popup, with the
+    /// `TTS_*` bits `tooltip_style`.
+    pub fn tooltip(owner: HWND, tooltip_style: u32) -> Self {
+        Self {
+            class: TOOLTIPS_CLASSW,
+            parent: owner,
+            style: WS_POPUP | WINDOW_STYLE(tooltip_style),
+            ex_style: WS_EX_TOPMOST,
+            id: 0,
+            size: (0, 0),
+        }
+    }
+
+    /// Adds `bits` to the window style (`ES_*`, `LVS_*`, `WS_VISIBLE`…).
+    pub fn style(mut self, bits: WINDOW_STYLE) -> Self {
+        self.style |= bits;
+        self
+    }
+
+    /// The control id the parent finds it by (`WM_COMMAND`, `GetDlgItem`).
+    pub fn id(mut self, id: isize) -> Self {
+        self.id = id;
+        self
+    }
+
+    /// Its size at creation, in pixels.
+    pub fn size(mut self, width: i32, height: i32) -> Self {
+        self.size = (width, height);
+        self
+    }
+
+    /// Makes the window. It belongs to its parent and is destroyed with it.
+    ///
+    /// # Errors
+    ///
+    /// The Windows error when the class is unknown or the parent is gone.
+    pub fn create(self) -> Result<HWND> {
+        let menu = (self.id != 0).then_some(HMENU(self.id as *mut c_void));
+        // SAFETY: a system class, no creation parameter; `class` is a
+        // NUL-terminated string of the caller that outlives the call.
+        unsafe {
+            CreateWindowExW(
+                self.ex_style,
+                self.class,
+                PCWSTR::null(),
+                self.style,
+                0,
+                0,
+                self.size.0,
+                self.size.1,
+                Some(self.parent),
+                menu,
+                None,
+                None,
+            )
+        }
+    }
+}
+
 /// Asks Windows to send `WM_MOUSELEAVE` to `hwnd` once the pointer leaves it.
 ///
 /// One-shot: Windows forgets the request once it has fired, so a window that
@@ -323,6 +422,44 @@ pub fn client_size(hwnd: HWND) -> (i32, i32) {
 // Calls that cannot break memory safety: a window or timer that is gone only
 // makes Windows refuse, and the refusal changes nothing for the caller. Here
 // once, so the applications write them without `unsafe`.
+
+/// The text of `hwnd`: the content of an edit box, the title of a window.
+///
+/// Read from the system's own copy, so a window of another process that
+/// does not answer cannot block the caller. Empty when there is none, or
+/// when `hwnd` is gone.
+pub fn text(hwnd: HWND) -> String {
+    // SAFETY: reads the text of a window; the buffer has the length it announced.
+    unsafe {
+        let length = GetWindowTextLengthW(hwnd).max(0) as usize;
+        if length == 0 {
+            return String::new();
+        }
+        let mut buffer = vec![0u16; length + 1];
+        let copied = GetWindowTextW(hwnd, &mut buffer).max(0) as usize;
+        String::from_utf16_lossy(&buffer[..copied])
+    }
+}
+
+/// Sets the text of `hwnd`, a window of this process (an edit box, a title).
+/// Nothing to act on when it fails (the window is gone).
+pub fn set_text(hwnd: HWND, text: &str) {
+    let text = HSTRING::from(text);
+    // SAFETY: `text` is NUL-terminated and outlives the call.
+    let _ = unsafe { SetWindowTextW(hwnd, &text) };
+}
+
+/// The DPI of the monitor `hwnd` is on, at least 96 (`GetDpiForWindow` gives 0
+/// for a window that is gone).
+pub fn dpi(hwnd: HWND) -> u32 {
+    // SAFETY: no pointer.
+    unsafe { GetDpiForWindow(hwnd) }.max(96)
+}
+
+/// How much larger than at 96 DPI `hwnd` draws: `1.0`, `1.25`, `1.5`…
+pub fn dpi_scale(hwnd: HWND) -> f32 {
+    dpi(hwnd) as f32 / 96.0
+}
 
 /// Starts (or restarts) timer `id` of `hwnd`: `WM_TIMER` with `id` in
 /// `wParam` every `ms` milliseconds until [`kill_timer`].

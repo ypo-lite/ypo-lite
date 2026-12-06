@@ -12,12 +12,11 @@ use std::rc::Rc;
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows::Win32::Graphics::Gdi::{BeginPaint, EndPaint, InvalidateRect, PAINTSTRUCT};
 use windows::Win32::UI::Controls::WM_MOUSELEAVE;
-use windows::Win32::UI::HiDpi::GetDpiForWindow;
 use windows::Win32::UI::Input::KeyboardAndMouse::{VK_ESCAPE, VK_RETURN};
 use windows::Win32::UI::WindowsAndMessaging::{
-    DestroyWindow, GetClientRect, HWND_TOP, SWP_SHOWWINDOW, SetForegroundWindow, SetWindowPos,
-    WA_INACTIVE, WINDOW_EX_STYLE, WM_ACTIVATE, WM_ERASEBKGND, WM_KEYDOWN, WM_LBUTTONDOWN,
-    WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_PAINT, WS_BORDER, WS_EX_TOOLWINDOW, WS_POPUP,
+    DestroyWindow, GetClientRect, HWND_TOP, SWP_SHOWWINDOW, SetWindowPos, WA_INACTIVE,
+    WINDOW_EX_STYLE, WM_ACTIVATE, WM_ERASEBKGND, WM_KEYDOWN, WM_LBUTTONDOWN, WM_MOUSEMOVE,
+    WM_MOUSEWHEEL, WM_PAINT, WS_BORDER, WS_EX_TOOLWINDOW, WS_POPUP,
 };
 use y_core::monitor::Monitor;
 use y_core::window::{
@@ -184,8 +183,7 @@ pub fn show(owner: HWND, at: POINT, folder: &str, look: Look, colors: Palette) {
         let _ = unsafe { DestroyWindow(HWND(open as _)) };
         OPEN.set(0);
     }
-    // SAFETY: a plain query on a window of ours.
-    let dpi = unsafe { GetDpiForWindow(owner) }.max(96);
+    let dpi = y_core::window::dpi(owner);
     let scale = dpi as f32 / 96.0;
     let catalog = looks::catalog();
     let mut grid = Grid {
@@ -230,7 +228,7 @@ pub fn show(owner: HWND, at: POINT, folder: &str, look: Look, colors: Palette) {
     // SAFETY: our own new window.
     unsafe {
         let _ = SetWindowPos(hwnd, Some(HWND_TOP), spot.x, spot.y, w, h, SWP_SHOWWINDOW);
-        let _ = SetForegroundWindow(hwnd);
+        y_core::window::set_foreground(hwnd);
     }
 }
 

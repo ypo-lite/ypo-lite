@@ -16,7 +16,7 @@ use crate::ui::toplevel;
 use std::time::Instant;
 
 use windows::Win32::Foundation::{HWND, RECT};
-use windows::Win32::UI::Input::KeyboardAndMouse::{GetDoubleClickTime, ReleaseCapture, SetCapture};
+use windows::Win32::UI::Input::KeyboardAndMouse::GetDoubleClickTime;
 use windows::Win32::UI::WindowsAndMessaging::{SW_HIDE, SW_SHOWNA};
 use y_plore::model::tabs::{DEFAULT_SPLIT, Entry, Second, ViewMemory};
 use y_plore::model::{Tab, is_start};
@@ -701,8 +701,7 @@ impl App {
         }
         self.divider_click = Some(now);
         self.dividing = true;
-        // SAFETY: our own window.
-        unsafe { SetCapture(hwnd) };
+        y_core::window::capture_mouse(hwnd);
         true
     }
 
@@ -728,8 +727,7 @@ impl App {
             return false;
         }
         self.dividing = false;
-        // SAFETY: lets go of our own capture.
-        let _ = unsafe { ReleaseCapture() };
+        y_core::window::release_capture();
         self.session_changed(hwnd);
         true
     }

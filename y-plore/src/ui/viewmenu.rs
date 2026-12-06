@@ -23,16 +23,14 @@ use std::time::{Duration, Instant};
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows::Win32::Graphics::Gdi::{BeginPaint, EndPaint, InvalidateRect, PAINTSTRUCT};
 use windows::Win32::UI::Controls::WM_MOUSELEAVE;
-use windows::Win32::UI::HiDpi::GetDpiForWindow;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     GetKeyState, VK_CONTROL, VK_DOWN, VK_END, VK_ESCAPE, VK_HOME, VK_LEFT, VK_RETURN, VK_RIGHT,
     VK_SHIFT, VK_SPACE, VK_TAB, VK_UP,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    DestroyWindow, GetClientRect, HWND_TOP, SWP_SHOWWINDOW, SetForegroundWindow, SetWindowPos,
-    WA_INACTIVE, WINDOW_EX_STYLE, WM_ACTIVATE, WM_ERASEBKGND, WM_GETDLGCODE, WM_KEYDOWN,
-    WM_LBUTTONDOWN, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_NCDESTROY, WM_PAINT, WS_BORDER,
-    WS_EX_TOOLWINDOW, WS_POPUP,
+    DestroyWindow, GetClientRect, HWND_TOP, SWP_SHOWWINDOW, SetWindowPos, WA_INACTIVE,
+    WINDOW_EX_STYLE, WM_ACTIVATE, WM_ERASEBKGND, WM_GETDLGCODE, WM_KEYDOWN, WM_LBUTTONDOWN,
+    WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_NCDESTROY, WM_PAINT, WS_BORDER, WS_EX_TOOLWINDOW, WS_POPUP,
 };
 use y_core::monitor::Monitor;
 use y_core::window::{
@@ -381,8 +379,7 @@ struct Menu {
 /// `keyboard`: opened by a key, so the focus shows.
 pub fn show(owner: HWND, corner: POINT, shown: Shown, colors: Palette, keyboard: bool) {
     close();
-    // SAFETY: a plain query on a window of ours.
-    let dpi = unsafe { GetDpiForWindow(owner) }.max(96);
+    let dpi = y_core::window::dpi(owner);
     let scale = dpi as f32 / 96.0;
     let grid = grid_for(&shown);
     let focus = Item::Layout(shown.display.layout);
@@ -418,7 +415,7 @@ pub fn show(owner: HWND, corner: POINT, shown: Shown, colors: Palette, keyboard:
     // SAFETY: our own new window.
     unsafe {
         let _ = SetWindowPos(hwnd, Some(HWND_TOP), spot.x, spot.y, w, h, SWP_SHOWWINDOW);
-        let _ = SetForegroundWindow(hwnd);
+        y_core::window::set_foreground(hwnd);
     }
 }
 
@@ -778,15 +775,7 @@ impl WindowHandler for Menu {
                 if OPEN.get() == hwnd.0 as isize {
                     OPEN.set(0);
                 }
-                // SAFETY: posting to the owner, a window of ours.
-                let _ = unsafe {
-                    windows::Win32::UI::WindowsAndMessaging::PostMessageW(
-                        Some(self.owner),
-                        WM_VIEW_MENU_CLOSED,
-                        WPARAM(0),
-                        LPARAM(0),
-                    )
-                };
+                y_core::window::post(self.owner, WM_VIEW_MENU_CLOSED, WPARAM(0), LPARAM(0));
                 None
             }
             _ => None,

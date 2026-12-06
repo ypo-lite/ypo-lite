@@ -622,40 +622,10 @@ fn argument_path() -> Option<PathBuf> {
 
     while let Some(argument) = arguments.next() {
         if argument.eq_ignore_ascii_case("-config") || argument.eq_ignore_ascii_case("--config") {
-            return Some(PathBuf::from(expand(&arguments.next()?)));
+            return Some(PathBuf::from(y_core::text::expand_env(&arguments.next()?)));
         }
     }
     None
-}
-
-/// Replaces `%NAME%` with the environment variable, leaving an unset one as
-/// written: a path with a stray `%` in it is better shown back intact than
-/// silently emptied.
-fn expand(text: &str) -> String {
-    let mut expanded = String::with_capacity(text.len());
-    let mut rest = text;
-
-    while let Some(start) = rest.find('%') {
-        expanded.push_str(&rest[..start]);
-        let after = &rest[start + 1..];
-
-        match after.find('%') {
-            Some(end) => {
-                match std::env::var(&after[..end]) {
-                    Ok(value) => expanded.push_str(&value),
-                    Err(_) => expanded.push_str(&rest[start..=start + end + 1]),
-                }
-                rest = &after[end + 1..];
-            }
-            None => {
-                expanded.push_str(&rest[start..]);
-                return expanded;
-            }
-        }
-    }
-
-    expanded.push_str(rest);
-    expanded
 }
 
 #[cfg(test)]
