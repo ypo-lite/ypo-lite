@@ -61,8 +61,11 @@ pub enum Target {
 /// Which kind of thing the HUD or a panel row shows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
+    /// The master volume of the default output.
     Master,
+    /// The default microphone.
     Mic,
+    /// One application's volume.
     App,
 }
 
@@ -127,7 +130,9 @@ pub fn to_percent(level: Level) -> u8 {
 /// A volume and its mute switch, as read from or written to a device.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct State {
+    /// The volume, from 0.0 to 1.0.
     pub level: Level,
+    /// Whether the mute switch is on.
     pub muted: bool,
 }
 
@@ -170,7 +175,9 @@ pub fn apply(kind: Kind, state: State, action: Action, step_pct: f32) -> State {
 /// What a binding changes: an action, or a wheel's fractional notches.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Change {
+    /// An action, applied by the rules of [`apply`].
     Action(Action),
+    /// A wheel's notches; fractional for a wheel that turns smoothly.
     Scroll(f32),
 }
 

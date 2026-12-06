@@ -789,9 +789,8 @@ The outline. Tasks, files, decisions and status per phase are in
 
 0. **Prove the media key assumption.** A throwaway build with a `WH_KEYBOARD_LL`
    hook that logs and swallows the three volume keys and sets the master
-   through `IAudioEndpointVolume`. This is `y-coustic/examples/phase0.rs`, run
-   with `cargo run -p y-coustic --example phase0`; delete it once the answers
-   are recorded here. It is a live check on the user's machine, so the user
+   through `IAudioEndpointVolume`. This was `y-coustic/examples/phase0.rs`
+   (deleted 2026-12-06; it is in git history). It is a live check on the user's machine, so the user
    runs it. It must answer:
    * Does swallowing a bare volume key suppress the flyout on this Windows 11?
    * Does a programmatic change leave the flyout hidden?

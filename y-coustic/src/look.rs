@@ -25,14 +25,18 @@ pub struct AppRef {
 /// the same one, so a wheel turning does not read the executable's icon and
 /// version resource at every notch.
 pub struct Look {
+    /// The application this was resolved for.
     pub app: AppRef,
     /// The icon size it was rendered at, in pixels.
     pub size: i32,
+    /// The name to show for it.
     pub name: String,
+    /// Its icon as `size` by `size` `0xAARRGGBB` words; `None` when it has none.
     pub pixels: Option<Vec<u32>>,
 }
 
 impl Look {
+    /// Reads the application's icon, at `size` pixels, and its name.
     pub fn resolve(app: &AppRef, size: i32) -> Self {
         let path = app.exe.as_deref();
         let name = path

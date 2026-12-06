@@ -30,6 +30,7 @@ impl Rule {
         }
     }
 
+    /// The one the file calls `name`; `None` for a name nobody knows.
     pub fn from_name(name: &str) -> Option<Self> {
         Some(match name.trim() {
             "fixed" => Self::Fixed,

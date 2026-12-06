@@ -25,7 +25,7 @@ use std::ops::RangeInclusive;
 
 use windows::Win32::UI::Input::KeyboardAndMouse::HOT_KEY_MODIFIERS;
 use y_core::overlay::Color;
-use y_core::xml::Element;
+use y_core::xml::{Element, Warn};
 
 use super::read::{Reader, parse_modifiers};
 use super::write::{color_hex, escape_attr, format_modifiers};

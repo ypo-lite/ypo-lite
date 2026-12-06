@@ -7,7 +7,7 @@
 //! this type is `pub(crate)` precisely so a second file can extend it that
 //! way.
 
-use y_core::xml::Element;
+use y_core::xml::{Element, Warn};
 
 use crate::model::{
     ActionBinding, ActionId, ActionsConfig, App, Browse, Builder, ConfigTree, Defaults, EventMask,
@@ -18,7 +18,6 @@ use crate::model::{
 use crate::search::keys::Chord;
 use crate::variables::{self, Lookup, Pool, Variable};
 
-use std::fmt;
 use std::sync::Arc;
 
 /// `pub(crate)`, with `warn`/`check`/`warnings` too: [`crate::theme`]'s own
@@ -45,6 +44,12 @@ struct SearchChildren {
     /// A `<menus>` was written.
     has_menus: bool,
     actions: Option<ActionsConfig>,
+}
+
+impl Warn for Reader<'_> {
+    fn warnings_mut(&mut self) -> &mut Vec<String> {
+        &mut self.warnings
+    }
 }
 
 impl<'b> Reader<'b> {
@@ -88,25 +93,6 @@ impl<'b> Reader<'b> {
         tree
     }
 
-    pub(crate) fn warn(&mut self, element: Element<'_>, message: impl fmt::Display) {
-        self.warnings
-            .push(format!("line {}: {message}", element.line()));
-    }
-
-    /// Reports attributes nobody reads — almost always a typo, and silently
-    /// ignoring one means a setting that visibly does nothing.
-    pub(crate) fn check(&mut self, element: Element<'_>, known: &[&str]) {
-        let unknown: Vec<_> = element
-            .attributes()
-            .map(|(name, _)| name)
-            .filter(|name| !known.contains(name))
-            .collect();
-        for name in unknown {
-            let tag = element.name();
-            self.warn(element, format!("<{tag}> has no {name} attribute"));
-        }
-    }
-
     /// Expands `%tokens%` against `custom` then `builtins` and interns the
     /// result — the point where the layered memory plan actually happens:
     /// every string field a node ends up with passes through here.
@@ -130,10 +116,7 @@ impl<'b> Reader<'b> {
             return;
         };
         for extra in root.children_named("variables").skip(1) {
-            self.warn(
-                extra,
-                "a second <variables> is ignored — only the first one is read",
-            );
+            self.warn_second(extra, "variables");
         }
 
         for var in section.children() {
@@ -317,10 +300,7 @@ impl<'b> Reader<'b> {
     pub(super) fn read_search(&mut self, root: Element<'_>) -> Option<SearchConfig> {
         let element = root.child("search")?;
         for extra in root.children_named("search").skip(1) {
-            self.warn(
-                extra,
-                "a second <search> is ignored — only the first one is read",
-            );
+            self.warn_second(extra, "search");
         }
         self.check(
             element,

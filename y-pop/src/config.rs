@@ -24,7 +24,7 @@
 use std::fmt;
 use std::path::PathBuf;
 
-use y_core::xml::{self, Document};
+use y_core::xml::{self, Document, Warn};
 
 use crate::model::{ConfigTree, Defaults, PopupMode};
 use crate::variables::Lookup;

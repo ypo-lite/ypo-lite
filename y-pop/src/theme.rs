@@ -15,7 +15,7 @@
 
 use crate::config::Reader;
 use y_core::overlay::Color;
-use y_core::xml::Element;
+use y_core::xml::{Element, Warn};
 
 /// `theme="native" | "default" | "flat" | "dark" | "auto"` on `<y-pop>` —
 /// `default`/`flat`/`dark` are PortAL's own three built-in skin names, not
@@ -249,10 +249,7 @@ impl Reader<'_> {
             return ThemeOverrides::default();
         };
         for extra in root.children_named("skin").skip(1) {
-            self.warn(
-                extra,
-                "a second <skin> is ignored — only the first one is read",
-            );
+            self.warn_second(extra, "skin");
         }
         self.check(
             skin,

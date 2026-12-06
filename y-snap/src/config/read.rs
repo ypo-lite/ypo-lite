@@ -1,14 +1,12 @@
 //! Reading `y-snap.xml`: the `Reader` that walks the document and collects
 //! warnings, section by section. [`super::write`] is its inverse.
 
-use std::fmt;
-
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     HOT_KEY_MODIFIERS, MOD_ALT, MOD_CONTROL, MOD_SHIFT, MOD_WIN,
 };
 use y_core::hotkey::{Hotkey, key_from_name};
 use y_core::overlay::Color;
-use y_core::xml::Element;
+use y_core::xml::{Element, Warn};
 
 use super::*;
 use crate::action::{Action, Target};
@@ -20,6 +18,12 @@ pub(super) struct Reader {
     /// The finder's style names, in order, once `<finder>` has been read:
     /// what a binding's `style` attribute is looked up in.
     pub(super) styles: Vec<String>,
+}
+
+impl Warn for Reader {
+    fn warnings_mut(&mut self) -> &mut Vec<String> {
+        &mut self.warnings
+    }
 }
 
 impl Reader {
@@ -38,11 +42,6 @@ impl Reader {
         found.and_then(|index| u16::try_from(index).ok())
     }
 
-    pub(super) fn warn(&mut self, element: Element<'_>, message: impl fmt::Display) {
-        self.warnings
-            .push(format!("line {}: {message}", element.line()));
-    }
-
     /// A second `<hotkeys>`, `<mouse>`, `<overlay>` or `<minbutton>` is a
     /// mistake worth its own warning: [`Element::child`] silently reads only
     /// the first one, so whatever was written in a later one is not a
@@ -52,26 +51,8 @@ impl Reader {
         const SECTIONS: &[&str] = &["hotkeys", "mouse", "overlay", "minbutton", "finder"];
         for name in SECTIONS {
             for extra in root.children_named(name).skip(1) {
-                self.warn(
-                    extra,
-                    format!("a second <{name}> is ignored — only the first one is read"),
-                );
+                self.warn_second(extra, name);
             }
-        }
-    }
-
-    /// Reports attributes nobody reads — almost always a typo, and silently
-    /// ignoring one means a setting that visibly does nothing.
-    pub(super) fn check(&mut self, element: Element<'_>, known: &[&str]) {
-        let unknown: Vec<_> = element
-            .attributes()
-            .map(|(name, _)| name)
-            .filter(|name| !known.contains(name))
-            .collect();
-
-        for name in unknown {
-            let element_name = element.name();
-            self.warn(element, format!("<{element_name}> has no {name} attribute"));
         }
     }
 

@@ -50,17 +50,20 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
     VK_UP, VK_VOLUME_DOWN, VK_VOLUME_MUTE, VK_VOLUME_UP,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    GetForegroundWindow, KillTimer, PostMessageW, SetForegroundWindow, SetTimer, WM_APPCOMMAND,
-    WM_KEYDOWN, WM_KILLFOCUS, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MBUTTONUP, WM_MOUSEMOVE,
-    WM_MOUSEWHEEL, WM_SETFOCUS, WM_SYSCHAR, WM_SYSKEYDOWN,
+    GetForegroundWindow, SetForegroundWindow, WM_APPCOMMAND, WM_KEYDOWN, WM_KILLFOCUS,
+    WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MBUTTONUP, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_SETFOCUS,
+    WM_SYSCHAR, WM_SYSKEYDOWN,
 };
 use windows::core::Result;
 
-use y_core::ids::WM_APP_FIRST;
+use crate::messages::{
+    PANEL_REFRESH_TIMER, WM_PANEL_CLOSE, WM_PANEL_DOWN, WM_PANEL_FOCUSED, WM_PANEL_KEY,
+    WM_PANEL_MIDDLE, WM_PANEL_MOVE, WM_PANEL_UP, WM_PANEL_WHEEL,
+};
 use y_core::monitor::Monitor;
 use y_core::overlay::{Canvas, Color, Font, Overlay, OverlaySpec, TextAlign};
 use y_core::theme;
-use y_core::window::WindowHandler;
+use y_core::window::{WindowHandler, kill_timer, lparam_point, post, set_timer};
 
 use y_coustic::config::{Anchor, Colors, HudConfig, MixerConfig, Position};
 use y_coustic::model::{self, Action, Change, Kind, State};
@@ -69,31 +72,16 @@ use crate::mixer::{Row, RowId};
 use y_coustic::look::{AppRef, Look};
 use y_coustic::paint::{self as hud, Palette};
 
+mod draw;
+mod forward;
 pub mod layout;
 
+use self::forward::Forwarder;
 use layout::{Layout, Metrics, Part, ScrollHit};
 
 const CLASS: &str = "YpoLite.YCoustic.Panel";
 
-/// `wParam` of the `WM_TIMER` that has the owner refresh the rows while the
-/// panel is open.
-pub const TIMER_ID: usize = 0xC0_0002;
 const REFRESH_MS: u32 = 1000;
-
-/// Posted by the handler: `wParam` is the opening's generation.
-pub const WM_PANEL_CLOSE: u32 = WM_APP_FIRST + 16;
-/// `lParam`: the virtual key in the low word, the modifiers (`MOD_*` below) above.
-pub const WM_PANEL_KEY: u32 = WM_APP_FIRST + 17;
-/// `lParam`: the client position, see [`point_of`].
-pub const WM_PANEL_DOWN: u32 = WM_APP_FIRST + 18;
-pub const WM_PANEL_MOVE: u32 = WM_APP_FIRST + 19;
-pub const WM_PANEL_UP: u32 = WM_APP_FIRST + 20;
-pub const WM_PANEL_MIDDLE: u32 = WM_APP_FIRST + 21;
-/// `lParam`: the client position in the low 32 bits, the wheel delta (signed)
-/// from bit 32.
-pub const WM_PANEL_WHEEL: u32 = WM_APP_FIRST + 22;
-/// The panel got the keyboard focus (after waiting for a click to take it).
-pub const WM_PANEL_FOCUSED: u32 = WM_APP_FIRST + 23;
 
 const MOD_SHIFT: isize = 1;
 
@@ -326,14 +314,14 @@ impl Panel {
         open.overlay.show_at_size(position, size)?;
         open.take_focus();
 
-        unsafe { SetTimer(Some(self.owner), TIMER_ID, REFRESH_MS, None) };
+        set_timer(self.owner, PANEL_REFRESH_TIMER, REFRESH_MS);
         self.open = Some(open);
         Ok(())
     }
 
     /// Closes the panel. Safe when already closed.
     pub fn close(&mut self) {
-        let _ = unsafe { KillTimer(Some(self.owner), TIMER_ID) };
+        kill_timer(self.owner, PANEL_REFRESH_TIMER);
         // Dropping the overlay destroys its window and frees its pixels.
         self.open = None;
     }
@@ -346,6 +334,7 @@ impl Panel {
             if !open.rows.iter().any(|row| row.id == open.selected) {
                 open.selected = RowId::Master;
             }
+            // A repaint that fails leaves the last picture; the next refresh paints again.
             let _ = open.repaint();
         }
     }
@@ -379,6 +368,7 @@ impl Panel {
             }
             WM_PANEL_FOCUSED => {
                 open.focused = true;
+                // A repaint that fails leaves the last picture; the next change paints again.
                 let _ = open.repaint();
             }
             WM_PANEL_KEY => {
@@ -389,13 +379,13 @@ impl Panel {
                     self.close();
                 }
             }
-            WM_PANEL_DOWN => open.on_down(point_of(lparam), &mut requests),
-            WM_PANEL_MOVE => open.on_move(point_of(lparam), &mut requests),
+            WM_PANEL_DOWN => open.on_down(lparam_point(lparam), &mut requests),
+            WM_PANEL_MOVE => open.on_move(lparam_point(lparam), &mut requests),
             WM_PANEL_UP => open.drag = None,
-            WM_PANEL_MIDDLE => open.on_middle(point_of(lparam), &mut requests),
+            WM_PANEL_MIDDLE => open.on_middle(lparam_point(lparam), &mut requests),
             WM_PANEL_WHEEL => {
                 let delta = (lparam.0 >> 32) as i16;
-                open.on_wheel(point_of(lparam), delta, &mut requests);
+                open.on_wheel(lparam_point(lparam), delta, &mut requests);
             }
             _ => {}
         }
@@ -405,7 +395,7 @@ impl Panel {
 
 impl Drop for Panel {
     fn drop(&mut self) {
-        let _ = unsafe { KillTimer(Some(self.owner), TIMER_ID) };
+        kill_timer(self.owner, PANEL_REFRESH_TIMER);
     }
 }
 
@@ -469,14 +459,6 @@ fn place(
     (monitor.keep_inside(position, size), grow_up)
 }
 
-/// The client position packed in a message's `lParam` (two signed words).
-fn point_of(lparam: LPARAM) -> (i32, i32) {
-    (
-        (lparam.0 & 0xFFFF) as i16 as i32,
-        ((lparam.0 >> 16) & 0xFFFF) as i16 as i32,
-    )
-}
-
 impl Open {
     fn layout(&self) -> Layout {
         Layout::new(self.metrics, self.rows.len(), self.max_rows, self.scroll)
@@ -503,6 +485,7 @@ impl Open {
             self.selected = row.id.clone();
         }
         self.scroll = self.layout().scroll_to_show(index);
+        // A repaint that fails leaves the last picture; the next change paints again.
         let _ = self.repaint();
     }
 
@@ -622,6 +605,7 @@ impl Open {
             self.scroll = scroll;
             // The window keeps its place: only what is drawn in it changes,
             // so this is not `repaint`, which would bring the selection back.
+            // A repaint that fails leaves the last picture; the next change paints again.
             let _ = self.paint();
             let _ = self.overlay.refresh_size(self.layout().size());
         }
@@ -693,436 +677,18 @@ impl Open {
             self.overlay.refresh_size(size)
         }
     }
-
-    fn paint(&mut self) -> Result<()> {
-        let layout = self.layout();
-        self.resolve_looks();
-
-        let dark = theme::is_dark();
-        let palette = Palette::current(Kind::Master, false, &self.colors);
-        let panel = palette.panel;
-        let highlight = if dark {
-            Color::rgb(0x3A, 0x3A, 0x3A)
-        } else {
-            Color::rgb(0xE2, 0xE2, 0xE2)
-        };
-        let looks = &self.looks;
-        let canvas = self.overlay.canvas_mut();
-        canvas.clear(panel);
-
-        let first = layout.scroll;
-        let last = layout.scroll + layout.visible();
-
-        // The selection first: the text over it needs an opaque ground.
-        if let Some(rect) = self
-            .rows
-            .iter()
-            .position(|row| row.id == self.selected)
-            .and_then(|index| layout.row_rect(index))
-        {
-            let inset = RECT {
-                left: self.metrics.pad / 2,
-                right: rect.right - self.metrics.pad / 2,
-                ..rect
-            };
-            canvas.fill_rect(inset, highlight);
-        }
-
-        // The line between the microphone and the applications.
-        if first <= 1
-            && last > 2
-            && let Some(rect) = layout.row_rect(1)
-        {
-            let y = rect.bottom + self.metrics.separator / 2;
-            let line = if dark {
-                Color::rgb(0x55, 0x55, 0x55)
-            } else {
-                Color::rgb(0xC8, 0xC8, 0xC8)
-            };
-            canvas.fill_rect(
-                RECT {
-                    left: self.metrics.pad,
-                    top: y,
-                    right: self.metrics.width - self.metrics.pad,
-                    bottom: y + 1,
-                },
-                line,
-            );
-        }
-
-        for index in first..last {
-            let Some(row) = self.rows.get(index) else {
-                break;
-            };
-            draw_row(
-                canvas,
-                &RowStyle {
-                    font: &self.font,
-                    bar_height: self.bar_height,
-                    colors: &self.colors,
-                },
-                &layout,
-                index,
-                row,
-                row.app.as_ref().and_then(|app| looks.get(&look_key(app))),
-            )?;
-        }
-
-        // The scrollbar, when there is more than the rows shown: the thumb says
-        // how much, and where. Vertical capsules, as the bars are horizontal.
-        if let (Some(track), Some((thumb_top, thumb_bottom))) =
-            (layout.track_rect(), layout.thumb())
-        {
-            let (width, height) = (track.right - track.left, track.bottom - track.top);
-            hud::paint(
-                canvas,
-                track.left,
-                track.top,
-                width,
-                height,
-                palette.track,
-                |x, y| hud::in_capsule(y, x, height as f32, width as f32),
-            );
-            let length = thumb_bottom - thumb_top;
-            hud::paint(
-                canvas,
-                track.left,
-                thumb_top,
-                width,
-                length,
-                palette.fill,
-                |x, y| hud::in_capsule(y, x, length as f32, width as f32),
-            );
-        }
-
-        canvas.round_corners(self.radius);
-        Ok(())
-    }
-
-    /// Resolves the names and icons of the application rows that have none.
-    fn resolve_looks(&mut self) {
-        for row in &self.rows {
-            if let Some(app) = row.app.as_ref() {
-                self.looks
-                    .entry(look_key(app))
-                    .or_insert_with(|| Look::resolve(app, self.metrics.icon));
-            }
-        }
-    }
-}
-
-fn look_key(app: &AppRef) -> String {
-    app.exe
-        .clone()
-        .unwrap_or_else(|| format!("name:{}", app.name))
-}
-
-/// The text of the row's name.
-fn row_name<'a>(row: &'a Row, look: Option<&'a Look>) -> &'a str {
-    match row.id {
-        RowId::Master => "Master",
-        RowId::Mic => "Microphone",
-        RowId::App(_) => look.map_or("Application", |look| look.name.as_str()),
-    }
-}
-
-/// The colour of a muted row's text: the text's, a half of the way to the
-/// panel's.
-fn dimmed(text: Color, panel: Color) -> Color {
-    let half = |a: u8, b: u8| ((u16::from(a) + u16::from(b)) / 2) as u8;
-    Color::rgb(
-        half(text.r, panel.r),
-        half(text.g, panel.g),
-        half(text.b, panel.b),
-    )
-}
-
-/// What every row is drawn with.
-#[derive(Clone, Copy)]
-struct RowStyle<'a> {
-    font: &'a Font,
-    bar_height: i32,
-    colors: &'a Colors,
-}
-
-fn draw_row(
-    canvas: &mut Canvas,
-    style: &RowStyle<'_>,
-    layout: &Layout,
-    index: usize,
-    row: &Row,
-    look: Option<&Look>,
-) -> Result<()> {
-    let (Some(row_rect), Some(icon), Some(name), Some(percent)) = (
-        layout.row_rect(index),
-        layout.icon_rect(index),
-        layout.name_rect(index),
-        layout.percent_rect(index),
-    ) else {
-        return Ok(());
-    };
-
-    let state = row.state;
-    let muted = state.is_none_or(|state| state.muted);
-    let level = state.map_or(0.0, |state: State| state.level);
-    let RowStyle {
-        font,
-        bar_height,
-        colors,
-    } = *style;
-    let palette = Palette::current(row.kind, muted, colors);
-    let text_colour = if muted {
-        dimmed(palette.text, palette.panel)
-    } else {
-        palette.text
-    };
-
-    // Name.
-    canvas.draw_text_ellipsis(
-        row_name(row, look),
-        name,
-        font,
-        text_colour,
-        TextAlign::Left,
-    )?;
-
-    // Icon: the application's own, else the glyph of its kind.
-    let side = icon.right - icon.left;
-    match look.and_then(|look| look.pixels.as_deref().map(|pixels| (look.size, pixels))) {
-        Some((size, pixels)) if size == side => {
-            canvas.blit(icon.left, icon.top, size, size, pixels);
-        }
-        _ => {
-            let waves = hud::waves(level, muted);
-            let kind = row.kind;
-            let edge = side as f32;
-            hud::paint(
-                canvas,
-                icon.left,
-                icon.top,
-                side,
-                side,
-                palette.glyph,
-                |x, y| hud::in_glyph(kind, x / edge, y / edge, waves, muted),
-            );
-        }
-    }
-
-    // The bar and the percentage, or what is missing.
-    let (bar_left, bar_right) = layout.bar_span();
-    let Some(state) = state else {
-        let missing = RECT {
-            left: bar_left,
-            right: percent.right,
-            ..row_rect
-        };
-        let text = match row.kind {
-            Kind::Mic => "No microphone",
-            Kind::Master => "No audio output",
-            Kind::App => "No audio",
-        };
-        return canvas.draw_text(text, missing, font, text_colour, TextAlign::Left);
-    };
-
-    let bar_width = bar_right - bar_left;
-    let top = row_rect.top + (row_rect.bottom - row_rect.top - bar_height) / 2;
-    hud::paint(
-        canvas,
-        bar_left,
-        top,
-        bar_width,
-        bar_height,
-        palette.track,
-        |x, y| hud::in_capsule(x, y, bar_width as f32, bar_height as f32),
-    );
-    let filled = hud::fill_width(level, bar_width, bar_height);
-    if filled > 0 {
-        hud::paint(
-            canvas,
-            bar_left,
-            top,
-            filled,
-            bar_height,
-            palette.fill,
-            |x, y| hud::in_capsule(x, y, filled as f32, bar_height as f32),
-        );
-    }
-
-    let text = if state.muted {
-        "Muted".to_owned()
-    } else {
-        format!("{}%", model::to_percent(state.level))
-    };
-    canvas.draw_text(&text, percent, font, text_colour, TextAlign::Right)
-}
-
-/// The panel's window procedure: turns the few messages that matter into
-/// posts to the owner. See the module doc.
-struct Forwarder {
-    owner: HWND,
-    generation: usize,
-    /// The size shown now, to tell a click outside (while the mouse is
-    /// captured) from one on the panel.
-    size: Rc<Cell<(i32, i32)>>,
-    /// True while the panel waits for a click to take the focus.
-    awaiting: Rc<Cell<bool>>,
-    /// The click that took the focus must not also act on a row.
-    swallow_release: bool,
-}
-
-impl Forwarder {
-    fn post(&self, msg: u32, lparam: isize) {
-        let _ = unsafe {
-            PostMessageW(
-                Some(self.owner),
-                msg,
-                WPARAM(self.generation),
-                LPARAM(lparam),
-            )
-        };
-    }
-
-    fn shift_held() -> isize {
-        if unsafe { GetKeyState(i32::from(VK_SHIFT.0)) } < 0 {
-            MOD_SHIFT
-        } else {
-            0
-        }
-    }
-}
-
-impl WindowHandler for Forwarder {
-    fn handle_message(
-        &mut self,
-        hwnd: HWND,
-        msg: u32,
-        wparam: WPARAM,
-        lparam: LPARAM,
-    ) -> Option<LRESULT> {
-        match msg {
-            WM_KEYDOWN => {
-                self.post(
-                    WM_PANEL_KEY,
-                    (wparam.0 as isize & 0xFFFF) | (Self::shift_held() << 16),
-                );
-                Some(LRESULT(0))
-            }
-            // Alt+letter has no menu to open here; swallowing the character it
-            // makes spares a beep.
-            WM_SYSCHAR => Some(LRESULT(0)),
-            // Alt held: ours to read, not to swallow (Alt+F4 keeps its meaning).
-            WM_SYSKEYDOWN => {
-                self.post(
-                    WM_PANEL_KEY,
-                    (wparam.0 as isize & 0xFFFF) | (Self::shift_held() << 16),
-                );
-                None
-            }
-            // The volume keys, when Windows turned them into commands.
-            WM_APPCOMMAND => {
-                let command = ((lparam.0 >> 16) & 0x0FFF) as u32;
-                let key = match command {
-                    8 => VK_VOLUME_MUTE,
-                    9 => VK_VOLUME_DOWN,
-                    10 => VK_VOLUME_UP,
-                    _ => return None,
-                };
-                self.post(WM_PANEL_KEY, key.0 as isize);
-                Some(LRESULT(1))
-            }
-
-            // Focus lost: a click outside, Alt+Tab, another window in front.
-            WM_KILLFOCUS => {
-                self.post(WM_PANEL_CLOSE, 0);
-                Some(LRESULT(0))
-            }
-            WM_SETFOCUS => {
-                self.awaiting.set(false);
-                self.post(WM_PANEL_FOCUSED, 0);
-                None
-            }
-
-            // While waiting for a click to take the focus, the mouse is captured:
-            // a click on the panel takes it, one outside closes.
-            WM_LBUTTONDOWN if self.awaiting.get() && unsafe { GetCapture() } == hwnd => {
-                let (x, y) = (
-                    (lparam.0 & 0xFFFF) as i16 as i32,
-                    ((lparam.0 >> 16) & 0xFFFF) as i16 as i32,
-                );
-                let (width, height) = self.size.get();
-                let _ = unsafe { ReleaseCapture() };
-                self.awaiting.set(false);
-                if (0..width).contains(&x) && (0..height).contains(&y) {
-                    self.swallow_release = true;
-                    let _ = unsafe { SetForegroundWindow(hwnd) };
-                    let _ = unsafe { SetFocus(Some(hwnd)) };
-                } else {
-                    self.post(WM_PANEL_CLOSE, 0);
-                }
-                Some(LRESULT(0))
-            }
-
-            // The button is captured for the length of a press, so a drag that
-            // leaves the panel keeps reporting.
-            WM_LBUTTONDOWN => {
-                let _ = unsafe { SetCapture(hwnd) };
-                self.post(WM_PANEL_DOWN, lparam.0);
-                Some(LRESULT(0))
-            }
-            WM_MOUSEMOVE => {
-                if unsafe { GetCapture() } == hwnd {
-                    self.post(WM_PANEL_MOVE, lparam.0);
-                }
-                Some(LRESULT(0))
-            }
-            WM_LBUTTONUP => {
-                if unsafe { GetCapture() } == hwnd {
-                    let _ = unsafe { ReleaseCapture() };
-                }
-                if std::mem::take(&mut self.swallow_release) {
-                    return Some(LRESULT(0));
-                }
-                self.post(WM_PANEL_UP, lparam.0);
-                Some(LRESULT(0))
-            }
-            WM_MBUTTONUP => {
-                self.post(WM_PANEL_MIDDLE, lparam.0);
-                Some(LRESULT(0))
-            }
-            WM_MOUSEWHEEL => {
-                // The position of a wheel message is the screen's.
-                let mut at = POINT {
-                    x: (lparam.0 & 0xFFFF) as i16 as i32,
-                    y: ((lparam.0 >> 16) & 0xFFFF) as i16 as i32,
-                };
-                let _ = unsafe { ScreenToClient(hwnd, &mut at) };
-                let delta = (wparam.0 >> 16) as i16;
-                let packed = (at.x as i16 as u16 as isize)
-                    | ((at.y as i16 as u16 as isize) << 16)
-                    | (isize::from(delta) << 32);
-                self.post(WM_PANEL_WHEEL, packed);
-                Some(LRESULT(0))
-            }
-
-            _ => None,
-        }
-    }
 }
 
 #[cfg(test)]
 mod tests {
+    use super::draw::dimmed;
     use super::*;
-
-    #[test]
-    fn a_packed_point_reads_back_with_its_signs() {
-        let packed = (-5i16 as u16 as isize) | ((12i16 as u16 as isize) << 16);
-        assert_eq!(point_of(LPARAM(packed)), (-5, 12));
-    }
+    use y_core::ids::WM_APP_FIRST;
 
     #[test]
     fn the_wheel_delta_rides_above_the_point() {
         let packed = (7i16 as u16 as isize) | ((9i16 as u16 as isize) << 16) | (-120isize << 32);
-        assert_eq!(point_of(LPARAM(packed)), (7, 9));
+        assert_eq!(lparam_point(LPARAM(packed)), (7, 9));
         assert_eq!((packed >> 32) as i16, -120);
     }
 

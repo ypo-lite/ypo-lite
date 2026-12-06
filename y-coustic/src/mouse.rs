@@ -46,29 +46,21 @@ use std::cell::RefCell;
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    GetAsyncKeyState, HOT_KEY_MODIFIERS, INPUT, INPUT_0, INPUT_MOUSE, MOD_ALT, MOD_CONTROL,
-    MOD_SHIFT, MOD_WIN, MOUSEEVENTF_HWHEEL, MOUSEEVENTF_WHEEL, MOUSEINPUT, SendInput, VIRTUAL_KEY,
-    VK_CONTROL, VK_LWIN, VK_MENU, VK_RWIN, VK_SHIFT,
+    HOT_KEY_MODIFIERS, INPUT, INPUT_0, INPUT_MOUSE, MOUSEEVENTF_HWHEEL, MOUSEEVENTF_WHEEL,
+    MOUSEINPUT, SendInput,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    CallNextHookEx, HC_ACTION, HHOOK, MSLLHOOKSTRUCT, PostMessageW, SetWindowsHookExW,
-    UnhookWindowsHookEx, WH_MOUSE_LL, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MBUTTONDOWN, WM_MBUTTONUP,
-    WM_MOUSEHWHEEL, WM_MOUSEWHEEL, WM_RBUTTONDOWN, WM_RBUTTONUP, WM_XBUTTONDOWN, WM_XBUTTONUP,
+    CallNextHookEx, HC_ACTION, HHOOK, MSLLHOOKSTRUCT, SetWindowsHookExW, UnhookWindowsHookEx,
+    WH_MOUSE_LL, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MBUTTONDOWN, WM_MBUTTONUP, WM_MOUSEHWHEEL,
+    WM_MOUSEWHEEL, WM_RBUTTONDOWN, WM_RBUTTONUP, WM_XBUTTONDOWN, WM_XBUTTONUP,
 };
 
-use y_core::ids::WM_APP_FIRST;
+use crate::messages::{WM_MOUSE_ACTION, WM_MOUSE_WHEEL};
+use y_core::hotkey::modifiers_held;
 use y_core::modifier_guard;
+use y_core::window::post;
 
 use y_coustic::input::{Input, Machine, MouseBinding, Verdict};
-
-/// Posted to the owner when a wheel binding has delta waiting. `wParam` is
-/// the binding's index in the list given to [`MouseHook::install`]; the delta
-/// is read with [`take_wheel`].
-pub const WM_MOUSE_WHEEL: u32 = WM_APP_FIRST + 2;
-
-/// Posted to the owner when a button binding fires, on the release. `wParam`
-/// is the binding's index.
-pub const WM_MOUSE_ACTION: u32 = WM_APP_FIRST + 3;
 
 struct HookState {
     owner: HWND,
@@ -186,7 +178,7 @@ fn with_state_bool(body: impl FnOnce(&mut HookState) -> bool) -> bool {
 
 impl HookState {
     fn post(&self, message: u32, index: usize) {
-        let _ = unsafe { PostMessageW(Some(self.owner), message, WPARAM(index), LPARAM(0)) };
+        post(self.owner, message, WPARAM(index), LPARAM(0));
     }
 
     /// The wheel turned or tilted by `delta`. True when a binding claims it.
@@ -195,7 +187,7 @@ impl HookState {
         if delta == 0 || !self.machine.uses(input) {
             return false;
         }
-        let modifiers = modifiers_held();
+        let modifiers = modifiers_held().0;
         let Verdict::Fire(index) = self.machine.wheel(input, modifiers) else {
             return false;
         };
@@ -219,7 +211,7 @@ impl HookState {
         if !self.machine.uses(input) {
             return false;
         }
-        let modifiers = modifiers_held();
+        let modifiers = modifiers_held().0;
         if self.machine.button_down(input, modifiers) == Verdict::Swallow {
             modifier_guard::arm(HOT_KEY_MODIFIERS(modifiers));
             true
@@ -242,6 +234,8 @@ impl HookState {
 
 unsafe extern "system" fn mouse_hook(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     if code == HC_ACTION as i32 {
+        // SAFETY: for `HC_ACTION` a low-level mouse hook's `lParam` points to a valid
+        // `MSLLHOOKSTRUCT` for the duration of the call.
         let info = unsafe { &*(lparam.0 as *const MSLLHOOKSTRUCT) };
         // The signed delta of a wheel, the button of an X event: both sit in
         // the high word of `mouseData`.
@@ -283,24 +277,4 @@ fn side_button(which: i16) -> Option<Input> {
         2 => Some(Input::X2),
         _ => None,
     }
-}
-
-/// The modifier keys held right now, as `MOD_*` flags.
-pub(crate) fn modifiers_held() -> u32 {
-    let held = |key: VIRTUAL_KEY| unsafe { GetAsyncKeyState(key.0 as i32) } as u16 & 0x8000 != 0;
-
-    let mut modifiers = 0;
-    if held(VK_LWIN) || held(VK_RWIN) {
-        modifiers |= MOD_WIN.0;
-    }
-    if held(VK_CONTROL) {
-        modifiers |= MOD_CONTROL.0;
-    }
-    if held(VK_MENU) {
-        modifiers |= MOD_ALT.0;
-    }
-    if held(VK_SHIFT) {
-        modifiers |= MOD_SHIFT.0;
-    }
-    modifiers
 }

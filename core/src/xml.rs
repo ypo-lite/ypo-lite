@@ -43,13 +43,19 @@
 //! [`Element::children_with_comments`] and [`Document::prolog_comments`], and
 //! writes them again with [`Writer`].
 //! [`kept`] ties them to the entries they go with, for such an editor.
+//!
+//! A reader that collects warnings instead of aborting (the severity split of
+//! the settings files) implements [`Warn`] and gets `warn`, `check`, `flag`
+//! and `number` with their messages and line numbers.
 
 use std::fmt;
 
 pub mod kept;
 mod parse;
+mod warn;
 mod write;
 
+pub use warn::Warn;
 pub use write::Writer;
 
 use parse::Parser;

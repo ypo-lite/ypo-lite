@@ -25,12 +25,16 @@ pub use y_core::xml::kept::{
 /// last of them.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct GroupPart {
+    /// The group's own element.
     pub part: Part,
+    /// The `<layer>` children.
     pub layers: Vec<Part>,
+    /// The comments after the last child.
     pub tail: Vec<Note>,
 }
 
 impl GroupPart {
+    /// Whether nothing is kept for the group.
     pub fn is_empty(&self) -> bool {
         self.part.is_empty() && self.layers.is_empty() && self.tail.is_empty()
     }
@@ -49,6 +53,7 @@ pub const LISTS: &[&str] = &["controls", "hotkeys", "mouse"];
 pub struct Kept {
     /// Comments before the root element, and after it.
     pub prolog: Vec<Note>,
+    /// Comments after the root element.
     pub epilog: Vec<Note>,
     /// Comments (and unusable elements) after the last section.
     pub root_tail: Vec<Note>,
@@ -57,11 +62,14 @@ pub struct Kept {
     pub sections: Vec<(String, Section)>,
     /// Parallel to `Controls::keys`, `Settings::hotkeys` and `Settings::mouse`.
     pub keys: Vec<GroupPart>,
+    /// One part per single `<hotkey>`, parallel to `Settings::hotkeys`.
     pub hotkeys: Vec<Part>,
+    /// One part per `<wheel>` or `<button>`, parallel to `Settings::mouse`.
     pub mouse: Vec<Part>,
 }
 
 impl Kept {
+    /// What is kept for the section called `name`, if the file had one.
     pub fn section(&self, name: &str) -> Option<&Section> {
         self.sections
             .iter()
@@ -69,6 +77,7 @@ impl Kept {
             .map(|(_, section)| section)
     }
 
+    /// What is kept for the section called `name`, added empty when the file had none.
     pub fn section_mut(&mut self, name: &str) -> &mut Section {
         let at = match self.sections.iter().position(|(known, _)| known == name) {
             Some(at) => at,

@@ -1,24 +1,30 @@
 //! Y-Coustic - volume control by hotkey, mouse and overlay.
 //!
-//! Phase 1: hotkeys step and mute the master volume. The HUD (1.6) and the
-//! rest of the tray menu (1.7) follow, see `docs/design/implementation-plan.md`.
+//! The tray application: it owns the message window, registers the hotkeys and
+//! the mouse hook, turns what they report into volume changes and shows the
+//! result. The files divide the work: `audio` and `mixer` are the COM side
+//! (devices, sessions, rows), `hud` and `panel` the two windows, `mouse` the
+//! hook, `tray_menu` and `tray_clicks` the tray icon, `messages` the private
+//! messages and timers. The settings, the keys and the arithmetic are in the
+//! `y_coustic` library (`config`, `controls`, `input`, `model`, `paint`).
 
 #![windows_subsystem = "windows"]
 
 mod audio;
 mod hud;
+mod messages;
 mod mixer;
 mod mouse;
 mod panel;
+mod tray_clicks;
+mod tray_menu;
 
 use std::time::{Duration, Instant};
 
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     GetDoubleClickTime, HOT_KEY_MODIFIERS, MOD_NOREPEAT,
 };
-use windows::Win32::UI::WindowsAndMessaging::{
-    HICON, IDI_ERROR, KillTimer, LoadIconW, SetTimer, WM_HOTKEY, WM_TIMER,
-};
+use windows::Win32::UI::WindowsAndMessaging::{HICON, IDI_ERROR, LoadIconW, WM_HOTKEY, WM_TIMER};
 
 use y_core::app::TrayApp;
 use y_core::hotkey::{Fallback, Hotkey, HotkeyManager};
@@ -30,7 +36,7 @@ use y_core::resources::{IconSize, app_icon_or_stock, load_icon, product_version}
 use y_core::shell;
 use y_core::startup;
 use y_core::tray::{Notification, Notify, TrayEvent};
-use y_core::window;
+use y_core::window::{self, kill_timer, set_timer};
 
 use y_coustic::appearance::{self, Appearance, Inputs};
 use y_coustic::config::{self, Binding, LoadError, Settings, TrayAction, WatchMode};
@@ -38,12 +44,17 @@ use y_coustic::input;
 use y_coustic::ipc;
 use y_coustic::model::{Action, Change, Kind, Target};
 
-use crate::audio::watch::{WM_DEFAULT_DEVICE_CHANGED, WM_ENDPOINT_CHANGED, Watchers};
+use crate::audio::watch::Watchers;
 use crate::audio::{Flow, Microphones};
-use crate::hud::{Hud, Reading, Request as HudRequest, WM_TRAY_WHEEL, WheelHook, take_tray_wheel};
+use crate::hud::{Hud, Reading, Request as HudRequest, WheelHook, take_tray_wheel};
+use crate::messages::{
+    HUD_FADE_TIMER, HUD_HIDE_TIMER, PANEL_REFRESH_TIMER, TRAY_CLICK_TIMER, TRAY_HOVER_TIMER,
+    WM_DEFAULT_DEVICE_CHANGED, WM_ENDPOINT_CHANGED, WM_MOUSE_ACTION, WM_MOUSE_WHEEL, WM_TRAY_WHEEL,
+};
 use crate::mixer::RowId;
-use crate::mouse::{MouseHook, WM_MOUSE_ACTION, WM_MOUSE_WHEEL};
+use crate::mouse::MouseHook;
 use crate::panel::{OpenWith, Panel, Request};
+use crate::tray_clicks::TrayClicks;
 
 const APP: AppInfo = AppInfo::new("Y-Coustic", ipc::CLASS).single_instance();
 
@@ -64,25 +75,6 @@ const IDI_MIC_MUTED: u16 = 102;
 /// How many warnings a balloon shows before pointing at the file.
 const MAX_REPORTED: usize = 6;
 
-/// `wParam` of the `WM_TIMER` that shows the HUD once the pointer has rested on
-/// the tray icon for `hover-delay`.
-const HOVER_TIMER_ID: usize = 0xC0_0003;
-
-/// One click on the tray icon can reach us twice (`NIN_SELECT` and
-/// `WM_LBUTTONUP`, which the shell sends for an icon in the overflow flyout
-/// whatever version was negotiated). Two toggles in a row would open the panel
-/// and close it again as the button comes up, so a click this soon after the
-/// last is the same click.
-const TRAY_DEBOUNCE: Duration = Duration::from_millis(500);
-
-/// With a `double-click` configured, two click messages this close are one
-/// physical click delivered twice (see [`TRAY_DEBOUNCE`]), not a double click.
-const SAME_CLICK: Duration = Duration::from_millis(100);
-
-/// `wParam` of the `WM_TIMER` that ends the wait for a second click: the single
-/// click it was holding back then acts.
-const CLICK_TIMER_ID: usize = 0xC0_0004;
-
 struct YCoustic {
     tray: Option<TrayIcon>,
     /// Dropped and rebuilt on every load, which unregisters what it held.
@@ -96,17 +88,10 @@ struct YCoustic {
     hud: Option<Hud>,
     /// The mouse hook, installed only while `<mouse>` has bindings.
     mouse: Option<MouseHook>,
-    /// When the tray icon last toggled the panel: see [`TRAY_DEBOUNCE`].
-    last_tray_click: Option<Instant>,
-    /// A single click is waiting for a possible second one (`double-click` set).
-    click_pending: bool,
+    /// Where the pointer's clicks on the tray icon stand between two messages.
+    clicks: TrayClicks,
     /// The wheel hook scoped to the tray icon, while the pointer is on it.
     tray_wheel: Option<WheelHook>,
-    /// The pending click closed the mixer by taking its focus: it must not
-    /// reopen it when its turn comes, a double-click time later.
-    click_closed_mixer: bool,
-    /// When a double click last acted, so its trailing messages do not act again.
-    last_double_click: Option<Instant>,
     /// The panel; created with the window, open only on demand.
     panel: Option<Panel>,
     /// What the tray icon currently shows.
@@ -127,11 +112,8 @@ impl YCoustic {
             hud: None,
             mouse: None,
             panel: None,
-            last_tray_click: None,
-            click_pending: false,
+            clicks: TrayClicks::default(),
             tray_wheel: None,
-            click_closed_mixer: false,
-            last_double_click: None,
             appearance: Appearance::Normal,
             reload_message: ipc::reload_message(),
         }
@@ -199,6 +181,7 @@ impl YCoustic {
         // reports the pointer entering and leaving an icon without one).
         if let Some(tray) = self.tray.as_mut() {
             let hover = settings.tray.hover_delay > 0 && settings.hud.interactive;
+            // A refusal leaves the shell's tooltip on, which only doubles the HUD's.
             let _ = tray.set_standard_tooltip(!hover);
         }
         self.watchers = Self::watch(hwnd, &settings);
@@ -208,7 +191,7 @@ impl YCoustic {
         self.refresh_tray_icon();
 
         // Loading allocates a document and a tree, all dropped by now.
-        let _ = memory::trim_working_set();
+        trim_memory();
     }
 
     /// The watchers the configuration asks for: the microphone unless `off`,
@@ -249,6 +232,7 @@ impl YCoustic {
 
     fn notify(&mut self, title: &str, message: &str, level: Notify) {
         if let Some(tray) = self.tray.as_mut() {
+            // A balloon that cannot be shown is a message lost, and there is no better place to say so.
             let _ = tray.notify(&Notification::new(title, message).level(level));
         }
     }
@@ -264,7 +248,7 @@ impl YCoustic {
             return;
         };
         self.run_binding(binding.target, binding.action);
-        let _ = memory::trim_working_set();
+        trim_memory();
     }
 
     /// What a binding does, from a key or a mouse button: the panel's toggle,
@@ -355,7 +339,7 @@ impl YCoustic {
                 mouse::reinject(binding.input, delta);
             }
         }
-        let _ = memory::trim_working_set();
+        trim_memory();
     }
 
     /// A button binding fired, on the release.
@@ -365,7 +349,7 @@ impl YCoustic {
         {
             self.run_binding(binding.target, action);
         }
-        let _ = memory::trim_working_set();
+        trim_memory();
     }
 
     /// A watched endpoint changed from outside (never from our own writes: the
@@ -388,7 +372,7 @@ impl YCoustic {
             // Reads the device back and shows it; `Panel` changes nothing.
             WatchMode::Hud => self.run(target, Action::Mixer),
         }
-        let _ = memory::trim_working_set();
+        trim_memory();
     }
 
     /// The default device of `flow` changed: the watcher moves onto the new
@@ -402,192 +386,6 @@ impl YCoustic {
             self.refresh_tray_icon();
         }
     }
-
-    /// Puts on the tray icon what the `<tray icon>` rule decides from the
-    /// devices (`appearance::decide`). With the default `fixed` rule nothing is
-    /// read and the icon is never touched. Touches the icon only when the
-    /// appearance changed. Outside changes (the Sound panel, a laptop key)
-    /// arrive through the watchers.
-    fn refresh_tray_icon(&mut self) {
-        let Some(rule) = self.settings.as_ref().map(|settings| settings.tray.icon) else {
-            return;
-        };
-        let inputs = Inputs {
-            microphone: if rule.reads_microphone() {
-                Microphones::resolve()
-                    .and_then(|microphones| microphones.state())
-                    .ok()
-            } else {
-                None
-            },
-        };
-        let appearance = appearance::decide(rule, &inputs);
-        if appearance == self.appearance {
-            return;
-        }
-        self.appearance = appearance;
-
-        let (icon, tooltip) = match appearance {
-            Appearance::Normal => (app_icon_or_stock(IconSize::Small), APP.name),
-            Appearance::MicMuted => (muted_icon(), "Y-Coustic: microphone muted"),
-        };
-        if let Some(tray) = self.tray.as_mut() {
-            let _ = tray.set_icon(icon);
-            let _ = tray.set_tooltip(tooltip);
-        }
-    }
-
-    fn show_context_menu(&mut self, hwnd: HWND, position: POINT) {
-        let Ok(mut menu) = PopupMenu::new() else {
-            return;
-        };
-        let _ = menu.add_disabled_item(APP.name);
-        let _ = menu.add_disabled_item(&format!("{} hotkeys", self.bindings.len()));
-        let _ = menu.add_separator();
-
-        // The same submenu as in every Ypo-Lite app.
-        if let Ok(configuration) = PopupMenu::new() {
-            let _ = configuration.add_item(IDM_SETTINGS, "Settings…");
-            let _ = configuration.add_item(IDM_OPEN_CONFIG, &format!("Edit {}", config::FILE_NAME));
-            let _ = configuration.add_item(IDM_RELOAD, "Reload configuration");
-            let _ = configuration.add_separator();
-            // Only when the configuration has volume keys to take over.
-            if let Some(settings) = self.settings.as_ref()
-                && settings.has_media_group()
-            {
-                let _ = configuration.add_check_item(
-                    IDM_REPLACE_VOLUME,
-                    "Replace the Windows volume indicator",
-                    settings.replaces_windows_volume(),
-                );
-            }
-            let _ = configuration.add_check_item(
-                IDM_STARTUP,
-                "Start with Windows",
-                startup::is_enabled(STARTUP_NAME),
-            );
-            let _ = menu.add_submenu("Configuration", configuration);
-        }
-        let _ = menu.add_separator();
-        let _ = menu.add_item(IDM_ABOUT, "About");
-        let _ = menu.add_item(IDM_EXIT, "Exit");
-
-        match menu.track(hwnd, position) {
-            Some(IDM_RELOAD) => self.load(hwnd),
-            Some(IDM_SETTINGS) => self.open_settings(),
-            Some(IDM_OPEN_CONFIG) => self.open_config(),
-            Some(IDM_REPLACE_VOLUME) => self.toggle_replace_volume(hwnd),
-            Some(IDM_STARTUP) => self.toggle_startup(),
-            Some(IDM_ABOUT) => self.show_about(),
-            Some(IDM_EXIT) => window::quit(0),
-            _ => {}
-        }
-        let _ = memory::trim_working_set();
-    }
-
-    /// Flips `plain` on the media keys between `windows` and `replace`, saves
-    /// the configuration and registers again. The file is regenerated, so its
-    /// comments are lost, as for any save by a program (see the configuration
-    /// reference).
-    fn toggle_replace_volume(&mut self, hwnd: HWND) {
-        let Some(mut settings) = self.settings.clone() else {
-            return;
-        };
-        settings.set_replace_windows_volume(!settings.replaces_windows_volume());
-
-        if let Err(error) = settings.save() {
-            let message = format!("Could not save {}: {error}", settings.path.display());
-            self.notify("Configuration", &message, Notify::Error);
-            return;
-        }
-        // Through the file, so what is registered is what is saved.
-        self.load(hwnd);
-    }
-
-    /// Opens the configuration file, creating it from the shipped default
-    /// first when there is none: the file a user wants to edit is the one
-    /// that already says what the app is doing.
-    /// `y-coustic-config.exe`, expected next to this executable: the two ship
-    /// together. `None` when it is not there.
-    fn settings_app(&self) -> Option<std::path::PathBuf> {
-        std::env::current_exe()
-            .ok()
-            .map(|exe| exe.with_file_name(ipc::CONFIG_EXE))
-            .filter(|app| app.is_file())
-    }
-
-    /// Opens the settings app, which is single-instance: a second click brings the
-    /// open window forward. Without it, falls back to the file itself and says
-    /// why, so *Settings…* never silently does nothing.
-    fn open_settings(&mut self) {
-        let Some(app) = self.settings_app() else {
-            let message = format!(
-                "{} is not next to y-coustic: opening the file instead.",
-                ipc::CONFIG_EXE
-            );
-            self.notify("Settings", &message, Notify::Info);
-            self.open_config();
-            return;
-        };
-        shell::open(&app);
-    }
-
-    fn open_config(&mut self) {
-        let path = self
-            .settings
-            .as_ref()
-            .map_or_else(config::path, |settings| settings.path.clone());
-
-        if !path.is_file() {
-            let created = path
-                .parent()
-                .map_or(Ok(()), std::fs::create_dir_all)
-                .and_then(|()| std::fs::write(&path, config::DEFAULT_XML));
-            if let Err(error) = created {
-                let message = format!("Cannot create {}: {error}", path.display());
-                self.notify("Configuration", &message, Notify::Error);
-                return;
-            }
-        }
-        shell::open(&path);
-    }
-
-    /// Flips the `Run` registration, telling the user when it fails.
-    fn toggle_startup(&mut self) {
-        let enable = !startup::is_enabled(STARTUP_NAME);
-        if let Err(error) = startup::set_enabled(STARTUP_NAME, enable) {
-            let message = format!("Could not change Start with Windows: {error}");
-            self.notify(APP.name, &message, Notify::Error);
-        }
-    }
-
-    /// The *About* balloon: version, what is loaded, what it costs.
-    fn show_about(&mut self) {
-        let version = product_version().unwrap_or_else(|| env!("CARGO_PKG_VERSION").to_owned());
-        let title = format!("{} {version}", APP.name);
-        let path = self
-            .settings
-            .as_ref()
-            .map_or_else(config::path, |settings| settings.path.clone());
-        let memory = memory::working_set_bytes().map_or_else(
-            || "unknown".to_owned(),
-            |bytes| format!("{:.1} MB", bytes as f64 / (1024.0 * 1024.0)),
-        );
-        let body = format!(
-            "Volume control by hotkey, mouse and overlay
-Memory: {memory}
-Config: {}",
-            path.display()
-        );
-        if let Some(tray) = self.tray.as_mut() {
-            let icon = app_icon_or_stock(IconSize::Large);
-            let about = Notification::new(&title, &body)
-                .level(Notify::User(icon))
-                .large_icon();
-            let _ = tray.notify(&about);
-        }
-    }
-
     /// The pointer used the HUD: the wheel over it, a click or a drag on its bar,
     /// a click on its glyph or anywhere else. What it asks for is done here (the
     /// HUD touches no audio) and what came of it is drawn in place.
@@ -617,193 +415,6 @@ Config: {}",
         }
     }
 
-    /// The pointer came onto the tray icon: after `hover-delay` the HUD shows,
-    /// against the icon. A one-shot timer that exists only while the pointer is
-    /// on the icon. Not while the panel is open: it already says everything.
-    fn on_tray_popup_open(&mut self, hwnd: HWND) {
-        // The wheel over the icon, from the moment the pointer is on it: the
-        // hook takes the wheel inside the icon's rectangle, kept from now.
-        let wheel = self
-            .settings
-            .as_ref()
-            .is_some_and(|settings| settings.tray.wheel && settings.tray.hover_delay > 0);
-        if wheel && let Some(rect) = self.tray.as_ref().and_then(|tray| tray.rect()) {
-            self.tray_wheel = WheelHook::install_tray(hwnd, rect).ok();
-        }
-
-        let Some(delay) = self
-            .settings
-            .as_ref()
-            // A HUD that cannot be used is not worth resting the pointer for.
-            .filter(|settings| settings.hud.interactive)
-            .map(|settings| settings.tray.hover_delay)
-            .filter(|&delay| delay > 0)
-        else {
-            return;
-        };
-        if self.panel.as_ref().is_some_and(Panel::is_open) {
-            return;
-        }
-        // Setting a timer on the same id replaces it.
-        unsafe { SetTimer(Some(hwnd), HOVER_TIMER_ID, delay, None) };
-    }
-
-    /// The pointer left the icon before the delay: no HUD.
-    fn on_tray_popup_close(&mut self, hwnd: HWND) {
-        self.tray_wheel = None;
-        let _ = unsafe { KillTimer(Some(hwnd), HOVER_TIMER_ID) };
-        // A HUD shown for the pointer on the icon stayed while it was there; it
-        // now goes after its usual timeout.
-        if let Some(hud) = self.hud.as_mut() {
-            hud.release();
-        }
-    }
-
-    /// A left click on the icon. Without a `double-click` it acts at once, once
-    /// per physical click; with one it waits the system's double-click time for
-    /// a second click, and a second click acts as the double click.
-    fn on_tray_select(&mut self, hwnd: HWND) {
-        let Some(tray) = self.settings.as_ref().map(|settings| settings.tray) else {
-            return;
-        };
-        let now = Instant::now();
-        let recently = |at: Option<Instant>, within: Duration| {
-            at.is_some_and(|at| now.duration_since(at) < within)
-        };
-
-        if tray.double_click == TrayAction::None {
-            let repeat = recently(self.last_tray_click, TRAY_DEBOUNCE);
-            self.last_tray_click = Some(now);
-            if !repeat {
-                let closed = self.mixer_just_closed();
-                self.run_tray_action(hwnd, tray.click, closed);
-            }
-            return;
-        }
-
-        // The one click arriving as two messages, or the tail of a double click
-        // that has already acted.
-        let double_time = Duration::from_millis(u64::from(unsafe { GetDoubleClickTime() }));
-        if recently(self.last_tray_click, SAME_CLICK)
-            || recently(self.last_double_click, double_time)
-        {
-            return;
-        }
-        self.last_tray_click = Some(now);
-
-        if self.click_pending {
-            self.click_pending = false;
-            let _ = unsafe { KillTimer(Some(hwnd), CLICK_TIMER_ID) };
-            self.last_double_click = Some(now);
-            self.run_tray_action(hwnd, tray.double_click, false);
-        } else {
-            self.click_pending = true;
-            self.click_closed_mixer = self.mixer_just_closed();
-            unsafe {
-                SetTimer(
-                    Some(hwnd),
-                    CLICK_TIMER_ID,
-                    double_time.as_millis() as u32,
-                    None,
-                )
-            };
-        }
-    }
-
-    /// `WM_LBUTTONDBLCLK`: the shell's own word for a double click. Usually
-    /// already acted on through the second `Select`.
-    fn on_tray_double_click(&mut self, hwnd: HWND) {
-        let Some(tray) = self.settings.as_ref().map(|settings| settings.tray) else {
-            return;
-        };
-        if tray.double_click == TrayAction::None {
-            return;
-        }
-        let double_time = Duration::from_millis(u64::from(unsafe { GetDoubleClickTime() }));
-        if self
-            .last_double_click
-            .is_some_and(|at| at.elapsed() < double_time)
-        {
-            return;
-        }
-        self.click_pending = false;
-        let _ = unsafe { KillTimer(Some(hwnd), CLICK_TIMER_ID) };
-        self.last_double_click = Some(Instant::now());
-        self.run_tray_action(hwnd, tray.double_click, false);
-    }
-
-    /// The wait for a second click is over: the single click acts.
-    fn on_click_timer(&mut self, hwnd: HWND) {
-        let _ = unsafe { KillTimer(Some(hwnd), CLICK_TIMER_ID) };
-        if !std::mem::take(&mut self.click_pending) {
-            return;
-        }
-        let Some(action) = self.settings.as_ref().map(|settings| settings.tray.click) else {
-            return;
-        };
-        let closed = self.click_closed_mixer;
-        self.run_tray_action(hwnd, action, closed);
-    }
-
-    /// Whether the mixer closed a moment ago because this click took its focus:
-    /// the click then only closes it, and must not open it again.
-    fn mixer_just_closed(&self) -> bool {
-        self.panel.as_ref().is_some_and(Panel::just_lost_focus)
-    }
-
-    fn run_tray_action(&mut self, hwnd: HWND, action: TrayAction, mixer_just_closed: bool) {
-        match action {
-            TrayAction::None => {}
-            TrayAction::Mixer => {
-                if !mixer_just_closed {
-                    self.toggle_panel(true);
-                }
-            }
-            TrayAction::Hud => self.on_hover_timer(hwnd),
-            TrayAction::Mute => self.run(Target::Master, Action::Mute),
-            TrayAction::MuteMic => self.run(Target::Mic, Action::Mute),
-            TrayAction::VolumeUp => self.run(Target::Master, Action::VolumeUp),
-            TrayAction::VolumeDown => self.run(Target::Master, Action::VolumeDown),
-        }
-    }
-
-    /// The delay has passed with the pointer still on the icon: shows where the
-    /// master volume stands, against the icon, changing nothing.
-    fn on_hover_timer(&mut self, hwnd: HWND) {
-        let _ = unsafe { KillTimer(Some(hwnd), HOVER_TIMER_ID) };
-        self.show_master_at_icon(Change::Action(Action::Mixer));
-    }
-
-    /// The wheel over the tray icon has delta waiting: steps the master and
-    /// shows it against the icon, held while the pointer stays.
-    fn on_tray_wheel(&mut self) {
-        let delta = take_tray_wheel();
-        if delta != 0 {
-            self.show_master_at_icon(Change::Scroll(input::notches(delta, false)));
-        }
-    }
-
-    /// Applies `change` to the master (`Action::Mixer` changes nothing) and
-    /// shows where it stands against the tray icon.
-    fn show_master_at_icon(&mut self, change: Change) {
-        let Some(settings) = self.settings.as_ref() else {
-            return;
-        };
-        let kind = Kind::Master;
-        let reading = mixer::apply_to_master(change, settings.step as f32)
-            .map_or(Reading::missing(kind), |state| Reading::new(kind, state));
-        let anchor = self.tray.as_ref().and_then(|tray| tray.rect());
-        if let Some(hud) = self.hud.as_mut() {
-            match anchor {
-                Some(rect) => hud.show_against(reading, &settings.hud, rect),
-                // The shell does not say where an icon in the overflow is: the
-                // HUD goes where the settings put it.
-                None => hud.show(reading, &settings.hud),
-            }
-        }
-        let _ = memory::trim_working_set();
-    }
-
     /// Opens the panel, or closes it when it is open. What it selects first is
     /// the row of the application in front, else the one under the pointer,
     /// else the master: read **before** the panel takes the focus, which would
@@ -817,7 +428,7 @@ Config: {}",
         };
         if panel.is_open() {
             panel.close();
-            let _ = memory::trim_working_set();
+            trim_memory();
             return;
         }
 
@@ -889,7 +500,7 @@ Config: {}",
         self.carry_out(requests);
         if closed {
             // Closing drops the window and the rows: back to nothing resident.
-            let _ = memory::trim_working_set();
+            trim_memory();
         }
     }
 
@@ -904,6 +515,12 @@ Config: {}",
             self.refresh_panel();
         }
     }
+}
+
+/// Gives the pages of a finished load or a closed window back to Windows. Best
+/// effort: a working set that stays large costs memory and nothing else.
+fn trim_memory() {
+    let _ = memory::trim_working_set();
 }
 
 /// `Hotkey::parse` adds `MOD_NOREPEAT`. Holding a volume key should keep
@@ -951,6 +568,7 @@ impl TrayApp for YCoustic {
 
     fn on_taskbar_created(&mut self) {
         if let Some(tray) = self.tray.as_mut() {
+            // The shell refused: the icon stays missing until the taskbar restarts again; nothing else to try.
             let _ = tray.restore();
         }
     }
@@ -1013,29 +631,29 @@ impl TrayApp for YCoustic {
                 self.on_panel_message(msg, wparam, lparam);
                 Some(LRESULT(0))
             }
-            WM_TIMER if wparam.0 == CLICK_TIMER_ID => {
+            WM_TIMER if wparam.0 == TRAY_CLICK_TIMER => {
                 self.on_click_timer(hwnd);
                 Some(LRESULT(0))
             }
-            WM_TIMER if wparam.0 == HOVER_TIMER_ID => {
+            WM_TIMER if wparam.0 == TRAY_HOVER_TIMER => {
                 self.on_hover_timer(hwnd);
                 Some(LRESULT(0))
             }
-            WM_TIMER if wparam.0 == panel::TIMER_ID => {
+            WM_TIMER if wparam.0 == PANEL_REFRESH_TIMER => {
                 self.on_panel_timer();
                 Some(LRESULT(0))
             }
-            WM_TIMER if wparam.0 == hud::FADE_TIMER_ID => {
+            WM_TIMER if wparam.0 == HUD_FADE_TIMER => {
                 if let Some(hud) = self.hud.as_mut() {
                     hud.on_fade_timer();
                 }
                 Some(LRESULT(0))
             }
-            WM_TIMER if wparam.0 == hud::TIMER_ID => {
+            WM_TIMER if wparam.0 == HUD_HIDE_TIMER => {
                 if let Some(hud) = self.hud.as_mut() {
                     hud.on_timer();
                 }
-                let _ = memory::trim_working_set();
+                trim_memory();
                 Some(LRESULT(0))
             }
             WM_TRAY_CALLBACK => {
