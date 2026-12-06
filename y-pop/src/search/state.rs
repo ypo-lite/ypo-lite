@@ -104,6 +104,7 @@ pub struct ActionMenu {
     pub selected: usize,
 }
 
+/// What the search box is doing: see the module doc.
 pub struct State {
     input: Input,
     query: Query,
@@ -346,6 +347,7 @@ impl State {
         }
     }
 
+    /// The text box.
     pub fn input(&self) -> &Input {
         &self.input
     }
@@ -356,6 +358,7 @@ impl State {
         &self.query
     }
 
+    /// The rows shown now: headings, results, sections, lines.
     pub fn rows(&self) -> &[Row] {
         &self.rows
     }
@@ -672,6 +675,8 @@ impl State {
         Outcome::Redraw
     }
 
+    /// Applies one `event` and says what the window does next. An open action menu
+    /// takes the keys; typing waits.
     pub fn handle(&mut self, index: &Index, event: Event) -> Outcome {
         // An open action menu takes the keys; typing waits.
         if self.menu.is_some() {

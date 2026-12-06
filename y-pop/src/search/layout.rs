@@ -31,14 +31,17 @@ impl Rect {
         }
     }
 
+    /// The width.
     pub fn width(&self) -> i32 {
         self.right - self.left
     }
 
+    /// The height.
     pub fn height(&self) -> i32 {
         self.bottom - self.top
     }
 
+    /// Whether the point `(x, y)` is inside; the right and bottom edges are not.
     pub fn contains(&self, x: i32, y: i32) -> bool {
         (self.left..self.right).contains(&x) && (self.top..self.bottom).contains(&y)
     }
@@ -199,6 +202,8 @@ pub enum Hit {
     Nothing,
 }
 
+/// Where the parts of the window are, in physical pixels: the input row, the
+/// list and its rows, the footer, the action menu.
 #[derive(Clone, Debug)]
 pub struct Layout {
     /// The window, in physical pixels.
@@ -645,6 +650,7 @@ impl Layout {
         self.first..self.end
     }
 
+    /// The kind of row number `index`, if it is placed.
     pub fn kind_of(&self, index: usize) -> Option<RowKind> {
         self.rows
             .iter()
@@ -652,6 +658,7 @@ impl Layout {
             .map(|placed| placed.kind)
     }
 
+    /// Where row number `index` is, if it is placed.
     pub fn rect_of(&self, index: usize) -> Option<Rect> {
         self.rows
             .iter()
@@ -830,6 +837,7 @@ pub struct ItemParts {
     pub trailing: Rect,
 }
 
+/// The parts of the input row: the search glyph and the text field.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct InputParts {
     pub icon: Rect,

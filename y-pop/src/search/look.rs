@@ -16,6 +16,7 @@ use super::layout;
 const FONT_FAMILY: &str = "Segoe UI";
 /// Search glyph and the like: the icon font of Windows 10 and 11.
 const GLYPH_FAMILY: &str = "Segoe MDL2 Assets";
+/// The magnifier glyph of the input row.
 pub const GLYPH_SEARCH: &str = "\u{E721}";
 /// "More" (⋯): the button that opens the action menu.
 pub const GLYPH_MORE: &str = "\u{E712}";
@@ -29,6 +30,7 @@ const CORNER_RADIUS: i32 = 8;
 const BORDER: i32 = 1;
 /// The selected row's inset from the window's sides, and its corner radius.
 pub const ROW_MARGIN: i32 = 6;
+/// The corner radius of the selected row, in logical pixels.
 pub const ROW_RADIUS: i32 = 6;
 /// The selection highlight in the input: this much of the accent over the panel.
 const ACCENT: Color = Color::rgb(0x00, 0x78, 0xD4);
@@ -159,6 +161,11 @@ pub struct Fonts {
 }
 
 impl Fonts {
+    /// The fonts at `scale` physical pixels per logical one.
+    ///
+    /// # Errors
+    ///
+    /// The error of creating a font.
     pub fn new(scale: f32) -> Result<Self> {
         let scaled = |logical: i32| (logical as f32 * scale).round() as i32;
         Ok(Self {
@@ -181,6 +188,7 @@ fn luma(color: Color) -> u32 {
     (color.r as u32 * 299 + color.g as u32 * 587 + color.b as u32 * 114) / 1000
 }
 
+/// `rect` as a Win32 `RECT`.
 pub fn rect(rect: layout::Rect) -> RECT {
     RECT {
         left: rect.left,

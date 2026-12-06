@@ -34,6 +34,11 @@ impl Settings {
     /// Reads the file at `path`. `builtins` only serves the warnings (the
     /// reader expands variables to check them); nothing it returns is
     /// expanded.
+    ///
+    /// # Errors
+    ///
+    /// [`LoadError::Missing`] if there is no file, [`LoadError::Unreadable`] if it
+    /// cannot be read, [`LoadError::Malformed`] if the XML is not well-formed.
     pub fn load_from(path: PathBuf, builtins: &mut dyn Lookup) -> Result<Self, LoadError> {
         let text = match std::fs::read_to_string(&path) {
             Ok(text) => text,
@@ -47,6 +52,10 @@ impl Settings {
 
     /// Reads already-read text. Fails only on malformed XML, with a line
     /// number; anything else is a warning on the result.
+    ///
+    /// # Errors
+    ///
+    /// The XML error, with its line number, if the text is not well-formed.
     pub fn load_str(text: &str, builtins: &mut dyn Lookup) -> Result<Self, xml::Error> {
         let tree = config::load_str(text, builtins)?;
         let document = Document::parse(text)?;

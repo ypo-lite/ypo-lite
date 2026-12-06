@@ -39,6 +39,7 @@ impl Query {
         Self { words, combo }
     }
 
+    /// Whether the query has no word: everything matches.
     pub fn is_empty(&self) -> bool {
         self.words.is_empty()
     }

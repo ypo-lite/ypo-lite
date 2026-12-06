@@ -18,6 +18,8 @@ use std::ops::Range;
 /// rather than laid out.
 pub const MAX_CHARS: usize = 200;
 
+/// The text box: the text, the caret and the selection. Positions are byte
+/// offsets inside; what the window needs is given in UTF-16 units.
 #[derive(Clone, Default, Debug, PartialEq, Eq)]
 pub struct Input {
     text: String,
@@ -32,10 +34,12 @@ impl Input {
         Self::default()
     }
 
+    /// The text typed.
     pub fn text(&self) -> &str {
         &self.text
     }
 
+    /// Whether nothing is typed.
     pub fn is_empty(&self) -> bool {
         self.text.is_empty()
     }
@@ -52,10 +56,12 @@ impl Input {
         self.units(start)..self.units(end)
     }
 
+    /// Whether some text is selected.
     pub fn has_selection(&self) -> bool {
         self.caret != self.anchor
     }
 
+    /// The selected text; empty when nothing is selected.
     pub fn selected_text(&self) -> &str {
         let (start, end) = self.bounds();
         &self.text[start..end]
@@ -101,6 +107,7 @@ impl Input {
         self.insert(text);
     }
 
+    /// Empties the box. `true` if there was text.
     pub fn clear(&mut self) -> bool {
         let changed = !self.text.is_empty();
         self.set_text("");
@@ -172,6 +179,8 @@ impl Input {
         self.place(to, extend);
     }
 
+    /// Right arrow: one character, or one word; `extend` keeps the selection's
+    /// other end where it is.
     pub fn move_right(&mut self, extend: bool, word: bool) {
         if !extend && self.has_selection() {
             let (_, end) = self.bounds();
@@ -186,14 +195,17 @@ impl Input {
         self.place(to, extend);
     }
 
+    /// Home: the caret goes to the start; `extend` selects up to it.
     pub fn home(&mut self, extend: bool) {
         self.place(0, extend);
     }
 
+    /// End: the caret goes to the end; `extend` selects up to it.
     pub fn end(&mut self, extend: bool) {
         self.place(self.text.len(), extend);
     }
 
+    /// Selects all the text, the caret at its end.
     pub fn select_all(&mut self) {
         self.anchor = 0;
         self.caret = self.text.len();

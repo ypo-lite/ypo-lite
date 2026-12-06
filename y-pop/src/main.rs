@@ -424,7 +424,7 @@ impl YPop {
 
         // The popup, its icons and its fonts were the burst; hand the pages
         // back now it has closed (see `y_core::memory` on what this costs).
-        let _ = memory::trim_working_set();
+        trim_memory();
     }
 
     /// Registers every hotkey and creates one tray icon per root, for the
@@ -500,6 +500,8 @@ impl YPop {
             && let Some(tray) = self.tray.first_mut()
         {
             self.balloon_is_about = false;
+            // A balloon that cannot be shown (no notification area, Focus Assist)
+            // loses only the warnings; the configuration is loaded either way.
             let _ = tray.notify(
                 &Notification::new("Configuration", &lines.join("\n")).level(Notify::Warning),
             );
@@ -550,7 +552,7 @@ impl YPop {
 
         // Parsing allocated a document and a lot of small strings, all
         // dropped by now.
-        let _ = memory::trim_working_set();
+        trim_memory();
     }
 
     /// `y-pop-config.exe`, expected next to this executable — the two ship
@@ -586,8 +588,9 @@ impl YPop {
         let about = Notification::new(&title, &body)
             .level(Notify::User(icon))
             .large_icon();
+        // As for the warnings: an About balloon that cannot be shown is not an error.
         let _ = tray.notify(&about);
-        let _ = memory::trim_working_set();
+        trim_memory();
     }
 
     /// Opens the settings app (`y-pop-config.exe`, expected next to this
@@ -627,6 +630,13 @@ impl YPop {
     }
 }
 
+/// Hands the pages of a burst of work back to Windows. A refusal only leaves
+/// them where they were, which is what the process did before, so it is
+/// dropped.
+fn trim_memory() {
+    let _ = memory::trim_working_set();
+}
+
 fn launch_and_report(hwnd: HWND, app: &y_pop::model::App, usage: Usage) {
     if let Err(error) = y_pop::launch::launch(hwnd, app, usage) {
         y_core::log::line(format_args!("launch failed: {error}"));
@@ -648,6 +658,8 @@ impl TrayApp for YPop {
 
     fn on_taskbar_created(&mut self) {
         for tray in &mut self.tray {
+            // Without the icon there is nothing to act on; the next
+            // `TaskbarCreated` tries again.
             let _ = tray.restore();
         }
     }
@@ -674,7 +686,7 @@ impl TrayApp for YPop {
             if event == TrayEvent::BalloonClicked && self.balloon_is_about {
                 self.balloon_is_about = false;
                 self.open_settings();
-                let _ = memory::trim_working_set();
+                trim_memory();
                 return Some(LRESULT(0));
             }
 
@@ -753,7 +765,7 @@ impl TrayApp for YPop {
             }
             // The search window's index, fonts and bitmaps are dropped by now.
             if self.search.as_ref().is_some_and(|search| !search.is_open()) {
-                let _ = memory::trim_working_set();
+                trim_memory();
             }
             return Some(LRESULT(0));
         }
@@ -811,6 +823,8 @@ fn main() -> ! {
     // file's own search order (portable next to the exe, or the roaming
     // profile): whichever place the user already knows to look in.
     let log_path = config::path().with_file_name("y-pop.log");
+    // No log file (read-only folder) is no reason not to start: `line` then
+    // writes nowhere.
     let _ = y_core::log::init(&log_path);
     y_core::log::line("y-pop starting");
 

@@ -744,6 +744,7 @@ impl SearchWindow {
         if let Some(open) = self.open.as_mut() {
             open.relayout(follow);
             if open.paint(tree).is_ok() {
+                // If it fails, the window keeps showing the last picture.
                 let _ = open.overlay.refresh_size(open.layout.size);
             }
         }

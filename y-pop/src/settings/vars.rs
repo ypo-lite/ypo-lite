@@ -355,6 +355,11 @@ impl Settings {
     }
 
     /// Checks `name` for the variable at `index` (which may keep its own).
+    ///
+    /// # Errors
+    ///
+    /// [`NameError`] says what is wrong with `name`: empty, not writable as
+    /// `%name%`, or taken by another variable.
     pub fn check_variable_name(&self, index: usize, name: &str) -> Result<(), NameError> {
         if name.trim().is_empty() {
             return Err(NameError::Empty);
@@ -371,6 +376,10 @@ impl Settings {
     /// Renames the variable at `index`, and every reference that resolves to
     /// it, in one edit. Returns how many references were rewritten. Nothing
     /// changes on an error.
+    ///
+    /// # Errors
+    ///
+    /// As [`check_variable_name`](Self::check_variable_name).
     pub fn rename_variable(&mut self, index: usize, new_name: &str) -> Result<usize, NameError> {
         self.check_variable_name(index, new_name)?;
         let Some(VarEntry::Var(var)) = self.variables.get(index) else {

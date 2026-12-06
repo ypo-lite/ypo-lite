@@ -421,6 +421,7 @@ impl Section {
     pub const DEFAULT_RECENT: u32 = 5;
 }
 
+/// A `<plugin>` of `<search>`: a program that answers queries behind a prefix.
 #[derive(Clone, Debug)]
 pub struct PluginSection {
     pub name: Arc<str>,
@@ -443,6 +444,7 @@ impl NodeFlags {
     const DEFAULT: u8 = 1 << 0;
     const AUTO_OPEN: u8 = 1 << 2;
 
+    /// Whether `<group default="true">`: the one the tray's left click opens.
     pub fn is_default(self) -> bool {
         self.0 & Self::DEFAULT != 0
     }
@@ -453,10 +455,12 @@ impl NodeFlags {
         self.0 & Self::AUTO_OPEN != 0
     }
 
+    /// Sets [`is_default`](Self::is_default).
     pub fn set_default(&mut self, value: bool) {
         self.set(Self::DEFAULT, value);
     }
 
+    /// Sets [`auto_opens`](Self::auto_opens).
     pub fn set_auto_open(&mut self, value: bool) {
         self.set(Self::AUTO_OPEN, value);
     }
@@ -499,10 +503,12 @@ impl EventMask {
     pub const START: EventMask = EventMask(1 << 0);
     pub const EXIT: EventMask = EventMask(1 << 1);
 
+    /// Whether every event of `other` is in this set.
     pub fn contains(self, other: EventMask) -> bool {
         self.0 & other.0 == other.0
     }
 
+    /// Adds the events of `other` to this set.
     pub fn insert(&mut self, other: EventMask) {
         self.0 |= other.0;
     }
@@ -587,6 +593,8 @@ pub enum NodeKind {
     Break,
 }
 
+/// What launching an item runs: a program (`exe`) or a Store app (`app_id`),
+/// with its arguments and how it is started.
 #[derive(Clone, Debug)]
 pub struct App {
     /// Mutually exclusive with `app_id`: exactly one is set once a node
@@ -703,10 +711,12 @@ impl ConfigTree {
         Builder::new().finish(Vec::new(), Defaults::default(), warnings)
     }
 
+    /// The node `id`, which must come from this tree.
     pub fn node(&self, id: NodeId) -> &NodeData {
         &self.nodes[id.index()]
     }
 
+    /// The children of `id`, in menu order.
     pub fn children(&self, id: NodeId) -> impl Iterator<Item = NodeId> {
         self.node(id).children.iter().copied()
     }

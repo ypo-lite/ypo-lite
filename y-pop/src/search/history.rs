@@ -96,6 +96,7 @@ impl Item {
         }
     }
 
+    /// The icon of the item, if Windows has one for it.
     pub fn icon(&self, icons: &mut IconCache) -> Option<Icon> {
         match &self.origin {
             Origin::App(launch) => match launch.path() {
@@ -339,6 +340,7 @@ impl AppNames {
                     .into_iter()
                     .map(|(id, name)| (id.to_lowercase(), name))
                     .collect();
+                // Fails only if the window closed meanwhile: nobody wants the names.
                 let _ = sender.send(names);
             });
         if started.is_ok() {

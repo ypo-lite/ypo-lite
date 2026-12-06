@@ -94,6 +94,12 @@ question), then the moves (F3, F4, F5), then the rest.
   `y_core::window` with F2 (the reason is written once, on `post`). Left:
   `main.rs` `tray.notify`/`restore`, `menu.rs:238`, `search/history.rs:342`,
   `search_window.rs:742`.
+  Finished 2026-12-06: the five `trim_working_set` calls are one
+  `trim_memory` helper that says why a refusal is dropped; `main.rs`'s
+  balloons, `restore` and log start-up, `history.rs`, `search_window.rs`,
+  `tooltip.rs` and `settings/save.rs` each have a comment at the drop;
+  `menu.rs` has one paragraph ("Dropped results") in its `//!` for all its
+  `add_*`/`append_*` calls.
 
 ### F2. Use the `y-core` helpers instead of `unsafe` in the app (6.1, 5.2)
 The user's question. Site by site:
@@ -243,15 +249,29 @@ docs. I would switch.
 - **Outcome** (2026-12-06): done. `Poster` in `search_window.rs`, used by the two
   threads and by `Forwarder`; `Open` no longer holds `owner`/`generation`.
 
-### F8. Unchecked: docs, visibility, `unsafe` comments (4.4, 2.6)
-- `lib.rs` declares every module `pub`; 2.6 asks for `pub(crate)` for what
-  only the crate uses. `y-pop-config` uses part of it (the preview, the
-  settings, the model), so each module needs checking against that crate
-  before narrowing. Not done in this pass.
-- `// SAFETY:` comments and `# Errors` docs: wait for Clippy (see the limits
-  above).
-- **Effort**: M   **Risk**: low
+### F8. Docs, visibility, `unsafe` comments (4.4, 2.6)
+- **Visibility**: every top-level module of the library is used from outside it
+  (the `y-pop` binary, `y-pop-config`, the other config apps), so `lib.rs`
+  keeps them `pub`: for a library with a binary, the binary counts as
+  outside. Inside `search`, three modules have no user outside the crate:
+  `actions`, `input` and `results`.
+- **`unsafe`**: `launch.rs` has two blocks left (the COM calls), both with a
+  `// SAFETY:`; `menu.rs` has 13 in its tests, plain calls on handles the
+  test owns, which need none (4.4). Clippy's `undocumented_unsafe_blocks`
+  therefore still lists them; by the amended rule that is expected.
+- **`#[allow(clippy::large_enum_variant)]`** in `settings.rs` has its reason.
+- **Docs**: 14 functions returning `Result` lacked `# Errors`, and about 60
+  `pub` structs, functions, methods and constants lacked a `///`. The 177
+  struct fields and 96 enum variants still lack one: their names say what they
+  are, and a comment repeating the name is what 4.3 rules out. Left as they
+  are unless you want them.
+- **Effort**: S   **Risk**: low
 - **Decision**:
+- **Outcome** (2026-12-06): `actions`, `input` and `results` are
+  `pub(crate)` (the module doc of `search` marks them); the 14 `# Errors`
+  sections and the item docs are written; Clippy with `missing_errors_doc`,
+  `missing_panics_doc` and `missing_docs` (but fields and variants) reports
+  nothing. 426 + 34 tests pass.
 
 ### F9. The other apps (5.2)
 `y-snap` has about 109 lines with `unsafe` (`window.rs` 34, `mouse/` 37) and

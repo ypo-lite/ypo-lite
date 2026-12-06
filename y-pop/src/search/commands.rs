@@ -27,6 +27,7 @@ impl Command {
         Self::Quit,
     ];
 
+    /// The name of the command in the list `>` shows.
     pub fn label(self) -> &'static str {
         match self {
             Self::Reload => "Reload configuration",

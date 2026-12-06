@@ -53,6 +53,13 @@ pub enum Usage {
 /// shortcuts, whose target it would have to be told about instead.
 const NOT_DOCUMENTS: [&str; 6] = ["exe", "com", "bat", "cmd", "msc", "lnk"];
 
+/// Starts `app`: through the shell when it asks for it, is elevated or is
+/// recorded in Windows' history ([`Usage`]), through `CreateProcess` otherwise,
+/// and a Store app by its id.
+///
+/// # Errors
+///
+/// Whatever Windows says: not found, access denied, the elevation refused.
 pub fn launch(hwnd: HWND, app: &App, usage: Usage) -> Result<()> {
     let logged = logs(app, usage);
     if let Some(app_id) = &app.app_id {
@@ -98,6 +105,10 @@ fn logs(app: &App, usage: Usage) -> bool {
 /// Opens `target` (a path, or an address such as `shell:AppsFolder\…`) through
 /// the shell, telling Windows if `logged`. For the items of the history, which
 /// are no [`App`].
+///
+/// # Errors
+///
+/// Whatever Windows says: not found, access denied, the elevation refused.
 pub fn open_item(hwnd: HWND, target: &str, elevate: bool, logged: bool) -> Result<()> {
     shell::execute(
         hwnd,

@@ -127,6 +127,7 @@ pub enum SeparatorSpan {
     Full,
 }
 
+/// A skin's `<border>`: width and corner radius in logical pixels, and colour.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct BorderOverride {
     pub size: u32,
@@ -134,6 +135,7 @@ pub struct BorderOverride {
     pub color: Color,
 }
 
+/// A skin's `<background-gradient>`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct GradientOverride {
     pub start: Color,

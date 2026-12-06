@@ -167,6 +167,7 @@ impl Files {
         }
     }
 
+    /// How far the listing has got.
     pub fn progress(&self) -> Progress {
         self.progress
     }

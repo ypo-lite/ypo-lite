@@ -89,6 +89,7 @@ impl Tooltip {
         kill_timer(owner, TIMER_ID);
 
         if let Some(waiting) = self.waiting.take() {
+            // A tooltip that cannot be made is just not shown.
             self.shown = show(owner, &waiting.tip, waiting.design).ok();
         }
         true

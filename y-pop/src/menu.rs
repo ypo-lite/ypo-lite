@@ -6,6 +6,13 @@
 //! tray icons, hotkeys and launcher work end to end before the overlay
 //! renderer is built on top of a shared `MenuLayout` step.
 //!
+//! # Dropped results
+//!
+//! Adding an item to a menu fails only when Windows has run out of menu
+//! handles. The menu is then shorter, which is better than none, so the
+//! results of `add_*` and `append_*` are dropped in this file; likewise an
+//! icon that cannot be attached leaves its item without one.
+//!
 //! # Theme
 //!
 //! [`y_pop::skins::resolve_design`] turns the config's `Theme` into

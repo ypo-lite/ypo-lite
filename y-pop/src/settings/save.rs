@@ -50,6 +50,10 @@ impl Settings {
     /// original. The first save of a session also keeps what was there as
     /// `y-pop.xml.bak`, once — so the version from before this session's
     /// edits is always one file away.
+    ///
+    /// # Errors
+    ///
+    /// The I/O error of writing, renaming or backing up; the original is left as it was.
     pub fn save_to(&mut self, path: &Path) -> io::Result<()> {
         if let Some(directory) = path.parent().filter(|dir| !dir.as_os_str().is_empty()) {
             std::fs::create_dir_all(directory)?;
@@ -63,6 +67,8 @@ impl Settings {
         let temporary = sibling(path, ".tmp");
         std::fs::write(&temporary, self.to_xml())?;
         std::fs::rename(&temporary, path).inspect_err(|_| {
+            // The rename's error is the one to report; a leftover `.tmp` is
+            // harmless and is overwritten by the next save.
             let _ = std::fs::remove_file(&temporary);
         })
     }

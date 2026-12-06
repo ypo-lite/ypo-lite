@@ -57,10 +57,21 @@ impl fmt::Display for LoadError {
 impl std::error::Error for LoadError {}
 
 /// Reads the configuration from wherever [`path`] finds it.
+///
+/// # Errors
+///
+/// As [`load_from`].
 pub fn load(builtins: &mut dyn Lookup) -> Result<ConfigTree, LoadError> {
     load_from(path(), builtins)
 }
 
+/// Reads the configuration at `path`.
+///
+/// # Errors
+///
+/// [`LoadError::Missing`] if there is no file, [`LoadError::Unreadable`] if it
+/// cannot be read, [`LoadError::Malformed`] (with the line) if the XML is not
+/// well-formed. Anything else wrong in it is a warning on the result.
 pub fn load_from(path: PathBuf, builtins: &mut dyn Lookup) -> Result<ConfigTree, LoadError> {
     let text = match std::fs::read_to_string(&path) {
         Ok(text) => text,
@@ -76,6 +87,10 @@ pub fn load_from(path: PathBuf, builtins: &mut dyn Lookup) -> Result<ConfigTree,
 /// Parses already-read text — the entry point unit tests use, since it
 /// touches neither the filesystem nor Win32 (given a plain `Vec<Variable>`
 /// for `builtins`, which every test does).
+///
+/// # Errors
+///
+/// The XML error, with its line number, if the text is not well-formed.
 pub fn load_str(text: &str, builtins: &mut dyn Lookup) -> Result<ConfigTree, xml::Error> {
     let document = Document::parse(text)?;
     let root = document.root();
