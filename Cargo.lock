@@ -286,7 +286,7 @@ checksum = "009dbb7700f11c55ef83aebbe4c0e9cf1f1ac0844bd8d6f00dc38f302026e13a"
 
 [[package]]
 name = "ui-kit"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "windows",
  "windows-reactor",
@@ -512,7 +512,7 @@ dependencies = [
 
 [[package]]
 name = "y-core"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "embed-resource",
  "windows",
@@ -521,7 +521,7 @@ dependencies = [
 
 [[package]]
 name = "y-coustic"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "windows",
  "windows-core",
@@ -530,7 +530,7 @@ dependencies = [
 
 [[package]]
 name = "y-coustic-config"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "ui-kit",
  "windows",
@@ -541,7 +541,7 @@ dependencies = [
 
 [[package]]
 name = "y-plore"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "git2",
  "windows",
@@ -551,7 +551,7 @@ dependencies = [
 
 [[package]]
 name = "y-plore-config"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "ui-kit",
  "windows",
@@ -562,7 +562,7 @@ dependencies = [
 
 [[package]]
 name = "y-pop"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "windows",
  "y-core",
@@ -570,7 +570,7 @@ dependencies = [
 
 [[package]]
 name = "y-pop-config"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "ui-kit",
  "windows",
@@ -581,7 +581,7 @@ dependencies = [
 
 [[package]]
 name = "y-snap"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "windows",
  "y-core",
@@ -589,7 +589,7 @@ dependencies = [
 
 [[package]]
 name = "y-snap-config"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "ui-kit",
  "windows",
@@ -600,7 +600,7 @@ dependencies = [
 
 [[package]]
 name = "y-term"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "windows",
  "y-core",

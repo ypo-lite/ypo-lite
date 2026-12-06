@@ -20,7 +20,7 @@ use std::time::SystemTime;
 
 use super::gitconfig::{self, Variable};
 use super::index;
-use crate::listing::fileicons;
+use y_core::icon::guard;
 
 /// The largest configuration file looked at.
 const MAX_CONFIG: u64 = 1024 * 1024;
@@ -117,7 +117,7 @@ pub(super) fn is_within(path: &Path, folder: &Path) -> bool {
 fn is_network(path: &Path) -> bool {
     let text = path.to_string_lossy().replace('/', "\\");
     let text = text.strip_prefix(r"\\?\").unwrap_or(&text);
-    text.starts_with(r"UNC\") || fileicons::is_remote(text)
+    text.starts_with(r"UNC\") || guard::is_remote(text)
 }
 
 /// One repository being looked at.

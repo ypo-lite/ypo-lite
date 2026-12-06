@@ -1,92 +1,67 @@
 //! Finding the icon of a file, a folder, a stock icon or a Store app,
 //! synchronously, with a small cache.
 //!
-//! Two shapes, matching what PortAL's own `iconManager.cpp` found (see
-//! `y-pop`'s `docs/portal-analysis.md`) and confirmed by reading it:
+//! The icons are made the lean way (spikes S11, S12 and S21 of `y-plore/docs/
+//! spikes.md`, `docs/design/file-icons-core-plan.md`): the **place** of an icon
+//! is read ([`super::locate`]) and [`Icon::extract`] draws it at the size
+//! asked. That loads no DLL, takes no slot of the system image list and never
+//! failed from several threads, which the shell calls that *make* an icon
+//! (`SHGetFileInfoW(SHGFI_ICON)`, `SHGSI_ICON`) do: a `.lnk` cost 23 DLLs and
+//! 1.4 MB, a stock icon a slot, and 75 % of them were lost from four threads.
 //!
-//! * `.exe`/`.dll`/`.ico`/`.lnk` carry their own icon (optionally one of
-//!   several, by index — the `,6` in PortAL's `ico="...,6"`) and are
-//!   extracted directly with `ExtractIconExW` — except a `.lnk` without an
-//!   index, whose icon lives in the link itself and which only the shell
-//!   (`SHGetFileInfoW` on the real file) resolves; it is still cached per
-//!   file, not per extension. The index is passed to it
-//!   exactly as given, deliberately including a negative one: Windows
-//!   itself treats a negative `nIconIndex` as a *resource id* rather than a
-//!   position — the same `"shell32.dll,-41"` convention a `.lnk`'s icon
-//!   location string uses, chosen precisely because a resource id survives
-//!   a Windows version where the DLL's icons got reordered and a positional
-//!   index would not. Nothing here special-cases the sign; forwarding it
-//!   unmodified is what makes that convention work at all.
-//! * Everything else gets the shell's generic icon for its file type —
-//!   `SHGetFileInfoW` returns the identical `HICON` for every file sharing
-//!   an extension (every `.txt`, every `.pdf`, …) regardless of which one
-//!   was actually asked about, and the same generic "closed folder" icon
-//!   for every directory, name aside. [`IconCache`] caches on exactly that
-//!   basis — one shell lookup per *extension* (or one for every directory,
-//!   full stop), not one per file — which is where the real saving is:
-//!   `SHGetFileInfoW` talks to the shell, `ExtractIconExW` reads the file
-//!   directly, and neither is free to repeat for every one of what could be
-//!   hundreds of listed files in a browsed folder.
+//! * **A program, library or icon file** (`.exe .dll .ico`, optionally one of
+//!   several by index, the `,6` in PortAL's `ico="...,6"`) is extracted from
+//!   the file. A negative index is a *resource id* (the `"shell32.dll,-41"`
+//!   convention of a `.lnk`'s icon location, which survives a Windows that
+//!   reordered a DLL's icons); nothing special-cases the sign.
+//! * **A shortcut** shows what [`super::link::of_link`] reads from it, with
+//!   the shell's arrow ([`super::link::link_arrow`]): its own icon, or its
+//!   target's.
+//! * **Any other file** shows the icon of its *type*, one shell lookup per
+//!   extension: the type's `DefaultIcon` ([`super::load::of_type`]); for a type
+//!   with none (its icon is a package resource, as Notepad's `.txt`; the 20 of
+//!   68 common types of S21) the system image list by extension
+//!   ([`super::load::of_type_by_shell`], the heavy one, only for these); and at
+//!   the last our own plain document ([`super::load::fallback`]). The file need
+//!   not exist.
+//! * **A folder, a stock icon**: their places.
+//! * **A Store app** has no file: the shell's image factory, retried (it costs
+//!   35 DLLs and 4 MB: asked only for these).
 //!
-//! # Sizes
+//! # Size
 //!
-//! [`IconCache::new`] serves the small icons a menu draws. A cache made with
-//! [`IconCache::with_size`] serves icons meant to be drawn that large, from
-//! the best source for the size (a cache holds one size, so its keys do not
-//! carry it):
+//! [`IconCache::new`] serves the small icons a menu draws (`SM_CXSMICON`); a
+//! cache made with [`IconCache::with_size`] serves icons drawn that large. The
+//! icon is made **at that size**: the shell picks the frame closest to it (a
+//! program's 48 and 256 px frames need no image factory), which at 20 and 24 px
+//! is the frame Explorer shows, sharper than a 32 px icon scaled down (looked
+//! at in S21). A cache holds one size, so its keys do not carry it. An icon is
+//! still scaled to the exact size when drawn (`Icon::to_bitmap`).
 //!
-//! * up to 16 px: the small slot (`SM_CXSMICON`);
-//! * up to 32 px: the large slot, which `ExtractIconExW` and
-//!   `SHGetFileInfoW` give at exactly the system's large icon size, so
-//!   drawing it at 32 is 1:1 and at 20 is a downscale of a good source
-//!   rather than an upscale of a small one;
-//! * above 32 px: the shell's own image factory (`IShellItemImageFactory`,
-//!   what Store logos already go through), which returns the file's icon at
-//!   the size asked — the 48 px and 256 px frames an executable carries —
-//!   where the large slot would stop at 32. It needs the file to exist and
-//!   ignores an icon index, so those cases fall back to the large slot;
-//!   stock icons and the generic folder icon stop at 32 for the same
-//!   reason (no file to hand the factory).
-//!
-//! Chosen by reasoning about the sources, not by comparing renders: it
-//! wants a look on the machine (a 👁 in `y-pop`'s `docs/search-plan.md`).
-//!
-//! Synchronous only — a slow shell lookup (a file on a network share or a
-//! removable disk) blocks the caller here. An async, cached-and-refreshed
-//! version is later work (see `y-pop`'s `docs/y-pop-plan.md`), not this
-//! module's problem to solve on its own.
-//!
-//! `SHGFI_USEFILEATTRIBUTES` — the flag that lets `SHGetFileInfoW` answer
-//! "what icon would a file like this get" without the path needing to name
-//! a real file — is reliable for a directory (confirmed: this module uses
-//! it for [`IconCache::for_directory`], which never touches a real path at
-//! all) but not for a regular file: on this development machine it reports
-//! success while still leaving `hIcon` invalid, a known quirk rather than a
-//! logic bug (found by this module's own test suite, not assumed). So a
-//! generic (shared-by-extension) file lookup requires `path` to name a file
-//! that actually exists — the first request for a given extension has to be
-//! real, same as PortAL's own `_loadIcon`; every later request for that
-//! extension is served from the cache regardless of whether *that*
-//! particular file exists, since only the first one is ever queried.
+//! Synchronous only: reading a file (a program, a shortcut) can block on a
+//! share or a removable disk. A loader that must not wait calls the functions
+//! of [`super::load`], [`super::link`] and [`super::guard`] from its own
+//! thread; this cache is the simple map over them.
 
 use std::collections::HashMap;
 
 use windows::Win32::Foundation::SIZE;
 use windows::Win32::Graphics::Gdi::DeleteObject;
-use windows::Win32::Storage::FileSystem::{FILE_ATTRIBUTE_DIRECTORY, FILE_ATTRIBUTE_NORMAL};
 use windows::Win32::UI::Shell::{
-    ExtractIconExW, IShellItem, IShellItemImageFactory, SHCreateItemFromParsingName, SHFILEINFOW,
-    SHGFI_ICON, SHGFI_LARGEICON, SHGFI_SMALLICON, SHGFI_USEFILEATTRIBUTES, SHGSI_ICON,
-    SHGSI_LARGEICON, SHGSI_SMALLICON, SHGetFileInfoW, SHGetStockIconInfo, SHSTOCKICONID,
-    SHSTOCKICONINFO, SIID_APPLICATION, SIID_AUDIOFILES, SIID_DELETE, SIID_DESKTOPPC,
-    SIID_DRIVEFIXED, SIID_DRIVENET, SIID_ERROR, SIID_FIND, SIID_FOLDEROPEN, SIID_HELP,
-    SIID_IMAGEFILES, SIID_INFO, SIID_KEY, SIID_LINK, SIID_LOCK, SIID_MYNETWORK, SIID_PRINTER,
-    SIID_RECYCLER, SIID_SERVER, SIID_SETTINGS, SIID_SHARE, SIID_SHIELD, SIID_USERS,
-    SIID_VIDEOFILES, SIID_WARNING, SIID_WORLD, SIID_ZIPFILE, SIIGBF_BIGGERSIZEOK, SIIGBF_ICONONLY,
+    ExtractIconExW, IShellItem, IShellItemImageFactory, SHCreateItemFromParsingName, SHSTOCKICONID,
+    SIID_APPLICATION, SIID_AUDIOFILES, SIID_DELETE, SIID_DESKTOPPC, SIID_DOCNOASSOC, SIID_DRIVECD,
+    SIID_DRIVEFIXED, SIID_DRIVENET, SIID_DRIVEREMOVE, SIID_ERROR, SIID_FIND, SIID_FOLDER,
+    SIID_FOLDEROPEN, SIID_HELP, SIID_IMAGEFILES, SIID_INFO, SIID_KEY, SIID_LINK, SIID_LOCK,
+    SIID_MYNETWORK, SIID_PRINTER, SIID_RECYCLER, SIID_SERVER, SIID_SETTINGS, SIID_SHARE,
+    SIID_SHIELD, SIID_USERS, SIID_VIDEOFILES, SIID_WARNING, SIID_WORLD, SIID_ZIPFILE,
+    SIIGBF_BIGGERSIZEOK, SIIGBF_ICONONLY,
 };
-use windows::Win32::UI::WindowsAndMessaging::HICON;
+use windows::Win32::UI::WindowsAndMessaging::{GetSystemMetrics, SM_CXSMICON};
 use windows::core::{HSTRING, Interface};
 
+use super::link::{LinkIcon, link_arrow, of_link};
+use super::load::{fallback, folder, of_type, of_type_by_shell, stock};
+use super::locate::extension_of;
 use super::{Icon, icon_from_image};
 
 /// Extensions that carry their own icon rather than sharing the shell's
@@ -96,14 +71,6 @@ fn has_its_own_icon(extension: &str) -> bool {
         extension.to_ascii_lowercase().as_str(),
         "exe" | "dll" | "ico" | "lnk"
     )
-}
-
-fn is_shortcut(extension: &str) -> bool {
-    extension.eq_ignore_ascii_case("lnk")
-}
-
-fn extension_of(path: &str) -> Option<&str> {
-    path.rsplit_once('.').map(|(_, extension)| extension)
 }
 
 #[derive(Clone, PartialEq, Eq, Hash)]
@@ -137,7 +104,13 @@ pub enum StockIcon {
     Audio,
     Computer,
     Drive,
+    DriveOptical,
+    DriveRemovable,
+    /// The plain page: what a file of no known type is shown as.
+    Document,
     Error,
+    /// The closed folder.
+    Folder,
     Find,
     FolderOpen,
     Help,
@@ -160,7 +133,7 @@ pub enum StockIcon {
 }
 
 impl StockIcon {
-    fn id(self) -> SHSTOCKICONID {
+    pub(super) fn id(self) -> SHSTOCKICONID {
         match self {
             Self::Info => SIID_INFO,
             Self::Delete => SIID_DELETE,
@@ -169,6 +142,10 @@ impl StockIcon {
             Self::Audio => SIID_AUDIOFILES,
             Self::Computer => SIID_DESKTOPPC,
             Self::Drive => SIID_DRIVEFIXED,
+            Self::DriveOptical => SIID_DRIVECD,
+            Self::DriveRemovable => SIID_DRIVEREMOVE,
+            Self::Document => SIID_DOCNOASSOC,
+            Self::Folder => SIID_FOLDER,
             Self::Error => SIID_ERROR,
             Self::Find => SIID_FIND,
             Self::FolderOpen => SIID_FOLDEROPEN,
@@ -193,24 +170,20 @@ impl StockIcon {
     }
 }
 
-/// Resolves and caches icons — see the module doc for the two shapes and
-/// why each is cached the way it is.
+/// Resolves and caches icons — see the module doc for how each kind is made
+/// and why it is cached the way it is.
 ///
 /// Cheap to create and drop per use, same reasoning as
 /// [`crate::known_folders::KnownFolders`]: nothing here needs to, or
 /// should, outlive whatever one batch of icons it was built to load — one
-/// popup's worth of menu items, say.
+/// popup's worth of menu items, say. Kept, it saves a lookup per extension.
 #[derive(Default)]
 pub struct IconCache {
     pub(super) cache: HashMap<CacheKey, Option<Icon>>,
     /// The size, in pixels, the icons are meant to be drawn at; `0` is
-    /// "small". See the module doc's "Sizes".
+    /// "small" (`SM_CXSMICON`).
     size: i32,
 }
-
-/// The largest size the small slot serves, and the large slot after it.
-const SMALL_MAX: i32 = 16;
-const LARGE_MAX: i32 = 32;
 
 impl IconCache {
     /// A cache of small icons, the size a menu draws.
@@ -218,9 +191,7 @@ impl IconCache {
         Self::default()
     }
 
-    /// A cache of icons meant to be drawn `size` pixels square — see the
-    /// module doc's "Sizes" for where each size comes from. An icon is still
-    /// scaled to the exact size when drawn (`Icon::to_bitmap`).
+    /// A cache of icons meant to be drawn `size` pixels square.
     pub fn with_size(size: i32) -> Self {
         Self {
             size,
@@ -228,75 +199,56 @@ impl IconCache {
         }
     }
 
-    fn large(&self) -> bool {
-        self.size > SMALL_MAX
-    }
-
-    fn jumbo(&self) -> bool {
-        self.size > LARGE_MAX
+    /// The size icons are made at.
+    fn pixels(&self) -> i32 {
+        if self.size > 0 {
+            self.size
+        } else {
+            // SAFETY: only reads a system metric.
+            unsafe { GetSystemMetrics(SM_CXSMICON) }
+        }
     }
 
     /// The icon for the file at `path` — its own, if it's one of the kinds
     /// that carries one (optionally the `index`-th of several; `None`
-    /// defaults to the first), otherwise the shell's generic icon for
-    /// whatever type it is. `None` if Windows could not produce one.
+    /// defaults to the first), otherwise the icon of whatever type it is. `None`
+    /// if Windows could not produce one (a program with no icon of its own,
+    /// a file that cannot be read).
     pub fn for_file(&mut self, path: &str, index: Option<i32>) -> Option<Icon> {
-        // A shortcut keeps its icon in the link, not in a resource
-        // `ExtractIconExW` could read: only the shell resolves it (its own
-        // `IconLocation`, else the target's). Still one entry per file.
-        let through_shell = index.is_none() && extension_of(path).is_some_and(is_shortcut);
-        let index = index.unwrap_or(0);
-        let key = match extension_of(path) {
+        let extension = extension_of(path);
+        let key = match extension {
             Some(extension) if has_its_own_icon(extension) => {
-                CacheKey::File(path.to_ascii_lowercase(), index)
+                CacheKey::File(path.to_ascii_lowercase(), index.unwrap_or(0))
             }
             Some(extension) => CacheKey::Extension(extension.to_ascii_lowercase()),
             None => CacheKey::Extension(String::new()),
         };
-
-        // By reference: `key` still has to move into `.entry(key)` below.
-        let owns_icon = matches!(&key, CacheKey::File(..));
-        let (large, size) = (self.large(), self.size);
-        // The image factory knows nothing of an icon index.
-        let from_image = self.jumbo() && index == 0;
+        // A shortcut with an index is asked for that icon of the link file.
+        let shortcut = index.is_none() && extension.is_some_and(|e| e.eq_ignore_ascii_case("lnk"));
+        let own = matches!(&key, CacheKey::File(..));
+        let size = self.pixels();
         self.cache
             .entry(key)
             .or_insert_with(|| {
-                from_image
-                    .then(|| shell_image(&HSTRING::from(path), size))
-                    .flatten()
-                    .or_else(|| {
-                        if owns_icon && !through_shell {
-                            extract_own_icon(path, index, large)
-                        } else {
-                            shell_icon(path, false, large)
-                        }
-                    })
+                if shortcut {
+                    of_shortcut(path, size)
+                } else if own {
+                    Icon::extract(path, index.unwrap_or(0), size)
+                } else {
+                    of_kind(path, size)
+                }
             })
             .as_ref()
             .and_then(Icon::duplicate)
     }
 
-    /// A shell stock icon, small or (for a cache above 16 px) large; never
-    /// larger. `None` if Windows has none to give.
-    pub fn for_stock(&mut self, stock: StockIcon) -> Option<Icon> {
-        let which = if self.large() {
-            SHGSI_LARGEICON
-        } else {
-            SHGSI_SMALLICON
-        };
+    /// A shell stock icon at this cache's size. `None` if Windows has none to
+    /// give.
+    pub fn for_stock(&mut self, wanted: StockIcon) -> Option<Icon> {
+        let size = self.pixels();
         self.cache
-            .entry(CacheKey::Stock(stock.id().0))
-            .or_insert_with(|| {
-                let mut info = SHSTOCKICONINFO {
-                    cbSize: size_of::<SHSTOCKICONINFO>() as u32,
-                    ..Default::default()
-                };
-                unsafe { SHGetStockIconInfo(stock.id(), SHGSI_ICON | which, &mut info) }
-                    .ok()
-                    .filter(|()| !info.hIcon.is_invalid())
-                    .map(|()| Icon(info.hIcon))
-            })
+            .entry(CacheKey::Stock(wanted.id().0))
+            .or_insert_with(|| stock(wanted, size))
             .as_ref()
             .and_then(Icon::duplicate)
     }
@@ -315,24 +267,36 @@ impl IconCache {
     /// The generic "closed folder" icon — not specific to any one
     /// directory, so takes no path.
     pub fn for_directory(&mut self) -> Option<Icon> {
-        let large = self.large();
+        let size = self.pixels();
         self.cache
             .entry(CacheKey::Directory)
-            // A *non-empty* placeholder, not `""` — confirmed live, not
-            // assumed: an empty `pszPath` with `SHGFI_USEFILEATTRIBUTES` |
-            // `FILE_ATTRIBUTE_DIRECTORY` returns a real, valid `HICON` (so
-            // the `Option` here doesn't catch it), just the wrong one — the
-            // shell namespace's own drive/"This PC" icon, not a folder,
-            // apparently because an empty name resolves to the desktop/root
-            // namespace rather than "a nominally-named directory." Any
-            // non-empty name works identically here (`SHGFI_USEFILEATTRIBUTES`
-            // means the shell never touches the filesystem to check it
-            // exists — see the module doc), so the literal text is
-            // arbitrary; it exists only to not be empty.
-            .or_insert_with(|| shell_icon("folder", true, large))
+            .or_insert_with(|| folder(size))
             .as_ref()
             .and_then(Icon::duplicate)
     }
+}
+
+/// The icon of the type of `name`: its own place, else the system's list by
+/// extension, else our plain document.
+fn of_kind(name: &str, size: i32) -> Option<Icon> {
+    of_type(name, size)
+        .or_else(|| of_type_by_shell(name, size))
+        .or_else(|| fallback(size))
+}
+
+/// A shortcut as the shell shows it: the icon it names or its target's, with
+/// the arrow. A link that cannot be followed (broken, on a share) shows the
+/// type of the `.lnk` file itself.
+fn of_shortcut(path: &str, size: i32) -> Option<Icon> {
+    let base = match of_link(path, size) {
+        Some(LinkIcon::Own(icon)) => icon,
+        Some(LinkIcon::OfTarget { attributes, .. }) if LinkIcon::is_folder(attributes) => {
+            folder(size)?
+        }
+        Some(LinkIcon::OfTarget { target, .. }) => of_kind(&target, size)?,
+        None => return of_kind(path, size),
+    };
+    Some(link_arrow(&base, size).unwrap_or(base))
 }
 
 /// Pixels asked of the shell for a Store logo; menus and lists scale it down.
@@ -396,57 +360,4 @@ pub fn count_in_file(path: &str) -> u32 {
     let wide = HSTRING::from(path);
     // Index -1 with no buffers asks only for the count.
     unsafe { ExtractIconExW(&wide, -1, None, None, 0) }
-}
-fn extract_own_icon(path: &str, index: i32, large: bool) -> Option<Icon> {
-    let wide = HSTRING::from(path);
-    let mut icon = HICON::default();
-    // The large slot is the first out-parameter, the small one the second.
-    let (large_slot, small_slot) = if large {
-        (Some(&mut icon as *mut HICON), None)
-    } else {
-        (None, Some(&mut icon as *mut HICON))
-    };
-    let extracted = unsafe { ExtractIconExW(&wide, index, large_slot, small_slot, 1) };
-    (extracted > 0 && !icon.is_invalid()).then_some(Icon(icon))
-}
-
-/// The shell's icon for `path`, as `SHGetFileInfoW` gives it.
-///
-/// For a directory it passes `SHGFI_USEFILEATTRIBUTES`, which asks for "the
-/// icon a folder named like this would get" from the name and attributes
-/// alone, without touching the disk: every folder gets the same icon, so the
-/// real path never mattered. For a file it does not: that flag is unreliable
-/// for a regular file (see the module doc), so `path` must name a file that
-/// exists. Only the first file of each extension is asked; the cache serves
-/// the rest.
-fn shell_icon(path: &str, is_directory: bool, large: bool) -> Option<Icon> {
-    let wide = HSTRING::from(path);
-    let mut info = SHFILEINFOW::default();
-
-    // See the module doc: USEFILEATTRIBUTES is reliable for a directory,
-    // not for a regular file — so only the directory branch uses it.
-    let size = if large {
-        SHGFI_LARGEICON
-    } else {
-        SHGFI_SMALLICON
-    };
-    let (attributes, flags) = if is_directory {
-        (
-            FILE_ATTRIBUTE_DIRECTORY,
-            SHGFI_ICON | size | SHGFI_USEFILEATTRIBUTES,
-        )
-    } else {
-        (FILE_ATTRIBUTE_NORMAL, SHGFI_ICON | size)
-    };
-
-    let result = unsafe {
-        SHGetFileInfoW(
-            &wide,
-            attributes,
-            Some(&mut info),
-            size_of::<SHFILEINFOW>() as u32,
-            flags,
-        )
-    };
-    (result != 0 && !info.hIcon.is_invalid()).then_some(Icon(info.hIcon))
 }

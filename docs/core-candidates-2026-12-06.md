@@ -305,7 +305,7 @@ focus, capture) that only the user's live check confirms.
 
 `core::target` (the banished classes), `core::xml` and `Warn`,
 `core::xml::kept`, `core::overlay::Canvas`, `core::menu`, `core::tray`,
-`core::single_instance`, `core::startup`, `core::icon::IconCache`,
+`core::single_instance`, `core::startup`, `core::icon` (`IconCache`, and since 2026-12-07 the lean `locate`/`load`/`link`/`guard`: `docs/design/file-icons-core-plan.md`),
 `core::file_info`, `ui-kit` (the config apps' screens and warnings banner).
 The `-config` apps share their shape through `ui-kit` and
 `docs/design/config-apps.md`, and need a separate plan (not covered here).

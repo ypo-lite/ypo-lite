@@ -22,10 +22,11 @@ use windows::Win32::Storage::FileSystem::{
 };
 use windows::Win32::UI::Controls::HIMAGELIST;
 use windows::Win32::UI::Shell::{
-    SHFILEINFOW, SHGFI_ICONLOCATION, SHGFI_SMALLICON, SHGFI_SYSICONINDEX, SHGFI_USEFILEATTRIBUTES,
+    SHFILEINFOW, SHGFI_SMALLICON, SHGFI_SYSICONINDEX, SHGFI_USEFILEATTRIBUTES,
     SHGetFileInfoW,
 };
 use windows::core::PCWSTR;
+use y_core::icon::locate;
 
 /// Extensions whose icon is inside the file itself.
 const PER_FILE: &[&str] = &["exe", "lnk", "ico", "url", "cur", "ani", "scr", "appref-ms"];
@@ -67,124 +68,26 @@ pub fn system_image_list(which: Larger) -> Option<(HIMAGELIST, i32)> {
 }
 
 /// Where the icon of a type comes from: a file (a DLL, an EXE, an ICO) and the
-/// icon's index or resource number in it, as `SHDefExtractIconW` takes them.
-/// `name` is a file's name (only its extension counts) or, with `folder`,
-/// anything. `None` when the type's icon has no such place: it is made when
-/// asked (a handler, the file's own, `%1`) or is an app's resource
-/// (`@{...}`, a Store app's): only the system's lists have it then.
+/// icon's index or resource number in it, as `SHDefExtractIconW` takes them
+/// (`y_core::icon::locate`). `name` is a file's name (only its extension
+/// counts) or, with `folder`, anything. `None` when the type's icon has no such
+/// place: it is made when asked (a handler, the file's own, `%1`) or is an
+/// app's resource (`@{...}`, a Store app's): only the system's lists have it
+/// then.
 ///
 /// Read so that a large picture of the type is **loaded by us and freed with
 /// our list**: the system's 48 and 256 px lists keep every image they were
 /// asked for until the process ends (measured: 5.2 MB for 36 types at 256).
-///
-/// A folder's place is the shell's own answer; a file's is the `DefaultIcon`
-/// of its type as the user's choice of program says (the shell's answer, asked
-/// by the extension alone, is empty for files).
 pub fn type_icon_location(name: &str, folder: bool) -> Option<(String, i32)> {
     if folder {
-        return folder_icon_location();
+        locate::folder_location()
+    } else {
+        locate::type_location(name)
     }
-    use windows::Win32::UI::Shell::{ASSOCF_NONE, ASSOCSTR_DEFAULTICON, AssocQueryStringW};
-    use windows::core::{HSTRING, PWSTR};
-    let extension = match name.rsplit_once('.') {
-        Some((_, extension)) if !extension.is_empty() => format!(".{extension}"),
-        // No extension: the shell's plain document, whatever is registered.
-        _ => return None,
-    };
-    let mut buffer = [0u16; 1024];
-    let mut length = buffer.len() as u32;
-    // SAFETY: a NUL-terminated extension, a buffer of the length given.
-    let found = unsafe {
-        AssocQueryStringW(
-            ASSOCF_NONE,
-            ASSOCSTR_DEFAULTICON,
-            &HSTRING::from(extension),
-            None,
-            Some(PWSTR(buffer.as_mut_ptr())),
-            &mut length,
-        )
-    };
-    if found.is_err() {
-        return None;
-    }
-    let written = String::from_utf16_lossy(&buffer[..(length as usize).saturating_sub(1)]);
-    let (file, index) = parse_icon_location(&written)?;
-    let file = crate::look::catalog::resolve(&file, std::path::Path::new(""), |name| {
-        std::env::var(name).ok()
-    });
-    let file = file.to_string_lossy().into_owned();
-    std::path::Path::new(&file)
-        .is_file()
-        .then_some((file, index))
-}
-
-/// The folder's icon, as the shell says where it is.
-fn folder_icon_location() -> Option<(String, i32)> {
-    let probe: Vec<u16> = "f".encode_utf16().chain([0]).collect();
-    let mut info = SHFILEINFOW::default();
-    // SAFETY: a NUL-terminated name, `info` a valid buffer; nothing is read
-    // from the disk (the attributes are given).
-    let ok = unsafe {
-        SHGetFileInfoW(
-            PCWSTR(probe.as_ptr()),
-            FILE_ATTRIBUTE_DIRECTORY,
-            Some(&mut info),
-            size_of::<SHFILEINFOW>() as u32,
-            SHGFI_ICONLOCATION | SHGFI_USEFILEATTRIBUTES,
-        )
-    };
-    let length = info
-        .szDisplayName
-        .iter()
-        .position(|&unit| unit == 0)
-        .unwrap_or(info.szDisplayName.len());
-    let file = String::from_utf16_lossy(&info.szDisplayName[..length]);
-    (ok != 0 && !file.is_empty() && !file.starts_with('*')).then_some((file, info.iIcon))
-}
-
-/// A `DefaultIcon` value read: `"C:\a.dll",-67`, `C:\b.exe,5` or a lone
-/// `C:\c.ico` (index 0). `None` for what names no file: `%1` (the file's own
-/// icon), an app's resource `@{...}`, nothing.
-pub fn parse_icon_location(written: &str) -> Option<(String, i32)> {
-    let written = written.trim();
-    if written.is_empty() || written.starts_with('@') || written.contains("%1") {
-        return None;
-    }
-    let (file, index) = match written.rsplit_once(',') {
-        Some((file, index)) if index.trim().parse::<i32>().is_ok() => {
-            (file, index.trim().parse().unwrap_or(0))
-        }
-        _ => (written, 0),
-    };
-    let file = file.trim().trim_matches('"').trim();
-    (!file.is_empty()).then(|| (file.to_string(), index))
 }
 
 #[cfg(test)]
 mod tests {
-    use super::parse_icon_location;
-
-    #[test]
-    fn a_default_icon_value_names_a_file_and_an_icon() {
-        let read = |text| parse_icon_location(text);
-        assert_eq!(
-            read(r#""C:\a b\x.dll",-67"#),
-            Some((r"C:\a b\x.dll".into(), -67))
-        );
-        assert_eq!(read(r"C:\b.exe,5"), Some((r"C:\b.exe".into(), 5)));
-        assert_eq!(read(r"C:\c.ico"), Some((r"C:\c.ico".into(), 0)));
-        assert_eq!(
-            read(r"%SystemRoot%\x.dll, 3"),
-            Some((r"%SystemRoot%\x.dll".into(), 3))
-        );
-        assert_eq!(read("%1"), None, "the file's own");
-        assert_eq!(read(r#""%1""#), None);
-        assert_eq!(
-            read("@{Microsoft.WindowsNotepad?ms-resource://x.png}"),
-            None
-        );
-        assert_eq!(read(""), None);
-    }
 
     #[test]
     fn a_type_has_a_name_and_a_folder_too() {

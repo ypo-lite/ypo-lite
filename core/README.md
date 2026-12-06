@@ -30,6 +30,7 @@ loop. Everything else is picked à la carte.
 | `monitor` | monitor bounds, work areas, per-monitor DPI, cursor placement |
 | `config` | `.ini` settings, portable first, comment-preserving |
 | `startup` | run at logon (`HKCU\...\Run`) |
+| `icon` | an `Icon` and its conversions (bitmap, pixels, PNG); `IconCache`, the synchronous map that finds the icon of a file, folder, stock icon or Store app; and what it is made of, for a loader that must not wait: `locate` (where an icon is), `load` (a type's, folder's, stock icon at a size), `link` (a `.lnk`, and the shortcut arrow), `guard` (is a path on a share, is a file only online). Lean: no DLL and no system-list slot except for the types with no icon file and Store logos — see `docs/design/file-icons-core-plan.md` |
 | `resources` | icons embedded by `build.rs` |
 | `memory` | one-shot working set trim |
 | `ids` | message and command ids reserved by the core |

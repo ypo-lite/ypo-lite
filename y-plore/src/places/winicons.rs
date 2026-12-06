@@ -7,14 +7,13 @@
 //! [`read`] is for the places worker. Which icon a path has ([`Icons::of`])
 //! takes no window and no disk (unit tested).
 
-use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, CoCreateInstance, CoTaskMemFree};
 use windows::Win32::UI::Shell::{
     FOLDERID_Desktop, FOLDERID_Documents, FOLDERID_Downloads, FOLDERID_Music, FOLDERID_Pictures,
-    FOLDERID_Videos, IKnownFolderManager, KNOWNFOLDER_DEFINITION, KnownFolderManager,
-    SHGSI_ICONLOCATION, SHGetStockIconInfo, SHSTOCKICONID, SHSTOCKICONINFO, SIID_DRIVECD,
-    SIID_DRIVEFIXED, SIID_DRIVENET, SIID_DRIVEREMOVE, SIID_FOLDER,
+    FOLDERID_Videos,
 };
-use windows::core::{GUID, PWSTR};
+use windows::core::GUID;
+use y_core::icon::StockIcon;
+use y_core::icon::locate::{known_folder_location, stock_location};
 use y_core::known_folders::{KnownFolder, KnownFolders};
 
 use super::drives::{Drive, DriveKind};
@@ -125,21 +124,21 @@ pub fn read(
             icons.files.push((icon, file, index));
         }
     };
-    add(&mut icons, SideIcon::Folder, stock(SIID_FOLDER));
+    add(&mut icons, SideIcon::Folder, stock_location(StockIcon::Folder));
     // A RAM disk, and a drive of no type: as a local one.
     for (kind, id) in [
-        (DriveKind::Fixed, SIID_DRIVEFIXED),
-        (DriveKind::Other, SIID_DRIVEFIXED),
-        (DriveKind::Removable, SIID_DRIVEREMOVE),
-        (DriveKind::Network, SIID_DRIVENET),
-        (DriveKind::Optical, SIID_DRIVECD),
+        (DriveKind::Fixed, StockIcon::Drive),
+        (DriveKind::Other, StockIcon::Drive),
+        (DriveKind::Removable, StockIcon::DriveRemovable),
+        (DriveKind::Network, StockIcon::NetworkDrive),
+        (DriveKind::Optical, StockIcon::DriveOptical),
     ] {
-        add(&mut icons, SideIcon::Drive(kind), stock(id));
+        add(&mut icons, SideIcon::Drive(kind), stock_location(id));
     }
     for (icon, folder, id) in KNOWN {
         if let Some(path) = known.get(folder) {
             icons.folders.push((path.to_string(), icon));
-            add(&mut icons, icon, definition(id));
+            add(&mut icons, icon, known_folder_location(id));
         }
     }
     if !distributions.is_empty() {
@@ -147,55 +146,6 @@ pub fn read(
         add(&mut icons, SideIcon::Wsl, Some((wsl, 0)));
     }
     icons
-}
-
-fn stock(id: SHSTOCKICONID) -> Option<(String, i32)> {
-    let mut info = SHSTOCKICONINFO {
-        cbSize: size_of::<SHSTOCKICONINFO>() as u32,
-        ..Default::default()
-    };
-    // SAFETY: a structure of the size given; only where the icon is.
-    unsafe { SHGetStockIconInfo(id, SHGSI_ICONLOCATION, &mut info) }.ok()?;
-    let path = info.szPath;
-    let end = path.iter().position(|&c| c == 0).unwrap_or(path.len());
-    Some((String::from_utf16_lossy(&path[..end]), info.iIcon))
-}
-
-/// The icon of a known folder's definition (the folder is not touched).
-fn definition(id: &GUID) -> Option<(String, i32)> {
-    // SAFETY: COM is initialised by the caller; every string of the
-    // definition is read, if at all, and freed once.
-    let written = unsafe {
-        let manager: IKnownFolderManager =
-            CoCreateInstance(&KnownFolderManager, None, CLSCTX_INPROC_SERVER).ok()?;
-        let folder = manager.GetFolder(id).ok()?;
-        let mut definition = KNOWNFOLDER_DEFINITION::default();
-        folder.GetFolderDefinition(&mut definition).ok()?;
-        let free = |text: PWSTR| CoTaskMemFree(Some(text.0.cast_const().cast()));
-        let icon = definition.pszIcon;
-        let written = (!icon.is_null()).then(|| icon.to_string().ok()).flatten();
-        for text in [
-            definition.pszName,
-            definition.pszDescription,
-            definition.pszRelativePath,
-            definition.pszParsingName,
-            definition.pszTooltip,
-            definition.pszLocalizedName,
-            definition.pszIcon,
-            definition.pszSecurity,
-        ] {
-            free(text);
-        }
-        written?
-    };
-    location(&written)
-}
-
-/// `file,index` as a definition writes it.
-fn location(written: &str) -> Option<(String, i32)> {
-    let (file, index) = written.rsplit_once(',')?;
-    let index = index.trim().parse().ok()?;
-    (!file.is_empty()).then(|| (file.to_string(), index))
 }
 
 #[cfg(test)]
@@ -244,18 +194,6 @@ mod tests {
             "the plain folder's for an icon that was not found"
         );
         assert_eq!(Icons::new().of(r"C:\"), None);
-    }
-
-    #[test]
-    fn a_definitions_icon_is_a_file_and_an_index() {
-        assert_eq!(
-            location(r"%SystemRoot%\system32\imageres.dll,-112"),
-            Some((r"%SystemRoot%\system32\imageres.dll".into(), -112))
-        );
-        assert_eq!(location(r"a,b.dll, 3"), Some(("a,b.dll".into(), 3)));
-        for none in ["", "a.dll", "a.dll,x", ",3"] {
-            assert_eq!(location(none), None, "{none}");
-        }
     }
 
     #[test]

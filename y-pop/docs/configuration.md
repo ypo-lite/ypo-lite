@@ -232,6 +232,11 @@ what each setting does there.
 Left out, an app shows the icon of its `exe`, and a group or browsed folder the
 folder icon. About, Settings and Quit have their own.
 
+A file that is not a program or an icon file shows the icon of its **type**, as
+Explorer does; a shortcut (`.lnk`) shows its own icon or its target's, with the
+shortcut arrow. Icons are made at the size the menu draws them, so a 20 or 24 px
+menu uses the file's own frame of that size rather than a scaled one.
+
 Built-in icons, nearly all of them the shell's own, so they follow your version
 of Windows: `@ypop`, `@about`, `@quit`, `@settings`, `@folder`,
 `@folder-open`, `@program`, `@computer`, `@drive`, `@network-drive`, `@network`,

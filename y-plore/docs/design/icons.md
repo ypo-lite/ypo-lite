@@ -99,6 +99,20 @@ image list in place of the system's:
   32. Replacing one in place costs nothing more; cutting the list from the
   end gives the memory back. The list keeps a copy: the `HICON` can go.
 
+### Since 2026-12-07: the lean reading is in `y-core`
+
+What S11 and S12 found is now `y_core::icon` (plan: `docs/design/
+file-icons-core-plan.md`, measures: S21 of `docs/spikes.md`), so every app has
+it, not only this one: `locate` (the place of a type's, a folder's, a stock
+icon's, a known folder's icon), `link` (`of_link`, `link_arrow`), `guard`
+(`is_remote`, `is_here`), `load` (`of_type`, `folder`, `stock`, `fallback`,
+`of_type_by_shell`), and `IconCache` over them. `listing/fileicons.rs` keeps
+what is the list's: which files may have an icon of their own, `load` (the list's
+own picture for a shortcut to a folder or a document, and the arrow on it), and
+`IconIndex`/the system image list, which `y-core` does not own. `y-core` also
+has the system list by extension (`of_type_by_shell`), but only as the last
+resort of its own cache.
+
 ## 3. The image cache (agreed)
 
 Agreed: lazy, **only for rows that are shown**, never for a whole big

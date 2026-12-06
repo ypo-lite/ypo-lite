@@ -1628,3 +1628,78 @@ today's gives, within the memory bar.
 
 **Not tried:** selecting all of 100 000 rows then asking for the selection,
 groups, the other layouts.
+
+## S21 — the lean ways of getting an icon, against `y-core`'s `IconCache` (`core/examples/icon_probe.rs`) — run 2026-12-06
+
+For `docs/design/file-icons-core-plan.md`, phase 0. Each way in a process of its
+own, after the system image list and the lookups by extension (as S11). Slot 51
+is "none taken". One run, one machine (Windows 11, with Office, Firefox, 7-Zip,
+VS Code, TortoiseGit and a file-sync client installed).
+
+| Way | DLLs | Private | Slot after |
+| --- | --- | --- | --- |
+| `IconCache::for_file(.txt)` | 13 | +1.2 MB | 51 |
+| `IconCache::for_file(two programs)`, `(dll, 3)` | 0 | +0 | 51 |
+| `IconCache` at 48 px (image factory) | 10 | +0.7 MB | **59** |
+| `IconCache::for_file(two .lnk)` | **23**, with TortoiseGit's and the sync client's | +1.4 MB | **60** |
+| `IconCache::for_directory` | 2 | +0.2 MB | 51 |
+| `IconCache::for_stock` (3 icons, `SHGSI_ICON`) | 2 | +0.2 MB | **61** |
+| `IconCache::for_store_app` | **35** | **+4.1 MB** | 59 |
+| `ExtractIconExW` / `SHDefExtractIconW` (two programs, also at 48 px) | 0 | +0 | 51 |
+| the type's `DefaultIcon` + `SHDefExtractIconW` (.png .zip .pdf) | 2 | +0.1 MB | 51 |
+| folder, stock, plain document by their places + `SHDefExtractIconW` | **0** | **+0** | 51 |
+| `IShellLinkW` on two `.lnk` + `SHDefExtractIconW` | 4 | +0.25 MB | 51 |
+
+**From four threads at once** (4 x 25 rounds, a fresh call each time):
+
+| Way | Without an icon |
+| --- | --- |
+| `IconCache::for_stock` | **225 of 300** |
+| `IconCache::for_directory` | 14 of 100 |
+| `IconCache::for_file(.txt)` | 9 of 100 |
+| `IconCache::for_file(program)`; lean program, folder, stock, document | **0** |
+| lean type | 100 of 400: all of them `.txt`, which is not a thread matter (below) |
+
+So y-pop-config's mutex is about the `SHGetFileInfoW`/`SHGSI_ICON` family: the
+lean ways never fail from several threads.
+
+**Types** (68 common extensions): 48 name an icon file, **20 do not**: `.txt .log
+.ini .ps1` (Notepad), `.mp3 .wav .flac .m4a .ogg .avi .mov .ts .webm` (Media
+Player), `.bmp .gif .ico .tif .webp` (Photos): their `DefaultIcon` is a package
+resource, `@{Pkg?ms-resource://…/x.png}`; `.exe` is `%1`; `.lnk` has none. These
+are **the commonest types on a Windows 11 machine**: a plain-document fallback
+would show them wrongly. Other types name a file that is not Windows' (Office,
+VS Code, 7-Zip, Firefox, XnView): those work.
+
+**Pixels** against `IconCache` (max channel difference of 255): at 16 and 32 px
+a program, the folder and the stock icons are the same (max 0-1); a program at
+48 px too (2). At **20 and 24 px** they differ a lot (max 142-255, 50-140 pixels
+of 400-576): today's cache draws the 32 px icon smaller, the lean call asks the
+shell for 20 or 24; **which looks better is not known** (to look at). Folder and
+stock at 48 differ because today's are the 32 px icon enlarged. The fallback
+document differs from `.txt`'s icon as expected.
+
+**Not measured**: the cost of the system image list for the 20 types above
+(S11: 6 DLLs, +0.6 MB, a slot per type, for the way y-plore's list does it), and
+of reading the package's PNG ourselves; how long any of it takes; sharpness.
+
+### S21, after phase 3 (2026-12-07): `IconCache` now made the lean way
+
+The same probe, `cache_*` cases now running the new `IconCache` (the case
+titles still name the old calls). Slot 51 is still "none taken".
+
+| `IconCache` call | DLLs before → after | Private before → after | Slot before → after |
+| --- | --- | --- | --- |
+| `for_file(.txt)` (a type with no icon file: the system list) | 13 → **9** | +1.2 MB → +0.96 MB | 51 → 51 |
+| `for_file(two programs)`, `(dll, 3)` | 0 → 0 | 0 → 0 | 51 → 51 |
+| at 48 px | 10 → **0** | +0.7 MB → **0** | 59 → **51** |
+| `for_file(two .lnk)` (arrow included) | 23 → **4** | +1.4 MB → **+0.28 MB** | 60 → **51** |
+| `for_directory` | 2 → **0** | +0.2 MB → **0** | 51 → 51 |
+| `for_stock` (3 icons) | 2 → **0** | +0.2 MB → **0** | 61 → **51** |
+| `for_store_app` | 35 → 35 | +4.1 MB → +4.1 MB | 59 → 59 (unchanged: no other way) |
+
+From four threads at once (4 x 25 rounds): **0 without an icon in every case**
+(`for_stock` 225 → 0 of 300, `for_directory` 14 → 0 of 100, `for_file(.txt)`
+9 → 0 of 100). Left: the type the system list serves (`.txt` and the other 19
+of the 68 common types, 9 DLLs, about 1 MB once; from four threads the process
+grew 4 MB and 25 modules, the shell's list at work) and Store logos.

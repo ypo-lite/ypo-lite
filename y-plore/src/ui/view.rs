@@ -40,7 +40,7 @@ use windows::Win32::UI::WindowsAndMessaging::{IsWindow, MoveWindow};
 use windows::core::Result;
 use y_plore::controls::dark::UxDark;
 use y_plore::controls::text::{format_size, group_digits, message_font};
-use y_plore::listing::fileicons;
+use y_core::icon::guard;
 use y_plore::listing::icons::IconIndex;
 use y_plore::listing::lister::{Lister, Update, take};
 use y_plore::listing::{Collation, Listing, SortKey};
@@ -338,7 +338,7 @@ impl View {
             self.list.cancel_edit();
         }
         let looks = toplevel::looks_in(dir);
-        let local = !fileicons::is_remote(dir);
+        let local = !guard::is_remote(dir);
         {
             let mut rows = self.model.borrow_mut();
             rows.dir = dir.to_string();

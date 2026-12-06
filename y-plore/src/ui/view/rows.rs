@@ -22,6 +22,7 @@ use windows::Win32::Foundation::{COLORREF, HWND, RECT};
 use windows::Win32::Graphics::Gdi::{COLOR_WINDOW, COLOR_WINDOWTEXT, GetSysColor, HDC, HFONT};
 use y_plore::controls::text::{push_size, push_time};
 use y_plore::imagecache::Stamp;
+use y_core::icon::guard;
 use y_plore::listing::fileicons;
 use y_plore::listing::{Entry, Listing};
 use y_plore::look::{ListIcons, Look};
@@ -173,7 +174,7 @@ impl Rows {
             && style.program_icons
             && !folder
             && fileicons::may_have_own_icon(&name)
-            && fileicons::is_here(entry.attributes)
+            && guard::is_here(entry.attributes)
         {
             let stamp = Stamp {
                 modified: entry.modified,

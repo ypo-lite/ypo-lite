@@ -1,10 +1,6 @@
 use std::sync::Mutex;
 
 use super::*;
-use windows::Win32::Storage::FileSystem::FILE_ATTRIBUTE_DIRECTORY;
-use windows::Win32::UI::Shell::{
-    SHFILEINFOW, SHGFI_ICON, SHGFI_SMALLICON, SHGFI_USEFILEATTRIBUTES, SHGetFileInfoW,
-};
 
 #[test]
 fn an_icon_is_extracted_at_a_size_on_another_thread_and_crosses_back() {
@@ -66,9 +62,7 @@ fn serialized() -> std::sync::MutexGuard<'static, ()> {
         .unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
-/// A throwaway file under the system temp folder, removed on drop —
-/// `SHGetFileInfoW` needs a real file for the generic (non-directory)
-/// case, see the module doc.
+/// A throwaway file under the system temp folder, removed on drop.
 struct TempFile(std::path::PathBuf);
 
 impl TempFile {
@@ -251,53 +245,13 @@ fn every_directory_shares_one_cache_entry() {
 }
 
 #[test]
-fn an_empty_path_resolves_to_a_different_shell_icon_than_a_named_placeholder() {
-    let _guard = serialized();
-    // Regression guard for the bug `for_directory`'s `shell_icon("",
-    // true)` used to have: an empty `pszPath` with
-    // `SHGFI_USEFILEATTRIBUTES` | `FILE_ATTRIBUTE_DIRECTORY` returns a
-    // *valid* `HICON` — so nothing here fails outright — but the wrong
-    // one, the shell namespace's own drive/"This PC" icon rather than a
-    // folder, apparently because an empty name resolves to the
-    // desktop/root namespace instead of "a nominally-named directory."
-    // `iIcon` (the system image list index `SHGetFileInfoW` also fills
-    // in) is what proves the two calls answer differently, confirmed
-    // here rather than assumed — `for_directory` must never go back to
-    // passing `""`.
-    let icon_index = |path: &str| {
-        let wide = HSTRING::from(path);
-        let mut info = SHFILEINFOW::default();
-        let result = unsafe {
-            SHGetFileInfoW(
-                &wide,
-                FILE_ATTRIBUTE_DIRECTORY,
-                Some(&mut info),
-                size_of::<SHFILEINFOW>() as u32,
-                SHGFI_ICON | SHGFI_SMALLICON | SHGFI_USEFILEATTRIBUTES,
-            )
-        };
-        assert_ne!(result, 0, "SHGetFileInfoW should succeed for {path:?}");
-        let _ = unsafe { DestroyIcon(info.hIcon) };
-        info.iIcon
-    };
-
-    assert_ne!(
-        icon_index(""),
-        icon_index("folder"),
-        "an empty path must not be used for the directory icon lookup — \
-         it resolves to a different (wrong) shell icon than a named \
-         placeholder does"
-    );
-}
-
-#[test]
 fn once_primed_a_nonexistent_file_of_the_same_extension_still_gets_an_icon() {
     let _guard = serialized();
     let real = TempFile::new("y-core-icon-test-prime.md");
     let mut cache = IconCache::new();
     assert!(cache.for_file(&real.path(), None).is_some());
 
-    // Only the first .md request had to name a real file — this one is
+    // The type's icon is asked of the registry, not of the file: this one is
     // served straight from the cache, never queried at all.
     let icon = cache.for_file(r"Z:\this\path\does\not\exist.md", None);
     assert!(icon.is_some());

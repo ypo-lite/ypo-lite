@@ -14,7 +14,7 @@ use super::libgit;
 use super::refresh;
 use super::status::{Branch, RepoStatus, Side, State};
 use super::trust::{self, TrustList, Verdict};
-use crate::listing::fileicons;
+use y_core::icon::guard;
 
 /// How long git may take to say its version.
 const TIMEOUT: Duration = Duration::from_secs(10);
@@ -350,7 +350,7 @@ fn fallback(choice: EngineChoice, program: &str) -> Result<Engine, String> {
 pub fn look(request: &Request, reading: impl FnOnce(&str)) -> Looked {
     let mut looked = Looked::default();
     // Shares and distributions are left alone for now (G12).
-    if fileicons::is_remote(&request.folder) {
+    if guard::is_remote(&request.folder) {
         return looked;
     }
     let Some(root) = find_root(Path::new(&request.folder)) else {

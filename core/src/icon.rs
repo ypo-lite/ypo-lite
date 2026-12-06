@@ -22,6 +22,10 @@ use windows::core::HSTRING;
 use crate::gdi::{Dib, MemoryDc, Rows};
 
 pub mod cache;
+pub mod guard;
+pub mod link;
+pub mod load;
+pub mod locate;
 
 pub use cache::{IconCache, StockIcon, count_in_file};
 

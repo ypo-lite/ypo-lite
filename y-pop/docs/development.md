@@ -24,7 +24,7 @@ cargo test -p y-pop
 | `launch.rs` | the routes a launch can take, and the clipboard variables |
 | `browse.rs` | listing a browsed folder |
 | `theme.rs`, `skins.rs` | `theme` and `<skin>` as read; the built-in skins, and resolving both into a design |
-| `internal_icons.rs` | the `@name` icons |
+| `internal_icons.rs` | the `@name` icons (stock icons: their places are read, nothing is loaded through the shell's list) |
 | `search/` | search itself, pure Rust but for painting: see its module doc |
 | `settings.rs`, `settings/` | the editable form of `y-pop.xml`, which `y-pop-config` loads and saves |
 | `ipc.rs` | what another process can ask of a running y-pop |
@@ -47,6 +47,16 @@ it runs in tests. The index is one flat list built from the tree at load and
 reload, never per keystroke, with its text folded once. The matcher and the
 hotkey type take no y-pop type, so they can move to `y-core` when y-term needs
 them. The history and the `/` files are read on threads of their own.
+
+**Icons.** Both the menu and the search window ask `y_core::icon::IconCache`,
+**on the window's thread**, for the rows on screen only; the pixels are kept for
+the life of the window. The cache makes icons the lean way (a place is read and
+extracted: no DLL, no slot of the system image list; only a type with no icon
+file, such as `.txt`, and a Store logo cost more, see
+`y-plore/docs/spikes.md`, S21). An icon on a share can still hold the menu up.
+When that is fixed (async icons, `docs/design/y-pop-plan.md` step 7), the worker
+calls the plain functions of `y_core::icon` (`load`, `link`, `locate`, and
+`guard::is_remote` to skip a share), not the cache, from a thread with COM.
 
 **Reveal.** It opens the tray menu and presses arrow keys for the user, counting
 the rows above the target. That is why it is best effort: see
