@@ -39,7 +39,7 @@ pub mod prelude {
     pub use super::glyphs::{
         GLYPH_PAGE, GlyphGridEvents, glyph_code, glyph_grid, glyph_page_of, icon_font_glyphs,
     };
-    pub use super::layout::{AutoGrid, Fill, Split, Stack, cell, scroll_y};
+    pub use super::layout::{AutoGrid, Fill, Split, Stack, cell, empty, keyed_views, scroll_y};
     pub use super::surfaces::{
         CARD_INSET, card, note, page, panel, section, setting, setting_wide,
     };

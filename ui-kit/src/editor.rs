@@ -14,7 +14,7 @@
 //! opened. See the app's own `editing` state.
 
 use crate::controls::button;
-use crate::layout::{Stack, scroll_y};
+use crate::layout::{Stack, keyed_views, scroll_y};
 use crate::surfaces::{CARD_INSET, card, panel};
 use crate::text;
 use crate::tokens::space;
@@ -22,7 +22,7 @@ use crate::viewport::Viewport;
 use windows_reactor::*;
 
 pub fn editor(
-    title: impl Into<String>,
+    title: impl AsRef<str>,
     body: impl Into<View>,
     on_cancel: Callback<()>,
     on_done: Callback<()>,
@@ -33,7 +33,7 @@ pub fn editor(
 /// [`editor`] whose Done can be disabled while what is being edited is not
 /// acceptable (`done_enabled: false`). Cancel always works.
 pub fn editor_checked(
-    title: impl Into<String>,
+    title: impl AsRef<str>,
     body: impl Into<View>,
     done_enabled: bool,
     on_cancel: Callback<()>,
@@ -61,7 +61,7 @@ pub const MODAL_MAX_WIDTH: f64 = 860.0;
 /// with [`editor`]: OK keeps them, Cancel (the app) reverts.
 pub fn modal(
     window: Viewport,
-    title: impl Into<String>,
+    title: impl AsRef<str>,
     body: impl FnOnce(Viewport) -> View,
     ok_enabled: bool,
     on_cancel: Callback<()>,
@@ -92,14 +92,16 @@ pub fn modal(
         .vertical_alignment(VerticalAlignment::Top)
         .content(content);
 
-    Grid::new().keyed_children([
-        (
-            "scrim",
-            Border::new()
-                .background(ThemeBrush::SolidBackground)
-                .opacity(0.7)
-                .into(),
-        ),
-        ("dialog", scroll_y(card)),
-    ])
+    Grid::new()
+        .keyed_children(keyed_views([
+            (
+                "scrim",
+                Border::new()
+                    .background(ThemeBrush::SolidBackground)
+                    .opacity(0.7)
+                    .into(),
+            ),
+            ("dialog", scroll_y(card)),
+        ]))
+        .into()
 }

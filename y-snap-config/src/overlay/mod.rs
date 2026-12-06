@@ -179,12 +179,13 @@ fn tabs(current: OverlaySection, context: &ViewContext<ConfigApp>) -> View {
     });
 
     SelectorBar::new()
-        .on_selected_text_changed(context.callback(move |text: Option<String>| {
+        .on_selected_text_changed(context.callback(move |text: Option<std::rc::Rc<str>>| {
             Msg::OverlaySectionSelected(
                 text.as_deref()
                     .and_then(OverlaySection::from_title)
                     .unwrap_or(current),
             )
         }))
-        .slots([SlotView::collection(SelectorBarSlot::Items, items)])
+        .keyed_items(ypo_ui::layout::keyed_views(items))
+        .into()
 }

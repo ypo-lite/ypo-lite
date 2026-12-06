@@ -595,7 +595,7 @@ fn exclude_card(finder: &Finder, draft: &str, context: &ViewContext<ConfigApp>) 
         let row: View = Grid::new()
             .columns([GridLength::STAR, GridLength::Auto])
             .column_spacing(space::S)
-            .keyed_children([
+            .keyed_children(ypo_ui::layout::keyed_views([
                 (
                     "name",
                     cell(
@@ -616,14 +616,15 @@ fn exclude_card(finder: &Finder, draft: &str, context: &ViewContext<ConfigApp>) 
                         1,
                     ),
                 ),
-            ]);
+            ]))
+            .into();
         (name.clone(), row)
     });
 
     let add: View = Grid::new()
         .columns([GridLength::STAR, GridLength::Auto])
         .column_spacing(space::S)
-        .keyed_children([
+        .keyed_children(ypo_ui::layout::keyed_views([
             (
                 "name",
                 cell(
@@ -649,7 +650,8 @@ fn exclude_card(finder: &Finder, draft: &str, context: &ViewContext<ConfigApp>) 
                     1,
                 ),
             ),
-        ]);
+        ]))
+        .into();
 
     card().content(
         Stack::vertical(space::M)
@@ -667,7 +669,7 @@ fn exclude_card(finder: &Finder, draft: &str, context: &ViewContext<ConfigApp>) 
             )
             .child("list", Stack::vertical(space::XS).children(listed))
             .child("add", add),
-    )
+    ).into()
 }
 
 // -- the style editor ------------------------------------------------------
@@ -917,7 +919,7 @@ fn test_row(target: LookTarget, context: &ViewContext<ConfigApp>) -> View {
 fn trigger_card(title: &str, on_delete: Callback<()>, body: impl Into<View>) -> View {
     let header: View = Grid::new()
         .columns([GridLength::STAR, GridLength::Auto])
-        .keyed_children([
+        .keyed_children(ypo_ui::layout::keyed_views([
             (
                 "title",
                 cell(
@@ -934,12 +936,15 @@ fn trigger_card(title: &str, on_delete: Callback<()>, body: impl Into<View>) -> 
                     1,
                 ),
             ),
-        ]);
-    card().content(
-        Stack::vertical(space::M)
-            .child("header", header)
-            .child("body", body),
-    )
+        ]))
+        .into();
+    card()
+        .content(
+            Stack::vertical(space::M)
+                .child("header", header)
+                .child("body", body),
+        )
+        .into()
 }
 
 fn tap_card(

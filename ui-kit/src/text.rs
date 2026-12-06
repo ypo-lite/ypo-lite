@@ -8,7 +8,7 @@ use crate::tokens::{emphasis, font};
 use windows_reactor::*;
 
 /// A page title.
-pub fn title(text: impl Into<String>) -> TextBlock {
+pub fn title(text: impl AsRef<str>) -> TextBlock {
     TextBlock::new()
         .text(text)
         .font_size(font::SUBTITLE)
@@ -16,7 +16,7 @@ pub fn title(text: impl Into<String>) -> TextBlock {
 }
 
 /// The sentence under a page title. Wraps.
-pub fn lede(text: impl Into<String>) -> TextBlock {
+pub fn lede(text: impl AsRef<str>) -> TextBlock {
     TextBlock::new()
         .text(text)
         .font_size(font::BODY)
@@ -25,7 +25,7 @@ pub fn lede(text: impl Into<String>) -> TextBlock {
 }
 
 /// Ordinary text. Wraps.
-pub fn body(text: impl Into<String>) -> TextBlock {
+pub fn body(text: impl AsRef<str>) -> TextBlock {
     TextBlock::new()
         .text(text)
         .font_size(font::BODY)
@@ -33,7 +33,7 @@ pub fn body(text: impl Into<String>) -> TextBlock {
 }
 
 /// Emphasised body text — a card's title.
-pub fn strong(text: impl Into<String>) -> TextBlock {
+pub fn strong(text: impl AsRef<str>) -> TextBlock {
     TextBlock::new()
         .text(text)
         .font_size(font::BODY)
@@ -43,7 +43,7 @@ pub fn strong(text: impl Into<String>) -> TextBlock {
 /// A field label, column header or secondary note. Wraps on whole words
 /// rather than trimming: a header like "Steal from shell" over a narrow
 /// column reads better on two lines than as "Steal fr…".
-pub fn caption(text: impl Into<String>) -> TextBlock {
+pub fn caption(text: impl AsRef<str>) -> TextBlock {
     TextBlock::new()
         .text(text)
         .font_size(font::CAPTION)
@@ -52,7 +52,7 @@ pub fn caption(text: impl Into<String>) -> TextBlock {
 }
 
 /// A section heading inside a page ("Layout", "Palette").
-pub fn section_title(text: impl Into<String>) -> TextBlock {
+pub fn section_title(text: impl AsRef<str>) -> TextBlock {
     TextBlock::new()
         .text(text)
         .font_size(font::CAPTION)
@@ -62,7 +62,7 @@ pub fn section_title(text: impl Into<String>) -> TextBlock {
 
 /// Single-line text that ends in "…" rather than wrapping or overflowing —
 /// for status lines and labels inside fixed-height things.
-pub fn single_line(text: impl Into<String>) -> TextBlock {
+pub fn single_line(text: impl AsRef<str>) -> TextBlock {
     TextBlock::new()
         .text(text)
         .font_size(font::BODY)

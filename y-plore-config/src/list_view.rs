@@ -358,20 +358,22 @@ fn file_types(
     } else {
         "Used with glyphs only: choose Glyphs under Icons above to change them."
     };
-    card().content(
-        Stack::vertical(space::M)
-            .child("about", text::caption(about))
-            .child("table", table)
-            .child(
-                "add",
-                button(
-                    "Add a file type",
-                    false,
-                    glyphs,
-                    context.callback(|()| Msg::Edit(Edit::AddType)),
+    card()
+        .content(
+            Stack::vertical(space::M)
+                .child("about", text::caption(about))
+                .child("table", table)
+                .child(
+                    "add",
+                    button(
+                        "Add a file type",
+                        false,
+                        glyphs,
+                        context.callback(|()| Msg::Edit(Edit::AddType)),
+                    ),
                 ),
-            ),
-    )
+        )
+        .into()
 }
 
 /// What is wrong with file type `index`, in y-plore's terms, one line each;

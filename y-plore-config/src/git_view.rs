@@ -216,10 +216,11 @@ fn running(
     let program_row: View = Grid::new()
         .columns([GridLength::STAR, GridLength::Auto])
         .column_spacing(space::S)
-        .keyed_children([
+        .keyed_children(ypo_ui::layout::keyed_views([
             ("box", cell(program_box, 0, 0)),
             ("browse", cell(browse, 0, 1)),
-        ]);
+        ]))
+        .into();
     let program = card().content(
         Stack::vertical(space::M)
             .child(

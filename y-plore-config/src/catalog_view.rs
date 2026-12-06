@@ -383,7 +383,7 @@ fn icons(
                     .build(table_viewport),
             )
             .child("buttons", buttons),
-    )
+    ).into()
 }
 
 /// Under an icon: the glyph grid, or the file's sources and icons.
@@ -658,7 +658,7 @@ fn colors(
                     .build(viewport.inset(CARD_INSET)),
             )
             .child("buttons", buttons),
-    )
+    ).into()
 }
 
 /// The picker of one value of a colour. It changes the colour as it moves;

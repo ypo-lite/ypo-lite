@@ -20,7 +20,7 @@
 //! - **Keys are the table's job.** Cells are keyed `"{row}/{column}"` from
 //!   the row's own key; no `row * 8 + column` arithmetic per screen.
 
-use crate::layout::{Stack, cell_span};
+use crate::layout::{Stack, cell_span, keyed_views};
 use crate::surfaces::{CARD_INSET, card};
 use crate::text;
 use crate::tokens::{size, space};
@@ -201,7 +201,7 @@ impl<'a> Table<'a> {
                     .vertical_alignment(VerticalAlignment::Center)
                     .padding(Thickness::xy(0.0, space::S - 2.0))
                     .content(view);
-                children.push((format!("{}/span", row.key), view));
+                children.push((format!("{}/span", row.key), view.into()));
                 continue;
             }
             let line = tracks.len();
@@ -224,7 +224,7 @@ impl<'a> Table<'a> {
                     .grid_column_span(column_count as i32)
                     .padding(Thickness::new(0.0, 0.0, 0.0, space::M))
                     .content(detail);
-                children.push((format!("{}/detail", row.key), detail));
+                children.push((format!("{}/detail", row.key), detail.into()));
             }
         }
 
@@ -233,7 +233,8 @@ impl<'a> Table<'a> {
             .columns(columns)
             .rows(tracks)
             .column_spacing(self.column_gap)
-            .keyed_children(children)
+            .keyed_children(keyed_views(children))
+            .into()
     }
 
     fn cards(self) -> View {
@@ -255,6 +256,7 @@ fn centred_cell(view: View, row: usize, column: usize) -> View {
         .vertical_alignment(VerticalAlignment::Center)
         .padding(Thickness::xy(0.0, space::S - 2.0))
         .content(view)
+        .into()
 }
 
 /// A hairline along the bottom of `spans` rows starting at `row`, under
@@ -306,6 +308,7 @@ fn row_card(columns: &[Column], row: Row) -> View {
         .rows(vec![GridLength::Auto; line.max(1)])
         .column_spacing(space::M)
         .row_spacing(space::S)
-        .keyed_children(children);
-    card().content(body)
+        .keyed_children(keyed_views(children))
+        .into();
+    card().content(body).into()
 }

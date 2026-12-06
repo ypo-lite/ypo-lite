@@ -326,7 +326,8 @@ fn trigger_group(
                 .on_click(
                     context.callback(move |()| Msg::MouseShortcutTriggerChanged(index, trigger)),
                 )
-                .content(trigger_label(trigger));
+                .content(trigger_label(trigger))
+                .into();
             (trigger.name(), view)
         }))
         .build(viewport)

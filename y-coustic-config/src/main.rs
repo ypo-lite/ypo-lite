@@ -307,7 +307,7 @@ impl Component for ConfigApp {
         let (min_width, min_height) = shell::MIN_WINDOW;
         context.window_visuals(
             WindowVisuals::new()
-                .backdrop(WindowBackdrop::Mica)
+                .backdrop(SystemBackdrop::Mica)
                 .client_size(width, height)
                 .constraints(WindowConstraints {
                     min_width: Some(min_width),
@@ -326,15 +326,16 @@ impl Component for ConfigApp {
                 let screen = page(
                     "Couldn't load y-coustic.xml",
                     &error.to_string(),
-                    View::empty(),
+                    ypo_ui::layout::empty(),
                 );
                 let bar = self.bar("y-coustic.xml couldn't be loaded", false, None, context);
                 let app: View = Grid::new()
                     .rows([GridLength::STAR, GridLength::Auto])
-                    .keyed_children([
+                    .keyed_children(ypo_ui::layout::keyed_views([
                         ("page", cell(shell::page_frame(screen, layout), 0, 0)),
                         ("bar", bar),
-                    ]);
+                    ]))
+                    .into();
                 return shell::window_frame(ipc::CONFIG_TITLE, app);
             }
         };
@@ -355,10 +356,9 @@ impl Component for ConfigApp {
             .into();
         let page = shell::page_frame(screen, layout);
 
-        let mut slots = vec![
-            SlotView::collection(NavigationViewSlot::MenuItems, self.nav_items()),
-            SlotView::new(NavigationViewSlot::Content, page),
-        ];
+        let mut footer_view: Option<View> = None;
+        let menu_items = self.nav_items();
+        let content = page;
         // The file path only fits a labelled pane; on the icon rail it's in the
         // status tooltip instead.
         if layout.pane_expanded {
@@ -368,18 +368,24 @@ impl Component for ConfigApp {
                     "path",
                     text::caption(self.path.display().to_string()).opacity(emphasis::SUBTLE),
                 );
-            slots.push(SlotView::new(
-                NavigationViewSlot::PaneFooter,
+            footer_view = Some(
                 Border::new()
                     .padding(Thickness::uniform(space::M))
-                    .content(footer),
-            ));
+                    .content(footer)
+                    .into(),
+            );
         }
 
-        let nav = shell::pane_mode(NavigationView::new(), layout)
-            .on_selected_tag_changed(context.callback(Msg::Navigated))
+        let mut nav = shell::pane_mode(NavigationView::new(), layout)
+            .on_selected_tag_changed(context.callback(|tag: Option<std::rc::Rc<str>>| {
+                Msg::Navigated(tag.map(|tag| tag.to_string()))
+            }))
             .grid_row(0)
-            .slots(slots);
+            .keyed_menu_items(ypo_ui::layout::keyed_views(menu_items))
+            .content(content);
+        if let Some(footer) = footer_view {
+            nav = nav.pane_footer(footer);
+        }
 
         let (status, healthy) = self.status(settings);
         let bar = self.bar(&status, healthy, Some(settings), context);
@@ -387,7 +393,11 @@ impl Component for ConfigApp {
         // Nav takes the height the bar doesn't (`Star` over `Auto`).
         let app: View = Grid::new()
             .rows([GridLength::STAR, GridLength::Auto])
-            .keyed_children([("nav", nav), ("bar", bar)]);
+            .keyed_children(ypo_ui::layout::keyed_views([
+                ("nav", View::from(nav)),
+                ("bar", bar),
+            ]))
+            .into();
         // Always the same wrapper, the app always its first child: if the root
         // changed shape when a picker opened (later phases), the reactor would
         // rebuild the whole app under it and every scroll position would be lost.
@@ -397,7 +407,9 @@ impl Component for ConfigApp {
             key_edit::key_modal(settings, &self.key_edit, window, context)
                 .map(|modal| ("modal", modal)),
         );
-        let layers: View = Grid::new().keyed_children(layers);
+        let layers: View = Grid::new()
+            .keyed_children(ypo_ui::layout::keyed_views(layers))
+            .into();
         shell::window_frame(ipc::CONFIG_TITLE, layers)
     }
 }
@@ -527,13 +539,9 @@ impl ConfigApp {
                 let item: View = NavigationViewItem::new()
                     .tag(screen.tag())
                     .is_selected(screen == self.screen)
-                    .slots([
-                        SlotView::new(
-                            NavigationViewItemSlot::Icon,
-                            SymbolIcon::new().symbol(screen.symbol()),
-                        ),
-                        SlotView::new(NavigationViewItemSlot::Content, text::body(screen.title())),
-                    ]);
+                    .icon(screen.symbol())
+                    .content(text::body(screen.title()))
+                    .into();
                 (screen.tag().to_owned(), item)
             })
             .collect()

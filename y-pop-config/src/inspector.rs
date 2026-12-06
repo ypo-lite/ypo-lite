@@ -34,7 +34,7 @@ pub fn inspector_view(
     context: &ViewContext<ConfigApp>,
 ) -> View {
     let Some(item) = tree::item(settings, id) else {
-        return card().content(text::body("Nothing is selected."));
+        return card().content(text::body("Nothing is selected.")).into();
     };
     let location = tree::locate(settings, id);
     let is_root = tree::is_top(settings, id);
@@ -86,7 +86,7 @@ pub fn inspector_view(
     );
     body = body.child("xml", xml_preview(item, ui, context));
 
-    card().content(body)
+    card().content(body).into()
 }
 
 // ---- how it was made -----------------------------------------------
@@ -233,7 +233,11 @@ fn header(
         Grid::new()
             .columns([GridLength::STAR, GridLength::Auto])
             .column_spacing(space::M)
-            .keyed_children([("identity", cell(identity, 0, 0)), ("bar", cell(bar, 0, 1))])
+            .keyed_children(ypo_ui::layout::keyed_views([
+                ("identity", cell(identity, 0, 0)),
+                ("bar", cell(bar, 0, 1)),
+            ]))
+            .into()
     } else {
         Stack::vertical(space::S)
             .child("identity", identity)

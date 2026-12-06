@@ -8,6 +8,7 @@
 //! a tooltip) below [`EXPANDED_PANE_MIN_WINDOW`] — on a 700px window, the
 //! labelled pane alone was eating almost a third of the width.
 
+use crate::layout::keyed_views;
 use crate::prelude::*;
 use windows_reactor::*;
 
@@ -74,7 +75,11 @@ pub fn window_frame(title: &str, body: impl Into<View>) -> View {
     let title_bar: View = TitleBar::new().title(title).grid_row(0).into();
     Grid::new()
         .rows([GridLength::Auto, GridLength::STAR])
-        .keyed_children([("title-bar", title_bar), ("body", cell(body, 1, 0))])
+        .keyed_children(keyed_views([
+            ("title-bar", title_bar),
+            ("body", cell(body, 1, 0)),
+        ]))
+        .into()
 }
 
 /// The pane's display-mode settings for `layout`.
@@ -111,6 +116,7 @@ pub fn page_frame_pinned(screen: View, layout: ShellLayout) -> View {
     Border::new()
         .padding(Thickness::xy(layout.page_padding, space::XL))
         .content(screen)
+        .into()
 }
 
 /// What [`action_bar`] shows besides the buttons every app has.
@@ -173,7 +179,7 @@ pub fn action_bar(bar: BarStatus<'_>, on_reload: Callback<()>, on_save: Callback
         .vertical_alignment(VerticalAlignment::Center)
         .grid_column(0)
         .content(status);
-    let mut cells: Vec<(&str, View)> = vec![("status", status_cell)];
+    let mut cells: Vec<(&str, View)> = vec![("status", status_cell.into())];
     if let Some(tools) = tools {
         cells.push(("tools", cell(tools, 0, 1)));
     }
@@ -202,7 +208,8 @@ pub fn action_bar(bar: BarStatus<'_>, on_reload: Callback<()>, on_save: Callback
             GridLength::Auto,
         ])
         .column_spacing(space::S)
-        .keyed_children(cells);
+        .keyed_children(keyed_views(cells))
+        .into();
 
     Border::new()
         .padding(Thickness::xy(space::L, space::S + 2.0))
@@ -210,6 +217,7 @@ pub fn action_bar(bar: BarStatus<'_>, on_reload: Callback<()>, on_save: Callback
         .border_brush(ThemeBrush::CardStroke)
         .grid_row(1)
         .content(row)
+        .into()
 }
 
 /// The problems a load recorded instead of stopping, above whichever screen

@@ -160,19 +160,21 @@ fn mark_card(
         ("text", field("Name colour", text_color)),
     ]);
 
-    card().content(
-        Stack::vertical(space::M)
-            .child("preview", preview(style, settings, dark))
-            .child(
-                "start",
-                Stack::vertical(space::XS)
-                    .child("field", field("Start from", start))
-                    .child("about", text::caption(start_about)),
-            )
-            .child("bar", field("Bar at the left edge", bar))
-            .child("colours", colours.build(card_viewport))
-            .child("icon", field("The file's icon", icon)),
-    )
+    card()
+        .content(
+            Stack::vertical(space::M)
+                .child("preview", preview(style, settings, dark))
+                .child(
+                    "start",
+                    Stack::vertical(space::XS)
+                        .child("field", field("Start from", start))
+                        .child("about", text::caption(start_about)),
+                )
+                .child("bar", field("Bar at the left edge", bar))
+                .child("colours", colours.build(card_viewport))
+                .child("icon", field("The file's icon", icon)),
+        )
+        .into()
 }
 
 /// A drop-down of the mark colours: the accent and the catalog's `names`,
@@ -299,7 +301,8 @@ fn preview(style: &MarkStyle, settings: &Settings, dark: bool) -> View {
             GridLength::STAR,
         ])
         .height(ROW_HEIGHT)
-        .keyed_children(children);
+        .keyed_children(ypo_ui::layout::keyed_views(children))
+        .into();
     Stack::vertical(space::XS)
         .child("row", row)
         .child(

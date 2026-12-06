@@ -343,10 +343,10 @@ pub fn keys_view(
             .map(|&(action, words)| {
                 let name = action.name().unwrap_or_default();
                 let what: View = Stack::vertical(space::XXS)
-                    .child("title", text::body(words.to_owned()))
+                    .child("title", text::body(words))
                     .child(
                         "name",
-                        text::caption(name.to_owned()).opacity(emphasis::SUBTLE),
+                        text::caption(name).opacity(emphasis::SUBTLE),
                     )
                     .into();
                 let keys = keys_of(&table, action);

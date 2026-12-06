@@ -301,6 +301,7 @@ pub fn icon_or_symbol(image: Option<View>, symbol: Symbol, size: f64) -> View {
         .horizontal_alignment(HorizontalAlignment::Center)
         .vertical_alignment(VerticalAlignment::Center)
         .content(inner)
+        .into()
 }
 
 #[cfg(test)]

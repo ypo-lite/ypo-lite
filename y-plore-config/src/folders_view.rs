@@ -106,7 +106,7 @@ fn folder_button(
         .horizontal_content_alignment(HorizontalAlignment::Left)
         .on_click(context.callback(move |()| Msg::ChangeFolder(list, from.clone())))
         .content(
-            text::body(path.to_owned())
+            text::body(path)
                 .text_wrapping(TextWrapping::NoWrap)
                 .text_trimming(TextTrimming::CharacterEllipsis),
         )
@@ -375,12 +375,12 @@ fn line_content(
                 caption.into()
             }
         }
-        None => View::empty(),
+        None => ypo_ui::layout::empty(),
     };
     Grid::new()
         .columns([GridLength::Auto, GridLength::STAR, GridLength::Auto])
         .column_spacing(space::M)
-        .keyed_children([
+        .keyed_children(ypo_ui::layout::keyed_views([
             (
                 "picture",
                 cell(
@@ -393,7 +393,8 @@ fn line_content(
             ),
             ("words", cell(words, 0, 1)),
             ("right", cell(right, 0, 2)),
-        ])
+        ]))
+        .into()
 }
 
 /// The colours of a folder not found, and of one that cannot be reached:
@@ -404,7 +405,7 @@ const UNREACHABLE: (u8, u8, u8) = (0xC2, 0x7C, 0x0E);
 /// One field of the editor: its label over its control.
 fn field(label: &str, control: View) -> View {
     Stack::vertical(space::XXS)
-        .child("label", text::caption(label.to_owned()))
+        .child("label", text::caption(label))
         .child("control", control)
         .into()
 }
@@ -740,7 +741,7 @@ fn allows_detail(entry: &Entry, enabled: bool, context: &ViewContext<ConfigApp>)
         let line: View = Grid::new()
             .columns([GridLength::STAR, GridLength::Auto])
             .column_spacing(space::S)
-            .keyed_children([
+            .keyed_children(ypo_ui::layout::keyed_views([
                 (
                     "text",
                     cell(
@@ -772,7 +773,8 @@ fn allows_detail(entry: &Entry, enabled: bool, context: &ViewContext<ConfigApp>)
                         1,
                     ),
                 ),
-            ]);
+            ]))
+            .into();
         list = list.child(format!("allow-{at}"), line);
     }
     list.into()
@@ -1041,7 +1043,7 @@ pub fn missing_view(
         .into();
 
     let group = |title: &str, about: &str, not_found: bool| -> Option<View> {
-        let mut list = Stack::vertical(space::S).child("about", text::caption(about.to_owned()));
+        let mut list = Stack::vertical(space::S).child("about", text::caption(about));
         let mut any = false;
         for entry in entries
             .iter()
@@ -1062,11 +1064,11 @@ pub fn missing_view(
                 .is_checked(checked)
                 .is_enabled(enabled)
                 .horizontal_alignment(HorizontalAlignment::Stretch)
-                .on_is_checked_changed(
-                    context
-                        .callback(move |on: bool| Msg::SelectMissing(kind, select_key.clone(), on)),
-                )
-                .content(line);
+                .on_is_checked_changed(context.callback(move |on: Option<bool>| {
+                    Msg::SelectMissing(kind, select_key.clone(), on.unwrap_or(false))
+                }))
+                .content(line)
+                .into();
             let remove = remove_button(
                 "Remove this entry now (Undo gives it back)",
                 enabled,
@@ -1076,7 +1078,11 @@ pub fn missing_view(
             let row: View = Grid::new()
                 .columns([GridLength::STAR, GridLength::Auto])
                 .column_spacing(space::S)
-                .keyed_children([("line", cell(check, 0, 0)), ("remove", cell(remove, 0, 1))]);
+                .keyed_children(ypo_ui::layout::keyed_views([
+                    ("line", cell(check, 0, 0)),
+                    ("remove", cell(remove, 0, 1)),
+                ]))
+                .into();
             list = list.child(format!("{}-{}", entry.kind.title(), key.1), row);
         }
         any.then(|| section(title, card().content(list)))
@@ -1130,7 +1136,7 @@ pub fn trust_modal(
         "Let git run here?",
         |_viewport| {
             let mut body = Stack::vertical(space::M)
-                .child("path", text::strong(path.to_owned()))
+                .child("path", text::strong(path))
                 .child(
                     "sentence",
                     text::body(

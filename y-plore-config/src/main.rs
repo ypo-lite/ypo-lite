@@ -339,7 +339,7 @@ impl Component for ConfigApp {
         let (min_width, min_height) = shell::MIN_WINDOW;
         context.window_visuals(
             WindowVisuals::new()
-                .backdrop(WindowBackdrop::Mica)
+                .backdrop(SystemBackdrop::Mica)
                 .client_size(width, height)
                 .constraints(WindowConstraints {
                     min_width: Some(min_width),
@@ -355,14 +355,15 @@ impl Component for ConfigApp {
             // Nothing to edit if the file can't be read: say why, plainly,
             // and keep Reload within reach for when it's been fixed.
             Err(error) => {
-                let screen = page("Couldn't load y-plore.xml", error, View::empty());
+                let screen = page("Couldn't load y-plore.xml", error, ypo_ui::layout::empty());
                 let bar = self.bar("y-plore.xml couldn't be loaded", false, None, context);
                 let app: View = Grid::new()
                     .rows([GridLength::STAR, GridLength::Auto])
-                    .keyed_children([
+                    .keyed_children(ypo_ui::layout::keyed_views([
                         ("page", cell(shell::page_frame(screen, layout), 0, 0)),
                         ("bar", bar),
-                    ]);
+                    ]))
+                    .into();
                 return shell::window_frame(ipc::CONFIG_TITLE, app);
             }
         };
@@ -386,10 +387,9 @@ impl Component for ConfigApp {
             .into();
         let page = shell::page_frame(screen, layout);
 
-        let mut slots = vec![
-            SlotView::collection(NavigationViewSlot::MenuItems, self.nav_items()),
-            SlotView::new(NavigationViewSlot::Content, page),
-        ];
+        let mut footer_view: Option<View> = None;
+        let menu_items = self.nav_items();
+        let content = page;
         // The paths only fit a labelled pane; on the icon rail they're in the
         // status tooltip instead.
         if layout.pane_expanded {
@@ -400,18 +400,24 @@ impl Component for ConfigApp {
                 .child("settings", path(&self.files.settings))
                 .child("folders-caption", text::caption("Folders from"))
                 .child("folders", path(&self.files.folders));
-            slots.push(SlotView::new(
-                NavigationViewSlot::PaneFooter,
+            footer_view = Some(
                 Border::new()
                     .padding(Thickness::uniform(space::M))
-                    .content(footer),
-            ));
+                    .content(footer)
+                    .into(),
+            );
         }
 
-        let nav = shell::pane_mode(NavigationView::new(), layout)
-            .on_selected_tag_changed(context.callback(Msg::Navigated))
+        let mut nav = shell::pane_mode(NavigationView::new(), layout)
+            .on_selected_tag_changed(context.callback(|tag: Option<std::rc::Rc<str>>| {
+                Msg::Navigated(tag.map(|tag| tag.to_string()))
+            }))
             .grid_row(0)
-            .slots(slots);
+            .keyed_menu_items(ypo_ui::layout::keyed_views(menu_items))
+            .content(content);
+        if let Some(footer) = footer_view {
+            nav = nav.pane_footer(footer);
+        }
 
         let (status, healthy) = self.status(draft);
         let bar = self.bar(&status, healthy, Some(draft), context);
@@ -419,7 +425,11 @@ impl Component for ConfigApp {
         // Nav takes the height the bar doesn't (`Star` over `Auto`).
         let app: View = Grid::new()
             .rows([GridLength::STAR, GridLength::Auto])
-            .keyed_children([("nav", nav), ("bar", bar)]);
+            .keyed_children(ypo_ui::layout::keyed_views([
+                ("nav", View::from(nav)),
+                ("bar", bar),
+            ]))
+            .into();
         // Always the same wrapper, the app always its first child: if the root
         // changed shape when a picker opens (later phases), the reactor would
         // rebuild the whole app under it and every scroll position would be lost.
@@ -441,7 +451,9 @@ impl Component for ConfigApp {
         if let Some(modal) = modal {
             layers.push(("modal", modal));
         }
-        let layers: View = Grid::new().keyed_children(layers);
+        let layers: View = Grid::new()
+            .keyed_children(ypo_ui::layout::keyed_views(layers))
+            .into();
         shell::window_frame(ipc::CONFIG_TITLE, layers)
     }
 }
@@ -1193,14 +1205,10 @@ impl ConfigApp {
                     .tag(tag)
                     .selects_on_invoked(false)
                     .is_expanded(true)
-                    .slots([
-                        SlotView::new(
-                            NavigationViewItemSlot::Icon,
-                            SymbolIcon::new().symbol(symbol),
-                        ),
-                        SlotView::new(NavigationViewItemSlot::Content, text::body(title)),
-                        SlotView::collection(NavigationViewItemSlot::MenuItems, children),
-                    ]);
+                    .icon(symbol)
+                    .content(text::body(title))
+                    .keyed_menu_items(ypo_ui::layout::keyed_views(children))
+                    .into();
                 (tag.to_owned(), group)
             })
             .collect()
@@ -1210,19 +1218,12 @@ impl ConfigApp {
         NavigationViewItem::new()
             .tag(screen.word())
             .is_selected(screen == self.screen)
-            .slots([
-                SlotView::new(
-                    NavigationViewItemSlot::Icon,
-                    SymbolIcon::new().symbol(screens::symbol(screen)),
-                ),
-                SlotView::new(
-                    NavigationViewItemSlot::Content,
-                    text::body(match self.problems.count(screen) {
-                        0 => screens::title(screen).to_owned(),
-                        _ => format!("{} ⚠", screens::title(screen)),
-                    }),
-                ),
-            ])
+            .icon(screens::symbol(screen))
+            .content(text::body(match self.problems.count(screen) {
+                0 => screens::title(screen).to_owned(),
+                _ => format!("{} ⚠", screens::title(screen)),
+            }))
+            .into()
     }
 
     fn status(&self, draft: &Draft) -> (String, bool) {
@@ -1277,7 +1278,7 @@ impl ConfigApp {
         let ask = |question: &str, yes: (&str, fn() -> Msg), no: (&str, fn() -> Msg)| -> View {
             let ((yes_label, yes), (no_label, no)) = (yes, no);
             Stack::horizontal(space::S)
-                .child("ask", text::body(question.to_owned()))
+                .child("ask", text::body(question))
                 .child(
                     "yes",
                     button(yes_label, true, true, context.callback(move |()| yes())),
@@ -1358,7 +1359,7 @@ fn screen_problems(found: &[String]) -> View {
     for (at, message) in found.iter().enumerate() {
         list = list.child(at.to_string(), text::caption(format!("⚠ {message}")));
     }
-    card().content(list)
+    card().content(list).into()
 }
 
 /// The load-warnings banner in y-plore's words: a save keeps what the warnings

@@ -56,12 +56,16 @@ const CHOICE_MIN: f64 = 120.0;
 /// The icon a catalog entry draws, `size` DIPs square.
 pub fn icon_picture(source: &Source, pictures: Pictures<'_>, size: f64) -> View {
     match source {
-        Source::Glyph(glyph) => Border::new().width(size).height(size).content(
-            FontIcon::new()
-                .glyph(glyph.to_string())
-                .horizontal_alignment(HorizontalAlignment::Center)
-                .vertical_alignment(VerticalAlignment::Center),
-        ),
+        Source::Glyph(glyph) => Border::new()
+            .width(size)
+            .height(size)
+            .content(
+                FontIcon::new()
+                    .glyph(glyph.to_string())
+                    .horizontal_alignment(HorizontalAlignment::Center)
+                    .vertical_alignment(VerticalAlignment::Center),
+            )
+            .into(),
         Source::File { path, index } => {
             let icon = FileIcon {
                 path: resolve(path, pictures.base),
@@ -92,7 +96,7 @@ fn labelled(picture: View, name: &str) -> View {
         .child("picture", picture)
         .child(
             "name",
-            text::body(name.to_owned())
+            text::body(name)
                 .text_wrapping(TextWrapping::NoWrap)
                 .text_trimming(TextTrimming::CharacterEllipsis)
                 .vertical_alignment(VerticalAlignment::Center),
@@ -169,6 +173,7 @@ fn field_button(
         .horizontal_content_alignment(HorizontalAlignment::Left)
         .on_click(context.callback(move |()| Msg::Pick((!open).then_some(pick))))
         .content(shown)
+        .into()
 }
 
 /// The grid of every icon of the catalog, `none` first; a choice is `make`'s
@@ -229,7 +234,8 @@ fn choices(
             .horizontal_alignment(HorizontalAlignment::Stretch)
             .horizontal_content_alignment(HorizontalAlignment::Left)
             .on_click(context.callback(move |()| make(name.clone())))
-            .content(shown);
+            .content(shown)
+            .into();
         (key, view)
     };
     let mut items = vec![choice(
@@ -259,4 +265,5 @@ fn choices(
                 .items(items)
                 .build(viewport.inset(space::S * 2.0)),
         )
+        .into()
 }

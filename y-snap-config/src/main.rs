@@ -429,7 +429,7 @@ impl Component for ConfigApp {
         let (min_width, min_height) = shell::MIN_WINDOW;
         context.window_visuals(
             WindowVisuals::new()
-                .backdrop(WindowBackdrop::Mica)
+                .backdrop(SystemBackdrop::Mica)
                 .client_size(width, height)
                 .constraints(WindowConstraints {
                     min_width: Some(min_width),
@@ -447,7 +447,7 @@ impl Component for ConfigApp {
                 let screen = page(
                     "Couldn't load y-snap.xml",
                     &error.to_string(),
-                    View::empty(),
+                    ypo_ui::layout::empty(),
                 );
                 return shell::window_frame(ipc::CONFIG_TITLE, shell::page_frame(screen, layout));
             }
@@ -550,23 +550,15 @@ impl Component for ConfigApp {
             let view: View = NavigationViewItem::new()
                 .tag(section.tag())
                 .is_selected(section == current)
-                .slots([
-                    SlotView::new(
-                        NavigationViewItemSlot::Icon,
-                        SymbolIcon::new().symbol(section.icon()),
-                    ),
-                    SlotView::new(NavigationViewItemSlot::Content, section.title()),
-                ]);
+                .icon(section.icon())
+                .content(section.title())
+                .into();
             (section.tag(), view)
         });
 
-        let mut slots = vec![
-            SlotView::collection(NavigationViewSlot::MenuItems, items),
-            SlotView::new(
-                NavigationViewSlot::Content,
-                shell::page_frame(screen, layout),
-            ),
-        ];
+        let mut footer_view: Option<View> = None;
+        let menu_items = items;
+        let content = shell::page_frame(screen, layout);
         // The file path only fits a labelled pane; on the icon rail it's in
         // the status tooltip instead.
         if layout.pane_expanded {
@@ -576,16 +568,16 @@ impl Component for ConfigApp {
                     "path",
                     text::caption(settings.path.display().to_string()).opacity(emphasis::SUBTLE),
                 );
-            slots.push(SlotView::new(
-                NavigationViewSlot::PaneFooter,
+            footer_view = Some(
                 Border::new()
                     .padding(Thickness::uniform(space::M))
-                    .content(footer),
-            ));
+                    .content(footer)
+                    .into(),
+            );
         }
 
-        let nav = shell::pane_mode(NavigationView::new(), layout)
-            .on_selected_tag_changed(context.callback(move |tag: Option<String>| {
+        let mut nav = shell::pane_mode(NavigationView::new(), layout)
+            .on_selected_tag_changed(context.callback(move |tag: Option<std::rc::Rc<str>>| {
                 Msg::SelectSection(
                     tag.as_deref()
                         .and_then(Section::from_tag)
@@ -593,7 +585,11 @@ impl Component for ConfigApp {
                 )
             }))
             .grid_row(0)
-            .slots(slots);
+            .keyed_menu_items(ypo_ui::layout::keyed_views(menu_items))
+            .content(content);
+        if let Some(footer) = footer_view {
+            nav = nav.pane_footer(footer);
+        }
 
         let dropped = settings.warnings.len();
         let (status, healthy) = match &self.save_error {
@@ -642,7 +638,11 @@ impl Component for ConfigApp {
         // Nav takes the height the bar doesn't (`Star` over `Auto`).
         let app: View = Grid::new()
             .rows([GridLength::STAR, GridLength::Auto])
-            .keyed_children([("nav", nav), ("bar", bar)]);
+            .keyed_children(ypo_ui::layout::keyed_views([
+                ("nav", View::from(nav)),
+                ("bar", bar),
+            ]))
+            .into();
         shell::window_frame(ipc::CONFIG_TITLE, app)
     }
 }

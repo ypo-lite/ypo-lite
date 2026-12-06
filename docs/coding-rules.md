@@ -284,6 +284,25 @@ new pattern.
 - After a `windows` upgrade, do not invent a replacement for a removed API:
   grep the workspace for how the other crates already do it.
 
+### 4.7 A fixed value is kept in the form it is used
+
+A value known at compile time (a class name, a table, a message, a limit) is
+stored once, **in the form the code needs**, not converted or rebuilt at every
+use. `String::from_utf16_lossy(&buf) == "tooltips_class32"` converts the
+buffer on each call; comparing the buffer with a
+`const TOOLTIP_CLASS: [u16; 16]` converts nothing. The same goes for a `Vec`
+or a `format!` that always produces the same thing, a regex compiled in a
+loop, a `to_string()` made only to compare.
+
+- Prefer a `const` / `static` (built by a `const fn` or `w!` when needed) to a
+  conversion at the call site.
+- On a hot path this is a requirement: the per-event code of a hook, the
+  per-frame code of an overlay and the per-row code of a list do not
+  allocate or convert (6.2 for hooks).
+
+*Why*: the conversion is small, but it runs thousands of times, it can hide
+an allocation, and it makes the reader wonder whether the two forms match.
+
 ## 5. Design
 
 ### 5.1 No duplication
@@ -458,6 +477,8 @@ When reading a file, during an analysis or a review of a change:
 - [ ] Are simplifications and Windows workarounds explained in place? (4.3)
 - [ ] Does every `unsafe` block that needs one have a `// SAFETY:`? (4.4)
 - [ ] Is any error dropped without a reason? (4.5)
+- [ ] Is a fixed value converted or rebuilt at each use, above all on a hot
+      path? (4.7)
 - [ ] Is the same logic written twice, here or in another crate? (5.1, 5.2)
 - [ ] Can the types hold a state that should be impossible? (5.3)
 - [ ] Does each struct own one concern? Is any state stored twice? (5.4)
@@ -489,5 +510,7 @@ Decided 2026-12-05:
 - doc comments on every `pub` item, elsewhere when the name is not enough;
 - the rules are used to analyze code and clean it crate by crate (section 7);
   tools only help measure.
+- a fixed value is stored in the form it is used, not converted at each use
+  (4.7, added 2026-12-06 after y-snap F1);
 - `// SAFETY:` only where soundness is not obvious, release calls may be
   ignored without a comment (amended after the core review).

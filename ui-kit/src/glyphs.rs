@@ -109,7 +109,7 @@ pub fn glyph_grid(
                 .min_width(0.0)
                 .horizontal_alignment(HorizontalAlignment::Stretch)
                 .on_click(Callback::new(move |()| {
-                    let _ = pick.call(glyph);
+                    pick.call(glyph);
                 }))
                 .content(icon)
                 .tooltip(glyph_code(glyph));
@@ -127,7 +127,7 @@ pub fn glyph_grid(
                 "Previous page",
                 page > 0,
                 Callback::new(move |()| {
-                    let _ = back.call(page.saturating_sub(1));
+                    back.call(page.saturating_sub(1));
                 }),
             ),
         )
@@ -147,7 +147,7 @@ pub fn glyph_grid(
                 "Next page",
                 page + 1 < pages,
                 Callback::new(move |()| {
-                    let _ = next.call(page + 1);
+                    next.call(page + 1);
                 }),
             ),
         )
@@ -162,7 +162,7 @@ pub fn glyph_grid(
                         false,
                         true,
                         Callback::new(move |()| {
-                            let _ = on_page.call(to);
+                            on_page.call(to);
                         }),
                     )
                 }),

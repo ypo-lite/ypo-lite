@@ -77,7 +77,7 @@ pub fn overlay_preview(overlay: &Overlay, viewport: Viewport) -> View {
                 Some(title) => Stack::vertical(space::XS)
                     .child(
                         "title",
-                        text::caption(title.to_owned())
+                        text::caption(title)
                             .foreground(to_ui_color(overlay.palette.text)),
                     )
                     .child("grid", grid)
@@ -93,7 +93,8 @@ pub fn overlay_preview(overlay: &Overlay, viewport: Viewport) -> View {
         .border_thickness(Thickness::uniform(size::STROKE))
         .border_brush(to_ui_color(overlay.palette.panel_border))
         .background(to_ui_color(with_alpha(overlay.palette.back, overlay.alpha)))
-        .content(stage);
+        .content(stage)
+        .into();
 
     let live: View = Stack::horizontal(space::XS)
         .child("dot", dot(ThemeBrush::Accent))
@@ -180,7 +181,8 @@ fn preview_grid(section: &Section<'_>, overlay: &Overlay, scale: f64) -> View {
         .column_spacing(TILE_GAP * scale)
         .row_spacing(TILE_GAP * scale)
         .horizontal_alignment(HorizontalAlignment::Left)
-        .keyed_children(cells.collect::<Vec<_>>())
+        .keyed_children(ypo_ui::layout::keyed_views(cells.collect::<Vec<_>>()))
+        .into()
 }
 
 /// One tile: the key in the top-left corner, icon and label centred — the
@@ -198,54 +200,59 @@ fn preview_tile(tile: &Tile<'_>, overlay: &Overlay, width: f64, height: f64, sca
     let palette = &overlay.palette;
     let font = |size: f64| (size * scale).max(6.0);
 
-    let content: View = Grid::new().keyed_children([
-        (
-            "key",
-            TextBlock::new()
-                .text(key)
-                .font_size(font((overlay.key_font_size as f64).min(12.0)))
-                .font_weight(FontWeight::BOLD)
-                .foreground(to_ui_color(palette.text))
-                .opacity(emphasis::MUTED)
-                .horizontal_alignment(HorizontalAlignment::Left)
-                .vertical_alignment(VerticalAlignment::Top)
-                .margin(Thickness::new(
-                    KEY_INSET.0 * scale,
-                    KEY_INSET.1 * scale,
-                    0.0,
-                    0.0,
-                ))
-                .into(),
-        ),
-        (
-            "face",
-            // A `Stack` is a `View` with no alignment of its own; a
-            // centred `Border` around it is what centres it in the tile.
-            Border::new()
-                .horizontal_alignment(HorizontalAlignment::Center)
-                .vertical_alignment(VerticalAlignment::Center)
-                .content(
-                    Stack::vertical(0.0)
-                        .child(
-                            "glyph",
-                            TextBlock::new()
-                                .text(glyph)
-                                .font_size(font((overlay.icon_font_size as f64 * 0.65).max(10.0)))
-                                .foreground(to_ui_color(palette.text))
-                                .horizontal_alignment(HorizontalAlignment::Center),
-                        )
-                        .child(
-                            "label",
-                            TextBlock::new()
-                                .text(label)
-                                .font_size(font(overlay.label_font_size as f64))
-                                .foreground(to_ui_color(palette.text))
-                                .text_trimming(TextTrimming::CharacterEllipsis)
-                                .horizontal_alignment(HorizontalAlignment::Center),
-                        ),
-                ),
-        ),
-    ]);
+    let content: View = Grid::new()
+        .keyed_children(ypo_ui::layout::keyed_views::<&str, View>([
+            (
+                "key",
+                TextBlock::new()
+                    .text(key)
+                    .font_size(font((overlay.key_font_size as f64).min(12.0)))
+                    .font_weight(FontWeight::BOLD)
+                    .foreground(to_ui_color(palette.text))
+                    .opacity(emphasis::MUTED)
+                    .horizontal_alignment(HorizontalAlignment::Left)
+                    .vertical_alignment(VerticalAlignment::Top)
+                    .margin(Thickness::new(
+                        KEY_INSET.0 * scale,
+                        KEY_INSET.1 * scale,
+                        0.0,
+                        0.0,
+                    ))
+                    .into(),
+            ),
+            (
+                "face",
+                // A `Stack` is a `View` with no alignment of its own; a
+                // centred `Border` around it is what centres it in the tile.
+                Border::new()
+                    .horizontal_alignment(HorizontalAlignment::Center)
+                    .vertical_alignment(VerticalAlignment::Center)
+                    .content(
+                        Stack::vertical(0.0)
+                            .child(
+                                "glyph",
+                                TextBlock::new()
+                                    .text(glyph)
+                                    .font_size(font(
+                                        (overlay.icon_font_size as f64 * 0.65).max(10.0),
+                                    ))
+                                    .foreground(to_ui_color(palette.text))
+                                    .horizontal_alignment(HorizontalAlignment::Center),
+                            )
+                            .child(
+                                "label",
+                                TextBlock::new()
+                                    .text(label)
+                                    .font_size(font(overlay.label_font_size as f64))
+                                    .foreground(to_ui_color(palette.text))
+                                    .text_trimming(TextTrimming::CharacterEllipsis)
+                                    .horizontal_alignment(HorizontalAlignment::Center),
+                            ),
+                    )
+                    .into(),
+            ),
+        ]))
+        .into();
 
     // No stroke, and the radius capped at 6 — both as `ActionOverlay::paint`
     // draws a tile. (`border-width`/`palette.border` are the target-window
@@ -258,4 +265,5 @@ fn preview_tile(tile: &Tile<'_>, overlay: &Overlay, width: f64, height: f64, sca
         ))
         .background(to_ui_color(palette.back))
         .content(content)
+        .into()
 }

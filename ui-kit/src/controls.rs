@@ -12,7 +12,7 @@
 //!   Those take what a caller would have chained (`enabled`, `accent`) as
 //!   parameters instead.
 
-use crate::layout::{Fill, Stack, cell};
+use crate::layout::{Fill, Stack, cell, keyed_views};
 use crate::text;
 use crate::tokens::{emphasis, font, radius, size, space};
 use windows_reactor::*;
@@ -24,7 +24,7 @@ pub fn combo<S: Into<String>>(
     on_change: Callback<Option<usize>>,
 ) -> ComboBox {
     ComboBox::new()
-        .items_source(items)
+        .items_source(items.into_iter().map(|item| -> String { item.into() }))
         .selected_index(selected)
         .on_selection_changed(on_change)
         .fill()
@@ -72,13 +72,14 @@ pub fn range_input(
     Grid::new()
         .columns([GridLength::STAR, GridLength::Pixel(RANGE_NUMBER_WIDTH)])
         .column_spacing(space::M)
-        .keyed_children([
+        .keyed_children(keyed_views([
             ("slider", cell(slider, 0, 0)),
             (
                 "number",
                 cell(number_box(Some(value), minimum, maximum, on_type), 0, 1),
             ),
-        ])
+        ]))
+        .into()
 }
 
 /// Width of [`range_input`]'s number box — four digits plus WinUI's own
@@ -86,15 +87,13 @@ pub fn range_input(
 const RANGE_NUMBER_WIDTH: f64 = 96.0;
 
 /// A single-line text field.
-pub fn text_box(
-    text: impl Into<String>,
-    placeholder: &str,
-    on_change: Callback<String>,
-) -> TextBox {
+pub fn text_box(text: impl AsRef<str>, placeholder: &str, on_change: Callback<String>) -> TextBox {
     TextBox::new()
         .text(text)
         .placeholder_text(placeholder)
-        .on_text_changed(on_change)
+        .on_text_changed(move |text: std::rc::Rc<str>| {
+            on_change.call(text.to_string());
+        })
         .fill()
 }
 
@@ -119,10 +118,9 @@ pub fn switch_enabled(is_on: bool, enabled: bool, on_toggle: Callback<bool>) -> 
         .on_toggled(on_toggle)
         .min_width(0.0)
         .fill()
-        .slots([
-            SlotView::new(ToggleSwitchSlot::OnContent, nothing()),
-            SlotView::new(ToggleSwitchSlot::OffContent, nothing()),
-        ])
+        .on_content(nothing())
+        .off_content(nothing())
+        .into()
 }
 
 /// A switch with its description beside it — clicking the text toggles it
@@ -134,10 +132,9 @@ pub fn labeled_switch(label: &str, is_on: bool, on_toggle: Callback<bool>) -> Vi
         .on_toggled(on_toggle)
         .min_width(0.0)
         .fill()
-        .slots([
-            SlotView::new(ToggleSwitchSlot::OnContent, label()),
-            SlotView::new(ToggleSwitchSlot::OffContent, label()),
-        ])
+        .on_content(label())
+        .off_content(label())
+        .into()
 }
 
 /// A two-state chip (a modifier: Win/Ctrl/Alt/Shift; a key on the key
@@ -147,10 +144,13 @@ pub fn chip(label: &str, checked: bool, enabled: bool, on_toggle: Callback<bool>
     ToggleButton::new()
         .is_checked(checked)
         .is_enabled(enabled)
-        .on_is_checked_changed(on_toggle)
+        .on_is_checked_changed(move |checked: Option<bool>| {
+            on_toggle.call(checked.unwrap_or(false));
+        })
         .min_width(0.0)
         .fill()
         .content(label)
+        .into()
 }
 
 /// Icon-only button with a tooltip naming what it does — the edit/delete
@@ -283,6 +283,7 @@ pub fn reorder_toggle(on: bool, on_toggle: Callback<()>) -> View {
                     text::body(if on { "Done reordering" } else { "Reorder" }),
                 ),
         )
+        .into()
 }
 
 /// "+ Add hotkey" — the add-a-row action under a list.
@@ -295,6 +296,7 @@ pub fn add_button(label: &str, on_click: Callback<()>) -> View {
                 .child("icon", SymbolIcon::new().symbol(Symbol::Add))
                 .child("label", text::body(label)),
         )
+        .into()
 }
 
 /// A plain push button. `accent` marks the one primary action of its area
@@ -310,6 +312,7 @@ pub fn button(label: &str, accent: bool, enabled: bool, on_click: Callback<()>) 
         .vertical_alignment(VerticalAlignment::Center)
         .on_click(on_click)
         .content(label)
+        .into()
 }
 
 /// A label above a control — every form field.
@@ -348,7 +351,7 @@ pub fn keycaps(keys: &[String], large: bool) -> View {
         }
         // A thicker bottom edge is what makes a box read as a key.
         let cap = Border::new()
-            .padding(padding.clone())
+            .padding(padding)
             .corner_radius(CornerRadius::uniform(radius::CONTROL))
             .border_thickness(Thickness::new(
                 size::STROKE,
@@ -394,7 +397,7 @@ pub fn key_field(
     Grid::new()
         .columns([GridLength::STAR, GridLength::Auto])
         .column_spacing(space::XS)
-        .keyed_children([
+        .keyed_children(keyed_views([
             ("open", cell(open, 0, 0)),
             (
                 "clear",
@@ -404,7 +407,8 @@ pub fn key_field(
                     1,
                 ),
             ),
-        ])
+        ]))
+        .into()
 }
 
 /// A small filled circle — a status light.
@@ -470,12 +474,12 @@ pub fn segmented(
                 .min_width(0.0)
                 .vertical_alignment(VerticalAlignment::Center)
                 .on_click(Callback::new(move |()| {
-                    let _ = on_select.call(index);
+                    on_select.call(index);
                 }))
                 .content(choice.label);
             let view: View = match choice.tooltip {
                 Some(tooltip) => button.tooltip(tooltip),
-                None => button,
+                None => button.into(),
             };
             (index, view)
         }))
@@ -496,15 +500,11 @@ pub fn segmented(
 /// line with `\r` and shows a lone `\n` as no break at all (a three-line
 /// note rendered as its first line), so the text is converted on the way in
 /// and the reported text on the way out.
-pub fn text_area(
-    text: impl Into<String>,
-    placeholder: &str,
-    on_change: Callback<String>,
-) -> TextBox {
+pub fn text_area(text: impl AsRef<str>, placeholder: &str, on_change: Callback<String>) -> TextBox {
     let on_change = Callback::new(move |text: String| {
-        let _ = on_change.call(text.replace("\r\n", "\n").replace('\r', "\n"));
+        on_change.call(text.replace("\r\n", "\n").replace('\r', "\n"));
     });
-    let text = text.into().replace("\r\n", "\n").replace('\n', "\r");
+    let text = text.as_ref().replace("\r\n", "\n").replace('\n', "\r");
 
     TextBox::new()
         .text(text)
@@ -513,6 +513,8 @@ pub fn text_area(
         .text_wrapping(TextWrapping::Wrap)
         .min_height(size::TEXT_AREA_MIN_HEIGHT)
         .max_height(size::TEXT_AREA_MAX_HEIGHT)
-        .on_text_changed(on_change)
+        .on_text_changed(move |text: std::rc::Rc<str>| {
+            on_change.call(text.to_string());
+        })
         .fill()
 }

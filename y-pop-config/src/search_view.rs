@@ -452,9 +452,9 @@ fn shown_key(labels: &[String], text: &str, none: &str) -> View {
     if !labels.is_empty() {
         keycaps(labels, false)
     } else if text.trim().is_empty() {
-        text::caption(none.to_owned()).into()
+        text::caption(none).into()
     } else {
-        text::caption(text.to_owned()).into()
+        text::caption(text).into()
     }
 }
 
