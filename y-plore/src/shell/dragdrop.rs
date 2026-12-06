@@ -13,7 +13,7 @@
 //! thread. Nothing here touches the disk, so a slow share cannot freeze the
 //! window while a drag passes over it.
 
-use std::cell::RefCell;
+use std::sync::{Mutex, MutexGuard};
 use std::ffi::c_void;
 
 use windows::Win32::Foundation::{HWND, LPARAM, POINTL, WPARAM};
@@ -178,7 +178,7 @@ pub struct DragQuery<'a> {
 pub struct RoutedTarget {
     window: isize,
     message: u32,
-    sources: RefCell<Vec<String>>,
+    sources: Mutex<Vec<String>>,
 }
 
 impl RoutedTarget {
@@ -186,14 +186,23 @@ impl RoutedTarget {
         RoutedTarget {
             window: window.0 as isize,
             message,
-            sources: RefCell::new(Vec::new()),
+            sources: Mutex::new(Vec::new()),
         }
         .into()
     }
 
+    /// The paths of the drag in progress. The lock is only ever taken on the
+    /// OLE thread (`windows` asks a COM object to be `Sync`); a poisoned one
+    /// still holds usable paths.
+    fn sources(&self) -> MutexGuard<'_, Vec<String>> {
+        self.sources
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
     /// Asks the window; the effect it answered.
     fn ask(&self, phase: DragPhase, keys: u32, point: &POINTL, allowed: u32) -> u32 {
-        let sources = self.sources.borrow();
+        let sources = self.sources();
         let mut query = DragQuery {
             phase,
             point: (point.x, point.y),
@@ -226,7 +235,7 @@ impl IDropTarget_Impl for RoutedTarget_Impl {
         point: &POINTL,
         effect: *mut DROPEFFECT,
     ) -> Result<()> {
-        *self.sources.borrow_mut() = data.as_ref().map(paths_of).unwrap_or_default();
+        *self.sources() = data.as_ref().map(paths_of).unwrap_or_default();
         // SAFETY: OLE passes a valid pointer to the allowed effects.
         unsafe { (*effect).0 = self.ask(DragPhase::Over, keys.0, point, (*effect).0) };
         Ok(())
@@ -245,7 +254,7 @@ impl IDropTarget_Impl for RoutedTarget_Impl {
 
     fn DragLeave(&self) -> Result<()> {
         self.ask(DragPhase::Leave, 0, &POINTL::default(), 0);
-        self.sources.borrow_mut().clear();
+        self.sources().clear();
         Ok(())
     }
 
@@ -256,10 +265,10 @@ impl IDropTarget_Impl for RoutedTarget_Impl {
         point: &POINTL,
         effect: *mut DROPEFFECT,
     ) -> Result<()> {
-        *self.sources.borrow_mut() = data.as_ref().map(paths_of).unwrap_or_default();
+        *self.sources() = data.as_ref().map(paths_of).unwrap_or_default();
         // SAFETY: as above.
         unsafe { (*effect).0 = self.ask(DragPhase::Drop, keys.0, point, (*effect).0) };
-        self.sources.borrow_mut().clear();
+        self.sources().clear();
         Ok(())
     }
 }

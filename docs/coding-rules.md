@@ -261,6 +261,29 @@ PostMessageW(hwnd, WM_MIN_HOVER, ..);
   (`Delete*`, `Close*`, `Release*`, `Unhook*`) during cleanup, which nobody
   could act on.
 
+### 4.6 The `windows` crate and COM
+
+Conventions the code already follows; look for the precedent before writing a
+new pattern.
+
+- **Error codes**: compare with `ERROR_X.to_hresult()` (`core/src/window.rs`,
+  `y-plore/src/model/complete.rs`). No hand-built `HRESULT`.
+- **Locks**: a `Mutex` is never `.lock().unwrap()`. Either `if let Ok(…)` /
+  `.map_or(…)` where a missed update is harmless (`listing/lister.rs`), or
+  `.unwrap_or_else(|p| p.into_inner())` where the data stays usable
+  (`folders.rs`).
+- **`#[implement]` objects must be `Send + Sync`** (`windows` 0.101). Hold
+  plain data: handles as `isize` (`y-coustic/src/audio/watch.rs`), shared
+  state as `Arc<Mutex<…>>` (`shell/fileops.rs`, `shell/dragdrop.rs`), never
+  `Rc` / `RefCell`.
+- **`unsafe impl Send/Sync`** is the last resort, for a type that really stays
+  on one thread (a handle, `shell/treewatch.rs`; UI Automation providers with
+  `UseComThreading`, `ui/ownlist/access.rs`). Each impl has a `SAFETY` comment
+  saying why the type cannot cross threads.
+- **`BSTR`** has no `Display`: use `String::from_utf16_lossy(&bstr)`.
+- After a `windows` upgrade, do not invent a replacement for a removed API:
+  grep the workspace for how the other crates already do it.
+
 ## 5. Design
 
 ### 5.1 No duplication

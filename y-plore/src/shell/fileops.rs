@@ -9,8 +9,7 @@
 //! blocks on a copy: the shell's dialogs have their own message pump on the
 //! worker.
 
-use std::cell::RefCell;
-use std::rc::Rc;
+use std::sync::{Arc, Mutex};
 use std::sync::mpsc::{Sender, channel};
 use std::time::{Duration, Instant};
 
@@ -142,7 +141,10 @@ impl FileOps {
                     count: job.count(),
                     elapsed: started.elapsed(),
                     result,
-                    made: made.take(),
+                    made: made
+                        .lock()
+                        .map(|mut made| std::mem::take(&mut *made))
+                        .unwrap_or_default(),
                 };
                 // The window is gone: so is the reason to go on.
                 if post_box(HWND(window as _), message, WPARAM(0), outcome).is_err() {
@@ -188,13 +190,13 @@ fn path_of(item: &IShellItem) -> Option<String> {
 /// Lives on the operations thread, called from inside `PerformOperations`.
 #[implement(IFileOperationProgressSink)]
 struct Made {
-    paths: Rc<RefCell<Vec<String>>>,
+    paths: Arc<Mutex<Vec<String>>>,
 }
 
 impl Made {
     /// The sink, and where it keeps what was made.
-    fn create() -> (IFileOperationProgressSink, Rc<RefCell<Vec<String>>>) {
-        let paths = Rc::new(RefCell::new(Vec::new()));
+    fn create() -> (IFileOperationProgressSink, Arc<Mutex<Vec<String>>>) {
+        let paths = Arc::new(Mutex::new(Vec::new()));
         let sink = Made {
             paths: paths.clone(),
         }
@@ -210,8 +212,8 @@ impl Made {
         {
             return;
         }
-        if let Some(path) = made.as_ref().and_then(path_of) {
-            self.paths.borrow_mut().push(path);
+        if let (Some(path), Ok(mut paths)) = (made.as_ref().and_then(path_of), self.paths.lock()) {
+            paths.push(path);
         }
     }
 }

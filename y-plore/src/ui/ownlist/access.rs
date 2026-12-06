@@ -215,6 +215,13 @@ struct Ctx {
     core: Core,
 }
 
+// SAFETY: `windows` asks a COM object to be `Send + Sync`. A `Ctx` (an `Rc`)
+// never leaves the list's thread: the providers are made there and, with
+// `ProviderOptions_UseComThreading`, UI Automation calls them there too.
+unsafe impl Send for Ctx {}
+// SAFETY: as above.
+unsafe impl Sync for Ctx {}
+
 impl Ctx {
     fn ask<T>(&self, work: impl FnOnce(&mut State) -> T) -> Result<T> {
         with(&self.core, work).ok_or_else(gone)

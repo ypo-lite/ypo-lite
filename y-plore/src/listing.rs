@@ -26,7 +26,7 @@ use windows::Win32::Storage::FileSystem::{
     OPEN_EXISTING,
 };
 use windows::Win32::UI::Shell::StrCmpLogicalW;
-use windows::core::{Error, HRESULT, PCWSTR, Result};
+use windows::core::{Error, PCWSTR, Result};
 
 /// Receives (name, attributes, size, modified) for each entry; false stops.
 pub type Sink<'a> = &'a mut dyn FnMut(&[u16], u32, u64, i64) -> bool;
@@ -715,7 +715,7 @@ fn read_handle(handle: HANDLE, sink: Sink) -> Result<()> {
             )
         };
         if let Err(error) = read {
-            return if error.code() == HRESULT::from_win32(ERROR_NO_MORE_FILES.0) {
+            return if error.code() == ERROR_NO_MORE_FILES.to_hresult() {
                 Ok(())
             } else {
                 Err(error)

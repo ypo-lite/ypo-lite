@@ -36,7 +36,7 @@ fn pattern<T: Interface>(element: &IUIAutomationElement, id: UIA_PATTERN_ID) -> 
 
 fn name_of(element: &IUIAutomationElement) -> String {
     // SAFETY: an element we hold.
-    unsafe { element.CurrentName() }.map_or_else(|_| "?".to_string(), |name| name.to_string())
+    unsafe { element.CurrentName() }.map_or_else(|_| "?".to_string(), |name| String::from_utf16_lossy(&name))
 }
 
 pub struct Client {

@@ -129,7 +129,7 @@ impl Drop for Setup {
 fn name_of(provider: &IRawElementProviderSimple) -> windows::core::Result<String> {
     // SAFETY: a provider of ours.
     let value = unsafe { provider.GetPropertyValue(UIA_NamePropertyId) }?;
-    Ok(BSTR::try_from(&value)?.to_string())
+    Ok(String::from_utf16_lossy(&BSTR::try_from(&value)?))
 }
 
 /// Whether the provider says it is not available.
@@ -533,7 +533,7 @@ fn a_file_cut_or_copied_says_so() {
         let value =
             unsafe { setup.row(name).GetPropertyValue(UIA_ItemStatusPropertyId) }.expect("a value");
         BSTR::try_from(&value)
-            .map(|text| text.to_string())
+            .map(|text| String::from_utf16_lossy(&text))
             .ok()
             .filter(|text| !text.is_empty())
     };
