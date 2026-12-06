@@ -13,8 +13,8 @@
 //! thread. Nothing here touches the disk, so a slow share cannot freeze the
 //! window while a drag passes over it.
 
-use std::sync::{Mutex, MutexGuard};
 use std::ffi::c_void;
+use std::sync::{Mutex, MutexGuard};
 
 use windows::Win32::Foundation::{HWND, LPARAM, POINTL, WPARAM};
 use windows::Win32::System::Com::{

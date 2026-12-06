@@ -27,9 +27,7 @@ use std::cell::RefCell;
 
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
-use windows::Win32::UI::Input::KeyboardAndMouse::{
-    GetCapture, ReleaseCapture, SetCapture, TME_LEAVE, TRACKMOUSEEVENT, TrackMouseEvent,
-};
+use windows::Win32::UI::Input::KeyboardAndMouse::{GetCapture, ReleaseCapture, SetCapture};
 use windows::Win32::UI::WindowsAndMessaging::{
     CallNextHookEx, HC_ACTION, HHOOK, MSLLHOOKSTRUCT, PostMessageW, SetWindowsHookExW,
     UnhookWindowsHookEx, WH_MOUSE_LL, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEACTIVATE, WM_MOUSEMOVE,
@@ -37,7 +35,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 
 use y_core::ids::WM_APP_FIRST;
-use y_core::window::WindowHandler;
+use y_core::window::{WindowHandler, track_mouse_leave};
 
 /// `WM_MOUSELEAVE`, which the `windows` crate does not bind.
 const WM_MOUSELEAVE: u32 = 0x02A3;
@@ -106,13 +104,7 @@ impl WindowHandler for Forwarder {
 
             WM_MOUSEMOVE => {
                 if !self.tracking {
-                    let mut request = TRACKMOUSEEVENT {
-                        cbSize: size_of::<TRACKMOUSEEVENT>() as u32,
-                        dwFlags: TME_LEAVE,
-                        hwndTrack: hwnd,
-                        dwHoverTime: 0,
-                    };
-                    self.tracking = unsafe { TrackMouseEvent(&mut request) }.is_ok();
+                    self.tracking = track_mouse_leave(hwnd);
                     self.post(WM_HUD_ENTER, 0);
                 }
                 // Only a held button is a drag; a plain move is not worth a message.

@@ -5,14 +5,7 @@ use super::*;
 
 impl NavBar {
     pub(super) fn track(&mut self) {
-        let mut event = TRACKMOUSEEVENT {
-            cbSize: size_of::<TRACKMOUSEEVENT>() as u32,
-            dwFlags: TME_LEAVE,
-            hwndTrack: self.parent,
-            dwHoverTime: 0,
-        };
-        // SAFETY: a valid structure for our own window.
-        let _ = unsafe { TrackMouseEvent(&mut event) };
+        track_mouse_leave(self.parent);
         self.tracking = true;
     }
 

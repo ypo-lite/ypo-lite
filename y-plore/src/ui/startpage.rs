@@ -26,9 +26,8 @@ use windows::Win32::Graphics::Gdi::{
 };
 use windows::Win32::UI::Controls::WM_MOUSELEAVE;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    GetKeyState, ReleaseCapture, SetCapture, SetFocus, TME_LEAVE, TRACKMOUSEEVENT, TrackMouseEvent,
-    VK_APPS, VK_DOWN, VK_END, VK_F10, VK_HOME, VK_LEFT, VK_NEXT, VK_PRIOR, VK_RETURN, VK_RIGHT,
-    VK_SHIFT, VK_SPACE, VK_UP,
+    GetKeyState, ReleaseCapture, SetCapture, SetFocus, VK_APPS, VK_DOWN, VK_END, VK_F10, VK_HOME,
+    VK_LEFT, VK_NEXT, VK_PRIOR, VK_RETURN, VK_RIGHT, VK_SHIFT, VK_SPACE, VK_UP,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     DLGC_WANTARROWS, DLGC_WANTCHARS, DestroyWindow, GetClientRect, SW_HIDE, SW_SHOWNA,
@@ -38,7 +37,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
     WM_SYSKEYDOWN, WS_CHILD, WS_CLIPSIBLINGS, WS_TABSTOP,
 };
 use windows::core::Result;
-use y_core::window::{self, WindowHandler, WindowSpec, lparam_point, post_box};
+use y_core::window::{self, WindowHandler, WindowSpec, lparam_point, post_box, track_mouse_leave};
 use y_plore::places::used_fraction;
 use y_plore::startpage::{Group, Layout, Metrics, Move, Tile};
 
@@ -625,18 +624,6 @@ fn paint_detail(
     }
 }
 
-/// Asks for `WM_MOUSELEAVE` when the pointer leaves `hwnd`.
-fn track_leave(hwnd: HWND) {
-    let mut leave = TRACKMOUSEEVENT {
-        cbSize: size_of::<TRACKMOUSEEVENT>() as u32,
-        dwFlags: TME_LEAVE,
-        hwndTrack: hwnd,
-        dwHoverTime: 0,
-    };
-    // SAFETY: a struct of ours, for our own window.
-    let _ = unsafe { TrackMouseEvent(&mut leave) };
-}
-
 struct Handler {
     core: Core,
 }
@@ -679,7 +666,7 @@ impl WindowHandler for Handler {
                     !std::mem::replace(&mut page.tracking, true)
                 })?;
                 if track {
-                    track_leave(hwnd);
+                    track_mouse_leave(hwnd);
                 }
                 Some(LRESULT(0))
             }

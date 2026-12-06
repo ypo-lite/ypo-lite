@@ -22,8 +22,10 @@ use y_core::monitor::{self, Monitor};
 use y_core::overlay::{Color, Overlay, OverlaySpec};
 
 use crate::config::{Look, Shape, Style};
-use overlay::{self as paint, Capturer, Frame};
+use capture::Capturer;
+use overlay::{self as paint, Frame};
 
+pub mod capture;
 pub mod detect;
 pub mod input;
 pub mod overlay;
@@ -228,6 +230,8 @@ impl Player {
             total_ms: play_time_ms(&look) as f32,
             shown: 0,
         });
+        // Cannot realistically fail on an existing window; if it did, the
+        // animation would show its first frame only.
         let _ = unsafe { SetTimer(Some(self.owner), TIMER_ID, FRAME_MS, None) };
         self.tick();
     }
@@ -286,6 +290,8 @@ fn spread(look: &Look) -> Spread {
 /// A layered overlay of `size`, kept out of screen captures.
 fn new_overlay(size: (i32, i32)) -> Option<Overlay> {
     let overlay = Overlay::new(&OverlaySpec::new("YpoFinder", size)).ok()?;
+    // Only keeps the animation out of screenshots; a Windows that refuses it
+    // plays the same animation.
     let _ = unsafe { SetWindowDisplayAffinity(overlay.hwnd(), EXCLUDE_FROM_CAPTURE) };
     Some(overlay)
 }

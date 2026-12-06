@@ -52,7 +52,7 @@ use crate::config::{Button, Gesture as GestureConfig, Mouse};
 use y_core::target;
 
 use super::geometry::window_rect;
-use super::modifiers_held;
+use y_core::hotkey::modifiers_held;
 use y_core::modifier_guard;
 
 /// A window resized down to nothing is not a feature.

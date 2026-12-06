@@ -13,16 +13,16 @@ use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows::Win32::Graphics::Gdi::{BeginPaint, EndPaint, InvalidateRect, PAINTSTRUCT};
 use windows::Win32::UI::Controls::WM_MOUSELEAVE;
 use windows::Win32::UI::HiDpi::GetDpiForWindow;
-use windows::Win32::UI::Input::KeyboardAndMouse::{
-    TME_LEAVE, TRACKMOUSEEVENT, TrackMouseEvent, VK_ESCAPE, VK_RETURN,
-};
+use windows::Win32::UI::Input::KeyboardAndMouse::{VK_ESCAPE, VK_RETURN};
 use windows::Win32::UI::WindowsAndMessaging::{
     DestroyWindow, GetClientRect, HWND_TOP, SWP_SHOWWINDOW, SetForegroundWindow, SetWindowPos,
     WA_INACTIVE, WINDOW_EX_STYLE, WM_ACTIVATE, WM_ERASEBKGND, WM_KEYDOWN, WM_LBUTTONDOWN,
     WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_PAINT, WS_BORDER, WS_EX_TOOLWINDOW, WS_POPUP,
 };
 use y_core::monitor::Monitor;
-use y_core::window::{self, WindowHandler, WindowSpec, hiword, loword, lparam_point, post_box};
+use y_core::window::{
+    self, WindowHandler, WindowSpec, hiword, loword, lparam_point, post_box, track_mouse_leave,
+};
 use y_plore::look::{Catalog, Look, Source};
 
 use crate::ui::frame::Palette;
@@ -533,14 +533,7 @@ impl WindowHandler for Picker {
         match msg {
             WM_MOUSEMOVE => {
                 if !self.tracking {
-                    let mut track = TRACKMOUSEEVENT {
-                        cbSize: size_of::<TRACKMOUSEEVENT>() as u32,
-                        dwFlags: TME_LEAVE,
-                        hwndTrack: hwnd,
-                        dwHoverTime: 0,
-                    };
-                    // SAFETY: our own window.
-                    self.tracking = unsafe { TrackMouseEvent(&mut track) }.is_ok();
+                    self.tracking = track_mouse_leave(hwnd);
                 }
                 let over = self.cell_at(x, y);
                 if over != self.hover {

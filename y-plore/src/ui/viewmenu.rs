@@ -25,8 +25,8 @@ use windows::Win32::Graphics::Gdi::{BeginPaint, EndPaint, InvalidateRect, PAINTS
 use windows::Win32::UI::Controls::WM_MOUSELEAVE;
 use windows::Win32::UI::HiDpi::GetDpiForWindow;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    GetKeyState, TME_LEAVE, TRACKMOUSEEVENT, TrackMouseEvent, VK_CONTROL, VK_DOWN, VK_END,
-    VK_ESCAPE, VK_HOME, VK_LEFT, VK_RETURN, VK_RIGHT, VK_SHIFT, VK_SPACE, VK_TAB, VK_UP,
+    GetKeyState, VK_CONTROL, VK_DOWN, VK_END, VK_ESCAPE, VK_HOME, VK_LEFT, VK_RETURN, VK_RIGHT,
+    VK_SHIFT, VK_SPACE, VK_TAB, VK_UP,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     DestroyWindow, GetClientRect, HWND_TOP, SWP_SHOWWINDOW, SetForegroundWindow, SetWindowPos,
@@ -35,7 +35,9 @@ use windows::Win32::UI::WindowsAndMessaging::{
     WS_EX_TOOLWINDOW, WS_POPUP,
 };
 use y_core::monitor::Monitor;
-use y_core::window::{self, WindowHandler, WindowSpec, hiword, loword, lparam_point, post_box};
+use y_core::window::{
+    self, WindowHandler, WindowSpec, hiword, loword, lparam_point, post_box, track_mouse_leave,
+};
 use y_plore::listing::SortKey;
 use y_plore::model::display::{Display, Layout, Spacing};
 
@@ -727,14 +729,7 @@ impl WindowHandler for Menu {
         match msg {
             WM_MOUSEMOVE => {
                 if !self.tracking {
-                    let mut track = TRACKMOUSEEVENT {
-                        cbSize: size_of::<TRACKMOUSEEVENT>() as u32,
-                        dwFlags: TME_LEAVE,
-                        hwndTrack: hwnd,
-                        dwHoverTime: 0,
-                    };
-                    // SAFETY: our own window.
-                    self.tracking = unsafe { TrackMouseEvent(&mut track) }.is_ok();
+                    self.tracking = track_mouse_leave(hwnd);
                 }
                 let over = self.item_at(x, y);
                 if over != self.hover {

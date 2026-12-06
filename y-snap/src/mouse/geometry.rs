@@ -36,6 +36,7 @@ pub fn window_rect(window: HWND) -> Result<RECT> {
 /// timeout.
 pub fn visual_window_rect(window: HWND) -> Result<RECT> {
     let mut rect = RECT::default();
+    // SAFETY: the attribute is a `RECT`, and the pointer and size given are those of `rect`.
     let ok = unsafe {
         DwmGetWindowAttribute(
             window,
@@ -96,6 +97,9 @@ pub fn point_in_window(window: HWND, pt: POINT) -> bool {
     window_rect(window).is_ok_and(|rect| point_in(rect, pt))
 }
 
+/// Whether `pt` falls inside `rect`: the right and bottom edges are outside,
+/// as for a Win32 `RECT`. Used to hit-test windows, and the tiles of the
+/// overlays for both a click and a hover.
 pub fn point_in(rect: RECT, pt: POINT) -> bool {
     pt.x >= rect.left && pt.x < rect.right && pt.y >= rect.top && pt.y < rect.bottom
 }

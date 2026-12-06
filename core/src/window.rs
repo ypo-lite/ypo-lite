@@ -25,13 +25,16 @@ use windows::Win32::Foundation::{
 };
 use windows::Win32::Graphics::Gdi::{ClientToScreen, HBRUSH, InvalidateRect, ScreenToClient};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
-use windows::Win32::UI::Input::KeyboardAndMouse::{GetCapture, ReleaseCapture, SetCapture, SetFocus};
+use windows::Win32::UI::Input::KeyboardAndMouse::{
+    GetCapture, ReleaseCapture, SetCapture, SetFocus, TME_LEAVE, TRACKMOUSEEVENT, TrackMouseEvent,
+};
 use windows::Win32::UI::WindowsAndMessaging::{
     CREATESTRUCTW, CS_HREDRAW, CS_VREDRAW, CreateWindowExW, DefWindowProcW, DispatchMessageW,
-    GWLP_USERDATA, GetClientRect, GetForegroundWindow, GetMessageW, GetWindowLongPtrW, HICON, IDC_ARROW, KillTimer,
-    LoadCursorW, MSG, PostMessageW, PostQuitMessage, RegisterClassExW, SHOW_WINDOW_CMD, SetTimer,
-    SetForegroundWindow, SetWindowLongPtrW, ShowWindow, TranslateMessage, WINDOW_EX_STYLE, WINDOW_STYLE, WM_NCCREATE,
-    WM_NCDESTROY, WNDCLASSEXW, WS_OVERLAPPEDWINDOW,
+    GWLP_USERDATA, GetClientRect, GetForegroundWindow, GetMessageW, GetWindowLongPtrW, HICON,
+    IDC_ARROW, KillTimer, LoadCursorW, MSG, PostMessageW, PostQuitMessage, RegisterClassExW,
+    SHOW_WINDOW_CMD, SetForegroundWindow, SetTimer, SetWindowLongPtrW, ShowWindow,
+    TranslateMessage, WINDOW_EX_STYLE, WINDOW_STYLE, WM_NCCREATE, WM_NCDESTROY, WNDCLASSEXW,
+    WS_OVERLAPPEDWINDOW,
 };
 use windows::core::{Error, HSTRING, PCWSTR, Result};
 
@@ -192,6 +195,24 @@ pub fn create(spec: &WindowSpec<'_>, handler: Box<dyn WindowHandler>) -> Result<
             Err(error)
         }
     }
+}
+
+/// Asks Windows to send `WM_MOUSELEAVE` to `hwnd` once the pointer leaves it.
+///
+/// One-shot: Windows forgets the request once it has fired, so a window that
+/// wants to know about every exit calls this again on a `WM_MOUSEMOVE`.
+///
+/// Returns whether Windows accepted the request. Without it no `WM_MOUSELEAVE`
+/// arrives, and a hover state lasts until the next move: callers that only
+/// hover may ignore the result.
+pub fn track_mouse_leave(hwnd: HWND) -> bool {
+    let mut event = TRACKMOUSEEVENT {
+        cbSize: size_of::<TRACKMOUSEEVENT>() as u32,
+        dwFlags: TME_LEAVE,
+        hwndTrack: hwnd,
+        dwHoverTime: 0,
+    };
+    unsafe { TrackMouseEvent(&mut event) }.is_ok()
 }
 
 /// Standard message pump. Returns once a window calls [`quit`].

@@ -11,14 +11,13 @@ use windows::Win32::Graphics::Gdi::{
     BeginPaint, EndPaint, InvalidateRect, PAINTSTRUCT, ScreenToClient,
 };
 use windows::Win32::UI::Controls::WM_MOUSELEAVE;
-use windows::Win32::UI::Input::KeyboardAndMouse::{TME_LEAVE, TRACKMOUSEEVENT, TrackMouseEvent};
 use windows::Win32::UI::WindowsAndMessaging::{
     GetClientRect, HWND_TOP, MA_NOACTIVATE, PostMessageW, SW_HIDE, SWP_NOACTIVATE, SWP_SHOWWINDOW,
     SetWindowPos, ShowWindow, WINDOW_EX_STYLE, WM_ERASEBKGND, WM_LBUTTONDOWN, WM_MOUSEACTIVATE,
     WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_PAINT, WS_BORDER, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_POPUP,
 };
 use windows::core::Result;
-use y_core::window::{self, WindowHandler, WindowSpec, hiword, lparam_point};
+use y_core::window::{self, WindowHandler, WindowSpec, hiword, lparam_point, track_mouse_leave};
 
 use y_plore::look::{ListIcons, Look};
 
@@ -375,14 +374,7 @@ impl WindowHandler for Handler {
             WM_MOUSEACTIVATE => Some(LRESULT(MA_NOACTIVATE as isize)),
             WM_MOUSEMOVE => {
                 if !self.tracking {
-                    let mut event = TRACKMOUSEEVENT {
-                        cbSize: size_of::<TRACKMOUSEEVENT>() as u32,
-                        dwFlags: TME_LEAVE,
-                        hwndTrack: hwnd,
-                        dwHoverTime: 0,
-                    };
-                    // SAFETY: a valid structure for our own window.
-                    let _ = unsafe { TrackMouseEvent(&mut event) };
+                    track_mouse_leave(hwnd);
                     self.tracking = true;
                 }
                 let row = self.row_at(y);

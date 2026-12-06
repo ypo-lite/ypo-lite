@@ -12,6 +12,14 @@
 //! which means the worst case of y-snap being killed is a window that stays
 //! borderless until someone borderlesses it again — not a leak, and not a
 //! window we can no longer fix.
+//!
+//! # Ignored results
+//!
+//! The `windows` calls here act on a window that belongs to another program
+//! and may have closed since it was chosen as the target. A call that fails
+//! then has nothing to report: the window is gone, or refuses, and the action
+//! simply has no effect. Their results are ignored throughout rather than
+//! commented one by one.
 
 use windows::Win32::Foundation::{HANDLE, HWND, LPARAM, POINT, RECT, WPARAM};
 use windows::Win32::UI::WindowsAndMessaging::{
@@ -238,6 +246,7 @@ pub fn center_cursor(window: HWND) {
         x: bounds.left + (bounds.right - bounds.left) / 2,
         y: bounds.top + (bounds.bottom - bounds.top) / 2,
     };
+    // The cursor stays where it was; the window itself was already moved.
     let _ = unsafe { SetCursorPos(centre.x, centre.y) };
 }
 
@@ -516,6 +525,8 @@ fn set_style(
 /// Remembers a value on the window. Zero is never stored, because a property
 /// that is absent and a property worth zero read the same.
 fn set_prop(window: HWND, name: PCWSTR, value: usize) {
+    // SAFETY: the property list only stores the value and hands it back to
+    // `take_prop`; it is a number of ours, never dereferenced as a pointer.
     let _ = unsafe { SetPropW(window, name, Some(HANDLE(value.max(1) as *mut _))) };
 }
 

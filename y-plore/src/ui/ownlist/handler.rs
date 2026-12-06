@@ -10,7 +10,7 @@ use windows::Win32::Graphics::Gdi::{HDC, InvalidateRect, ScreenToClient};
 use windows::Win32::UI::Controls::WM_MOUSELEAVE;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     GetCapture, GetDoubleClickTime, GetFocus, GetKeyState, ReleaseCapture, SetCapture, SetFocus,
-    TME_LEAVE, TRACKMOUSEEVENT, TrackMouseEvent, VK_CONTROL, VK_F2, VK_MENU, VK_SHIFT,
+    VK_CONTROL, VK_F2, VK_MENU, VK_SHIFT,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     DLGC_WANTARROWS, DLGC_WANTCHARS, GetCursorPos, GetScrollInfo, GetSystemMetrics, KillTimer,
@@ -24,7 +24,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
     WM_NOTIFY, WM_PAINT, WM_PRINTCLIENT, WM_RBUTTONDOWN, WM_SETFOCUS, WM_SIZE, WM_THEMECHANGED,
     WM_TIMER, WM_VSCROLL,
 };
-use y_core::window::{WindowHandler, hiword, loword, lparam_point};
+use y_core::window::{WindowHandler, hiword, loword, lparam_point, track_mouse_leave};
 use y_plore::msgs::{WM_LIST_MIDDLE, WM_LIST_ROW_REDRAW, WM_LIST_ROW_SHOWN};
 
 use super::gesture::{Gesture, is_drag, scroll_step};
@@ -426,14 +426,7 @@ fn hover_over(core: &Core, row: Option<usize>) {
 
 fn moved(core: &Core, hwnd: HWND, x: i32, y: i32, flags: usize) {
     hover_over(core, with(core, |s| s.row_at(x, y)).flatten());
-    let mut track = TRACKMOUSEEVENT {
-        cbSize: size_of::<TRACKMOUSEEVENT>() as u32,
-        dwFlags: TME_LEAVE,
-        hwndTrack: hwnd,
-        dwHoverTime: 0,
-    };
-    // SAFETY: a structure of the size given, for our own window.
-    let _ = unsafe { TrackMouseEvent(&mut track) };
+    track_mouse_leave(hwnd);
     if flags & MK_LBUTTON != 0 {
         drag_move(core, hwnd, x, y);
     } else {

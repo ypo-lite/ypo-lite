@@ -201,14 +201,7 @@ fn on_mouse_move(shared: &Rc<RefCell<State>>, hwnd: HWND, lparam: LPARAM) -> Opt
         let _ = unsafe { InvalidateRect(Some(hwnd), None, false) };
     }
     if !state.tracking {
-        let mut event = TRACKMOUSEEVENT {
-            cbSize: size_of::<TRACKMOUSEEVENT>() as u32,
-            dwFlags: TME_LEAVE,
-            hwndTrack: hwnd,
-            dwHoverTime: 0,
-        };
-        // SAFETY: a valid structure for our own window.
-        let _ = unsafe { TrackMouseEvent(&mut event) };
+        track_mouse_leave(hwnd);
         state.tracking = true;
     }
     Some(LRESULT(0))

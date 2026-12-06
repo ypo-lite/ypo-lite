@@ -18,36 +18,24 @@
 use windows::Win32::{
     Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM},
     UI::{
-        Input::KeyboardAndMouse::{TME_LEAVE, TRACKMOUSEEVENT, TrackMouseEvent},
+        Controls::WM_MOUSELEAVE,
         WindowsAndMessaging::{PostMessageW, WM_LBUTTONUP, WM_MOUSEMOVE},
     },
 };
 use y_core::{
-    Result,
-    ids::WM_APP_FIRST,
-    memory,
+    Result, memory,
     monitor::Monitor,
     overlay::{ColorFont, Overlay, OverlaySpec, TextAlign, release_color_text},
-    window::WindowHandler,
+    window::{WindowHandler, track_mouse_leave},
 };
 
 use crate::{
     action::Action,
     actions,
     config::{Overlay as OverlayConfig, QuickAction},
+    messages::{WM_MIN_ACTION, WM_MIN_TILE_HOVER},
     mouse,
 };
-
-/// Posted to the owner window when a tile is clicked. `wParam` is its index
-/// into the [`MinOverlay`] that posted it.
-pub const WM_MIN_ACTION: u32 = WM_APP_FIRST + 1;
-
-/// Posted to the owner window when the pointer moves onto, off, or between
-/// tiles. `wParam` is the tile index, `usize::MAX` for "off every tile".
-pub const WM_MIN_TILE_HOVER: u32 = WM_APP_FIRST + 7;
-
-/// Sent to a window when the pointer leaves its client area (`TME_LEAVE`).
-const WM_MOUSELEAVE: u32 = 0x02A3;
 
 const CLASS: &str = "YpoLite.YSnap.MinButton";
 const TILE: (i32, i32) = (72, 40);
@@ -171,7 +159,7 @@ impl MinOverlay {
         // has anything new to give back: trim on the hide after a first
         // render, which is the one that left Direct2D's pages behind.
         if release_color_text() {
-            let _ = memory::trim_working_set();
+            let _ = memory::trim_working_set(); // best effort: a page kept is only memory
         }
     }
 
@@ -289,6 +277,7 @@ struct ClickHandler {
 impl ClickHandler {
     fn post_hover(&self) {
         let index = self.hovered.unwrap_or(usize::MAX);
+        // Fails only once the window is gone; nobody is left to read the message.
         let _ = unsafe {
             PostMessageW(
                 Some(self.owner),
@@ -314,6 +303,7 @@ impl WindowHandler for ClickHandler {
         match msg {
             WM_LBUTTONUP => {
                 if let Some(index) = tile_at(x, y, self.columns, self.tiles) {
+                    // Fails only once the window is gone; nobody is left to read the message.
                     let _ = unsafe {
                         PostMessageW(Some(self.owner), WM_MIN_ACTION, WPARAM(index), LPARAM(0))
                     };
@@ -328,13 +318,7 @@ impl WindowHandler for ClickHandler {
                     self.post_hover();
                 }
                 // One-shot, so re-armed on every move.
-                let mut event = TRACKMOUSEEVENT {
-                    cbSize: size_of::<TRACKMOUSEEVENT>() as u32,
-                    dwFlags: TME_LEAVE,
-                    hwndTrack: hwnd,
-                    dwHoverTime: 0,
-                };
-                let _ = unsafe { TrackMouseEvent(&mut event) };
+                track_mouse_leave(hwnd);
                 Some(LRESULT(0))
             }
 

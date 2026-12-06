@@ -36,6 +36,8 @@
 use windows::Win32::Foundation::HWND;
 use windows::Win32::UI::WindowsAndMessaging::{KillTimer, SetTimer};
 
+use crate::messages::PURGE_TIMER_ID;
+
 use y_core::{
     icon::Icon,
     ids::{IDM_FIRST, TRAY_ICON_ID, WM_TRAY_CALLBACK},
@@ -54,9 +56,6 @@ const _: () = assert!(MAX_HIDDEN <= 64);
 
 /// How often a hidden window is checked for having died or reappeared.
 const PURGE_INTERVAL_MS: u32 = 5_000;
-
-/// `WM_TIMER` id of the check. `1` and `2` belong to the mouse hook.
-pub const PURGE_TIMER_ID: usize = 3;
 
 /// First menu command of the traynized entries; one per slot from here.
 pub const IDM_ENTRY_FIRST: u32 = IDM_FIRST + 100;
@@ -281,7 +280,9 @@ impl Hidden {
             .iter_mut()
             .filter_map(|entry| entry.tray.as_mut())
         {
-            let _ = tray.restore();
+            if let Err(error) = tray.restore() {
+                y_core::log::line(format_args!("could not restore the tray icon: {error}"));
+            }
         }
     }
 

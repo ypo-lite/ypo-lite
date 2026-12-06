@@ -34,8 +34,8 @@ use windows::Win32::UI::Controls::{
     WM_MOUSELEAVE,
 };
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    GetCapture, GetFocus, GetKeyState, ReleaseCapture, SetCapture, SetFocus, TME_LEAVE,
-    TRACKMOUSEEVENT, TrackMouseEvent, VK_CONTROL, VK_ESCAPE, VK_F5, VK_LEFT, VK_RETURN, VK_RIGHT,
+    GetCapture, GetFocus, GetKeyState, ReleaseCapture, SetCapture, SetFocus, VK_CONTROL, VK_ESCAPE,
+    VK_F5, VK_LEFT, VK_RETURN, VK_RIGHT,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DestroyWindow, GetClientRect, IDC_SIZEWE, LoadCursorW, MoveWindow, SW_HIDE,
@@ -45,7 +45,9 @@ use windows::Win32::UI::WindowsAndMessaging::{
     WS_CLIPCHILDREN, WS_CLIPSIBLINGS, WS_TABSTOP,
 };
 use windows::core::{PCWSTR, PWSTR, Result};
-use y_core::window::{self, WindowHandler, WindowSpec, client_size, lparam_point, post_box};
+use y_core::window::{
+    self, WindowHandler, WindowSpec, client_size, lparam_point, post_box, track_mouse_leave,
+};
 use y_plore::controls::dark::UxDark;
 use y_plore::controls::message::send;
 use y_plore::controls::text::{message_font, scale, wide};

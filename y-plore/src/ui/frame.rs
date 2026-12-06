@@ -50,7 +50,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 use windows::core::PCWSTR;
 use y_core::monitor::cursor_position;
 use y_core::overlay::Overlay;
-use y_core::window::{client_size, loword, lparam_point};
+use y_core::window::{client_size, loword, lparam_point, track_mouse_leave};
 use y_plore::controls::text::wide;
 use y_plore::settings::CloseButton;
 
@@ -449,14 +449,7 @@ impl Frame {
             invalidate(hwnd);
         }
         if hit != Hit::None && !self.client_tracking {
-            let mut event = TRACKMOUSEEVENT {
-                cbSize: size_of::<TRACKMOUSEEVENT>() as u32,
-                dwFlags: TME_LEAVE,
-                hwndTrack: hwnd,
-                dwHoverTime: 0,
-            };
-            // SAFETY: a valid structure for our own window.
-            let _ = unsafe { TrackMouseEvent(&mut event) };
+            track_mouse_leave(hwnd);
             self.client_tracking = true;
         }
         self.set_hover(hwnd, hit);

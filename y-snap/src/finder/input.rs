@@ -132,6 +132,7 @@ fn with_input(body: impl FnOnce(&mut Input)) {
 }
 
 fn post(owner: HWND, style: u16) {
+    // Fails only once the window is gone; nobody is left to read the message.
     let _ = unsafe {
         PostMessageW(
             Some(owner),
@@ -189,6 +190,8 @@ fn modifier_of(vk: u32) -> Option<(TapKey, bool)> {
 
 unsafe extern "system" fn keyboard_hook(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     if code == HC_ACTION as i32 {
+        // SAFETY: for `HC_ACTION`, Windows passes a pointer to a `KBDLLHOOKSTRUCT`
+        // that stays valid for the duration of this call.
         let info = unsafe { &*(lparam.0 as *const KBDLLHOOKSTRUCT) };
         if info.flags.0 & KEY_INJECTED == 0 {
             let message = wparam.0 as u32;

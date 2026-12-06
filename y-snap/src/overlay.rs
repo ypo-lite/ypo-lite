@@ -57,9 +57,8 @@
 //! that just are not implemented *yet*.
 
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
-use windows::Win32::UI::Input::KeyboardAndMouse::{
-    TME_LEAVE, TRACKMOUSEEVENT, TrackMouseEvent, VIRTUAL_KEY, VK_1, VK_ESCAPE,
-};
+use windows::Win32::UI::Controls::WM_MOUSELEAVE;
+use windows::Win32::UI::Input::KeyboardAndMouse::{VIRTUAL_KEY, VK_1, VK_ESCAPE};
 use windows::Win32::UI::WindowsAndMessaging::{
     GetForegroundWindow, PostMessageW, WM_KEYDOWN, WM_KILLFOCUS, WM_LBUTTONUP, WM_MOUSEMOVE,
     WM_SYSKEYDOWN,
@@ -67,34 +66,17 @@ use windows::Win32::UI::WindowsAndMessaging::{
 use y_core::{
     Result,
     hotkey::key_name,
-    ids::WM_APP_FIRST,
     monitor::{self, Monitor},
     overlay::{Canvas, Color, ColorFont, Font, Overlay, OverlaySpec, TextAlign},
     virtual_desktop,
-    window::WindowHandler,
+    window::{WindowHandler, track_mouse_leave},
 };
-
-/// Not in the `windows` crate's `WindowsAndMessaging` module at this
-/// version, unlike its sibling `WM_NCMOUSELEAVE`.
-const WM_MOUSELEAVE: u32 = 0x02A3;
 
 use crate::action::Action;
 use crate::actions;
 use crate::config::{Item, Overlay as OverlayConfig, Palette};
+use crate::messages::{WM_OVERLAY_ACTION, WM_OVERLAY_CLOSE, WM_OVERLAY_HOVER};
 use crate::mouse;
-
-/// Posted to the owner window when a tile is activated, by click or by key.
-/// `wParam` is its index into [`ActionOverlay`]'s own tile list.
-pub const WM_OVERLAY_ACTION: u32 = WM_APP_FIRST + 4;
-
-/// Posted to the owner window on `Escape` — close without acting.
-pub const WM_OVERLAY_CLOSE: u32 = WM_APP_FIRST + 5;
-
-/// Posted to the owner window whenever the pointer moves onto, off, or
-/// between tiles. `wParam` is the tile index, or `usize::MAX` for "no tile" —
-/// there is no realistic grid large enough for that to collide with a real
-/// index.
-pub const WM_OVERLAY_HOVER: u32 = WM_APP_FIRST + 6;
 
 const CLASS: &str = "YpoLite.YSnap.Overlay";
 const BORDER_CLASS: &str = "YpoLite.YSnap.OverlayBorder";
@@ -255,7 +237,9 @@ impl ActionOverlay {
                 x: pt.x - position.x,
                 y: pt.y - position.y,
             };
-            self.tiles.iter().position(|tile| point_in(tile.rect, pt))
+            self.tiles
+                .iter()
+                .position(|tile| mouse::point_in(tile.rect, pt))
         });
 
         self.paint()?;
@@ -632,12 +616,6 @@ fn muted(text: Color, back: Color) -> Color {
     )
 }
 
-/// Whether `pt` falls inside `rect` — used to hit-test tiles for both a
-/// click and a hover.
-fn point_in(rect: RECT, pt: POINT) -> bool {
-    pt.x >= rect.left && pt.x < rect.right && pt.y >= rect.top && pt.y < rect.bottom
-}
-
 /// Whether `item` is the `desktop-move` tile for `current_desktop` (0-based,
 /// [`ActionOverlay::current_desktop`]) — the one `desktop-list` tile that
 /// would be pointless to click, drawn disabled and unclickable rather than
@@ -857,7 +835,11 @@ impl WindowHandler for ClickHandler {
 
             WM_LBUTTONUP => {
                 let pt = point_from_lparam(lparam);
-                if let Some(index) = self.tiles.iter().position(|rect| point_in(*rect, pt)) {
+                if let Some(index) = self
+                    .tiles
+                    .iter()
+                    .position(|rect| mouse::point_in(*rect, pt))
+                {
                     self.post(WM_OVERLAY_ACTION, index);
                 }
                 Some(LRESULT(0))
@@ -865,7 +847,10 @@ impl WindowHandler for ClickHandler {
 
             WM_MOUSEMOVE => {
                 let pt = point_from_lparam(lparam);
-                let hit = self.tiles.iter().position(|rect| point_in(*rect, pt));
+                let hit = self
+                    .tiles
+                    .iter()
+                    .position(|rect| mouse::point_in(*rect, pt));
                 if hit != self.hovered {
                     self.hovered = hit;
                     self.post_hover();
@@ -874,7 +859,7 @@ impl WindowHandler for ClickHandler {
                 // leave notification is one-shot, so it has to be re-armed
                 // each time or only the first WM_MOUSELEAVE after the popup
                 // shows would ever fire.
-                track_leave(hwnd);
+                track_mouse_leave(hwnd);
                 Some(LRESULT(0))
             }
 
@@ -896,6 +881,7 @@ impl ClickHandler {
     /// [`WM_OVERLAY_ACTION`] and [`WM_OVERLAY_CLOSE`] both just need an
     /// index (0 for close) delivered this way.
     fn post(&self, msg: u32, param: usize) {
+        // Fails only once the window is gone; nobody is left to read the message.
         let _ = unsafe { PostMessageW(Some(self.owner), msg, WPARAM(param), LPARAM(0)) };
     }
 
@@ -912,19 +898,6 @@ fn point_from_lparam(lparam: LPARAM) -> POINT {
         x: (lparam.0 & 0xFFFF) as i16 as i32,
         y: (lparam.0 >> 16 & 0xFFFF) as i16 as i32,
     }
-}
-
-/// Arms a one-shot [`WM_MOUSELEAVE`] for `hwnd` — see [`ClickHandler`]'s
-/// `WM_MOUSEMOVE` handling for why this is called on every move rather than
-/// once.
-fn track_leave(hwnd: HWND) {
-    let mut event = TRACKMOUSEEVENT {
-        cbSize: size_of::<TRACKMOUSEEVENT>() as u32,
-        dwFlags: TME_LEAVE,
-        hwndTrack: hwnd,
-        dwHoverTime: 0,
-    };
-    let _ = unsafe { TrackMouseEvent(&mut event) };
 }
 
 #[cfg(test)]

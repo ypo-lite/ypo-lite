@@ -470,8 +470,8 @@ unless it says `right-click-action="none"`.
 
 **When something is wrong in the file.** A mistake that is not a broken file, such
 as an unknown action or a key that does not parse, is a warning: a balloon lists up
-to six, and everything else still loads. y-snap has no log file, so if you missed the
-balloon, choose **Reload configuration** to see it again.
+to six, and everything else still loads. The warnings are not written to the log, so if
+you missed the balloon, choose **Reload configuration** to see it again.
 
 Broken XML, such as a tag left open, or a missing file, is more serious. The balloon
 gives the reason and the line, the tray menu keeps showing it, and until the file
@@ -544,3 +544,8 @@ number.
 **My edits have no effect.** Choose **Reload configuration** after saving by hand.
 If that changes nothing, y-snap may be reading another copy, for instance a
 `y-snap.xml` next to `y-snap.exe`: *About* shows the path.
+
+**The log.** y-snap writes `y-snap.log`, next to `y-snap.xml`, when it starts and when
+something it asked Windows to do fails and nothing else would tell you: a virtual
+desktop action that stopped working, a balloon or a tray icon that could not be shown,
+an overlay that did not appear. It stays a few lines long; delete it whenever you like.

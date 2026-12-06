@@ -9,8 +9,8 @@
 //! blocks on a copy: the shell's dialogs have their own message pump on the
 //! worker.
 
-use std::sync::{Arc, Mutex};
 use std::sync::mpsc::{Sender, channel};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
