@@ -19,8 +19,8 @@ mod tooltip;
 
 use windows::Win32::UI::Input::KeyboardAndMouse::{VK_DOWN, VK_RIGHT};
 use windows::Win32::UI::WindowsAndMessaging::{
-    HMENU, PostMessageW, WM_DRAWITEM, WM_HOTKEY, WM_INITMENUPOPUP, WM_KEYDOWN, WM_KEYUP,
-    WM_MEASUREITEM, WM_MENUCHAR, WM_MENUSELECT, WM_TIMER,
+    HMENU, WM_DRAWITEM, WM_HOTKEY, WM_INITMENUPOPUP, WM_KEYDOWN, WM_KEYUP, WM_MEASUREITEM,
+    WM_MENUCHAR, WM_MENUSELECT, WM_TIMER,
 };
 
 use y_core::{
@@ -393,8 +393,7 @@ impl YPop {
                 menu::Step::Right => VK_RIGHT,
             };
             for message in [WM_KEYDOWN, WM_KEYUP] {
-                let _ =
-                    unsafe { PostMessageW(Some(hwnd), message, WPARAM(key.0 as usize), LPARAM(0)) };
+                window::post(hwnd, message, WPARAM(key.0 as usize), LPARAM(0));
             }
         }
         let selected = match anchor {

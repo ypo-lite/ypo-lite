@@ -39,6 +39,14 @@ pub(crate) struct Reader<'b> {
     in_search: bool,
 }
 
+/// What the children of `<search>` made.
+struct SearchChildren {
+    sections: Vec<Section>,
+    /// A `<menus>` was written.
+    has_menus: bool,
+    actions: Option<ActionsConfig>,
+}
+
 impl<'b> Reader<'b> {
     pub(super) fn new(builtins: &'b mut dyn Lookup) -> Self {
         Self {
@@ -328,20 +336,78 @@ impl<'b> Reader<'b> {
             ],
         );
 
-        let hotkey =
-            element
-                .attr("hotkey")
-                .and_then(|text| match y_core::hotkey::Hotkey::parse(text) {
-                    Some(hotkey) => Some(HotkeyBinding {
-                        hotkey,
-                        can_override: element.attr_bool("override").unwrap_or(false),
-                    }),
-                    None => {
-                        self.warn(element, format!("{text:?} is not a key combination"));
-                        None
-                    }
-                });
-        let monitor = match element.attr("monitor") {
+        let hotkey = self.search_hotkey(element);
+        let monitor = self.search_monitor(element);
+        let results = self.search_results(element);
+        let SearchChildren {
+            mut sections,
+            has_menus,
+            actions,
+        } = self.read_search_children(element);
+
+        // `<actions>` alone leaves the sections as if nothing was written.
+        if element
+            .children()
+            .all(|child| matches!(child.name(), "actions" | "skin"))
+        {
+            sections = SearchConfig::default_sections();
+        } else if !has_menus {
+            let at = sections
+                .iter()
+                .position(|section| matches!(section, Section::Recent { .. }))
+                .map_or(0, |recent| recent + 1);
+            sections.insert(
+                at,
+                Section::Menus {
+                    browse: MenusBrowse::default(),
+                    include: Vec::new(),
+                },
+            );
+        }
+
+        Some(SearchConfig {
+            hotkey,
+            collapsed: element.attr_bool("collapsed").unwrap_or(false),
+            monitor,
+            results,
+            row_actions: element.attr_bool("row-actions").unwrap_or(true),
+            history: element.attr_bool("history").unwrap_or(true),
+            sections,
+            actions: actions.unwrap_or_default(),
+            theme: self.theme(element),
+            skin: element.child("skin").map(|skin| {
+                let overrides = self.theme_overrides(element);
+                let ignored = overrides.ignored_by_search();
+                if !ignored.is_empty() {
+                    self.warn(
+                        skin,
+                        format!("the search window ignores {}", ignored.join(", ")),
+                    );
+                }
+                overrides
+            }),
+        })
+    }
+
+    /// The `hotkey=` of `<search>`; a combination that does not parse is a warning.
+    fn search_hotkey(&mut self, element: Element<'_>) -> Option<HotkeyBinding> {
+        element
+            .attr("hotkey")
+            .and_then(|text| match y_core::hotkey::Hotkey::parse(text) {
+                Some(hotkey) => Some(HotkeyBinding {
+                    hotkey,
+                    can_override: element.attr_bool("override").unwrap_or(false),
+                }),
+                None => {
+                    self.warn(element, format!("{text:?} is not a key combination"));
+                    None
+                }
+            })
+    }
+
+    /// The `monitor=` of `<search>`.
+    fn search_monitor(&mut self, element: Element<'_>) -> SearchMonitor {
+        match element.attr("monitor") {
             None | Some("cursor") => SearchMonitor::Cursor,
             Some("focus") => SearchMonitor::Focus,
             Some("primary") => SearchMonitor::Primary,
@@ -349,16 +415,24 @@ impl<'b> Reader<'b> {
                 self.warn(element, format!("unknown monitor {other:?}"));
                 SearchMonitor::Cursor
             }
-        };
-        let results = match element.attr("results") {
+        }
+    }
+
+    /// The `results=` of `<search>`.
+    fn search_results(&mut self, element: Element<'_>) -> ResultsLayout {
+        match element.attr("results") {
             None | Some("sections") => ResultsLayout::Sections,
             Some("flat") => ResultsLayout::Flat,
             Some(other) => {
                 self.warn(element, format!("unknown results {other:?}"));
                 ResultsLayout::Sections
             }
-        };
+        }
+    }
 
+    /// The sections written inside `<search>`, and its `<actions>`; each
+    /// of `<recent>`, `<menus>`, `<start-menu>` and `<actions>` counts once.
+    fn read_search_children(&mut self, element: Element<'_>) -> SearchChildren {
         let mut sections = Vec::new();
         let (mut seen_recent, mut seen_menus, mut seen_start) = (false, false, false);
         let mut actions = None;
@@ -411,49 +485,11 @@ impl<'b> Reader<'b> {
             sections.extend(section);
         }
         self.in_search = false;
-
-        // `<actions>` alone leaves the sections as if nothing was written.
-        if element
-            .children()
-            .all(|child| matches!(child.name(), "actions" | "skin"))
-        {
-            sections = SearchConfig::default_sections();
-        } else if !seen_menus {
-            let at = sections
-                .iter()
-                .position(|section| matches!(section, Section::Recent { .. }))
-                .map_or(0, |recent| recent + 1);
-            sections.insert(
-                at,
-                Section::Menus {
-                    browse: MenusBrowse::default(),
-                    include: Vec::new(),
-                },
-            );
-        }
-
-        Some(SearchConfig {
-            hotkey,
-            collapsed: element.attr_bool("collapsed").unwrap_or(false),
-            monitor,
-            results,
-            row_actions: element.attr_bool("row-actions").unwrap_or(true),
-            history: element.attr_bool("history").unwrap_or(true),
+        SearchChildren {
             sections,
-            actions: actions.unwrap_or_default(),
-            theme: self.theme(element),
-            skin: element.child("skin").map(|skin| {
-                let overrides = self.theme_overrides(element);
-                let ignored = overrides.ignored_by_search();
-                if !ignored.is_empty() {
-                    self.warn(
-                        skin,
-                        format!("the search window ignores {}", ignored.join(", ")),
-                    );
-                }
-                overrides
-            }),
-        })
+            has_menus: seen_menus,
+            actions,
+        }
     }
 
     /// `<actions>`: exactly the actions listed (in menu order), with `open`

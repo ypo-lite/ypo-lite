@@ -1,8 +1,11 @@
 //! The clipboard's text: reading it and replacing it.
 //!
-//! Only plain Unicode text (`CF_UNICODETEXT`). What a launcher needs for a
-//! text box's copy and paste; `y-pop`'s `%clipboard%` also reads file lists,
-//! and does so itself.
+//! Plain Unicode text (`CF_UNICODETEXT`), what a launcher needs for a text
+//! box's copy and paste, and the list of files Explorer copied (`CF_HDROP`).
+
+use std::ffi::OsString;
+use std::os::windows::ffi::OsStringExt;
+use std::path::PathBuf;
 
 use windows::Win32::Foundation::{GlobalFree, HANDLE, HGLOBAL, HWND};
 use windows::Win32::System::DataExchange::{
@@ -10,8 +13,12 @@ use windows::Win32::System::DataExchange::{
     SetClipboardData,
 };
 use windows::Win32::System::Memory::{GMEM_MOVEABLE, GlobalAlloc, GlobalLock, GlobalUnlock};
-use windows::Win32::System::Ole::CF_UNICODETEXT;
+use windows::Win32::System::Ole::{CF_HDROP, CF_UNICODETEXT};
+use windows::Win32::UI::Shell::{DragQueryFileW, HDROP};
 use windows::core::PCWSTR;
+
+/// Longest path `DragQueryFileW` fills in without the long-path prefix.
+const MAX_PATH: usize = 260;
 
 /// The clipboard's text, or `None` if it holds none or cannot be opened
 /// (another program has it open; the caller just does nothing).
@@ -33,6 +40,38 @@ fn read() -> Option<String> {
     let text = unsafe { PCWSTR(pointer.cast()).to_string() }.ok();
     let _ = unsafe { GlobalUnlock(memory) };
     text
+}
+
+/// The files Explorer copied or cut, in order; empty if the clipboard holds
+/// none or cannot be opened.
+pub fn files() -> Vec<PathBuf> {
+    if unsafe { OpenClipboard(None) }.is_err() {
+        return Vec::new();
+    }
+    let files = read_files();
+    let _ = unsafe { CloseClipboard() };
+    files
+}
+
+fn read_files() -> Vec<PathBuf> {
+    if unsafe { IsClipboardFormatAvailable(CF_HDROP.0 as u32) }.is_err() {
+        return Vec::new();
+    }
+    let Ok(handle) = (unsafe { GetClipboardData(CF_HDROP.0 as u32) }) else {
+        return Vec::new();
+    };
+    let drop = HDROP(handle.0);
+    // SAFETY: `drop` is the clipboard's file list, valid while the clipboard
+    // stays open; index `u32::MAX` asks for the count.
+    let count = unsafe { DragQueryFileW(drop, u32::MAX, None) };
+    (0..count)
+        .map(|index| {
+            let mut buffer = [0u16; MAX_PATH];
+            // SAFETY: as above; the buffer is ours and its length goes with it.
+            let length = unsafe { DragQueryFileW(drop, index, Some(&mut buffer)) };
+            PathBuf::from(OsString::from_wide(&buffer[..length as usize]))
+        })
+        .collect()
 }
 
 /// Replaces the clipboard with `text`. `owner` is a window of this process:

@@ -1,13 +1,22 @@
-//! Asking the shell to open something — the one `ShellExecute` call the
-//! applications need for "open this file/folder/program", kept here so an
-//! application crate that forbids `unsafe` (the config apps) can still do it.
+//! Asking the shell to open something — the `ShellExecute` calls the
+//! applications need for "open this file/folder/program", and starting a
+//! program with its own arguments, kept here so an application crate that
+//! forbids `unsafe` (the config apps) can still do it.
 
 use std::path::{Path, PathBuf};
 
+use windows::Win32::Foundation::{CloseHandle, HWND};
 use windows::Win32::Storage::FileSystem::SearchPathW;
-use windows::Win32::UI::Shell::ShellExecuteW;
+use windows::Win32::System::Threading::{
+    CREATE_UNICODE_ENVIRONMENT, CreateProcessW, PROCESS_CREATION_FLAGS, PROCESS_INFORMATION,
+    STARTUPINFOW,
+};
+use windows::Win32::UI::Shell::{
+    SEE_MASK_FLAG_LOG_USAGE, SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW, ShellExecuteExW,
+    ShellExecuteW,
+};
 use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
-use windows::core::{HSTRING, PCWSTR, w};
+use windows::core::{HSTRING, PCWSTR, PWSTR, Result, w};
 
 /// `ShellExecute`'s "open" on `path`: runs an executable, opens a folder in
 /// Explorer, or opens a file with whatever is registered for it. Fire and
@@ -34,6 +43,114 @@ pub fn reveal(path: &Path) {
             SW_SHOWNORMAL,
         )
     };
+}
+
+/// Whether Windows is told that the user started a program.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Usage {
+    /// Counted in Windows' own lists (the Start menu's frequent programs,
+    /// the "recent" lists).
+    Logged,
+    /// Not counted: a launch the user did not ask for.
+    Unlogged,
+}
+
+/// How [`execute`] runs a program.
+#[derive(Clone, Copy, Debug)]
+pub struct Execute<'a> {
+    /// The program, document or folder to open.
+    pub target: &'a str,
+    /// The command line after the program, if any.
+    pub arguments: Option<&'a str>,
+    /// The working directory, if not the caller's.
+    pub directory: Option<&'a str>,
+    /// Ask for administrator rights (the shell shows the UAC prompt).
+    pub elevate: bool,
+    /// Whether Windows is told about the launch.
+    pub usage: Usage,
+}
+
+/// Runs `request` through `ShellExecuteEx` and returns once it has started.
+///
+/// # Errors
+///
+/// The shell's error: not found, access denied, the UAC prompt refused.
+pub fn execute(owner: HWND, request: &Execute<'_>) -> Result<()> {
+    let target = HSTRING::from(request.target);
+    let arguments = request.arguments.map(HSTRING::from);
+    let directory = request.directory.map(HSTRING::from);
+    let verb = request.elevate.then(|| HSTRING::from("runas"));
+
+    let mut info = SHELLEXECUTEINFOW {
+        cbSize: size_of::<SHELLEXECUTEINFOW>() as u32,
+        // Gives us the process handle so we can close it: without this flag
+        // the shell closes it itself and `info.hProcess` is unusable.
+        fMask: match request.usage {
+            Usage::Logged => SEE_MASK_NOCLOSEPROCESS | SEE_MASK_FLAG_LOG_USAGE,
+            Usage::Unlogged => SEE_MASK_NOCLOSEPROCESS,
+        },
+        hwnd: owner,
+        lpVerb: pcwstr(verb.as_ref()),
+        lpFile: PCWSTR(target.as_ptr()),
+        lpParameters: pcwstr(arguments.as_ref()),
+        lpDirectory: pcwstr(directory.as_ref()),
+        nShow: SW_SHOWNORMAL.0,
+        ..Default::default()
+    };
+
+    // SAFETY: `info` and the strings it points to outlive the call.
+    unsafe { ShellExecuteExW(&mut info) }?;
+    if !info.hProcess.is_invalid() {
+        let _ = unsafe { CloseHandle(info.hProcess) };
+    }
+    Ok(())
+}
+
+/// Starts `program` with `CreateProcess`: no shell, so no verbs, no file
+/// associations and no UAC prompt; `program` is an executable path.
+///
+/// # Errors
+///
+/// `CreateProcess`'s error: not found, not an executable, access denied.
+pub fn spawn(program: &str, arguments: Option<&str>, directory: Option<&str>) -> Result<()> {
+    let mut command_line = format!("\"{program}\"");
+    if let Some(arguments) = arguments {
+        command_line.push(' ');
+        command_line.push_str(arguments);
+    }
+    // CreateProcessW may write into this buffer (it can rewrite argv[0] in
+    // place), so it has to be an owned, mutable, nul-terminated buffer, not
+    // a borrowed HSTRING.
+    let mut command_line = crate::text::wide(&command_line);
+    let directory = directory.map(HSTRING::from);
+    let startup_info = STARTUPINFOW {
+        cb: size_of::<STARTUPINFOW>() as u32,
+        ..Default::default()
+    };
+    let mut process_info = PROCESS_INFORMATION::default();
+
+    // SAFETY: the buffer, the directory and both structures outlive the call.
+    unsafe {
+        CreateProcessW(
+            None,
+            Some(PWSTR(command_line.as_mut_ptr())),
+            None,
+            None,
+            false,
+            PROCESS_CREATION_FLAGS(CREATE_UNICODE_ENVIRONMENT.0),
+            None,
+            pcwstr(directory.as_ref()),
+            &startup_info,
+            &mut process_info,
+        )?;
+    }
+    let _ = unsafe { CloseHandle(process_info.hProcess) };
+    let _ = unsafe { CloseHandle(process_info.hThread) };
+    Ok(())
+}
+
+fn pcwstr(value: Option<&HSTRING>) -> PCWSTR {
+    value.map_or(PCWSTR::null(), |value| PCWSTR(value.as_ptr()))
 }
 
 /// Where the program called `name` (`notepad.exe`, `services.msc`) is, found

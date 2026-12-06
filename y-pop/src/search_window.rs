@@ -28,6 +28,13 @@
 //! click outside closes it, which is what `WM_KILLFOCUS` would have meant had
 //! it ever had the focus.
 //!
+//! # Files of this module
+//!
+//! This file holds the window ([`SearchWindow`], what it keeps between
+//! openings; `Open`, one opening: layout, scrolling, messages). `paint` draws
+//! it (`paint/rows.rs` draws the rows), `forwarder` is the window procedure
+//! of the overlay and what it posts back.
+//!
 //! # Size
 //!
 //! The list grows and shrinks with the results, but a layered window's
@@ -59,19 +66,12 @@
 
 use std::cell::Cell;
 use std::collections::HashMap;
-use std::ops::Range;
 use std::rc::Rc;
 
-use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
+use windows::Win32::Foundation::{HWND, LPARAM, POINT, WPARAM};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    GetCapture, GetKeyState, ReleaseCapture, SetCapture, SetFocus, VIRTUAL_KEY, VK_APPS, VK_BACK,
-    VK_CONTROL, VK_DELETE, VK_DOWN, VK_END, VK_ESCAPE, VK_F10, VK_HOME, VK_LEFT, VK_MENU, VK_NEXT,
-    VK_PRIOR, VK_RETURN, VK_RIGHT, VK_SHIFT, VK_TAB, VK_UP,
-};
-use windows::Win32::UI::WindowsAndMessaging::{
-    GetForegroundWindow, PostMessageW, SetForegroundWindow, WM_CHAR, WM_KEYDOWN, WM_KILLFOCUS,
-    WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_RBUTTONUP, WM_SETFOCUS,
-    WM_SYSCHAR, WM_SYSKEYDOWN,
+    VK_APPS, VK_BACK, VK_DELETE, VK_DOWN, VK_END, VK_ESCAPE, VK_F10, VK_HOME, VK_LEFT, VK_NEXT,
+    VK_PRIOR, VK_RETURN, VK_RIGHT, VK_TAB, VK_UP,
 };
 
 use y_core::{
@@ -80,30 +80,32 @@ use y_core::{
     icon::IconCache,
     ids::WM_APP_FIRST,
     monitor::Monitor,
-    overlay::{Canvas, Color, Overlay, OverlaySpec, TextAlign},
-    window::WindowHandler,
+    overlay::{Overlay, OverlaySpec},
+    window::{self},
 };
 
 use y_pop::model::{
     ActionId, ActionsConfig, App, ConfigTree, NodeId, ResultsLayout, SearchMonitor, Section,
 };
-use y_pop::search::columns::{Columns, PaneView};
-use y_pop::search::commands::{Command, Line, PREFIXES};
-use y_pop::search::display::{self, LineContext};
+use y_pop::search::columns::PaneView;
+use y_pop::search::commands::{Command, PREFIXES};
+use y_pop::search::display::{self};
 use y_pop::search::files::Files;
 use y_pop::search::history::{self, AppNames, Item};
 use y_pop::search::hotkey::KeyCombo;
-use y_pop::search::index::{Entry, Index, Target};
+use y_pop::search::index::{Index, Target};
 use y_pop::search::keycheck::{self, Availability};
-use y_pop::search::layout::{self, ColumnsLayout, Hit, Layout, PaneSpec, Placed, Spec};
-use y_pop::search::look::{
-    self, Fonts, GLYPH_MORE, GLYPH_SEARCH, Palette, ROW_MARGIN, ROW_RADIUS, blend, rect,
-};
-use y_pop::search::matcher::plain;
-use y_pop::search::query;
-use y_pop::search::sections::{self, Place, SectionRow};
-use y_pop::search::state::{Event, Key, Mods, Outcome, Row, State};
+use y_pop::search::layout::{self, Hit, Layout, PaneSpec, Spec};
+use y_pop::search::look::{self, Fonts, Palette};
+use y_pop::search::sections::{self};
+use y_pop::search::state::{Event, Key, Mods, Outcome, State};
 use y_pop::{ipc, skins};
+
+mod forwarder;
+mod paint;
+
+use forwarder::{Forwarder, Poster};
+use paint::chip_label;
 
 /// Posted to the owner when the window should close (focus lost, a click
 /// outside). `wParam` is the generation.
@@ -195,6 +197,21 @@ fn monitor_for(choice: SearchMonitor) -> Monitor {
     }
 }
 
+/// The size of the window on `monitor`.
+fn spec_for(monitor: &Monitor) -> Spec {
+    let area = monitor.work_area;
+    let (area_width, area_height) = (area.right - area.left, area.bottom - area.top);
+    Spec {
+        width: layout::width_for(area_width, monitor.scale()),
+        scale: monitor.scale(),
+        max_list_height: (area_height as f32 * MAX_HEIGHT_SHARE) as i32,
+        // Always, here: the surface is made for the tallest the window gets,
+        // and `relayout` drops the footer while the list is folded.
+        footer: true,
+        band: false,
+    }
+}
+
 /// What the owner keeps: nothing while closed, the open window otherwise.
 pub struct SearchWindow {
     owner: HWND,
@@ -212,10 +229,8 @@ pub struct SearchWindow {
 }
 
 struct Open {
-    /// Who hears from the thread that lists the files of `/`, and as which
-    /// opening.
-    owner: HWND,
-    generation: usize,
+    /// How the threads that list folders tell the owner, as this opening.
+    poster: Poster,
     overlay: Overlay,
     layout: Layout,
     spec: Spec,
@@ -329,24 +344,12 @@ impl SearchWindow {
 
         let search = tree.search.as_ref();
         let monitor = monitor_for(search.map_or_else(Default::default, |search| search.monitor));
-        let area = monitor.work_area;
-        let (area_width, area_height) = (area.right - area.left, area.bottom - area.top);
-
-        let spec = Spec {
-            width: layout::width_for(area_width, monitor.scale()),
-            scale: monitor.scale(),
-            max_list_height: (area_height as f32 * MAX_HEIGHT_SHARE) as i32,
-            // Always, here: the surface is made for the tallest the window gets,
-            // and `relayout` drops the footer while the list is folded.
-            footer: true,
-            band: false,
-        };
+        let spec = spec_for(&monitor);
         let layout = Layout::new(&spec, &[], 0);
         let visible = Rc::new(Cell::new(layout.size));
 
         let handler = Forwarder {
-            owner: self.owner,
-            generation: self.generation,
+            poster: Poster::new(self.owner, self.generation),
             size: Rc::clone(&visible),
             swallow_release: false,
         };
@@ -359,50 +362,13 @@ impl SearchWindow {
         let design = skins::resolve_search_design(tree);
         let scaled = |logical: i32| monitor.scaled(logical);
         let icon_size = scaled(ICON_SIZE);
-        // What Windows remembers: it orders the results and fills Recent.
         let mut index = Index::from_tree(tree);
-        let sections = sections::rows(tree, &index);
-        let history_on = search.is_some_and(|search| search.history);
-        let recent_count = search.filter(|_| history_on).and_then(|search| {
-            search.sections.iter().find_map(|section| match section {
-                Section::Recent { count } => Some(*count as usize),
-                _ => None,
-            })
-        });
-        let listing = if history_on {
-            let listed = recent_count.is_some();
-            let files = if listed {
-                y_core::recent::files()
-            } else {
-                Vec::new()
-            };
-            history::listing(
-                tree,
-                &mut index,
-                y_core::recent::launches(),
-                files,
-                self.apps.current(),
-                listed,
-                history::now(),
-            )
-        } else {
-            history::Listing::default()
-        };
-        let mut state = State::new(
-            search.map_or(ResultsLayout::Sections, |search| search.results),
-            search.map_or_else(ActionsConfig::default, |search| search.actions.clone()),
-        )
-        .with_row_actions(search.is_none_or(|search| search.row_actions))
-        .with_collapsed(search.is_some_and(|search| search.collapsed))
-        .with_menus_browse(search.map_or_else(Default::default, |search| search.menus_browse()))
-        .with_recent_shown(recent_count.unwrap_or(0));
-        state.start(&index, listing.recent, sections, listing.bonuses);
+        let (state, items) = self.start_state(tree, &mut index);
         let files = Files::of(tree, &index);
 
         let (radius, border) = look::frame_of(design.as_ref());
         let mut open = Open {
-            owner: self.owner,
-            generation: self.generation,
+            poster: Poster::new(self.owner, self.generation),
             palette: Palette::of(design.as_ref()),
             radius: scaled(radius),
             border: scaled(border),
@@ -416,7 +382,7 @@ impl SearchWindow {
             focused: true,
             index,
             state,
-            items: listing.items,
+            items,
             details: HashMap::new(),
             files,
             tracks_files: y_core::recent::tracks_files(),
@@ -436,33 +402,53 @@ impl SearchWindow {
             high_surrogate: None,
         };
 
-        // The upper part of the monitor, centred. Placed for the tallest the
-        // window gets, so that it can grow without leaving the screen.
-        open.relayout(false);
-        let size = open.layout.size;
-        let position = monitor.keep_inside(
-            POINT {
-                x: area.left + (area_width - size.0) / 2,
-                y: area.top + (area_height as f32 * TOP_SHARE) as i32,
-            },
-            (size.0, open.tallest()),
-        );
-
-        open.paint(tree)?;
-        open.overlay.show_at_size(position, size)?;
-        open.overlay.activate();
-
-        // If the system refused the foreground, ask for a click instead of
-        // sitting there deaf to the keyboard.
-        if unsafe { GetForegroundWindow() } != open.overlay.hwnd() {
-            open.focused = false;
-            open.paint(tree)?;
-            open.overlay.refresh_size(size)?;
-            let _ = unsafe { SetCapture(open.overlay.hwnd()) };
-        }
+        open.present(tree, &monitor)?;
 
         self.open = Some(open);
         Ok(())
+    }
+
+    /// The state of a new opening, and what Windows remembers (it orders the
+    /// results and fills Recent): `index` gains the rankings of the history.
+    fn start_state(&mut self, tree: &ConfigTree, index: &mut Index) -> (State, Vec<Item>) {
+        let search = tree.search.as_ref();
+        let sections = sections::rows(tree, index);
+        let history_on = search.is_some_and(|search| search.history);
+        let recent_count = search.filter(|_| history_on).and_then(|search| {
+            search.sections.iter().find_map(|section| match section {
+                Section::Recent { count } => Some(*count as usize),
+                _ => None,
+            })
+        });
+        let listing = if history_on {
+            let listed = recent_count.is_some();
+            let files = if listed {
+                y_core::recent::files()
+            } else {
+                Vec::new()
+            };
+            history::listing(
+                tree,
+                index,
+                y_core::recent::launches(),
+                files,
+                self.apps.current(),
+                listed,
+                history::now(),
+            )
+        } else {
+            history::Listing::default()
+        };
+        let mut state = State::new(
+            search.map_or(ResultsLayout::Sections, |search| search.results),
+            search.map_or_else(ActionsConfig::default, |search| search.actions.clone()),
+        )
+        .with_row_actions(search.is_none_or(|search| search.row_actions))
+        .with_collapsed(search.is_some_and(|search| search.collapsed))
+        .with_menus_browse(search.map_or_else(Default::default, |search| search.menus_browse()))
+        .with_recent_shown(recent_count.unwrap_or(0));
+        state.start(index, listing.recent, sections, listing.bonuses);
+        (state, listing.items)
     }
 
     /// Closes the window without acting. Safe when already closed.
@@ -490,135 +476,13 @@ impl SearchWindow {
 
         match msg {
             WM_SEARCH_CLOSE => self.close(),
-            WM_SEARCH_FOCUSED => {
-                if let Some(open) = self.open.as_mut()
-                    && !open.focused
-                {
-                    open.focused = true;
-                    self.redraw(tree, false);
-                }
-            }
-            WM_SEARCH_CHAR => {
-                let event = self
-                    .open
-                    .as_mut()
-                    .and_then(|open| open.character(lparam.0 as u16));
-                if let Some(event) = event {
-                    self.event(tree, event);
-                }
-            }
-            WM_SEARCH_KEY => {
-                let bits = lparam.0 >> 16;
-                let mods = Mods {
-                    ctrl: bits & MOD_CTRL != 0,
-                    shift: bits & MOD_SHIFT != 0,
-                    alt: bits & MOD_ALT != 0,
-                };
-                let code = lparam.0 as u16;
-                // Shift+F10 is the keyboard's "context menu", like the Menu key.
-                let key = if code == VK_F10.0 && mods.shift {
-                    Some(Key::ContextMenu)
-                } else {
-                    key_of(code)
-                };
-                if let Some(key) = key {
-                    self.event(tree, Event::Key(key, mods));
-                }
-            }
-            WM_SEARCH_MOVE => {
-                if let Some(open) = self.open.as_mut() {
-                    let hit = open.hit(lparam);
-                    let changed = if open.state.menu().is_some() {
-                        // With the menu open, the pointer lights its lines
-                        // and leaves the list and the buttons alone.
-                        matches!(hit, Some(Hit::Menu(item)) if open.state.menu_select(item))
-                    } else {
-                        let button = hit.filter(|hit| {
-                            matches!(
-                                hit,
-                                Hit::Button(_)
-                                    | Hit::More
-                                    | Hit::Prefix(_)
-                                    | Hit::Letter(_)
-                                    | Hit::Details(_)
-                            )
-                        });
-                        let lit = std::mem::replace(&mut open.hover, button) != button;
-                        matches!(hit, Some(Hit::Row(row)) if open.state.select_row(row)) || lit
-                    };
-                    if changed {
-                        // Hover must not scroll the list under the pointer.
-                        self.redraw(tree, false);
-                    }
-                }
-            }
-            WM_SEARCH_CLICK => {
-                let outcome = self.open.as_mut().and_then(|open| {
-                    let hit = open.hit(lparam);
-                    if open.state.menu().is_some() {
-                        return match hit {
-                            Some(Hit::Menu(item)) => Some(open.state.menu_click(&open.index, item)),
-                            // Between its lines: nothing; anywhere else, away
-                            // with it, and the click is spent doing that.
-                            Some(Hit::MenuPanel) => None,
-                            _ => {
-                                open.state.close_menu();
-                                Some(Outcome::Redraw)
-                            }
-                        };
-                    }
-                    match hit {
-                        Some(Hit::Row(row)) => Some(open.state.click_row(&open.index, row)),
-                        Some(Hit::Pane(pane, row)) => {
-                            Some(open.state.column_click(&open.index, pane, row))
-                        }
-                        Some(Hit::Details(n)) => Some(open.state.details_click(&open.index, n)),
-                        Some(Hit::Letter(n)) => open.state.letter_click(n).map(|header| {
-                            let kinds = open.state.row_kinds();
-                            open.scroll = layout::scroll_to_top(&open.spec, &kinds, header);
-                            Outcome::Redraw
-                        }),
-                        Some(Hit::Button(n)) => Some(open.state.button_click(&open.index, n)),
-                        Some(Hit::Chevron) => Some(open.state.unfold(&open.index)),
-                        Some(Hit::Prefix(n)) => Some(open.state.prefix_click(&open.index, n)),
-                        Some(Hit::More) => Some(open.state.open_menu(&open.index)),
-                        _ => None,
-                    }
-                });
-                if let Some(outcome) = outcome {
-                    self.act(tree, outcome, false);
-                }
-            }
-            WM_SEARCH_CONTEXT => {
-                let outcome = self.open.as_mut().map(|open| match open.hit(lparam) {
-                    Some(Hit::Row(row)) => open.state.open_menu_at(&open.index, row),
-                    Some(Hit::Pane(pane, row)) => {
-                        open.state.column_select(&open.index, pane, row);
-                        open.state.open_menu(&open.index)
-                    }
-                    // A right click on anything else puts an open menu away.
-                    _ if open.state.close_menu() => Outcome::Redraw,
-                    _ => Outcome::Nothing,
-                });
-                if let Some(outcome) = outcome {
-                    self.act(tree, outcome, true);
-                }
-            }
-            WM_SEARCH_WHEEL => {
-                if let Some(open) = self.open.as_mut() {
-                    // The menu hangs from a row; scrolling would leave it
-                    // hanging from nothing.
-                    let closed = open.state.close_menu();
-                    let notches = lparam.0 as i32 / 120;
-                    let last = open.state.rows().len().saturating_sub(1) as i32;
-                    let scroll = (open.scroll as i32 - notches * WHEEL_ROWS).clamp(0, last);
-                    let scrolled = scroll as usize != open.scroll;
-                    open.scroll = scroll as usize;
-                    if closed || scrolled {
-                        self.redraw(tree, false);
-                    }
-                }
-            }
+            WM_SEARCH_FOCUSED => self.on_focused(tree),
+            WM_SEARCH_CHAR => self.on_char(tree, lparam),
+            WM_SEARCH_KEY => self.on_key(tree, lparam),
+            WM_SEARCH_MOVE => self.on_move(tree, lparam),
+            WM_SEARCH_CLICK => self.on_click(tree, lparam),
+            WM_SEARCH_CONTEXT => self.on_context(tree, lparam),
+            WM_SEARCH_WHEEL => self.on_wheel(tree, lparam),
             WM_SEARCH_FILES if self.open.as_mut().is_some_and(Open::take_files) => {
                 self.redraw(tree, true);
             }
@@ -628,6 +492,147 @@ impl SearchWindow {
             _ => {}
         }
         true
+    }
+
+    /// The window got the keyboard after having asked for a click.
+    fn on_focused(&mut self, tree: &ConfigTree) {
+        if let Some(open) = self.open.as_mut()
+            && !open.focused
+        {
+            open.focused = true;
+            self.redraw(tree, false);
+        }
+    }
+
+    /// A typed character, as the UTF-16 unit `lparam` carries.
+    fn on_char(&mut self, tree: &ConfigTree, lparam: LPARAM) {
+        let event = self
+            .open
+            .as_mut()
+            .and_then(|open| open.character(lparam.0 as u16));
+        if let Some(event) = event {
+            self.event(tree, event);
+        }
+    }
+
+    /// A key and the modifiers held, as [`Forwarder`] packs them in `lparam`.
+    fn on_key(&mut self, tree: &ConfigTree, lparam: LPARAM) {
+        let bits = lparam.0 >> 16;
+        let mods = Mods {
+            ctrl: bits & MOD_CTRL != 0,
+            shift: bits & MOD_SHIFT != 0,
+            alt: bits & MOD_ALT != 0,
+        };
+        let code = lparam.0 as u16;
+        // Shift+F10 is the keyboard's "context menu", like the Menu key.
+        let key = if code == VK_F10.0 && mods.shift {
+            Some(Key::ContextMenu)
+        } else {
+            key_of(code)
+        };
+        if let Some(key) = key {
+            self.event(tree, Event::Key(key, mods));
+        }
+    }
+
+    /// The pointer moved to the client position `lparam`.
+    fn on_move(&mut self, tree: &ConfigTree, lparam: LPARAM) {
+        if let Some(open) = self.open.as_mut() {
+            let hit = open.hit(lparam);
+            let changed = if open.state.menu().is_some() {
+                // With the menu open, the pointer lights its lines
+                // and leaves the list and the buttons alone.
+                matches!(hit, Some(Hit::Menu(item)) if open.state.menu_select(item))
+            } else {
+                let button = hit.filter(|hit| {
+                    matches!(
+                        hit,
+                        Hit::Button(_)
+                            | Hit::More
+                            | Hit::Prefix(_)
+                            | Hit::Letter(_)
+                            | Hit::Details(_)
+                    )
+                });
+                let lit = std::mem::replace(&mut open.hover, button) != button;
+                matches!(hit, Some(Hit::Row(row)) if open.state.select_row(row)) || lit
+            };
+            if changed {
+                // Hover must not scroll the list under the pointer.
+                self.redraw(tree, false);
+            }
+        }
+    }
+
+    /// A click at the client position `lparam`.
+    fn on_click(&mut self, tree: &ConfigTree, lparam: LPARAM) {
+        let outcome = self.open.as_mut().and_then(|open| {
+            let hit = open.hit(lparam);
+            if open.state.menu().is_some() {
+                return match hit {
+                    Some(Hit::Menu(item)) => Some(open.state.menu_click(&open.index, item)),
+                    // Between its lines: nothing; anywhere else, away
+                    // with it, and the click is spent doing that.
+                    Some(Hit::MenuPanel) => None,
+                    _ => {
+                        open.state.close_menu();
+                        Some(Outcome::Redraw)
+                    }
+                };
+            }
+            match hit {
+                Some(Hit::Row(row)) => Some(open.state.click_row(&open.index, row)),
+                Some(Hit::Pane(pane, row)) => Some(open.state.column_click(&open.index, pane, row)),
+                Some(Hit::Details(n)) => Some(open.state.details_click(&open.index, n)),
+                Some(Hit::Letter(n)) => open.state.letter_click(n).map(|header| {
+                    let kinds = open.state.row_kinds();
+                    open.scroll = layout::scroll_to_top(&open.spec, &kinds, header);
+                    Outcome::Redraw
+                }),
+                Some(Hit::Button(n)) => Some(open.state.button_click(&open.index, n)),
+                Some(Hit::Chevron) => Some(open.state.unfold(&open.index)),
+                Some(Hit::Prefix(n)) => Some(open.state.prefix_click(&open.index, n)),
+                Some(Hit::More) => Some(open.state.open_menu(&open.index)),
+                _ => None,
+            }
+        });
+        if let Some(outcome) = outcome {
+            self.act(tree, outcome, false);
+        }
+    }
+
+    /// A right click at the client position `lparam`.
+    fn on_context(&mut self, tree: &ConfigTree, lparam: LPARAM) {
+        let outcome = self.open.as_mut().map(|open| match open.hit(lparam) {
+            Some(Hit::Row(row)) => open.state.open_menu_at(&open.index, row),
+            Some(Hit::Pane(pane, row)) => {
+                open.state.column_select(&open.index, pane, row);
+                open.state.open_menu(&open.index)
+            }
+            // A right click on anything else puts an open menu away.
+            _ if open.state.close_menu() => Outcome::Redraw,
+            _ => Outcome::Nothing,
+        });
+        if let Some(outcome) = outcome {
+            self.act(tree, outcome, true);
+        }
+    }
+
+    /// The wheel turned: `lparam` is its delta.
+    fn on_wheel(&mut self, tree: &ConfigTree, lparam: LPARAM) {
+        if let Some(open) = self.open.as_mut() {
+            // The menu hangs from a row; scrolling would leave it
+            // hanging from nothing.
+            let closed = open.state.close_menu();
+            let notches = lparam.0 as i32 / 120;
+            let last = open.state.rows().len().saturating_sub(1) as i32;
+            let scroll = (open.scroll as i32 - notches * WHEEL_ROWS).clamp(0, last);
+            let scrolled = scroll as usize != open.scroll;
+            open.scroll = scroll as usize;
+            if closed || scrolled {
+                self.redraw(tree, false);
+            }
+        }
     }
 
     fn event(&mut self, tree: &ConfigTree, event: Event) {
@@ -764,8 +769,7 @@ impl Open {
 
     /// What is at the client position `lparam` of a mouse message.
     fn hit(&self, lparam: LPARAM) -> Option<Hit> {
-        let x = (lparam.0 & 0xFFFF) as i16 as i32;
-        let y = ((lparam.0 >> 16) & 0xFFFF) as i16 as i32;
+        let (x, y) = window::lparam_point(lparam);
         self.layout.hit_test(x, y)
     }
 
@@ -780,15 +784,8 @@ impl Open {
     /// The first `/` of this opening: sets the thread listing the folders off.
     /// It posts to the owner, as nothing else may touch the window from there.
     fn start_files(&mut self) {
-        // A handle is a number to the thread, which only ever posts to it.
-        let owner = self.owner.0 as isize;
-        let generation = self.generation;
-        self.files.start(move || {
-            let owner = HWND(owner as *mut _);
-            let _ = unsafe {
-                PostMessageW(Some(owner), WM_SEARCH_FILES, WPARAM(generation), LPARAM(0))
-            };
-        });
+        let poster = self.poster;
+        self.files.start(move || poster.post(WM_SEARCH_FILES, 0));
         self.state.files_changed(&self.index, self.files.progress());
     }
 
@@ -805,13 +802,9 @@ impl Open {
     /// A column opened on the browsed folder `entry`: lists it on a thread,
     /// which only ever posts to the owner.
     fn list_column(&mut self, tree: &ConfigTree, entry: u32) {
-        let owner = self.owner.0 as isize;
-        let generation = self.generation;
+        let poster = self.poster;
         let started = self.files.list_column(tree, &self.index, entry, move || {
-            let owner = HWND(owner as *mut _);
-            let _ = unsafe {
-                PostMessageW(Some(owner), WM_SEARCH_LISTED, WPARAM(generation), LPARAM(0))
-            };
+            poster.post(WM_SEARCH_LISTED, 0)
         });
         if !started {
             self.state.column_listed(&self.index, entry, Vec::new());
@@ -960,1176 +953,41 @@ impl Open {
         probe.unregister(PROBE_ID);
         self.check = Some((typed, keycheck::availability(&combo, registered)));
     }
-
-    /// Draws the whole window, in the order the canvas needs: fills, text and
-    /// icons, corners last.
-    fn paint(&mut self, tree: &ConfigTree) -> Result<()> {
-        let Self {
-            overlay,
-            layout,
-            palette,
-            fonts,
-            state,
-            index,
-            icons,
-            icon_size,
-            pixels,
-            big_icons,
-            sized_pixels,
-            panes,
-            items,
-            details,
-            files,
-            tracks_files,
-            radius,
-            border,
-            caret_width,
-            focused,
-            spec,
-            hover,
-            startup,
-            search_hotkey,
-            check,
-            ..
-        } = self;
-        let palette = *palette;
-        let Palette {
-            back,
-            text,
-            dim,
-            line,
-            selection,
-            ..
-        } = palette;
-        let padding = layout.input_parts().icon.left;
-        let window = RECT {
-            left: 0,
-            top: 0,
-            right: layout.size.0,
-            bottom: layout.size.1,
-        };
-        let canvas = overlay.canvas_mut();
-        canvas.clear(back);
-
-        // --- The input row ---------------------------------------------
-        let parts = layout.input_parts();
-        let field = parts.field;
-        let typed = state.input().text();
-        let (_, text_height) = fonts.input.measure("Ag");
-        let text_top = field.top + (field.height() - text_height) / 2;
-        let scaled = |logical: i32| (logical as f32 * spec.scale).round() as i32;
-
-        // A chip for each group entered; the text field starts after them.
-        let (_, chip_text_height) = fonts.title.measure("Ag");
-        let (chip_pad_x, chip_pad_y, chip_gap) = (scaled(8), scaled(3), scaled(6));
-        let chips: Vec<(String, i32)> = state
-            .scopes()
-            .iter()
-            .map(|&place| {
-                let name = place.name(tree);
-                let width = fonts.title.measure(&name).0 + 2 * chip_pad_x;
-                (name, width)
-            })
-            .collect();
-        let field_left = field.left + chips.iter().map(|(_, w)| w + chip_gap).sum::<i32>();
-
-        // Scrolled left just enough to keep the caret in view.
-        let offsets = fonts.input.caret_offsets(typed);
-        let caret_x = offsets[state.input().caret().min(offsets.len() - 1)];
-        let room = field.right - field_left;
-        let origin = field_left - (caret_x + *caret_width - room).max(0);
-
-        let selected = state.input().selection();
-        if !selected.is_empty() {
-            canvas.fill_rect(
-                RECT {
-                    left: origin + offsets[selected.start],
-                    top: text_top,
-                    right: origin + offsets[selected.end],
-                    bottom: text_top + text_height,
-                },
-                selection,
-            );
-        }
-        if typed.is_empty() {
-            let placeholder = match (*focused, state.scopes().last()) {
-                (false, _) => PLACEHOLDER_UNFOCUSED.to_owned(),
-                (true, Some(&place)) => format!("Search in {}…", place.name(tree)),
-                (true, None) => PLACEHOLDER.to_owned(),
-            };
-            canvas.draw_text_ellipsis(
-                &placeholder,
-                RECT {
-                    left: field_left,
-                    ..rect(field)
-                },
-                &fonts.input,
-                if *focused { dim } else { text },
-                TextAlign::Left,
-            )?;
-        } else {
-            canvas.draw_text(
-                typed,
-                RECT {
-                    left: origin,
-                    top: field.top,
-                    right: field.right,
-                    bottom: field.bottom,
-                },
-                &fonts.input,
-                text,
-                TextAlign::Left,
-            )?;
-        }
-
-        // Text scrolled out of the field ran under the glyph and the chips:
-        // cover that, then draw them.
-        canvas.fill_rect(
-            RECT {
-                left: 0,
-                top: layout.input.top,
-                right: field_left,
-                bottom: layout.input.bottom - 1,
-            },
-            back,
-        );
-        canvas.draw_text(
-            GLYPH_SEARCH,
-            rect(parts.icon),
-            &fonts.glyph,
-            dim,
-            TextAlign::Centre,
-        )?;
-        let chip_back = blend(text, back, 0.9);
-        let middle = (field.top + field.bottom) / 2;
-        let mut chip_left = field.left;
-        for (name, width) in &chips {
-            let chip = RECT {
-                left: chip_left,
-                top: middle - chip_text_height / 2 - chip_pad_y,
-                right: chip_left + width,
-                bottom: middle + chip_text_height / 2 + chip_pad_y,
-            };
-            canvas.fill_rect(chip, chip_back);
-            canvas.draw_text(name, chip, &fonts.title, text, TextAlign::Centre)?;
-            canvas.round_rect_corners(chip, scaled(5), back);
-            chip_left += width + chip_gap;
-        }
-
-        if let Some(chevron) = layout.chevron {
-            canvas.draw_text(
-                GLYPH_CHEVRON,
-                rect(chevron),
-                &fonts.glyph,
-                dim,
-                TextAlign::Centre,
-            )?;
-        }
-
-        if *focused {
-            canvas.draw_caret(origin + caret_x, text_top, text_height, *caret_width, text);
-        }
-
-        // --- The list --------------------------------------------------
-        if let Some(list) = layout.list {
-            canvas.fill_rect(
-                RECT {
-                    left: 0,
-                    top: list.top - 1,
-                    right: list.right,
-                    bottom: list.top,
-                },
-                line,
-            );
-        }
-        let check_text = state.check().map(str::to_owned);
-        let context = LineContext {
-            startup: *startup,
-            search_hotkey: search_hotkey.as_deref(),
-            check: check_text.as_deref().map(|typed| {
-                let answer = check
-                    .as_ref()
-                    .filter(|(done, _)| done == typed)
-                    .map(|(_, availability)| *availability);
-                (typed, answer)
-            }),
-            scan: files.progress(),
-        };
-        let rows = state.rows().to_vec();
-        let mut painter = ItemPainter {
-            palette: &palette,
-            fonts,
-            layout,
-            tree,
-            index,
-            icons,
-            pixels,
-            big_icons,
-            sized_pixels,
-            items,
-            details,
-            files,
-            tracks_files: *tracks_files,
-            icon_size: *icon_size,
-            scale: spec.scale,
-            hover: *hover,
-            menu_open: state.menu().is_some(),
-        };
-        for placed in &layout.rows {
-            match rows[placed.index] {
-                Row::Header(heading) => {
-                    canvas.draw_text_ellipsis(
-                        display::heading(heading),
-                        RECT {
-                            left: placed.rect.left + padding,
-                            top: placed.rect.top,
-                            right: placed.rect.right - padding,
-                            bottom: placed.rect.bottom,
-                        },
-                        &fonts.heading,
-                        dim,
-                        TextAlign::Left,
-                    )?;
-                }
-                Row::Letter(letter) => {
-                    canvas.draw_text_ellipsis(
-                        &letter.to_string(),
-                        rect(placed.rect.inset(padding, 0)),
-                        &fonts.heading,
-                        dim,
-                        TextAlign::Left,
-                    )?;
-                }
-                Row::Result(_) if layout.columns.is_some() => {}
-                Row::Result(hit) => {
-                    let is_selected = state.selected() == Some(placed.index);
-                    let number = state
-                        .quick_pick()
-                        .then(|| state.result_number(placed.index))
-                        .flatten();
-                    painter.item(canvas, state, placed, hit, is_selected, number)?;
-                }
-                Row::Section(section) => {
-                    let is_selected = state.selected() == Some(placed.index);
-                    painter.section(canvas, placed, &section, is_selected)?;
-                }
-                Row::Line(line_kind) => {
-                    let is_selected = state.selected() == Some(placed.index);
-                    painter.line(canvas, placed, line_kind, &context, is_selected)?;
-                }
-                Row::Prefixes => painter.prefixes(canvas)?,
-            }
-        }
-        painter.letters(canvas, state)?;
-        if let Some(columns) = &layout.columns {
-            painter.columns(canvas, state, columns, panes)?;
-        } else if let Some(list) = layout.list
-            && (layout.more_above || layout.more_below)
-        {
-            scrollbar(
-                canvas,
-                list,
-                layout.first..layout.end,
-                rows.len(),
-                line,
-                spec.scale,
-            );
-        }
-
-        // --- The footer ------------------------------------------------
-        if let Some(footer) = layout.footer {
-            canvas.fill_rect(
-                RECT {
-                    top: footer.top,
-                    bottom: footer.top + 1,
-                    ..rect(footer)
-                },
-                line,
-            );
-            let hints = if state.menu().is_some() {
-                "↑↓  Choose        ↵  Do it        Esc  Close the menu".to_owned()
-            } else if state.column_depth().is_some() {
-                let mut hints = "↑↓  Move      ←→  Columns      ↵  Open".to_owned();
-                for id in [ActionId::Reveal, ActionId::Edit] {
-                    if let Some(key) = state.key_of(id) {
-                        hints.push_str(&format!("      {key}  {}", id.short_label()));
-                    }
-                }
-                hints.push_str("      Esc  Back");
-                hints
-            } else {
-                format!(
-                    "↑↓  Move      ↵  Open      {}  Actions      Tab  Into group      Esc  Back",
-                    state.menu_key()
-                )
-            };
-            canvas.draw_text_ellipsis(
-                &hints,
-                rect(footer.inset(padding, 0)),
-                &fonts.small,
-                dim,
-                TextAlign::Left,
-            )?;
-        }
-
-        // --- The action menu, over the rest ----------------------------
-        if let (Some(menu_layout), Some(menu)) = (&layout.menu, state.menu()) {
-            let panel = blend(back, text, 0.06);
-            canvas.fill_rect(rect(menu_layout.rect), panel);
-            canvas.stroke_rect(rect(menu_layout.rect), line);
-
-            let pad = scaled(10);
-            for (n, (item_rect, item)) in menu_layout.items.iter().zip(&menu.items).enumerate() {
-                let lit = n == menu.selected;
-                let (name_color, hint_color, plate) = if lit {
-                    (
-                        palette.selected_text,
-                        blend(palette.selected_text, palette.selected_back, 0.35),
-                        Some(palette.selected_back),
-                    )
-                } else {
-                    (text, dim, None)
-                };
-                let cell = rect(*item_rect);
-                if let Some(plate) = plate {
-                    canvas.fill_rect(cell, plate);
-                }
-
-                // The shortcut, right aligned; the name ends before it.
-                let mut name_right = cell.right - pad;
-                if let Some(chord) = item.key {
-                    let hint = chord.to_string();
-                    let (width, _) = fonts.small.measure(&hint);
-                    canvas.draw_text(
-                        &hint,
-                        RECT {
-                            left: name_right - width,
-                            right: name_right,
-                            ..cell
-                        },
-                        &fonts.small,
-                        hint_color,
-                        TextAlign::Right,
-                    )?;
-                    name_right -= width + pad;
-                }
-                canvas.draw_text_ellipsis(
-                    state.action_label(index, item.id),
-                    RECT {
-                        left: cell.left + pad,
-                        right: name_right,
-                        ..cell
-                    },
-                    &fonts.title,
-                    name_color,
-                    TextAlign::Left,
-                )?;
-                if lit {
-                    canvas.round_rect_corners(cell, scaled(4), panel);
-                }
-            }
-        }
-
-        // --- Border and corners, last ----------------------------------
-        look::draw_frame(canvas, window, *radius, *border, palette.border);
-        Ok(())
-    }
 }
 
-/// What painting a result row needs, borrowed from the window.
-struct ItemPainter<'a> {
-    palette: &'a Palette,
-    fonts: &'a Fonts,
-    layout: &'a Layout,
-    tree: &'a ConfigTree,
-    index: &'a Index,
-    icons: &'a mut IconCache,
-    pixels: &'a mut HashMap<u32, Option<Vec<u32>>>,
-    big_icons: &'a mut IconCache,
-    sized_pixels: &'a mut HashMap<(u32, i32), Option<Vec<u32>>>,
-    items: &'a [Item],
-    details: &'a mut HashMap<u32, String>,
-    files: &'a Files,
-    tracks_files: bool,
-    icon_size: i32,
-    scale: f32,
-    /// The row button under the pointer.
-    hover: Option<Hit>,
-    /// While the action menu is open the buttons are shown but do not light.
-    menu_open: bool,
-}
-
-impl ItemPainter<'_> {
-    fn item(
-        &mut self,
-        canvas: &mut Canvas,
-        state: &mut State,
-        placed: &Placed,
-        hit: query::Hit,
-        selected: bool,
-        number: Option<usize>,
-    ) -> Result<()> {
-        let palette = self.palette;
-        let entry = &self.index.entries()[hit.entry as usize];
-        let node = entry.node().map(|id| self.tree.node(id));
-        let item = match entry.target {
-            Target::History(number) => Some((number, &self.items[number as usize])),
-            Target::Node(_) | Target::File(_) => None,
-        };
-        let file = match entry.target {
-            Target::File(number) => Some(number),
-            Target::Node(_) | Target::History(_) => None,
-        };
-        let row = placed.rect;
-        let mut parts = self.layout.item_parts(row);
-        let scaled = |logical: i32| (logical as f32 * self.scale).round() as i32;
-
-        // The buttons of the selected row take the room at its right end; the
-        // texts end before them.
-        let buttons = self
-            .layout
-            .buttons
-            .as_ref()
-            .filter(|buttons| selected && buttons.row == placed.index);
-        if let Some(buttons) = buttons {
-            let limit = buttons.left - scaled(12);
-            parts.title.right = parts.title.right.min(limit);
-            parts.subtitle.right = parts.subtitle.right.min(limit);
-        }
-
-        // On the selected row the name is a little dimmer than its matched
-        // letters, which keep the full text colour.
-        let (title, matched, detail, background) = if selected {
-            (
-                palette.selected_title(),
-                palette.selected_text,
-                palette.selected_detail(),
-                Some(palette.selected_back),
-            )
-        } else {
-            (palette.text, palette.matched, palette.dim, None)
-        };
-        let plate = look::plate(row, self.scale);
-        if let Some(background) = background {
-            canvas.fill_rect(plate, background);
-        }
-
-        // The icon, loaded the first time its row is shown.
-        let size = self.icon_size;
-        let (icons, tree, items, files) = (&mut *self.icons, self.tree, self.items, self.files);
-        let pixels = self.pixels.entry(hit.entry).or_insert_with(|| {
-            load_icon(icons, entry, tree, items, files).and_then(|icon| icon.to_pixels(size))
-        });
-        if let Some(pixels) = pixels {
-            canvas.blit(parts.icon.left, parts.icon.top, size, size, pixels);
-        }
-
-        // The hotkey, right aligned; the texts end before it.
-        let mut right = parts.title.right;
-        // The hotkey that opens it or, failing one, the key that picks it.
-        let trailing = node
-            .and_then(|node| crate::menu::shortcut_text(&self.tree.defaults, node))
-            .or_else(|| number.filter(|&n| n <= 9).map(|n| format!("Alt+{n}")));
-        if let Some(shortcut) = trailing {
-            let (width, _) = self.fonts.small.measure(&shortcut);
-            canvas.draw_text(
-                &shortcut,
-                RECT {
-                    left: right - width,
-                    top: row.top,
-                    right,
-                    bottom: row.bottom,
-                },
-                &self.fonts.small,
-                detail,
-                TextAlign::Right,
-            )?;
-            right -= width + scaled(12);
-        }
-
-        // The name, the letters the query matched emphasized. A name too
-        // long for its box is cut with an ellipsis instead, unemphasized.
-        let label = entry_name(entry, self.tree, self.items, self.files);
-        let label = label.as_str();
-        let title_box = RECT {
-            left: parts.title.left,
-            top: parts.title.top,
-            right,
-            bottom: parts.title.bottom,
-        };
-        let offsets = self.fonts.title.caret_offsets(label);
-        let fits = offsets.last().copied().unwrap_or(0) <= title_box.right - title_box.left;
-        if fits {
-            let mut positions = Vec::new();
-            state.highlight(self.index, hit, &mut positions);
-            for run in display::runs(label, &positions) {
-                canvas.draw_text(
-                    &unit_slice(label, &run.units),
-                    RECT {
-                        left: title_box.left + offsets[run.units.start],
-                        ..title_box
-                    },
-                    &self.fonts.title,
-                    if run.matched { matched } else { title },
-                    TextAlign::Left,
-                )?;
-            }
-        } else {
-            canvas.draw_text_ellipsis(
-                label,
-                title_box,
-                &self.fonts.title,
-                title,
-                TextAlign::Left,
-            )?;
-        }
-
-        // The second line; under Recent, led by when it was launched.
-        let mut subtitle = match item {
-            Some((number, item)) => self
-                .details
-                .entry(number)
-                .or_insert_with(|| item.detail())
-                .clone(),
-            None => match file {
-                Some(number) => files.detail(number),
-                None => display::subtitle(self.tree, entry, hit.matched),
+impl Open {
+    /// Shows the window in the upper part of `monitor`, centred, and takes the
+    /// keyboard, or asks for a click when Windows refuses it.
+    fn present(&mut self, tree: &ConfigTree, monitor: &Monitor) -> Result<()> {
+        let area = monitor.work_area;
+        let (area_width, area_height) = (area.right - area.left, area.bottom - area.top);
+        // The upper part of the monitor, centred. Placed for the tallest the
+        // window gets, so that it can grow without leaving the screen.
+        self.relayout(false);
+        let size = self.layout.size;
+        let position = monitor.keep_inside(
+            POINT {
+                x: area.left + (area_width - size.0) / 2,
+                y: area.top + (area_height as f32 * TOP_SHARE) as i32,
             },
-        };
-        if let Some(row) = state.recent_row(hit) {
-            let since = history::now().saturating_sub(row.last);
-            subtitle = format!("{} · {subtitle}", display::ago(since));
-        }
-        canvas.draw_text_ellipsis(
-            &subtitle,
-            RECT {
-                left: parts.subtitle.left,
-                top: parts.subtitle.top,
-                right: parts.title.right,
-                bottom: parts.subtitle.bottom,
-            },
-            &self.fonts.small,
-            detail,
-            TextAlign::Left,
-        )?;
-
-        // The buttons: a pill for each action, then the ⋯ that opens the menu.
-        if let Some(buttons) = buttons {
-            let (back, text) = (palette.selected_back, palette.selected_text);
-            let lit = |button: Hit| !self.menu_open && self.hover == Some(button);
-            let pill = |hovered: bool| palette.pill(hovered);
-            let radius = scaled(4);
-            let ids = state.row_buttons(self.index);
-            for (n, (cell, id)) in buttons.items.iter().zip(&ids).enumerate() {
-                let cell = rect(*cell);
-                canvas.fill_rect(cell, pill(lit(Hit::Button(n))));
-                canvas.draw_text(
-                    state.action_short_label(self.index, *id),
-                    cell,
-                    &self.fonts.small,
-                    text,
-                    TextAlign::Centre,
-                )?;
-                canvas.round_rect_corners(cell, radius, back);
-            }
-            let cell = rect(buttons.more);
-            canvas.fill_rect(cell, pill(lit(Hit::More)));
-            canvas.draw_text(GLYPH_MORE, cell, &self.fonts.glyph, text, TextAlign::Centre)?;
-            canvas.round_rect_corners(cell, radius, back);
-        }
-
-        // After the text: the plate's corners, toward the panel behind it.
-        if background.is_some() {
-            canvas.round_rect_corners(plate, scaled(ROW_RADIUS), palette.back);
-        }
-        Ok(())
-    }
-}
-
-impl ItemPainter<'_> {
-    /// A section of the empty box: its icon (a folder, unless the group has one
-    /// of its own), its name, how many apps it holds, and a › — Enter, → or a
-    /// click goes inside.
-    fn section(
-        &mut self,
-        canvas: &mut Canvas,
-        placed: &Placed,
-        section: &SectionRow,
-        selected: bool,
-    ) -> Result<()> {
-        let palette = self.palette;
-        let row = placed.rect;
-        let parts = self.layout.item_parts(row);
-        let scaled = |logical: i32| (logical as f32 * self.scale).round() as i32;
-
-        let (title, detail, background) = if selected {
-            (
-                palette.selected_title(),
-                palette.selected_detail(),
-                Some(palette.selected_back),
-            )
-        } else {
-            (palette.text, palette.dim, None)
-        };
-        let plate = look::plate(row, self.scale);
-        if let Some(background) = background {
-            canvas.fill_rect(plate, background);
-        }
-
-        // The same icon a group has in the tray menu, loaded once per opening;
-        // the folder glyph only if the system gives none.
-        let (key, node) = match section.place {
-            Place::Menus | Place::Recent => (SECTIONS_ICON, None),
-            Place::Group(group) => (SECTION_ICON_BASE | group.as_u32(), Some(group)),
-        };
-        let size = self.icon_size;
-        let (icons, tree) = (&mut *self.icons, self.tree);
-        let is_recent = section.place == Place::Recent;
-        let pixels = if is_recent {
-            &None
-        } else {
-            &*self.pixels.entry(key).or_insert_with(|| {
-                let icon = match node {
-                    Some(group) => crate::menu::resolve_icon(icons, tree.node(group)),
-                    None => icons.for_directory(),
-                };
-                icon.and_then(|icon| icon.to_pixels(size))
-            })
-        };
-        match pixels {
-            Some(pixels) => canvas.blit(parts.icon.left, parts.icon.top, size, size, pixels),
-            None => canvas.draw_text(
-                if is_recent {
-                    GLYPH_HISTORY
-                } else {
-                    GLYPH_FOLDER
-                },
-                rect(parts.icon),
-                &self.fonts.glyph,
-                detail,
-                TextAlign::Centre,
-            )?,
-        }
-        // The › at the right end; the texts stop before it.
-        let (arrow_width, _) = self.fonts.glyph.measure(GLYPH_ENTER);
-        let right = parts.title.right;
-        canvas.draw_text(
-            GLYPH_ENTER,
-            RECT {
-                left: right - arrow_width,
-                top: row.top,
-                right,
-                bottom: row.bottom,
-            },
-            &self.fonts.glyph,
-            detail,
-            TextAlign::Right,
-        )?;
-        let text_right = right - arrow_width - scaled(12);
-        canvas.draw_text_ellipsis(
-            &section.place.name(self.tree),
-            RECT {
-                right: text_right,
-                ..rect(parts.title)
-            },
-            &self.fonts.title,
-            title,
-            TextAlign::Left,
-        )?;
-        let noun = match (is_recent, section.apps) {
-            (true, _) => "items",
-            (false, 1) => "app",
-            (false, _) => "apps",
-        };
-        let mut line = format!("{} {noun}", section.apps);
-        if is_recent && !self.tracks_files {
-            line.push_str(" · Windows is not keeping recent files");
-        }
-        canvas.draw_text_ellipsis(
-            &line,
-            RECT {
-                right: text_right,
-                ..rect(parts.subtitle)
-            },
-            &self.fonts.small,
-            detail,
-            TextAlign::Left,
-        )?;
-
-        if background.is_some() {
-            canvas.round_rect_corners(plate, scaled(ROW_RADIUS), palette.back);
-        }
-        Ok(())
-    }
-}
-
-/// The icon of `entry`, whatever it stands for, at the size of `icons`.
-fn load_icon(
-    icons: &mut IconCache,
-    entry: &Entry,
-    tree: &ConfigTree,
-    items: &[Item],
-    files: &Files,
-) -> Option<y_core::icon::Icon> {
-    match entry.target {
-        Target::Node(id) => crate::menu::resolve_icon(icons, tree.node(id)),
-        Target::History(number) => items[number as usize].icon(icons),
-        Target::File(number) => files.icon(number, icons),
-    }
-}
-
-/// The name of `entry` as written, whatever it stands for.
-fn entry_name(entry: &Entry, tree: &ConfigTree, items: &[Item], files: &Files) -> String {
-    match entry.target {
-        Target::Node(id) => plain(&tree.node(id).name),
-        Target::History(number) => items[number as usize].name.clone(),
-        Target::File(number) => files.get(number).name.clone(),
-    }
-}
-
-impl ItemPainter<'_> {
-    /// The letters of an A–Z list, across their band: a click jumps to one.
-    fn letters(&self, canvas: &mut Canvas, state: &State) -> Result<()> {
-        let palette = self.palette;
-        let scaled = |logical: i32| (logical as f32 * self.scale).round() as i32;
-        for (n, (cell, letter)) in self.layout.letters.iter().zip(state.letters()).enumerate() {
-            let lit = !self.menu_open && self.hover == Some(Hit::Letter(n));
-            let cell = rect(*cell);
-            canvas.fill_rect(
-                cell,
-                blend(palette.back, palette.text, if lit { 0.16 } else { 0.07 }),
-            );
-            canvas.draw_text(
-                &letter.to_string(),
-                cell,
-                &self.fonts.small,
-                if lit { palette.text } else { palette.dim },
-                TextAlign::Centre,
-            )?;
-            canvas.round_rect_corners(cell, scaled(4), palette.back);
-        }
-        Ok(())
-    }
-
-    /// The Miller columns: the breadcrumb, then each pane on screen, split by a
-    /// thin line.
-    fn columns(
-        &mut self,
-        canvas: &mut Canvas,
-        state: &State,
-        columns: &ColumnsLayout,
-        panes: &[PaneView],
-    ) -> Result<()> {
-        let palette = self.palette;
-        let scale = self.scale;
-        let scaled = |logical: i32| (logical as f32 * scale).round() as i32;
-
-        let mut crumbs = vec![Place::Menus.name(self.tree)];
-        crumbs.extend(state.column_crumbs().iter().map(|&entry| {
-            let entry = &self.index.entries()[entry as usize];
-            entry_name(entry, self.tree, self.items, self.files)
-        }));
-        canvas.draw_text_ellipsis(
-            &crumbs.join(" › "),
-            rect(columns.crumb.inset(scaled(16), 0)),
-            &self.fonts.small,
-            palette.dim,
-            TextAlign::Left,
-        )?;
-        canvas.fill_rect(
-            RECT {
-                top: columns.crumb.bottom - 1,
-                ..rect(columns.crumb)
-            },
-            palette.line,
+            (size.0, self.tallest()),
         );
 
-        for pane in &columns.panes {
-            if pane.rect.left > 0 {
-                canvas.fill_rect(
-                    RECT {
-                        right: pane.rect.left + 1,
-                        ..rect(pane.rect)
-                    },
-                    palette.line,
-                );
-            }
-            let Some(view) = panes.get(pane.pane) else {
-                continue;
-            };
-            if let Some(entry) = view.details {
-                self.details(canvas, state, columns, pane.rect, entry)?;
-                continue;
-            }
-            for (n, row) in pane.rows.iter().enumerate() {
-                let number = pane.first + n;
-                let lit = (view.selected == Some(number)).then_some(pane.pane == columns.focus);
-                self.column_row(canvas, *row, view.items[number], lit)?;
-            }
-            if pane.rows.is_empty() && (pane.pane <= columns.focus || state.selected().is_some()) {
-                let note = if view.waiting { "Listing…" } else { "Empty" };
-                canvas.draw_text_ellipsis(
-                    note,
-                    rect(pane.rect.inset(scaled(14), scaled(12))),
-                    &self.fonts.small,
-                    palette.dim,
-                    TextAlign::Left,
-                )?;
-            }
-            if pane.total > pane.rows.len() {
-                let shown = pane.first..pane.first + pane.rows.len();
-                scrollbar(
-                    canvas,
-                    pane.rect,
-                    shown,
-                    pane.total,
-                    palette.line,
-                    self.scale,
-                );
-            }
+        self.paint(tree)?;
+        self.overlay.show_at_size(position, size)?;
+        self.overlay.activate();
+
+        // If the system refused the foreground, ask for a click instead of
+        // sitting there deaf to the keyboard.
+        if !window::is_foreground(self.overlay.hwnd()) {
+            self.focused = false;
+            self.paint(tree)?;
+            self.overlay.refresh_size(size)?;
+            window::capture_mouse(self.overlay.hwnd());
         }
+
         Ok(())
     }
-
-    /// A row of a column. `lit`: it is the selection of its column, `true` when
-    /// that column has the keys.
-    fn column_row(
-        &mut self,
-        canvas: &mut Canvas,
-        row: layout::Rect,
-        position: u32,
-        lit: Option<bool>,
-    ) -> Result<()> {
-        let palette = self.palette;
-        let entry = &self.index.entries()[position as usize];
-        let parts = self.layout.compact_parts(row);
-        let scaled = |logical: i32| (logical as f32 * self.scale).round() as i32;
-        let (title, detail, back) = match lit {
-            Some(true) => {
-                let (back, text) = (palette.selected_back, palette.selected_text);
-                (text, blend(text, back, 0.35), Some(back))
-            }
-            Some(false) => (
-                palette.text,
-                palette.dim,
-                Some(blend(palette.back, palette.text, 0.1)),
-            ),
-            None => (palette.text, palette.dim, None),
-        };
-        let plate = RECT {
-            left: row.left + scaled(ROW_MARGIN),
-            top: row.top + 1,
-            right: row.right - scaled(ROW_MARGIN),
-            bottom: row.bottom - 1,
-        };
-        if let Some(back) = back {
-            canvas.fill_rect(plate, back);
-        }
-
-        let size = parts.icon.width();
-        let (icons, tree, items, files) = (&mut *self.icons, self.tree, self.items, self.files);
-        let pixels = self
-            .sized_pixels
-            .entry((position, size))
-            .or_insert_with(|| {
-                load_icon(icons, entry, tree, items, files).and_then(|icon| icon.to_pixels(size))
-            });
-        if let Some(pixels) = pixels {
-            canvas.blit(parts.icon.left, parts.icon.top, size, size, pixels);
-        }
-
-        // A › where something opens from it; otherwise the hotkey, if any.
-        let mut right = parts.title.right;
-        if Columns::opens(entry) {
-            let (width, _) = self.fonts.glyph.measure(GLYPH_ENTER);
-            canvas.draw_text(
-                GLYPH_ENTER,
-                RECT {
-                    left: right - width,
-                    right,
-                    ..rect(parts.trailing)
-                },
-                &self.fonts.glyph,
-                detail,
-                TextAlign::Right,
-            )?;
-            right -= width + scaled(6);
-        } else if let Some(shortcut) = entry
-            .node()
-            .and_then(|id| crate::menu::shortcut_text(&self.tree.defaults, self.tree.node(id)))
-        {
-            let (width, _) = self.fonts.small.measure(&shortcut);
-            // Rather the name than the hotkey, in so narrow a column.
-            if width * 2 < parts.title.width() {
-                canvas.draw_text(
-                    &shortcut,
-                    RECT {
-                        left: right - width,
-                        right,
-                        ..rect(parts.trailing)
-                    },
-                    &self.fonts.small,
-                    detail,
-                    TextAlign::Right,
-                )?;
-                right -= width + scaled(6);
-            }
-        }
-        canvas.draw_text_ellipsis(
-            &entry_name(entry, self.tree, self.items, self.files),
-            RECT {
-                right,
-                ..rect(parts.title)
-            },
-            &self.fonts.title,
-            title,
-            TextAlign::Left,
-        )?;
-        if back.is_some() {
-            canvas.round_rect_corners(plate, scaled(ROW_RADIUS), palette.back);
-        }
-        Ok(())
-    }
-
-    /// The details pane: a big icon, the name, what is known of it, and the
-    /// buttons along its bottom.
-    fn details(
-        &mut self,
-        canvas: &mut Canvas,
-        state: &State,
-        columns: &ColumnsLayout,
-        pane: layout::Rect,
-        position: u32,
-    ) -> Result<()> {
-        let palette = self.palette;
-        let entry = &self.index.entries()[position as usize];
-        let parts = self.layout.details_parts(pane);
-        let size = parts.icon.width();
-        let (icons, tree, items, files) = (&mut *self.big_icons, self.tree, self.items, self.files);
-        let pixels = self
-            .sized_pixels
-            .entry((position, size))
-            .or_insert_with(|| {
-                load_icon(icons, entry, tree, items, files).and_then(|icon| icon.to_pixels(size))
-            });
-        if let Some(pixels) = pixels {
-            canvas.blit(parts.icon.left, parts.icon.top, size, size, pixels);
-        }
-        canvas.draw_text_ellipsis(
-            &entry_name(entry, self.tree, self.items, self.files),
-            rect(parts.title),
-            &self.fonts.title,
-            palette.text,
-            TextAlign::Left,
-        )?;
-
-        let mut lines = display::details(self.tree, entry);
-        if let Target::File(number) = entry.target {
-            lines.push(self.files.detail(number));
-            if entry.facts.browsable {
-                lines.push(display::FOLDER_HINT.to_owned());
-            }
-        }
-        let mut cell = parts.first_line;
-        for line in &lines {
-            if cell.bottom > parts.bottom {
-                break;
-            }
-            canvas.draw_text_ellipsis(
-                line,
-                rect(cell),
-                &self.fonts.small,
-                palette.dim,
-                TextAlign::Left,
-            )?;
-            cell.top += parts.line;
-            cell.bottom += parts.line;
-        }
-
-        let ids = state.details_buttons(self.index);
-        let radius = (4.0 * self.scale).round() as i32;
-        for (n, (button, id)) in columns.buttons.iter().zip(&ids).enumerate() {
-            let lit = !self.menu_open && self.hover == Some(Hit::Details(n));
-            let cell = rect(*button);
-            canvas.fill_rect(
-                cell,
-                blend(palette.back, palette.text, if lit { 0.2 } else { 0.1 }),
-            );
-            canvas.draw_text(
-                state.action_short_label(self.index, *id),
-                cell,
-                &self.fonts.small,
-                palette.text,
-                TextAlign::Centre,
-            )?;
-            canvas.round_rect_corners(cell, radius, palette.back);
-        }
-        Ok(())
-    }
-}
-
-/// The text of a chip of the line of prefixes: `> commands`.
-fn chip_label(prefix: char, name: &str) -> String {
-    format!("{prefix}  {name}")
-}
-
-impl ItemPainter<'_> {
-    /// A row of a prefixed list: a glyph, the title, the second line and, at
-    /// the right end, a state or a hotkey.
-    fn line(
-        &self,
-        canvas: &mut Canvas,
-        placed: &Placed,
-        line: Line,
-        context: &LineContext,
-        selected: bool,
-    ) -> Result<()> {
-        let palette = self.palette;
-        let row = placed.rect;
-        let parts = self.layout.item_parts(row);
-        let scaled = |logical: i32| (logical as f32 * self.scale).round() as i32;
-        let words = display::line_text(line, context);
-        let glyph = match line {
-            Line::Command(_) => "\u{E756}",
-            Line::Prefix(_) => "\u{E8D5}",
-            Line::SearchHotkey => "\u{E765}",
-            // "Sync" while it runs, then "Info".
-            Line::Scan if context.scan.listing => "\u{E895}",
-            Line::Scan => "\u{E946}",
-            Line::Check => match context.check {
-                Some((_, Some(Availability::Free))) => "\u{E73E}",
-                Some((_, Some(_))) => "\u{E711}",
-                _ => "\u{E946}",
-            },
-        };
-
-        let (title, detail, background) = if selected {
-            (
-                palette.selected_title(),
-                palette.selected_detail(),
-                Some(palette.selected_back),
-            )
-        } else {
-            (palette.text, palette.dim, None)
-        };
-        let plate = look::plate(row, self.scale);
-        if let Some(background) = background {
-            canvas.fill_rect(plate, background);
-        }
-
-        canvas.draw_text(
-            glyph,
-            rect(parts.icon),
-            &self.fonts.glyph,
-            detail,
-            TextAlign::Centre,
-        )?;
-        let mut right = parts.title.right;
-        if let Some(trailing) = &words.trailing {
-            let (width, _) = self.fonts.small.measure(trailing);
-            canvas.draw_text(
-                trailing,
-                RECT {
-                    left: right - width,
-                    top: row.top,
-                    right,
-                    bottom: row.bottom,
-                },
-                &self.fonts.small,
-                detail,
-                TextAlign::Right,
-            )?;
-            right -= width + scaled(12);
-        }
-        canvas.draw_text_ellipsis(
-            &words.title,
-            RECT {
-                right,
-                ..rect(parts.title)
-            },
-            &self.fonts.title,
-            title,
-            TextAlign::Left,
-        )?;
-        canvas.draw_text_ellipsis(
-            &words.subtitle,
-            RECT {
-                right: parts.subtitle.right,
-                ..rect(parts.subtitle)
-            },
-            &self.fonts.small,
-            detail,
-            TextAlign::Left,
-        )?;
-        if background.is_some() {
-            canvas.round_rect_corners(plate, scaled(ROW_RADIUS), palette.back);
-        }
-        Ok(())
-    }
-
-    /// The line of prefixes under the sections: a chip for each, clickable.
-    fn prefixes(&self, canvas: &mut Canvas) -> Result<()> {
-        let palette = self.palette;
-        let scaled = |logical: i32| (logical as f32 * self.scale).round() as i32;
-        for (n, (chip, info)) in self.layout.prefix_chips.iter().zip(PREFIXES).enumerate() {
-            let lit = !self.menu_open && self.hover == Some(Hit::Prefix(n));
-            let cell = rect(*chip);
-            canvas.fill_rect(
-                cell,
-                blend(palette.back, palette.text, if lit { 0.16 } else { 0.07 }),
-            );
-            canvas.draw_text(
-                &chip_label(info.prefix, info.name),
-                cell,
-                &self.fonts.small,
-                if lit { palette.text } else { palette.dim },
-                TextAlign::Centre,
-            )?;
-            canvas.round_rect_corners(cell, scaled(4), palette.back);
-        }
-        Ok(())
-    }
-}
-
-/// A thin thumb on the right edge of `list`: where the rows `visible` sit among
-/// all of them.
-fn scrollbar(
-    canvas: &mut Canvas,
-    list: layout::Rect,
-    visible: Range<usize>,
-    total: usize,
-    color: Color,
-    scale: f32,
-) {
-    if total == 0 {
-        return;
-    }
-    let width = ((SCROLLBAR_WIDTH as f32 * scale).round() as i32).max(2);
-    let track = list.height();
-    let top = list.top + (track as usize * visible.start / total) as i32;
-    let height = ((track as usize * visible.len() / total) as i32).max(width * 4);
-    canvas.fill_rect(
-        RECT {
-            left: list.right - width - 2,
-            top,
-            right: list.right - 2,
-            bottom: (top + height).min(list.bottom),
-        },
-        color,
-    );
-}
-
-/// The part of `text` covering the UTF-16 units `units`.
-fn unit_slice(text: &str, units: &Range<usize>) -> String {
-    let mut unit = 0;
-    let mut slice = String::new();
-    for c in text.chars() {
-        if unit >= units.start && unit < units.end {
-            slice.push(c);
-        }
-        unit += c.len_utf16();
-    }
-    slice
 }
 
 /// The keys the box reacts to, by virtual-key code.
@@ -2157,128 +1015,4 @@ fn key_of(code: u16) -> Option<Key> {
         letter @ 0x41..=0x5A => Key::Letter(letter as u8 as char),
         _ => return None,
     })
-}
-
-/// The overlay's window procedure: turns the few messages that matter into
-/// posts to the owner. See the module doc.
-struct Forwarder {
-    owner: HWND,
-    generation: usize,
-    /// The size of the window as shown now, to tell a click outside (while
-    /// the mouse is captured) from one on it.
-    size: Rc<Cell<(i32, i32)>>,
-    /// The click that took the focus must not also be a click on a row.
-    swallow_release: bool,
-}
-
-impl Forwarder {
-    fn post(&self, msg: u32, lparam: isize) {
-        let _ = unsafe {
-            PostMessageW(
-                Some(self.owner),
-                msg,
-                WPARAM(self.generation),
-                LPARAM(lparam),
-            )
-        };
-    }
-
-    /// The modifier keys held now, as the bits [`WM_SEARCH_KEY`] carries.
-    fn modifiers() -> isize {
-        let down = |key: VIRTUAL_KEY| unsafe { GetKeyState(key.0 as i32) } < 0;
-        (if down(VK_CONTROL) { MOD_CTRL } else { 0 })
-            | (if down(VK_SHIFT) { MOD_SHIFT } else { 0 })
-            | (if down(VK_MENU) { MOD_ALT } else { 0 })
-    }
-}
-
-impl WindowHandler for Forwarder {
-    fn handle_message(
-        &mut self,
-        hwnd: HWND,
-        msg: u32,
-        wparam: WPARAM,
-        lparam: LPARAM,
-    ) -> Option<LRESULT> {
-        match msg {
-            WM_KEYDOWN => {
-                self.post(
-                    WM_SEARCH_KEY,
-                    wparam.0 as isize & 0xFFFF | Self::modifiers() << 16,
-                );
-                Some(LRESULT(0))
-            }
-            // Alt+letter has no menu to open here; swallowing the character it
-            // makes spares a beep.
-            WM_SYSCHAR => Some(LRESULT(0)),
-            // Alt held: also ours to read, but not to swallow — Alt+F4 and
-            // the like still have their system meaning.
-            WM_SYSKEYDOWN => {
-                self.post(
-                    WM_SEARCH_KEY,
-                    wparam.0 as isize & 0xFFFF | Self::modifiers() << 16,
-                );
-                None
-            }
-            // Control characters (Backspace, Enter, Esc, Ctrl+letter) are
-            // keys, which arrive above; only what is printable is typed.
-            WM_CHAR => {
-                if wparam.0 >= 0x20 {
-                    self.post(WM_SEARCH_CHAR, wparam.0 as isize);
-                }
-                Some(LRESULT(0))
-            }
-
-            // Focus lost: a click outside, Alt+Tab, another window coming to
-            // the front. Closes the window, as Escape on an empty box does.
-            WM_KILLFOCUS => {
-                self.post(WM_SEARCH_CLOSE, 0);
-                Some(LRESULT(0))
-            }
-            WM_SETFOCUS => {
-                self.post(WM_SEARCH_FOCUSED, 0);
-                None
-            }
-
-            // The mouse is captured only while the window is waiting for a
-            // click to take the focus (see the module doc).
-            WM_LBUTTONDOWN if unsafe { GetCapture() } == hwnd => {
-                let x = (lparam.0 & 0xFFFF) as i16 as i32;
-                let y = ((lparam.0 >> 16) & 0xFFFF) as i16 as i32;
-                let (width, height) = self.size.get();
-                let _ = unsafe { ReleaseCapture() };
-                if (0..width).contains(&x) && (0..height).contains(&y) {
-                    self.swallow_release = true;
-                    let _ = unsafe { SetForegroundWindow(hwnd) };
-                    let _ = unsafe { SetFocus(Some(hwnd)) };
-                } else {
-                    self.post(WM_SEARCH_CLOSE, 0);
-                }
-                Some(LRESULT(0))
-            }
-
-            WM_MOUSEMOVE => {
-                self.post(WM_SEARCH_MOVE, lparam.0);
-                Some(LRESULT(0))
-            }
-            WM_LBUTTONUP => {
-                if std::mem::take(&mut self.swallow_release) {
-                    return Some(LRESULT(0));
-                }
-                self.post(WM_SEARCH_CLICK, lparam.0);
-                Some(LRESULT(0))
-            }
-            WM_RBUTTONUP => {
-                self.post(WM_SEARCH_CONTEXT, lparam.0);
-                Some(LRESULT(0))
-            }
-            WM_MOUSEWHEEL => {
-                let delta = (wparam.0 >> 16) as i16 as isize;
-                self.post(WM_SEARCH_WHEEL, delta);
-                Some(LRESULT(0))
-            }
-
-            _ => None,
-        }
-    }
 }

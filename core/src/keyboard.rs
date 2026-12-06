@@ -30,11 +30,20 @@ use windows::Win32::Foundation::HWND;
 use windows::Win32::UI::Accessibility::{HWINEVENTHOOK, SetWinEventHook, UnhookWinEvent};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     INPUT, INPUT_0, INPUT_KEYBOARD, KEYBD_EVENT_FLAGS, KEYBDINPUT, KEYEVENTF_EXTENDEDKEY,
-    KEYEVENTF_KEYUP, SendInput, VK_RSHIFT,
+    GetKeyState, KEYEVENTF_KEYUP, SendInput, VIRTUAL_KEY, VK_RSHIFT,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     EVENT_SYSTEM_FOREGROUND, GetMessageExtraInfo, WINEVENT_OUTOFCONTEXT,
 };
+
+/// Whether `key` is held, as the message being handled saw it: the state
+/// follows the thread's own message queue, so it matches the event in hand
+/// (`GetAsyncKeyState` is the hardware's, now).
+pub fn is_down(key: VIRTUAL_KEY) -> bool {
+    // SAFETY: no pointer.
+    let state = unsafe { GetKeyState(i32::from(key.0)) };
+    state < 0
+}
 
 /// Cancels the system gesture that fires when Alt or Win is pressed and
 /// released with nothing else happening in between — the Start menu for Win,

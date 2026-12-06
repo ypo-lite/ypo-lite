@@ -25,12 +25,12 @@ use windows::Win32::Foundation::{
 };
 use windows::Win32::Graphics::Gdi::{ClientToScreen, HBRUSH, InvalidateRect, ScreenToClient};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
-use windows::Win32::UI::Input::KeyboardAndMouse::SetFocus;
+use windows::Win32::UI::Input::KeyboardAndMouse::{GetCapture, ReleaseCapture, SetCapture, SetFocus};
 use windows::Win32::UI::WindowsAndMessaging::{
     CREATESTRUCTW, CS_HREDRAW, CS_VREDRAW, CreateWindowExW, DefWindowProcW, DispatchMessageW,
-    GWLP_USERDATA, GetClientRect, GetMessageW, GetWindowLongPtrW, HICON, IDC_ARROW, KillTimer,
+    GWLP_USERDATA, GetClientRect, GetForegroundWindow, GetMessageW, GetWindowLongPtrW, HICON, IDC_ARROW, KillTimer,
     LoadCursorW, MSG, PostMessageW, PostQuitMessage, RegisterClassExW, SHOW_WINDOW_CMD, SetTimer,
-    SetWindowLongPtrW, ShowWindow, TranslateMessage, WINDOW_EX_STYLE, WINDOW_STYLE, WM_NCCREATE,
+    SetForegroundWindow, SetWindowLongPtrW, ShowWindow, TranslateMessage, WINDOW_EX_STYLE, WINDOW_STYLE, WM_NCCREATE,
     WM_NCDESTROY, WNDCLASSEXW, WS_OVERLAPPEDWINDOW,
 };
 use windows::core::{Error, HSTRING, PCWSTR, Result};
@@ -349,6 +349,49 @@ pub fn show(hwnd: HWND, how: SHOW_WINDOW_CMD) {
 pub fn focus(hwnd: HWND) {
     // SAFETY: no pointer.
     let _ = unsafe { SetFocus(Some(hwnd)) };
+}
+
+/// Whether `hwnd` is the window the user is working in.
+pub fn is_foreground(hwnd: HWND) -> bool {
+    // SAFETY: no argument.
+    let foreground = unsafe { GetForegroundWindow() };
+    foreground == hwnd
+}
+
+/// Asks Windows to make `hwnd` the foreground window. Windows refuses unless
+/// the process has the right to take it (it just received a hotkey or a click);
+/// the caller finds out with [`is_foreground`].
+pub fn set_foreground(hwnd: HWND) {
+    // SAFETY: no pointer.
+    let _ = unsafe { SetForegroundWindow(hwnd) };
+}
+
+/// Sends every mouse event, wherever the pointer is, to `hwnd` (a window of
+/// this thread) until [`release_capture`].
+pub fn capture_mouse(hwnd: HWND) {
+    // SAFETY: no pointer; the previous owner it returns is of no use here.
+    let _ = unsafe { SetCapture(hwnd) };
+}
+
+/// Ends [`capture_mouse`]; nothing if the mouse is not captured.
+pub fn release_capture() {
+    // SAFETY: no argument.
+    let _ = unsafe { ReleaseCapture() };
+}
+
+/// Whether `hwnd` holds the mouse capture of [`capture_mouse`].
+pub fn has_capture(hwnd: HWND) -> bool {
+    // SAFETY: no argument.
+    let holder = unsafe { GetCapture() };
+    holder == hwnd
+}
+
+/// Posts `message` to `hwnd`'s queue and returns at once. Nothing to act on
+/// when it fails (the window is gone, or the queue is full), so the failure is
+/// dropped: a caller that must know uses [`post_box`].
+pub fn post(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) {
+    // SAFETY: the parameters are plain numbers, not read as pointers by us.
+    let _ = unsafe { PostMessageW(Some(hwnd), message, wparam, lparam) };
 }
 
 /// Moved to [`crate::text`]; kept here for the applications that import it
