@@ -64,7 +64,7 @@ leaves out on purpose.
 | --- | --- | --- | --- |
 | **[Y-Snap](y-snap/README.md)** | Window management by hotkey, mouse gesture and overlay: move and resize from anywhere inside a window, minimize, maximize, roll up, fade, strip the frame, hide behind a tray icon, pin to every virtual desktop or send to another one or to another monitor | HulK | Usable |
 | **[Y-Pop](y-pop/README.md)** | A tray icon whose menu launches your programs, and a search window that finds them as you type | PortAL | Usable |
-| **[Y-Plore](y-plore/README.md)** | A light file explorer: tabs, two panes side by side, a sidebar with your places and a folder tree, quick jump, and git status in the file list | none | In development |
+| **[Y-Plore](y-plore/README.md)** | A light file explorer: tabs, two panes side by side, a sidebar with your places and a folder tree, quick jump, and git status in the file list | *none* | In development |
 | **[Y-Coustic](y-coustic/README.md)** | Volume manager: steps or mutes the master volume, the microphone and any application from hotkeys, the mouse wheel and the tray icon, with a small on-screen bar | VulCan | Usable |
 
 Each tool is configured through one XML file (two for Y-Plore).

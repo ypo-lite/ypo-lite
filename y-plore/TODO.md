@@ -1,2 +1,0 @@
-# `Y-plore` TODO list
-
