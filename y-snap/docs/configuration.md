@@ -327,6 +327,7 @@ One tile per action, chosen with a single key press.
 | --- | --- | --- |
 | `theme` | `auto` | `light`, `dark`, or `auto` to follow Windows |
 | `focus-border` `border-width` | `false` `2` | outline the target window while the overlay is open |
+| `emoji-helper` | `true` | draw the colour emoji of the overlay and of the `<minbutton>` popup in a short-lived second copy of y-snap, so the running one never loads DirectX (see below); `false` draws them in the application itself |
 | `corner-radius` | `8` | |
 | `alpha` | `235` | the popup's own background; tiles stay opaque |
 | `columns` `tile-width` `tile-height` | `4` `88` `64` | the default grid |
@@ -337,6 +338,16 @@ A theme only supplies defaults, so a file can pick one and change a single
 colour rather than list all nine — ten, with `panel-border-color`, the thin
 outline traced around the popup itself, separate from `border-color`, which
 outlines the *target* window when `focus-border` is on.
+
+**Colour emoji and memory.** Drawing a colour emoji takes DirectX, which leaves
+several MB in the process that used it. With `emoji-helper="true"` y-snap
+instead starts a second copy of itself (`y-snap.exe --render-glyphs`, no window,
+no tray) at start-up and after every reload. That copy reads this same file,
+draws every icon the overlay and the `<minbutton>` popup can show, hands the
+pixels back and exits; the running y-snap only holds the pixels (a few KB per
+icon) and never loads DirectX. If the helper cannot run, or `emoji-helper="false"`,
+the icons are drawn by the running y-snap, as before. The helper takes nothing
+from outside the file: the argument is only a mode.
 
 `<group id="…" columns="…" tile-width="…" tile-height="…"/>` is a row laid out
 on its own with its own grid — what puts the per-desktop tiles on one wide row

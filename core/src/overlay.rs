@@ -72,6 +72,43 @@ pub fn release_color_text() -> bool {
 #[cfg(not(feature = "color-text"))]
 pub fn forget_color_text() {}
 
+/// Colour text drawn by a second copy of the application, so that DirectX is
+/// never loaded in the application itself. The application [`request`]s it at
+/// start-up; the copy, recognised by an argument the application chooses,
+/// [`prerender`]s what the application will draw and ends in [`serve`].
+///
+/// Without the `color-text` feature there is no colour text and so nothing to
+/// ask for: [`request`] fails, and the others do nothing.
+pub mod color_helper {
+    #[cfg(feature = "color-text")]
+    pub use super::color_text::{prerender, request, serve};
+
+    #[cfg(not(feature = "color-text"))]
+    mod off {
+        use crate::overlay::{Color, ColorFont, TextAlign};
+        use windows::core::Result;
+
+        pub fn request(_argument: &str) -> std::result::Result<usize, String> {
+            Err("built without the color-text feature".to_owned())
+        }
+
+        pub fn serve(_prepare: impl FnOnce() -> Result<()>) -> ! {
+            std::process::exit(0)
+        }
+
+        pub fn prerender(
+            _text: &str,
+            _size: (i32, i32),
+            _font: &ColorFont,
+            _color: Color,
+            _align: TextAlign,
+        ) -> Result<()> {
+            Ok(())
+        }
+    }
+    #[cfg(not(feature = "color-text"))]
+    pub use off::{prerender, request, serve};
+}
 /// GDI stand-in for the DirectWrite `ColorFont`: same API, monochrome emoji.
 #[cfg(not(feature = "color-text"))]
 pub struct ColorFont(Font);

@@ -344,10 +344,7 @@ pub fn keys_view(
                 let name = action.name().unwrap_or_default();
                 let what: View = Stack::vertical(space::XXS)
                     .child("title", text::body(words))
-                    .child(
-                        "name",
-                        text::caption(name).opacity(emphasis::SUBTLE),
-                    )
+                    .child("name", text::caption(name).opacity(emphasis::SUBTLE))
                     .into();
                 let keys = keys_of(&table, action);
                 let mut cell = Stack::vertical(space::XS);

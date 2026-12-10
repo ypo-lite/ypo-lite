@@ -61,9 +61,7 @@ pub fn fallback(size: i32) -> Option<Icon> {
 /// threads at once (S21: 9 of 100).
 pub fn of_type_by_shell(name: &str, size: i32) -> Option<Icon> {
     static TURN: Mutex<()> = Mutex::new(());
-    let _turn = TURN
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    let _turn = TURN.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
     let probe = match extension_of(name) {
         Some(extension) => format!("x.{extension}"),
         None => "x".to_owned(),
@@ -141,9 +139,7 @@ mod tests {
     fn the_system_list_serves_several_threads_at_once() {
         let threads: Vec<_> = (0..4)
             .map(|_| {
-                std::thread::spawn(|| {
-                    (0..10).all(|_| draws(of_type_by_shell("a.txt", 16), 16))
-                })
+                std::thread::spawn(|| (0..10).all(|_| draws(of_type_by_shell("a.txt", 16), 16)))
             })
             .collect();
         for thread in threads {

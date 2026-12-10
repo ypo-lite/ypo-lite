@@ -77,8 +77,7 @@ pub fn overlay_preview(overlay: &Overlay, viewport: Viewport) -> View {
                 Some(title) => Stack::vertical(space::XS)
                     .child(
                         "title",
-                        text::caption(title)
-                            .foreground(to_ui_color(overlay.palette.text)),
+                        text::caption(title).foreground(to_ui_color(overlay.palette.text)),
                     )
                     .child("grid", grid)
                     .into(),

@@ -175,7 +175,10 @@ mod tests {
             place_after_comma(r"%SystemRoot%\system32\imageres.dll,-112"),
             Some((r"%SystemRoot%\system32\imageres.dll".into(), -112))
         );
-        assert_eq!(place_after_comma(r"a,b.dll, 3"), Some(("a,b.dll".into(), 3)));
+        assert_eq!(
+            place_after_comma(r"a,b.dll, 3"),
+            Some(("a,b.dll".into(), 3))
+        );
         for none in ["", "a.dll", "a.dll,x", ",3"] {
             assert_eq!(place_after_comma(none), None, "{none}");
         }

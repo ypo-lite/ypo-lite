@@ -25,7 +25,7 @@ use windows::Win32::{
 use y_core::{
     Result, memory,
     monitor::Monitor,
-    overlay::{ColorFont, Overlay, OverlaySpec, TextAlign, release_color_text},
+    overlay::{ColorFont, Overlay, OverlaySpec, TextAlign, color_helper, release_color_text},
     window::{WindowHandler, track_mouse_leave},
 };
 
@@ -214,7 +214,7 @@ impl MinOverlay {
         let canvas = overlay.canvas_mut();
         canvas.clear(palette.back.with_alpha(config.alpha));
 
-        let font = ColorFont::new("Segoe UI Emoji", 18, false)?;
+        let font = glyph_font()?;
         for (index, item) in self.items.iter().enumerate() {
             let (column, row) = ((index % columns) as i32, (index / columns) as i32);
             let rect = RECT {
@@ -237,16 +237,39 @@ impl MinOverlay {
             } else {
                 palette.text
             };
-            let glyph = item
-                .icon
-                .as_deref()
-                .or(item.label.as_deref())
-                .unwrap_or("?");
+            let glyph = glyph_text(item);
             canvas.draw_text_color(glyph, rect, &font, text, TextAlign::Centre)?;
         }
         canvas.round_corners(config.corner_radius as i32);
         Ok(())
     }
+}
+
+/// The font of the popup's glyphs.
+fn glyph_font() -> Result<ColorFont> {
+    ColorFont::new("Segoe UI Emoji", 18, false)
+}
+
+/// What a tile shows: its icon, else its label, else a placeholder.
+fn glyph_text(item: &QuickAction) -> &str {
+    item.icon
+        .as_deref()
+        .or(item.label.as_deref())
+        .unwrap_or("?")
+}
+
+/// Renders every glyph the popup can draw, in each colour a tile can give
+/// it, into the colour text cache — what a helper process does for the
+/// application (see [`crate::overlay::prerender_icons`]).
+pub fn prerender_glyphs(items: &[QuickAction], config: &OverlayConfig) -> Result<()> {
+    let font = glyph_font()?;
+    let palette = &config.palette;
+    for item in items {
+        for color in [palette.text, palette.hover_text, palette.active_text] {
+            color_helper::prerender(glyph_text(item), TILE, &font, color, TextAlign::Centre)?;
+        }
+    }
+    Ok(())
 }
 
 /// The tile under the client-area point `(x, y)` of a grid `columns` wide

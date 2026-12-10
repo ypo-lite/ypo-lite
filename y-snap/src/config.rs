@@ -301,6 +301,11 @@ pub struct Overlay {
     /// Outline the target window while the overlay is open, so it is obvious
     /// which window is about to be acted on.
     pub focus_border: bool,
+    /// Draw the colour emoji of the overlay and of the `<minbutton>` popup in a
+    /// second copy of y-snap that exits afterwards (`true`, the default), so
+    /// the application never loads DirectX. `false` draws them in the
+    /// application itself, which keeps a few MB for as long as it runs.
+    pub emoji_helper: bool,
     pub border_width: u32,
     pub corner_radius: u32,
     /// Alpha of the popup's own background. The tiles stay opaque.
@@ -331,6 +336,7 @@ impl Default for Overlay {
     fn default() -> Self {
         Self {
             focus_border: false,
+            emoji_helper: true,
             border_width: 2,
             corner_radius: 8,
             alpha: 235,

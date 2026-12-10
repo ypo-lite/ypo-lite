@@ -508,8 +508,7 @@ fn row_body(settings: &Settings, item: &Item, ui: &MenuUi<'_>) -> View {
                         (
                             "title",
                             cell(
-                                text::caption(title)
-                                    .vertical_alignment(VerticalAlignment::Center),
+                                text::caption(title).vertical_alignment(VerticalAlignment::Center),
                                 0,
                                 0,
                             ),

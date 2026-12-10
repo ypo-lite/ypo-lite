@@ -124,7 +124,11 @@ pub fn read(
             icons.files.push((icon, file, index));
         }
     };
-    add(&mut icons, SideIcon::Folder, stock_location(StockIcon::Folder));
+    add(
+        &mut icons,
+        SideIcon::Folder,
+        stock_location(StockIcon::Folder),
+    );
     // A RAM disk, and a drive of no type: as a local one.
     for (kind, id) in [
         (DriveKind::Fixed, StockIcon::Drive),

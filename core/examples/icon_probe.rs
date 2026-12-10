@@ -65,21 +65,60 @@ const ROUNDS: usize = 25;
 /// lean prototypes.
 const CASES: &[(&str, &str)] = &[
     ("nothing", "control: no icon asked for"),
-    ("cache_txt", "IconCache::for_file(a .txt): SHGetFileInfoW(SHGFI_ICON)"),
-    ("cache_exe", "IconCache::for_file(two programs): ExtractIconExW"),
-    ("cache_index", "IconCache::for_file(imageres.dll, 3): ExtractIconExW"),
-    ("cache_exe48", "IconCache::with_size(48).for_file(a program): image factory"),
-    ("cache_lnk", "IconCache::for_file(two .lnk): SHGetFileInfoW(SHGFI_ICON)"),
-    ("cache_dir", "IconCache::for_directory: SHGetFileInfoW(SHGFI_ICON)"),
-    ("cache_stock", "IconCache::for_stock(Info, Delete, Settings): SHGSI_ICON"),
-    ("cache_store", "IconCache::for_store_app(the first installed one): image factory"),
+    (
+        "cache_txt",
+        "IconCache::for_file(a .txt): SHGetFileInfoW(SHGFI_ICON)",
+    ),
+    (
+        "cache_exe",
+        "IconCache::for_file(two programs): ExtractIconExW",
+    ),
+    (
+        "cache_index",
+        "IconCache::for_file(imageres.dll, 3): ExtractIconExW",
+    ),
+    (
+        "cache_exe48",
+        "IconCache::with_size(48).for_file(a program): image factory",
+    ),
+    (
+        "cache_lnk",
+        "IconCache::for_file(two .lnk): SHGetFileInfoW(SHGFI_ICON)",
+    ),
+    (
+        "cache_dir",
+        "IconCache::for_directory: SHGetFileInfoW(SHGFI_ICON)",
+    ),
+    (
+        "cache_stock",
+        "IconCache::for_stock(Info, Delete, Settings): SHGSI_ICON",
+    ),
+    (
+        "cache_store",
+        "IconCache::for_store_app(the first installed one): image factory",
+    ),
     ("lean_extractex", "ExtractIconExW on two programs, directly"),
-    ("lean_extract", "SHDefExtractIconW on two programs (Icon::extract)"),
-    ("lean_extract48", "SHDefExtractIconW on two programs at 48 px"),
-    ("lean_type", "the type's DefaultIcon (.txt .png .zip .pdf), SHDefExtractIconW"),
+    (
+        "lean_extract",
+        "SHDefExtractIconW on two programs (Icon::extract)",
+    ),
+    (
+        "lean_extract48",
+        "SHDefExtractIconW on two programs at 48 px",
+    ),
+    (
+        "lean_type",
+        "the type's DefaultIcon (.txt .png .zip .pdf), SHDefExtractIconW",
+    ),
     ("lean_folder", "SIID_FOLDER's place, SHDefExtractIconW"),
-    ("lean_stock", "SIID_INFO/DELETE/SETTINGS' places, SHDefExtractIconW"),
-    ("lean_doc", "SIID_DOCNOASSOC's place (our fallback), SHDefExtractIconW"),
+    (
+        "lean_stock",
+        "SIID_INFO/DELETE/SETTINGS' places, SHDefExtractIconW",
+    ),
+    (
+        "lean_doc",
+        "SIID_DOCNOASSOC's place (our fallback), SHDefExtractIconW",
+    ),
     ("lean_link", "IShellLinkW on two .lnk, SHDefExtractIconW"),
 ];
 
@@ -231,7 +270,10 @@ fn run_case_process(name: &str, list: &Path) {
     println!("  modules loaded: {} {}", new.len(), new.join(" "));
     // Last, so that it weighs on nothing above: the slot a program nobody asked
     // about gets. The shell hands them out in order; `nothing` is "none taken".
-    println!("  system image list: a new program now gets slot {}", new_slot());
+    println!(
+        "  system image list: a new program now gets slot {}",
+        new_slot()
+    );
     drop(found);
 }
 
@@ -349,7 +391,11 @@ fn run_case(name: &str, files: &Files, size: i32) -> Found {
         }
         "lean_folder" => add("folder".into(), from_stock(SIID_FOLDER, size)),
         "lean_stock" => {
-            for (label, id) in [("Info", SIID_INFO), ("Delete", SIID_DELETE), ("Settings", SIID_SETTINGS)] {
+            for (label, id) in [
+                ("Info", SIID_INFO),
+                ("Delete", SIID_DELETE),
+                ("Settings", SIID_SETTINGS),
+            ] {
                 add(label.into(), from_stock(id, size));
             }
         }
@@ -538,7 +584,11 @@ fn types(extra: &[String]) {
         java go sh bat cmd ps1 doc docx xls xlsx ppt pptx pdf rtf odt png jpg jpeg gif bmp ico svg webp \
         tif mp3 wav flac ogg m4a mp4 mkv avi mov webm zip 7z rar tar gz iso dll sys msi lnk url exe";
     let mut list: BTreeSet<String> = common.split_whitespace().map(|e| format!(".{e}")).collect();
-    list.extend(extra.iter().map(|e| format!(".{}", e.trim_start_matches('.'))));
+    list.extend(
+        extra
+            .iter()
+            .map(|e| format!(".{}", e.trim_start_matches('.'))),
+    );
     let (mut with, mut without) = (0, 0);
     for extension in &list {
         match type_location(extension) {
@@ -573,15 +623,33 @@ fn compare_all() {
         println!("== {size} px");
         let mut cache = IconCache::with_size(size);
         let rows: [(&str, Option<Icon>, Option<Icon>); 6] = [
-            ("program", Icon::extract(&explorer, 0, size), cache.for_file(&explorer, None)),
+            (
+                "program",
+                Icon::extract(&explorer, 0, size),
+                cache.for_file(&explorer, None),
+            ),
             (
                 "type .txt",
-                type_location(".txt").ok().and_then(|(f, i)| Icon::extract(&f, i, size)),
+                type_location(".txt")
+                    .ok()
+                    .and_then(|(f, i)| Icon::extract(&f, i, size)),
                 cache.for_file(&text_file, None),
             ),
-            ("folder", from_stock(SIID_FOLDER, size), cache.for_directory()),
-            ("stock Info", from_stock(SIID_INFO, size), cache.for_stock(StockIcon::Info)),
-            ("stock Delete", from_stock(SIID_DELETE, size), cache.for_stock(StockIcon::Delete)),
+            (
+                "folder",
+                from_stock(SIID_FOLDER, size),
+                cache.for_directory(),
+            ),
+            (
+                "stock Info",
+                from_stock(SIID_INFO, size),
+                cache.for_stock(StockIcon::Info),
+            ),
+            (
+                "stock Delete",
+                from_stock(SIID_DELETE, size),
+                cache.for_stock(StockIcon::Delete),
+            ),
             (
                 "fallback doc vs .txt",
                 from_stock(SIID_DOCNOASSOC, size),
@@ -680,7 +748,6 @@ fn modules() -> BTreeSet<String> {
     names
 }
 
-
 // ---- sheet -----------------------------------------------------------------
 
 /// One PNG per size in the temporary folder: for each icon, today's `IconCache`
@@ -698,10 +765,17 @@ fn sheet() {
         let px = size as i32;
         let mut cache = IconCache::with_size(px);
         let rows: [(Option<Icon>, Option<Icon>); 4] = [
-            (cache.for_file(&explorer, None), Icon::extract(&explorer, 0, px)),
             (
-                png_type.as_ref().and_then(|(f, _)| cache.for_file(f, Some(0))),
-                png_type.as_ref().and_then(|(f, i)| Icon::extract(f, *i, px)),
+                cache.for_file(&explorer, None),
+                Icon::extract(&explorer, 0, px),
+            ),
+            (
+                png_type
+                    .as_ref()
+                    .and_then(|(f, _)| cache.for_file(f, Some(0))),
+                png_type
+                    .as_ref()
+                    .and_then(|(f, i)| Icon::extract(f, *i, px)),
             ),
             (cache.for_directory(), from_stock(SIID_FOLDER, px)),
             (cache.for_stock(StockIcon::Info), from_stock(SIID_INFO, px)),
@@ -733,11 +807,15 @@ fn sheet() {
         let path = folder.join(format!("sheet-{size}px.png"));
         let png = Icon::from_pixels(side as i32, &canvas).and_then(|i| i.to_png(side as i32));
         match png {
-            Some(bytes) if std::fs::write(&path, &bytes).is_ok() => println!("  {}", path.display()),
+            Some(bytes) if std::fs::write(&path, &bytes).is_ok() => {
+                println!("  {}", path.display())
+            }
             _ => println!("  could not write {}", path.display()),
         }
     }
-    println!("rows: program, a .png file, folder, stock Info; columns: today, lean (light), today, lean (dark)");
+    println!(
+        "rows: program, a .png file, folder, stock Info; columns: today, lean (light), today, lean (dark)"
+    );
 }
 
 /// `pixel` (straight 0xAARRGGBB) over `ground`, as an opaque word; with `blend`

@@ -329,6 +329,7 @@ enum Msg {
     OverlayBorderWidthChanged(Option<f64>),
     OverlayAlphaChanged(Option<f64>),
     OverlayFocusBorderToggled(bool),
+    OverlayEmojiHelperToggled(bool),
     OverlayPaletteColorChanged(Color),
     OverlayThemeChanged(Option<usize>),
     OverlayPaletteReset,
@@ -1088,6 +1089,10 @@ impl ConfigApp {
             }
             Msg::OverlayFocusBorderToggled(on) => {
                 settings.overlay.focus_border = on;
+                self.dirty = true;
+            }
+            Msg::OverlayEmojiHelperToggled(on) => {
+                settings.overlay.emoji_helper = on;
                 self.dirty = true;
             }
             Msg::OverlayThemeChanged(Some(choice)) => {

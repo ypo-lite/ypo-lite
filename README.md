@@ -20,8 +20,9 @@ and nothing injected into your other programs.**
 ## Why Ypo-Lite
 
 - **Light.** Each tool is one `.exe` of a few hundred kilobytes that sits in the
-  notification area and does its job. While running, Y-Snap holds about 0.3 MB
-  of private memory, Y-Pop 1.3 MB and Y-Coustic 0.7 MB ([measured](#memory)).
+  notification area and does its job. While running, Y-Snap holds about 2.1 MB
+  of private memory, Y-Pop 2.3 MB and Y-Coustic 1.7 MB; even the file explorer,
+  Y-Plore, stays under 7 MB ([measured](#memory)).
 - **Nothing to carry around.** No installer is required: drop the executable and
   its one XML file on a USB stick and go. Settings are plain text you can read,
   diff and version.
@@ -40,17 +41,17 @@ leaving out the DLL plugins and the legacy.
 
 ### Memory
 
-What Windows reports for the three tools once they are running and idle, next to
+What Windows reports for the four apps once they are running and idle, next to
 PowerToys' Command Palette, a launcher with a comparable job to Y-Pop's search:
 
 | | |
 | --- | --- |
-| ![Y-Snap, Y-Pop and Y-Coustic in the Task Manager](docs/images/ypo-lite_memory.png) | ![PowerToys Command Palette 170.5 MB, its extension host 8.7 MB](docs/images/powertoys-palette_memory.png) |
-| **Ypo-Lite**, private / shared: Y-Snap 0.27 / 5.97 MB, Y-Pop 1.27 / 2.56 MB, Y-Coustic 0.74 / 1.70 MB | **PowerToys**: Command Palette 170.5 MB, plus 8.7 MB for its extension system |
+| ![Y-Snap, Y-Pop, Y-Coustic and Y-Plore in Process Explorer](docs/images/ypo-lite_memory.png) | ![PowerToys Command Palette, 190 MB private](docs/images/powertoys-palette_memory.png) |
+| **Ypo-Lite**, private bytes / working set: Y-Snap 2.1 / 6.6 MB, Y-Pop 2.3 / 4.8 MB, Y-Coustic 1.7 / 3.4 MB, Y-Plore 6.7 / 29.8 MB | **PowerToys**: Command Palette (`Microsoft.CmdPal.UI.exe`) 190.3 / 270.6 MB |
 
-These are the private and shared working sets Windows reports on one machine,
-not a benchmark. Private memory is what a tool alone costs; shared memory is
-mostly Windows' own libraries, mapped once for every program that uses them.
+These are the private bytes and working set Windows reports on one machine,
+not a benchmark. Private bytes are what a tool alone costs; the working set also
+counts Windows' own libraries, mapped once for every program that uses them.
 The programs do not do exactly the same things. Command
 Palette is built on a UI framework and an extension system, which Ypo-Lite
 leaves out on purpose.
@@ -61,16 +62,19 @@ leaves out on purpose.
 | --- | --- | --- | --- |
 | **[Y-Snap](y-snap/README.md)** | Window management by hotkey, mouse gesture and overlay: move and resize from anywhere inside a window, minimize, maximize, roll up, fade, strip the frame, hide behind a tray icon, pin to every virtual desktop or send to another one or to another monitor | HulK | Usable |
 | **[Y-Pop](y-pop/README.md)** | A tray icon whose menu launches your programs, and a search window that finds them as you type | PortAL | Usable |
+| **[Y-Plore](y-plore/README.md)** | A light file explorer: tabs, two panes side by side, a sidebar with your places and a folder tree, quick jump, and git status in the file list | none | In development |
 | **[Y-Coustic](y-coustic/README.md)** | Volume manager: steps or mutes the master volume, the microphone and any application from hotkeys, the mouse wheel and the tray icon, with a small on-screen bar | VulCan | Usable |
 
-Each tool is configured through one XML file.
+Each tool is configured through one XML file (two for Y-Plore).
 [`y-snap-config`](y-snap-config/README.md),
-[`y-pop-config`](y-pop-config/README.md) and
-[`y-coustic-config`](y-coustic-config/README.md) are the WinUI 3 settings apps that
+[`y-pop-config`](y-pop-config/README.md),
+[`y-coustic-config`](y-coustic-config/README.md) and
+[`y-plore-config`](y-plore-config/README.md) are the WinUI 3 settings apps that
 edit those files, if you would rather not edit them by hand. Their manuals:
 [y-snap-config](y-snap-config/docs/user-manual.md),
 [y-pop-config](y-pop-config/docs/user-manual.md) and
-[y-coustic-config](y-coustic-config/docs/user-manual.md).
+[y-coustic-config](y-coustic-config/docs/user-manual.md); Y-Plore has its own
+[user manual](y-plore/docs/user-manual.md).
 
 ## Install
 
@@ -82,13 +86,13 @@ Ypo-Lite needs Windows 10 or 11 (x64). Download one of these from the
   default configuration, and downloads the Windows App Runtime (about 125 MB)
   if the settings apps need it.
 - **The portable zip**, `ypo-lite-<version>-x64.zip`. Extract it to a folder of
-  your own and run `y-snap.exe`, `y-pop.exe` or `y-coustic.exe`; each one appears in the
-  notification area. The configuration files stay next to the executables.
+  your own and run `y-snap.exe`, `y-pop.exe`, `y-coustic.exe` or `y-plore.exe`; the first three appear in the
+  notification area, Y-Plore opens its window. The configuration files stay next to the executables.
 
 The settings apps need the
 [Windows App Runtime](https://learn.microsoft.com/windows/apps/windows-app-sdk/downloads)
 2.4 or later. If you use the zip and it is missing, they offer to open that
-page. Y-Snap, Y-Pop and Y-Coustic don't need it.
+page. Y-Snap, Y-Pop, Y-Coustic and Y-Plore don't need it.
 
 ### Trust and verification
 
@@ -105,7 +109,7 @@ confirms a file was built by this repository's release workflow.
 Each tool uses the first of these that exists:
 
 1. the path given with `-config <file>` on the command line;
-2. `y-snap.xml`, `y-pop.xml` or `y-coustic.xml` next to the executable, which keeps a copy
+2. `y-snap.xml`, `y-pop.xml`, `y-coustic.xml` or `y-plore.xml` next to the executable, which keeps a copy
    portable;
 3. `%APPDATA%\Ypo-Lite\`.
 
@@ -130,8 +134,8 @@ code, how to build and test, and what a pull request needs to be merged.
 
 | Path | Content |
 | --- | --- |
-| `y-snap`, `y-pop`, `y-coustic` | the tools |
-| [`y-snap-config`](y-snap-config/README.md), [`y-pop-config`](y-pop-config/README.md), [`y-coustic-config`](y-coustic-config/README.md) | their WinUI 3 settings apps ([manual](y-snap-config/docs/user-manual.md), [manual](y-pop-config/docs/user-manual.md), [manual](y-coustic-config/docs/user-manual.md)) |
+| `y-snap`, `y-pop`, `y-coustic`, `y-plore` | the tools |
+| [`y-snap-config`](y-snap-config/README.md), [`y-pop-config`](y-pop-config/README.md), [`y-coustic-config`](y-coustic-config/README.md), [`y-plore-config`](y-plore-config/README.md) | their WinUI 3 settings apps ([manual](y-snap-config/docs/user-manual.md), [manual](y-pop-config/docs/user-manual.md), [manual](y-coustic-config/docs/user-manual.md)) |
 | `y-term` | placeholder for the next tool |
 | [`core`](core/README.md) | shared Win32 plumbing: tray icon, hotkeys, overlays, menus, configuration |
 | [`ui-kit`](ui-kit/README.md) | the WinUI toolkit shared by the settings apps ([guide](ui-kit/docs/ui-toolkit.md)) |

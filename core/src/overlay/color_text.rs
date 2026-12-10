@@ -8,38 +8,53 @@
 //! and keeps the pixels, and every later call is a [`Canvas::blit`] of them.
 //! The cache costs next to nothing (a few KB per emoji) against what Direct2D
 //! and DirectWrite hold while they are live (14 MB committed for 15 emoji,
-//! measured, of which [`release`] gives back 8), so an application calls
-//! [`release`] whenever it is done painting: nothing here holds a Direct2D or
-//! DirectWrite object between two renders, and a font keeps only its
-//! description. An overlay reopened with nothing new to draw never loads them
-//! again, hover repaints included.
+//! measured), so an application calls [`release`] whenever it is done
+//! painting: nothing here holds a Direct2D or DirectWrite object between two
+//! renders, and a font keeps only its description. An overlay reopened with
+//! nothing new to draw never loads them again, hover repaints included.
 //!
-//! The 6 MB left after [`release`] is what those libraries keep for as long
-//! as they are loaded, which is out of our hands inside this process.
+//! # Where the memory goes
+//!
+//! Even then, rendering leaves about 4 MB committed that nothing returns
+//! (measured: not heap, not the libraries). Two ways out, from cheapest:
+//!
+//! - [`factories`] maps `d2d1.dll` and `dwrite.dll` for the first render and
+//!   unmaps them on [`release`], so a process that never draws colour text
+//!   never loads them.
+//! - [`helper`] has a second copy of the application do all the rendering and
+//!   hand the pixels over ([`wire`] is what they travel in), so this process
+//!   never renders at all.
 
 use std::cell::RefCell;
+use std::rc::Rc;
 
 use windows::Win32::Foundation::RECT;
 use windows::Win32::Graphics::Direct2D::Common::{
     D2D_RECT_F, D2D1_ALPHA_MODE_PREMULTIPLIED, D2D1_COLOR_F, D2D1_PIXEL_FORMAT,
 };
 use windows::Win32::Graphics::Direct2D::{
-    D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT, D2D1_FACTORY_TYPE_SINGLE_THREADED,
-    D2D1_FEATURE_LEVEL_DEFAULT, D2D1_RENDER_TARGET_PROPERTIES, D2D1_RENDER_TARGET_TYPE_SOFTWARE,
-    D2D1_RENDER_TARGET_USAGE_NONE, D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE, D2D1CreateFactory,
-    ID2D1DCRenderTarget, ID2D1Factory,
+    D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT, D2D1_FEATURE_LEVEL_DEFAULT,
+    D2D1_RENDER_TARGET_PROPERTIES, D2D1_RENDER_TARGET_TYPE_SOFTWARE, D2D1_RENDER_TARGET_USAGE_NONE,
+    D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE, ID2D1DCRenderTarget,
 };
 use windows::Win32::Graphics::DirectWrite::{
-    DWRITE_FACTORY_TYPE_SHARED, DWRITE_FONT_STRETCH_NORMAL, DWRITE_FONT_STYLE_NORMAL,
-    DWRITE_FONT_WEIGHT_BOLD, DWRITE_FONT_WEIGHT_NORMAL, DWRITE_MEASURING_MODE_NATURAL,
-    DWRITE_PARAGRAPH_ALIGNMENT_CENTER, DWRITE_TEXT_ALIGNMENT_CENTER, DWRITE_TEXT_ALIGNMENT_LEADING,
-    DWRITE_TEXT_ALIGNMENT_TRAILING, DWRITE_WORD_WRAPPING_NO_WRAP, DWriteCreateFactory,
-    IDWriteFactory, IDWriteFontCollection, IDWriteTextFormat,
+    DWRITE_FONT_STRETCH_NORMAL, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_WEIGHT_BOLD,
+    DWRITE_FONT_WEIGHT_NORMAL, DWRITE_MEASURING_MODE_NATURAL, DWRITE_PARAGRAPH_ALIGNMENT_CENTER,
+    DWRITE_TEXT_ALIGNMENT_CENTER, DWRITE_TEXT_ALIGNMENT_LEADING, DWRITE_TEXT_ALIGNMENT_TRAILING,
+    DWRITE_WORD_WRAPPING_NO_WRAP, IDWriteFactory, IDWriteFontCollection, IDWriteTextFormat,
 };
 use windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT_B8G8R8A8_UNORM;
 use windows::core::{HSTRING, PCWSTR, Result, w};
 
 use super::{Canvas, Color, TextAlign};
+
+mod factories;
+mod helper;
+mod wire;
+
+use factories::Factories;
+
+pub use helper::{prerender, request, serve};
 
 impl Canvas {
     /// Draws one line of text with DirectWrite, colour fonts included — the
@@ -270,15 +285,8 @@ fn crop(pixels: &[u32], size: (i32, i32)) -> (i32, i32, i32, i32, Vec<u32>) {
     (left, top, right - left, bottom - top, kept)
 }
 
-/// The Direct2D and DirectWrite factories of this thread, made once.
-#[derive(Clone)]
-struct Factories {
-    d2d: ID2D1Factory,
-    dwrite: IDWriteFactory,
-}
-
 thread_local! {
-    static FACTORIES: RefCell<Option<Factories>> = const { RefCell::new(None) };
+    static FACTORIES: RefCell<Option<Rc<Factories>>> = const { RefCell::new(None) };
     /// Looked through in order: a configuration asks for a few dozen at most,
     /// and a hit should not have to allocate a key.
     static GLYPHS: RefCell<Vec<Glyph>> = const { RefCell::new(Vec::new()) };
@@ -286,20 +294,13 @@ thread_local! {
 
 /// The thread's factories, created on first call. The Direct2D factory is
 /// single-threaded, hence per thread — overlays live on the UI thread anyway.
-fn factories() -> Result<Factories> {
-    FACTORIES.with(|slot| {
-        let mut slot = slot.borrow_mut();
-        if let Some(factories) = &*slot {
-            return Ok(factories.clone());
+fn factories() -> Result<Rc<Factories>> {
+    FACTORIES.with_borrow_mut(|slot| {
+        if let Some(factories) = slot {
+            return Ok(Rc::clone(factories));
         }
-
-        let factories = unsafe {
-            Factories {
-                d2d: D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, None)?,
-                dwrite: DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED)?,
-            }
-        };
-        *slot = Some(factories.clone());
+        let factories = Rc::new(Factories::load()?);
+        *slot = Some(Rc::clone(&factories));
         Ok(factories)
     })
 }
@@ -373,6 +374,7 @@ impl ColorFont {
 
 #[cfg(test)]
 mod tests {
+    use super::wire::{decode, encode};
     use super::*;
 
     const RED: Color = Color::rgb(255, 0, 0);
@@ -414,6 +416,49 @@ mod tests {
         forget();
         release();
         ReleaseAtEnd
+    }
+
+    #[test]
+    fn what_a_helper_encodes_a_parent_decodes_into_its_cache() {
+        let _end = start_empty();
+        let font = font();
+        prerender("😀", SIZE, &font, RED, TextAlign::Centre).unwrap();
+        prerender("A", SIZE, &font, BLUE, TextAlign::Left).unwrap();
+        let bytes = encode();
+
+        forget();
+        release();
+        assert_eq!(decode(&bytes), Some(2));
+        assert_eq!(decode(&bytes), Some(2), "a second time adds nothing");
+        GLYPHS.with_borrow(|glyphs| assert_eq!(glyphs.len(), 2));
+
+        // Served from the cache: Direct2D stays unloaded.
+        let mut canvas = Canvas::new(SIZE).unwrap();
+        canvas
+            .draw_text_color("😀", WHOLE, &font, RED, TextAlign::Centre)
+            .unwrap();
+        assert!(!release(), "a decoded glyph needed Direct2D");
+        assert!(canvas.pixels_mut().iter().any(|&pixel| pixel != 0));
+    }
+
+    #[test]
+    fn an_answer_that_is_not_glyphs_adds_nothing() {
+        let _end = start_empty();
+        prerender("A", SIZE, &font(), RED, TextAlign::Left).unwrap();
+        let good = encode();
+        forget();
+
+        assert_eq!(decode(b""), None);
+        assert_eq!(decode(b"nonsense"), None);
+        assert_eq!(decode(&good[..good.len() - 1]), None, "truncated");
+        let mut longer = good.clone();
+        longer.push(0);
+        assert_eq!(decode(&longer), None, "trailing bytes");
+        let mut huge = good.clone();
+        let count = huge.len();
+        huge[count - 1] = 0; // pixel data may differ, structure may not
+        assert_eq!(decode(&huge), Some(1));
+        GLYPHS.with_borrow(|glyphs| assert_eq!(glyphs.len(), 1));
     }
 
     #[test]

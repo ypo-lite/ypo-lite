@@ -107,6 +107,9 @@ fn write_overlay_attributes(out: &mut String, overlay: &Overlay) {
     if overlay.focus_border {
         out.push_str(" focus-border=\"true\"");
     }
+    if !overlay.emoji_helper {
+        out.push_str(" emoji-helper=\"false\"");
+    }
     write_u32_if_changed(
         out,
         "border-width",

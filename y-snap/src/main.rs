@@ -13,6 +13,7 @@
 
 mod about;
 mod actions;
+mod glyphs;
 mod guard;
 mod hidden;
 mod messages;
@@ -152,6 +153,13 @@ impl YSnap {
                 return;
             }
         };
+
+        // Before anything draws: the emoji come from a copy of y-snap that exits,
+        // not from DirectX loaded in this process. Whatever it cannot supply is
+        // drawn here when first needed.
+        if let Err(reason) = glyphs::fetch(&settings) {
+            y_core::log::line(format_args!("no emoji helper: {reason}"));
+        }
 
         let mut manager = HotkeyManager::new(hwnd);
         let mut refused = Vec::new();
@@ -831,6 +839,11 @@ impl TrayApp for YSnap {
 }
 
 fn main() -> ! {
+    // A helper copy: no window, no tray, no single-instance, no log. See `glyphs`.
+    if std::env::args().nth(1).as_deref() == Some(glyphs::ARGUMENT) {
+        glyphs::serve();
+    }
+
     // Next to y-snap.xml, like y-pop's: where the user already looks. A
     // read-only folder is no reason not to start: `line` then writes nowhere.
     let _ = y_core::log::init(&config::path().with_file_name("y-snap.log"));

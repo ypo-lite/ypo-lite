@@ -153,8 +153,7 @@ mod tests {
 
     impl Links {
         fn new(name: &str) -> Self {
-            let folder =
-                std::env::temp_dir().join(format!("y-core-{name}-{}", std::process::id()));
+            let folder = std::env::temp_dir().join(format!("y-core-{name}-{}", std::process::id()));
             std::fs::create_dir_all(&folder).unwrap();
             Self { folder }
         }
@@ -263,7 +262,10 @@ mod tests {
         let elsewhere: Vec<_> = changed.iter().filter(|p| !in_arrow(p)).collect();
         assert!(arrow > 50, "the arrow shows: {changed:?}");
         // The round trip may still move a pixel or two of a soft edge.
-        assert!(elsewhere.len() <= 4, "only the lower left quarter: {elsewhere:?}");
+        assert!(
+            elsewhere.len() <= 4,
+            "only the lower left quarter: {elsewhere:?}"
+        );
     }
 
     #[test]

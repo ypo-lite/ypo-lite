@@ -361,6 +361,7 @@ impl Reader {
             &[
                 "theme",
                 "focus-border",
+                "emoji-helper",
                 "border-width",
                 "corner-radius",
                 "alpha",
@@ -422,6 +423,7 @@ impl Reader {
         }
 
         overlay.focus_border = section.attr_bool("focus-border").unwrap_or(false);
+        overlay.emoji_helper = section.attr_bool("emoji-helper").unwrap_or(true);
         self.number(section, "border-width", &mut overlay.border_width);
         self.number(section, "corner-radius", &mut overlay.corner_radius);
         self.number(section, "columns", &mut overlay.columns);

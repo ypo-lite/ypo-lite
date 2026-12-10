@@ -66,7 +66,7 @@ use y_core::{
     Result,
     hotkey::key_name,
     monitor::{self, Monitor},
-    overlay::{Canvas, Color, ColorFont, Font, Overlay, OverlaySpec, TextAlign},
+    overlay::{Canvas, Color, ColorFont, Font, Overlay, OverlaySpec, TextAlign, color_helper},
     virtual_desktop,
     window::{WindowHandler, track_mouse_leave},
 };
@@ -487,6 +487,41 @@ struct TileState {
     text: Color,
 }
 
+/// The part of a tile that holds its icon: the upper 60 %.
+fn glyph_rect(tile: RECT) -> RECT {
+    RECT {
+        bottom: tile.top + (tile.bottom - tile.top) * 6 / 10,
+        ..tile
+    }
+}
+
+/// Renders every icon the overlay can draw, in every colour a tile can give
+/// it, into the colour text cache: what a helper process does for the
+/// application. The desktop count only changes how many tiles an icon
+/// lands on, not their size, so one desktop is enough to find them all; an
+/// icon this misses is drawn by the application itself, a little later.
+pub fn prerender_icons(config: &OverlayConfig) -> Result<()> {
+    let font = ColorFont::new(&config.icon_font, config.icon_font_size as i32, false)?;
+    let (tiles, items, _) = layout(config, 1);
+    let palette = &config.palette;
+    for tile in &tiles {
+        let Some(icon) = items[tile.item].icon.as_deref() else {
+            continue;
+        };
+        let rect = glyph_rect(tile.rect);
+        let size = (rect.right - rect.left, rect.bottom - rect.top);
+        for color in [
+            palette.text,
+            palette.hover_text,
+            palette.active_text,
+            palette.disabled_text,
+        ] {
+            color_helper::prerender(icon, size, &font, color, TextAlign::Centre)?;
+        }
+    }
+    Ok(())
+}
+
 /// Draws one tile: its fill, icon-or-key glyph (plus the key's corner badge
 /// when both an icon and a key are set), label, and rounded corners — see
 /// [`ActionOverlay::paint`]'s own doc comment on `round_rect_corners`'s
@@ -508,11 +543,7 @@ fn draw_tile(
     } = state;
     canvas.fill_rect(tile.rect, back);
 
-    let glyph_height = (tile.rect.bottom - tile.rect.top) * 6 / 10;
-    let glyph_rect = RECT {
-        bottom: tile.rect.top + glyph_height,
-        ..tile.rect
-    };
+    let glyph_rect = glyph_rect(tile.rect);
     let label_rect = RECT {
         top: glyph_rect.bottom,
         ..tile.rect

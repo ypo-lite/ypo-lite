@@ -25,8 +25,11 @@
 //!   the last our own plain document ([`super::load::fallback`]). The file need
 //!   not exist.
 //! * **A folder, a stock icon**: their places.
-//! * **A Store app** has no file: the shell's image factory, retried (it costs
-//!   35 DLLs and 4 MB: asked only for these).
+//! * **A Store app** has no file of its own: its logo is read from its package
+//!   ([`super::package`]: manifest, best variant, own PNG reader), which loads
+//!   no DLL; only a logo that way cannot give (one only in `resources.pri`)
+//!   goes to the shell's image factory, retried (it costs some 45 DLLs and
+//!   6 MB that stay: seen in y-pop at the first search).
 //!
 //! # Size
 //!
@@ -319,6 +322,11 @@ const LOGO_RETRY_BASE_MS: u64 = 250;
 /// icon-only and then letting the shell fall back to a thumbnail, before the
 /// app is declared logo-less.
 fn store_logo(app_id: &str) -> Option<Icon> {
+    // Its own files first ([`super::package`]): the shell loads some 45 DLLs
+    // that the process then keeps.
+    if let Some(icon) = super::package::logo(app_id, LOGO) {
+        return Some(icon);
+    }
     let name = HSTRING::from(format!(r"{}\{app_id}", crate::apps_folder::FOLDER));
     for attempt in 0..LOGO_ATTEMPTS {
         if attempt > 0 {
