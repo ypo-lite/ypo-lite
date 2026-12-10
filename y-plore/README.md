@@ -31,7 +31,6 @@ comments.
 | [User manual](docs/user-manual.md) | the settings, choosing the display, git |
 | [Configuration reference](docs/configuration.md) | every element of both files |
 | [Development notes](docs/development.md) | how the code is laid out |
-| [Roadmap](docs/roadmap.md) | what exists, what is left, where each plan is |
 | [Design](docs/design/file-explorer.md) | the design of the whole app |
 
 ## Building
