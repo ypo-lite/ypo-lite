@@ -12,8 +12,10 @@ and nothing injected into your other programs.**
 
 |  |  |
 | --- | --- |
-| ![Y-Snap's action overlay](y-snap/docs/images/y-snap_overlay_01.png) | ![Y-Pop's search window](y-pop/docs/images/y-pop_search_01.png) |
-| **Y-Snap**: move, resize, roll up, fade or pin the window under your pointer | **Y-Pop**: launch anything from tray menus, or by typing a few letters |
+| ![Y-Pop's popup menu](y-pop/docs/images/y-pop_menu_01.png) | ![Y-Pop's search window](y-pop/docs/images/y-pop_search_01.png) |
+| **Y-Pop**: light launcher with popup menus | **Y-Pop**: launch anything from tray menus, or by typing a few letters |
+| ![Y-Snap's action overlay](y-snap/docs/images/y-snap_overlay_01.png) | ![Y-Plore's window](y-plore/docs/images/y-plore_main.png) |
+| **Y-Snap**: move, resize, roll up, fade or pin the window under your pointer | **Y-Plore**: explore your files |
 
 <!-- Replace with a short GIF of Y-Snap once recorded, see docs/design/media-shots.md -->
 
