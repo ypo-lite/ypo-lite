@@ -16,7 +16,10 @@ cargo test -p y-coustic -- --ignored         # also the test that needs an outpu
 
 | | |
 | --- | --- |
-| `src/main.rs` | the tray app: message handling, load and reload, dispatch of a hotkey, the menu |
+| `src/main.rs` | the tray app: message handling, load and reload, dispatch of a hotkey, the panel's requests |
+| `src/tray_menu.rs` | the tray icon's context menu and what its items do, the icon itself |
+| `src/tray_clicks.rs` | what the pointer does on the tray icon: hover, click, double click, the wheel |
+| `src/messages.rs` | every private window message and timer id, in one place |
 | `src/audio.rs` | the only COM: an endpoint's level and mute, and the pair of microphones |
 | `src/hud.rs` | the HUD window: one overlay, its timer, its fade, the pointer's use of it |
 | `src/paint.rs` | **library**: what the HUD looks like, drawn: `Skin`, `Palette`, `draw`, the glyph and bar shapes, and `render` / `render_png`, which draw a HUD into a canvas of its own (the settings app's preview) |
@@ -24,7 +27,8 @@ cargo test -p y-coustic -- --ignored         # also the test that needs an outpu
 | `src/look.rs` | **library**: an application's name and icon, resolved from its executable (HUD, mixer, previews) |
 | `examples/hud_pictures.rs` | draws the README's and the manual's HUD pictures with `paint` into `docs/images/` (no window); `cargo run -p y-coustic --example hud_pictures` |
 | `src/mixer.rs` | (the audio side) what a change does to the audio, and the rows of the mixer: the bridge between the pure rules and COM |
-| `src/panel.rs` | the mixer window: input, drawing, the requests it sends the owner |
+| `src/panel.rs` | the mixer window: input, the requests it sends the owner |
+| `src/panel/draw.rs`, `src/panel/forward.rs` | its drawing; its window procedure |
 | `src/panel/layout.rs` | where the mixer's rows are and what a point on it is: pure |
 | `src/audio/sessions.rs` | the COM of the applications: every output device's sessions, read and written |
 | `src/audio/grouping.rs` | sessions to applications, window to application, what to write: pure |
@@ -33,7 +37,8 @@ cargo test -p y-coustic -- --ignored         # also the test that needs an outpu
 | `src/lib.rs` | the library the settings app will share |
 | `src/model.rs` | actions, targets, and the level arithmetic: pure |
 | `src/controls.rs` | `<controls>`: key groups (each with a `Scope`: a target or its own layers), and their expansion into bindings: pure |
-| `src/config.rs` | reading and writing `y-coustic.xml`: pure but for the file |
+| `src/config.rs` | `y-coustic.xml`: the settings types and the path; pure but for the file |
+| `src/config/read.rs`, `src/config/write.rs` | reading the document with its warnings; writing it back and saving safely |
 | `rsc/` | the shipped default `y-coustic.xml`, the manifest and the version resource |
 
 The binary is `main`, `audio`, `hud` and `mouse`. `model`, `controls`, `input` and `config` are the `y_coustic`
@@ -92,7 +97,8 @@ and registers with `Fallback::HookOnly`; with `plain="windows"` the expansion
 leaves the bare media keys out, so they stay Windows'.
 
 **The round trip.** `Settings` keeps the typed values the application reads and,
-beside them, a `kept::Kept`: the comments of the file, the attributes no one
+beside them, a `kept::Kept` (built from the pieces of `y_core::xml::kept`, shared
+with y-plore): the comments of the file, the attributes no one
 reads and the elements no one can use, which `to_xml` (on `y_core::xml::Writer`)
 writes back. `Kept`'s lists are parallel to the typed ones, so every change to a
 list goes through `edit.rs` (`insert_*`, `remove_entry`, `move_entry_up/down`,

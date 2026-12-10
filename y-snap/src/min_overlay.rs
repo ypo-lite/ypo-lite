@@ -18,36 +18,24 @@
 use windows::Win32::{
     Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM},
     UI::{
-        Input::KeyboardAndMouse::{TME_LEAVE, TRACKMOUSEEVENT, TrackMouseEvent},
-        WindowsAndMessaging::{PostMessageW, WM_LBUTTONUP, WM_MOUSEMOVE},
+        Controls::WM_MOUSELEAVE,
+        WindowsAndMessaging::{WM_LBUTTONUP, WM_MOUSEMOVE},
     },
 };
 use y_core::{
-    Result,
-    ids::WM_APP_FIRST,
-    memory,
+    Result, memory,
     monitor::Monitor,
-    overlay::{ColorFont, Overlay, OverlaySpec, TextAlign, release_color_text},
-    window::WindowHandler,
+    overlay::{ColorFont, Overlay, OverlaySpec, TextAlign, color_helper, release_color_text},
+    window::{WindowHandler, track_mouse_leave},
 };
 
 use crate::{
     action::Action,
     actions,
     config::{Overlay as OverlayConfig, QuickAction},
+    messages::{WM_MIN_ACTION, WM_MIN_TILE_HOVER},
     mouse,
 };
-
-/// Posted to the owner window when a tile is clicked. `wParam` is its index
-/// into the [`MinOverlay`] that posted it.
-pub const WM_MIN_ACTION: u32 = WM_APP_FIRST + 1;
-
-/// Posted to the owner window when the pointer moves onto, off, or between
-/// tiles. `wParam` is the tile index, `usize::MAX` for "off every tile".
-pub const WM_MIN_TILE_HOVER: u32 = WM_APP_FIRST + 7;
-
-/// Sent to a window when the pointer leaves its client area (`TME_LEAVE`).
-const WM_MOUSELEAVE: u32 = 0x02A3;
 
 const CLASS: &str = "YpoLite.YSnap.MinButton";
 const TILE: (i32, i32) = (72, 40);
@@ -171,7 +159,7 @@ impl MinOverlay {
         // has anything new to give back: trim on the hide after a first
         // render, which is the one that left Direct2D's pages behind.
         if release_color_text() {
-            let _ = memory::trim_working_set();
+            let _ = memory::trim_working_set(); // best effort: a page kept is only memory
         }
     }
 
@@ -226,7 +214,7 @@ impl MinOverlay {
         let canvas = overlay.canvas_mut();
         canvas.clear(palette.back.with_alpha(config.alpha));
 
-        let font = ColorFont::new("Segoe UI Emoji", 18, false)?;
+        let font = glyph_font()?;
         for (index, item) in self.items.iter().enumerate() {
             let (column, row) = ((index % columns) as i32, (index / columns) as i32);
             let rect = RECT {
@@ -249,16 +237,39 @@ impl MinOverlay {
             } else {
                 palette.text
             };
-            let glyph = item
-                .icon
-                .as_deref()
-                .or(item.label.as_deref())
-                .unwrap_or("?");
+            let glyph = glyph_text(item);
             canvas.draw_text_color(glyph, rect, &font, text, TextAlign::Centre)?;
         }
         canvas.round_corners(config.corner_radius as i32);
         Ok(())
     }
+}
+
+/// The font of the popup's glyphs.
+fn glyph_font() -> Result<ColorFont> {
+    ColorFont::new("Segoe UI Emoji", 18, false)
+}
+
+/// What a tile shows: its icon, else its label, else a placeholder.
+fn glyph_text(item: &QuickAction) -> &str {
+    item.icon
+        .as_deref()
+        .or(item.label.as_deref())
+        .unwrap_or("?")
+}
+
+/// Renders every glyph the popup can draw, in each colour a tile can give
+/// it, into the colour text cache — what a helper process does for the
+/// application (see [`crate::overlay::prerender_icons`]).
+pub fn prerender_glyphs(items: &[QuickAction], config: &OverlayConfig) -> Result<()> {
+    let font = glyph_font()?;
+    let palette = &config.palette;
+    for item in items {
+        for color in [palette.text, palette.hover_text, palette.active_text] {
+            color_helper::prerender(glyph_text(item), TILE, &font, color, TextAlign::Centre)?;
+        }
+    }
+    Ok(())
 }
 
 /// The tile under the client-area point `(x, y)` of a grid `columns` wide
@@ -289,14 +300,7 @@ struct ClickHandler {
 impl ClickHandler {
     fn post_hover(&self) {
         let index = self.hovered.unwrap_or(usize::MAX);
-        let _ = unsafe {
-            PostMessageW(
-                Some(self.owner),
-                WM_MIN_TILE_HOVER,
-                WPARAM(index),
-                LPARAM(0),
-            )
-        };
+        y_core::window::post(self.owner, WM_MIN_TILE_HOVER, WPARAM(index), LPARAM(0));
     }
 }
 
@@ -314,9 +318,7 @@ impl WindowHandler for ClickHandler {
         match msg {
             WM_LBUTTONUP => {
                 if let Some(index) = tile_at(x, y, self.columns, self.tiles) {
-                    let _ = unsafe {
-                        PostMessageW(Some(self.owner), WM_MIN_ACTION, WPARAM(index), LPARAM(0))
-                    };
+                    y_core::window::post(self.owner, WM_MIN_ACTION, WPARAM(index), LPARAM(0));
                 }
                 Some(LRESULT(0))
             }
@@ -328,13 +330,7 @@ impl WindowHandler for ClickHandler {
                     self.post_hover();
                 }
                 // One-shot, so re-armed on every move.
-                let mut event = TRACKMOUSEEVENT {
-                    cbSize: size_of::<TRACKMOUSEEVENT>() as u32,
-                    dwFlags: TME_LEAVE,
-                    hwndTrack: hwnd,
-                    dwHoverTime: 0,
-                };
-                let _ = unsafe { TrackMouseEvent(&mut event) };
+                track_mouse_leave(hwnd);
                 Some(LRESULT(0))
             }
 

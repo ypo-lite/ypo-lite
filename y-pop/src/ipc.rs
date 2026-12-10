@@ -144,6 +144,10 @@ pub fn request_path() -> PathBuf {
 /// a newer request replaces one not yet taken. A registered message can't
 /// carry the text, and a file keeps this free of window-procedure plumbing on
 /// a window the UI framework owns.
+///
+/// # Errors
+///
+/// The I/O error of writing the request file.
 pub fn post_request(request: &Request) -> std::io::Result<()> {
     // One argument per line: no argument holds a line break.
     let text: Vec<String> = request

@@ -92,10 +92,11 @@ pub fn variables_view(
                     Grid::new()
                         .columns([GridLength::STAR, GridLength::Auto])
                         .column_spacing(space::XS)
-                        .keyed_children([
+                        .keyed_children(ypo_ui::layout::keyed_views([
                             ("name", cell(name, 0, 0)),
                             ("hidden", cell(hidden_marker(hidden, context), 0, 1)),
-                        ])
+                        ]))
+                        .into()
                 } else {
                     name.into()
                 };

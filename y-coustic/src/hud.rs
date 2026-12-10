@@ -13,18 +13,22 @@
 //! shell's, slow to appear, queued behind its predecessors and gone from the
 //! screen when Focus Assist is on: it cannot follow a key held down.
 //!
-//! Draw order is fill, then text, then the vector shapes, with the corners
-//! rounded last: GDI text zeroes alpha wherever it touches, and the corner
-//! cut has to see the finished image.
+//! What is drawn, and in which order, is [`crate::paint`]'s: the HUD only owns
+//! the window, the timers and the fade.
 
 use std::time::Instant;
 
 use windows::Win32::Foundation::{HWND, LPARAM, POINT, RECT};
-use windows::Win32::UI::WindowsAndMessaging::{GetCursorPos, KillTimer, SetTimer};
+use windows::Win32::UI::WindowsAndMessaging::GetCursorPos;
 use windows::core::Result;
 
+use crate::messages::{
+    HUD_FADE_TIMER, HUD_HIDE_TIMER, WM_HUD_DOWN, WM_HUD_ENTER, WM_HUD_LEAVE, WM_HUD_MOVE,
+    WM_HUD_UP, WM_HUD_WHEEL,
+};
 use y_core::monitor::Monitor;
 use y_core::overlay::{Font, Overlay, OverlaySpec};
+use y_core::window::{kill_timer, lparam_point, set_timer};
 
 use y_coustic::config::{self, Style};
 use y_coustic::model::{self, Action, Change, Kind, State};
@@ -35,15 +39,9 @@ use y_coustic::look::{AppRef, Look};
 mod forward;
 
 use forward::Forwarder;
-pub use forward::{WM_TRAY_WHEEL, WheelHook, is_message, take_tray_wheel};
+pub use forward::{WheelHook, is_message, take_tray_wheel};
 use y_coustic::paint::layout::{FONT_HEIGHT, Geometry, Hit, against, design_size, follow, place};
 use y_coustic::paint::{Skin, draw};
-
-/// The `wParam` of the `WM_TIMER` that hides the HUD.
-pub const TIMER_ID: usize = 0xC0_0001;
-
-/// The `wParam` of the `WM_TIMER` that steps a fade; alive only during one.
-pub const FADE_TIMER_ID: usize = 0xC0_0005;
 
 /// Milliseconds between two steps of a fade: about the timer's resolution.
 const FADE_STEP_MS: u32 = 16;
@@ -117,6 +115,70 @@ fn fade_alpha(from: u8, to: u8, elapsed: u32, duration: u32) -> u8 {
     }
     let (from, to) = (i64::from(from), i64::from(to));
     (from + (to - from) * i64::from(elapsed) / i64::from(duration)) as u8
+}
+
+/// What a fade in does, given what the HUD is doing now.
+#[derive(Debug, PartialEq, Eq)]
+enum FadeIn {
+    /// A fade in is under way: it is left to finish.
+    Under,
+    /// A fade in starts from this opacity.
+    From(u8),
+    /// No fade: the HUD appears at its full opacity.
+    Off,
+}
+
+/// A fade in starts from nothing, or from where a fade out had got to
+/// (`opacity` is what the window has now); a fade in under way is left to
+/// finish. `fade_ms` is the setting, `0` for none.
+fn plan_fade_in(fade_ms: u32, fade: Option<Fade>, visible: bool, opacity: u8) -> FadeIn {
+    if fade_ms == 0 {
+        FadeIn::Off
+    } else if fade.is_some_and(|fade| fade.to != 0) {
+        FadeIn::Under
+    } else if !visible {
+        FadeIn::From(0)
+    } else if fade.is_some() {
+        FadeIn::From(opacity)
+    } else {
+        FadeIn::Off
+    }
+}
+
+/// Where a HUD of `size` goes: against the tray icon's rectangle when it
+/// comes from there, else where the settings say.
+fn position_of(
+    setting: config::Position,
+    anchor: Option<RECT>,
+    size: (i32, i32),
+    monitor: &Monitor,
+) -> POINT {
+    match anchor {
+        Some(rect) => against(rect, size, monitor),
+        None if setting == config::Position::FollowCursor => {
+            let mut pointer = POINT::default();
+            // If the position cannot be read it is the origin, and the HUD lands in the corner: no worse than not showing it.
+            let _ = unsafe { GetCursorPos(&mut pointer) };
+            follow(pointer, size, monitor)
+        }
+        None => place(monitor.work_area, size, setting, monitor),
+    }
+}
+
+/// Keeps the application's icon and name up to date for a glyph of `size`:
+/// resolved again only when the application or the size changed.
+fn refresh_look(look: &mut Option<Look>, app: Option<&AppRef>, size: i32) {
+    match app {
+        Some(app) => {
+            if look
+                .as_ref()
+                .is_none_or(|look| look.size != size || look.app != *app)
+            {
+                *look = Some(Look::resolve(app, size));
+            }
+        }
+        None => *look = None,
+    }
 }
 
 /// Everything tied to one DPI and look: the window and the font drawn into it.
@@ -202,6 +264,43 @@ impl Hud {
         let _ = self.try_show(reading, overlay, Some(anchor));
     }
 
+    /// Makes sure the window and the font fit this `monitor` and `skin`: a new
+    /// window when the DPI or what a window is made of changed, else the
+    /// current one stays.
+    fn ensure_slot(&mut self, monitor: Monitor, skin: &Skin) -> Result<()> {
+        let fits = self
+            .slot
+            .as_ref()
+            .is_some_and(|slot| slot.dpi == monitor.dpi && slot.skin.same_window(skin));
+        if fits {
+            return Ok(());
+        }
+        // The old window goes before the new one exists; with it any hold
+        // the pointer had on it.
+        self.slot = None;
+        self.hovering = false;
+        let (width, height) = design_size(skin.style);
+        let size = (
+            skin.px(monitor.dpi, width).max(1),
+            skin.px(monitor.dpi, height).max(1),
+        );
+        let spec = OverlaySpec::new(CLASS, size);
+        let overlay = if skin.interactive {
+            Overlay::with_handler(&spec.interactive(), Box::new(Forwarder::new(self.owner)))?
+        } else {
+            Overlay::new(&spec)?
+        };
+        let font = Font::new(&skin.font, skin.px(monitor.dpi, FONT_HEIGHT), true)?;
+        self.slot = Some(Slot {
+            dpi: monitor.dpi,
+            skin: skin.clone(),
+            monitor,
+            overlay,
+            font,
+        });
+        Ok(())
+    }
+
     fn try_show(
         &mut self,
         reading: Reading,
@@ -217,35 +316,7 @@ impl Hud {
         };
 
         let skin = Skin::of(settings);
-        if self
-            .slot
-            .as_ref()
-            .is_none_or(|slot| slot.dpi != monitor.dpi || !slot.skin.same_window(&skin))
-        {
-            // The old window goes before the new one exists; with it any hold
-            // the pointer had on it.
-            self.slot = None;
-            self.hovering = false;
-            let (width, height) = design_size(skin.style);
-            let size = (
-                skin.px(monitor.dpi, width).max(1),
-                skin.px(monitor.dpi, height).max(1),
-            );
-            let spec = OverlaySpec::new(CLASS, size);
-            let overlay = if skin.interactive {
-                Overlay::with_handler(&spec.interactive(), Box::new(Forwarder::new(self.owner)))?
-            } else {
-                Overlay::new(&spec)?
-            };
-            let font = Font::new(&skin.font, skin.px(monitor.dpi, FONT_HEIGHT), true)?;
-            self.slot = Some(Slot {
-                dpi: monitor.dpi,
-                skin: skin.clone(),
-                monitor,
-                overlay,
-                font,
-            });
-        }
+        self.ensure_slot(monitor, &skin)?;
         let Some(slot) = self.slot.as_mut() else {
             return Ok(());
         };
@@ -264,19 +335,7 @@ impl Hud {
             |length| slot.skin.px(monitor.dpi, length),
         )
         .glyph;
-        let size = size.right - size.left;
-        match reading.app.as_ref() {
-            Some(app) => {
-                if self
-                    .look
-                    .as_ref()
-                    .is_none_or(|look| look.size != size || look.app != *app)
-                {
-                    self.look = Some(Look::resolve(app, size));
-                }
-            }
-            None => self.look = None,
-        }
+        refresh_look(&mut self.look, reading.app.as_ref(), size.right - size.left);
 
         draw(
             slot.overlay.canvas_mut(),
@@ -289,55 +348,34 @@ impl Hud {
         )?;
         self.current = Some(reading);
 
-        let position = match anchor {
-            Some(rect) => against(rect, slot.overlay.size(), &monitor),
-            None if settings.position == config::Position::FollowCursor => {
-                let mut pointer = POINT::default();
-                let _ = unsafe { GetCursorPos(&mut pointer) };
-                follow(pointer, slot.overlay.size(), &monitor)
-            }
-            None => place(
-                monitor.work_area,
-                slot.overlay.size(),
-                settings.position,
-                &monitor,
-            ),
-        };
-        // A fade in starts from nothing, or from where a fade out had got to; a
-        // fade in under way is left to finish.
+        let position = position_of(settings.position, anchor, slot.overlay.size(), &monitor);
         self.fade_ms = settings.fade;
         let target = slot.skin.opacity;
-        let fading_in = self.fade.is_some_and(|fade| fade.to != 0);
-        let from = if settings.fade == 0 {
-            None
-        } else if fading_in {
-            Some(None)
-        } else if !self.visible {
-            Some(Some(0))
-        } else if self.fade.is_some() {
-            Some(Some(slot.overlay.opacity()))
-        } else {
-            None
-        };
-        match from {
-            Some(None) => {}
-            Some(Some(from)) => slot.overlay.set_opacity(from),
-            None => slot.overlay.set_opacity(target),
+        let plan = plan_fade_in(
+            settings.fade,
+            self.fade,
+            self.visible,
+            slot.overlay.opacity(),
+        );
+        match plan {
+            FadeIn::Under => {}
+            FadeIn::From(from) => slot.overlay.set_opacity(from),
+            FadeIn::Off => slot.overlay.set_opacity(target),
         }
         slot.overlay.show_at(position)?;
-        match from {
-            Some(None) => {}
-            Some(Some(from)) => {
+        match plan {
+            FadeIn::Under => {}
+            FadeIn::From(from) => {
                 self.fade = Some(Fade {
                     from,
                     to: target,
                     started: Instant::now(),
                 });
-                unsafe { SetTimer(Some(self.owner), FADE_TIMER_ID, FADE_STEP_MS, None) };
+                set_timer(self.owner, HUD_FADE_TIMER, FADE_STEP_MS);
             }
-            None => {
+            FadeIn::Off => {
                 self.fade = None;
-                let _ = unsafe { KillTimer(Some(self.owner), FADE_TIMER_ID) };
+                kill_timer(self.owner, HUD_FADE_TIMER);
             }
         }
         self.visible = true;
@@ -353,6 +391,7 @@ impl Hud {
             };
             match self.wheel.as_ref() {
                 Some(hook) => hook.set_rect(rect),
+                // Without the hook the wheel does not act on the HUD; nothing else is lost.
                 None => self.wheel = WheelHook::install(self.owner, rect).ok(),
             }
         }
@@ -361,7 +400,7 @@ impl Hud {
         // pointer on the HUD it stays paused: the pointer is using it.
         self.timeout = settings.timeout;
         if !self.hovering {
-            unsafe { SetTimer(Some(self.owner), TIMER_ID, settings.timeout, None) };
+            set_timer(self.owner, HUD_HIDE_TIMER, settings.timeout);
         }
         Ok(())
     }
@@ -370,7 +409,7 @@ impl Hud {
     /// for the pointer on the tray icon stays, and its timer starts over.
     pub fn on_timer(&mut self) {
         if self.holding {
-            unsafe { SetTimer(Some(self.owner), TIMER_ID, self.timeout.max(100), None) };
+            set_timer(self.owner, HUD_HIDE_TIMER, self.timeout.max(100));
             return;
         }
         self.begin_hide();
@@ -389,30 +428,31 @@ impl Hud {
         if self.fade.is_some_and(|fade| fade.to == 0) {
             return;
         }
-        let _ = unsafe { KillTimer(Some(self.owner), TIMER_ID) };
+        kill_timer(self.owner, HUD_HIDE_TIMER);
         self.fade = Some(Fade {
             from: slot.overlay.opacity(),
             to: 0,
             started: Instant::now(),
         });
-        unsafe { SetTimer(Some(self.owner), FADE_TIMER_ID, FADE_STEP_MS, None) };
+        set_timer(self.owner, HUD_FADE_TIMER, FADE_STEP_MS);
     }
 
     /// A step of the fade: the opacity for how far it has got, and the end of a
     /// fade out is the end of the HUD.
     pub fn on_fade_timer(&mut self) {
         let Some(fade) = self.fade else {
-            let _ = unsafe { KillTimer(Some(self.owner), FADE_TIMER_ID) };
+            kill_timer(self.owner, HUD_FADE_TIMER);
             return;
         };
         let elapsed = fade.started.elapsed().as_millis() as u32;
         if let Some(slot) = self.slot.as_ref() {
             slot.overlay
                 .set_opacity(fade_alpha(fade.from, fade.to, elapsed, self.fade_ms));
+            // A refresh that fails leaves the last picture; the next fade step draws again.
             let _ = slot.overlay.refresh();
         }
         if elapsed >= self.fade_ms {
-            let _ = unsafe { KillTimer(Some(self.owner), FADE_TIMER_ID) };
+            kill_timer(self.owner, HUD_FADE_TIMER);
             self.fade = None;
             if fade.to == 0 {
                 self.hide();
@@ -424,9 +464,10 @@ impl Hud {
     fn cancel_fade_out(&mut self) {
         if self.fade.is_some_and(|fade| fade.to == 0) {
             self.fade = None;
-            let _ = unsafe { KillTimer(Some(self.owner), FADE_TIMER_ID) };
+            kill_timer(self.owner, HUD_FADE_TIMER);
             if let Some(slot) = self.slot.as_ref() {
                 slot.overlay.set_opacity(slot.skin.opacity);
+                // A refresh that fails leaves the last picture; the next fade step draws again.
                 let _ = slot.overlay.refresh();
             }
         }
@@ -436,7 +477,7 @@ impl Hud {
     /// from now, as after any change.
     pub fn release(&mut self) {
         if std::mem::take(&mut self.holding) && !self.hovering {
-            unsafe { SetTimer(Some(self.owner), TIMER_ID, self.timeout.max(100), None) };
+            set_timer(self.owner, HUD_HIDE_TIMER, self.timeout.max(100));
         }
     }
 
@@ -449,8 +490,8 @@ impl Hud {
         self.visible = false;
         self.wheel = None;
         self.fade = None;
-        let _ = unsafe { KillTimer(Some(self.owner), FADE_TIMER_ID) };
-        let _ = unsafe { KillTimer(Some(self.owner), TIMER_ID) };
+        kill_timer(self.owner, HUD_FADE_TIMER);
+        kill_timer(self.owner, HUD_HIDE_TIMER);
         if let Some(slot) = self.slot.as_ref() {
             slot.overlay.hide();
         }
@@ -467,6 +508,7 @@ impl Hud {
             return;
         }
         reading.state = Some(state);
+        // A draw that fails leaves the last picture; the next change draws again.
         let _ = draw(
             slot.overlay.canvas_mut(),
             &slot.font,
@@ -476,6 +518,7 @@ impl Hud {
             reading.state,
             self.look.as_ref(),
         );
+        // A refresh that fails leaves the last picture; the next change draws again.
         let _ = slot.overlay.refresh();
     }
 
@@ -497,27 +540,23 @@ impl Hud {
     /// One of the messages of the HUD ([`is_message`]). What the pointer asks
     /// for comes back for the owner to carry out.
     pub fn on_message(&mut self, msg: u32, lparam: LPARAM) -> Option<Request> {
-        use forward::{
-            WM_HUD_DOWN, WM_HUD_ENTER, WM_HUD_LEAVE, WM_HUD_MOVE, WM_HUD_UP, WM_HUD_WHEEL,
-        };
-
         match msg {
             // The pointer is using the HUD: it stays until the pointer is gone.
             WM_HUD_ENTER => {
                 self.hovering = true;
                 self.cancel_fade_out();
-                let _ = unsafe { KillTimer(Some(self.owner), TIMER_ID) };
+                kill_timer(self.owner, HUD_HIDE_TIMER);
                 None
             }
             WM_HUD_LEAVE => {
                 self.hovering = false;
                 if self.visible && !self.holding && self.drag.is_none() {
-                    unsafe { SetTimer(Some(self.owner), TIMER_ID, self.timeout.max(100), None) };
+                    set_timer(self.owner, HUD_HIDE_TIMER, self.timeout.max(100));
                 }
                 None
             }
-            WM_HUD_DOWN => self.on_down(forward::point_of(lparam)),
-            WM_HUD_MOVE => self.on_drag(forward::point_of(lparam)),
+            WM_HUD_DOWN => self.on_down(lparam_point(lparam)),
+            WM_HUD_MOVE => self.on_drag(lparam_point(lparam)),
             WM_HUD_UP => {
                 self.drag = None;
                 if std::mem::take(&mut self.pending_panel) {
@@ -585,13 +624,15 @@ impl Hud {
 
 impl Drop for Hud {
     fn drop(&mut self) {
-        let _ = unsafe { KillTimer(Some(self.owner), TIMER_ID) };
+        kill_timer(self.owner, HUD_HIDE_TIMER);
     }
 }
 
 #[cfg(test)]
-mod fade_tests {
-    use super::fade_alpha;
+mod tests {
+    use std::time::Instant;
+
+    use super::{Fade, FadeIn, fade_alpha, plan_fade_in};
 
     #[test]
     fn a_fade_is_a_straight_line_between_its_ends() {
@@ -604,5 +645,29 @@ mod fade_tests {
         assert_eq!(fade_alpha(255, 0, 10, 0), 0);
         // Resumed from the middle of another fade.
         assert_eq!(fade_alpha(80, 255, 100, 100), 255);
+    }
+
+    #[test]
+    fn a_fade_in_starts_from_where_the_hud_is() {
+        let out = Some(Fade {
+            from: 255,
+            to: 0,
+            started: Instant::now(),
+        });
+        let into = Some(Fade {
+            from: 0,
+            to: 255,
+            started: Instant::now(),
+        });
+        // No fade configured: straight to full opacity.
+        assert_eq!(plan_fade_in(0, None, false, 0), FadeIn::Off);
+        // Hidden: from nothing.
+        assert_eq!(plan_fade_in(200, None, false, 255), FadeIn::From(0));
+        // Fading out: from where it had got to.
+        assert_eq!(plan_fade_in(200, out, true, 90), FadeIn::From(90));
+        // Already fading in: left to finish.
+        assert_eq!(plan_fade_in(200, into, true, 90), FadeIn::Under);
+        // Shown and steady: nothing to fade.
+        assert_eq!(plan_fade_in(200, None, true, 255), FadeIn::Off);
     }
 }

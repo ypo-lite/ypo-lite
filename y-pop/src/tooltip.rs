@@ -16,11 +16,10 @@
 //! Simplification: one line, no wrapping. A long tooltip gets a wide box.
 
 use windows::Win32::Foundation::{HWND, POINT, RECT};
-use windows::Win32::UI::WindowsAndMessaging::{KillTimer, SetTimer};
-
 use y_core::menu::MenuDesign;
 use y_core::monitor::Monitor;
 use y_core::overlay::{Color, Font, Overlay, OverlaySpec, TextAlign};
+use y_core::window::{kill_timer, set_timer};
 
 use crate::menu::Tip;
 
@@ -67,14 +66,14 @@ impl Tooltip {
             self.waiting = Some(Waiting { tip, design });
             // Re-arming an already-set timer restarts it, so a stale one
             // can't fire for the row before this one.
-            unsafe { SetTimer(Some(owner), TIMER_ID, DELAY_MS, None) };
+            set_timer(owner, TIMER_ID, DELAY_MS);
         }
     }
 
     /// Hides the tooltip and cancels any pending one.
     pub fn hide(&mut self, owner: HWND) {
         if self.waiting.take().is_some() {
-            let _ = unsafe { KillTimer(Some(owner), TIMER_ID) };
+            kill_timer(owner, TIMER_ID);
         }
         // Dropping the overlay destroys its window.
         self.shown = None;
@@ -87,9 +86,10 @@ impl Tooltip {
             return false;
         }
         // One-shot.
-        let _ = unsafe { KillTimer(Some(owner), TIMER_ID) };
+        kill_timer(owner, TIMER_ID);
 
         if let Some(waiting) = self.waiting.take() {
+            // A tooltip that cannot be made is just not shown.
             self.shown = show(owner, &waiting.tip, waiting.design).ok();
         }
         true

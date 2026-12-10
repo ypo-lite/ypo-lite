@@ -86,6 +86,10 @@ impl Chord {
     /// Case and order of modifiers do not matter. Only shortcuts that can
     /// work are accepted: not a bare letter, not what already edits the box
     /// (`Ctrl+A/C/V/X`), not `Alt+1…9` (quick pick) or `Alt+F4`.
+    ///
+    /// # Errors
+    ///
+    /// [`ChordError`] says why the text cannot be a shortcut.
     pub fn parse(text: &str) -> Result<Self, ChordError> {
         let mut mods = Mods::default();
         let mut key = None;

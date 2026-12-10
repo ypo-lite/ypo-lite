@@ -20,7 +20,7 @@
 //! [`Hover::update`] again — there is no more `WM_MOUSEMOVE` to react to —
 //! so only a real timer can notice "still here, and it's been long enough"
 //! on its own. [`Hover::update`] only ever arms or resets
-//! [`super::MIN_HOVER_TIMER_ID`] (via [`SetTimer`], cheap enough to call
+//! [`crate::messages::MIN_HOVER_TIMER_ID`] (via [`SetTimer`], cheap enough to call
 //! from inside the hook on every qualifying move, same as this module
 //! already calls [`geometry::visual_window_rect`] there); the popup itself
 //! is shown from the ordinary message loop once that timer actually fires,
@@ -36,15 +36,14 @@ use windows::Win32::UI::HiDpi::GetSystemMetricsForDpi;
 use windows::Win32::UI::WindowsAndMessaging::{
     GWL_STYLE, GetClassNameW, GetWindowLongW, HTBOTTOM, HTBOTTOMLEFT, HTBOTTOMRIGHT, HTCLOSE,
     HTHELP, HTHSCROLL, HTLEFT, HTMAXBUTTON, HTMINBUTTON, HTRIGHT, HTSYSMENU, HTTOP, HTTOPLEFT,
-    HTTOPRIGHT, HTVSCROLL, KillTimer, PostMessageW, SM_CXSIZE, SM_CYCAPTION, SetTimer,
-    WS_MINIMIZEBOX, WindowFromPoint,
+    HTTOPRIGHT, HTVSCROLL, SM_CXSIZE, SM_CYCAPTION, WS_MINIMIZEBOX, WindowFromPoint,
 };
 use y_core::monitor::Monitor;
 
 use y_core::target;
 
 use super::geometry::{self, point_in, point_in_window};
-use super::{MIN_HOVER_TIMER_ID, WM_MIN_HOVER, WM_MIN_RIGHTCLICK};
+use crate::messages::{MIN_HOVER_TIMER_ID, WM_MIN_HOVER, WM_MIN_RIGHTCLICK};
 
 /// Which window is hovered, which window the popup itself currently
 /// occupies (so the hover check does not lose the target the instant the
@@ -125,10 +124,10 @@ impl Hover {
         let hwnd = min_button_target(pt).unwrap_or_default();
         if hwnd != self.hovered {
             self.hovered = hwnd;
-            let _ = unsafe { PostMessageW(Some(self.owner), WM_MIN_HOVER, WPARAM(0), LPARAM(0)) };
+            y_core::window::post(self.owner, WM_MIN_HOVER, WPARAM(0), LPARAM(0));
 
             if hwnd.is_invalid() {
-                let _ = unsafe { KillTimer(Some(self.owner), MIN_HOVER_TIMER_ID) };
+                y_core::window::kill_timer(self.owner, MIN_HOVER_TIMER_ID);
             } else if self.show_popup {
                 self.arm_dwell();
             }
@@ -138,7 +137,7 @@ impl Hover {
     }
 
     fn arm_dwell(&self) {
-        let _ = unsafe { SetTimer(Some(self.owner), MIN_HOVER_TIMER_ID, self.dwell_ms, None) };
+        y_core::window::set_timer(self.owner, MIN_HOVER_TIMER_ID, self.dwell_ms);
     }
 
     /// A right (or any other non-left) button just went down — claims
@@ -168,14 +167,12 @@ impl Hover {
             return false;
         };
         if min_button_target(pt) == Some(window) {
-            let _ = unsafe {
-                PostMessageW(
-                    Some(self.owner),
-                    WM_MIN_RIGHTCLICK,
-                    WPARAM(window.0 as usize),
-                    LPARAM(0),
-                )
-            };
+            y_core::window::post(
+                self.owner,
+                WM_MIN_RIGHTCLICK,
+                WPARAM(window.0 as usize),
+                LPARAM(0),
+            );
         }
         true
     }
@@ -251,6 +248,7 @@ pub fn confirm_min_button(window: HWND, pt: POINT) -> bool {
 /// without one keep relying on the hit test alone.
 fn in_close_slot(window: HWND, pt: POINT) -> bool {
     let mut bounds = RECT::default();
+    // SAFETY: the attribute is a `RECT`, and the pointer and size given are those of `bounds`.
     let ok = unsafe {
         DwmGetWindowAttribute(
             window,
@@ -408,6 +406,7 @@ pub fn min_popup_top(window: HWND) -> Option<i32> {
 fn caption_buttons_bottom(window: HWND, caption: i32) -> Option<i32> {
     let mut bounds = RECT::default();
     unsafe {
+        // SAFETY: the attribute is a `RECT`, and the pointer and size given are those of `bounds`.
         DwmGetWindowAttribute(
             window,
             DWMWA_CAPTION_BUTTON_BOUNDS,
@@ -421,6 +420,27 @@ fn caption_buttons_bottom(window: HWND, caption: i32) -> Option<i32> {
     }
     Some(geometry::window_rect(window).ok()?.top + bounds.bottom)
 }
+
+/// An ASCII `text` as UTF-16, computed at compile time: `GetClassNameW`
+/// answers in UTF-16, and the hook must compare without building a `String`.
+const fn ascii_utf16<const N: usize>(text: &str) -> [u16; N] {
+    let bytes = text.as_bytes();
+    assert!(bytes.len() == N);
+    let mut wide = [0u16; N];
+    let mut i = 0;
+    while i < N {
+        assert!(bytes[i].is_ascii());
+        wide[i] = bytes[i] as u16;
+        i += 1;
+    }
+    wide
+}
+
+/// The classic and themed caption-button tooltips.
+const TOOLTIP_CLASS: [u16; 16] = ascii_utf16("tooltips_class32");
+/// XAML applications (Windows Terminal, the Settings app...) draw their
+/// tooltips in a windowed popup of their own, not a `tooltips_class32`.
+const XAML_POPUP_CLASS: [u16; 23] = ascii_utf16("Xaml_WindowedPopupClass");
 
 /// Whether the window under `pt` is a tooltip (`tooltips_class32`, the class
 /// of the classic and the themed caption-button tooltips alike). Two cheap
@@ -436,12 +456,9 @@ fn tooltip_under(pt: POINT) -> bool {
     if length <= 0 {
         return false;
     }
-    // XAML applications (Windows Terminal, the Settings app...) draw their
-    // tooltips in a windowed popup of their own, not a `tooltips_class32`.
-    matches!(
-        String::from_utf16_lossy(&buffer[..length as usize]).as_str(),
-        "tooltips_class32" | "Xaml_WindowedPopupClass"
-    )
+    // No allocation: this runs inside the mouse hook on every move (6.2).
+    let class = &buffer[..length as usize];
+    class == TOOLTIP_CLASS || class == XAML_POPUP_CLASS
 }
 
 /// The window whose minimize button `pt` is over, if any.

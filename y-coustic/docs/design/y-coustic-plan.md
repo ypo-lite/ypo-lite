@@ -409,7 +409,7 @@ bindings, so the same layers work on media keys and on any other three keys.
 
 `Alt` is deliberately not a default layer: swallowing `Alt+<key>` leaves the
 system seeing a lone Alt tap, which moves focus to the application's menu bar.
-`y_core::hotkey::absorb_modifier_tap` is only called for `Win` in the hook path.
+`y_core::keyboard::absorb_modifier_tap` is only called for `Win` in the hook path.
 A user who configures an `Alt` layer gets that until the hook handles it, so a
 warning at load says so. An expansion that collides with another binding is a
 non-fatal warning too.
@@ -789,9 +789,8 @@ The outline. Tasks, files, decisions and status per phase are in
 
 0. **Prove the media key assumption.** A throwaway build with a `WH_KEYBOARD_LL`
    hook that logs and swallows the three volume keys and sets the master
-   through `IAudioEndpointVolume`. This is `y-coustic/examples/phase0.rs`, run
-   with `cargo run -p y-coustic --example phase0`; delete it once the answers
-   are recorded here. It is a live check on the user's machine, so the user
+   through `IAudioEndpointVolume`. This was `y-coustic/examples/phase0.rs`
+   (deleted 2026-12-06; it is in git history). It is a live check on the user's machine, so the user
    runs it. It must answer:
    * Does swallowing a bare volume key suppress the flyout on this Windows 11?
    * Does a programmatic change leave the flyout hidden?

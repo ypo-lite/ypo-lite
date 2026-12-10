@@ -35,6 +35,7 @@ pub enum Heading {
     All,
 }
 
+/// A group of results under one heading.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct Group {
     pub heading: Heading,

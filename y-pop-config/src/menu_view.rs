@@ -65,7 +65,7 @@ pub fn menu_view(
         return page(
             "Tray menu",
             "This tray menu is no longer in the file.",
-            View::empty(),
+            ypo_ui::layout::empty(),
         );
     };
 
@@ -109,14 +109,15 @@ pub fn menu_view(
             pane_viewport(split.secondary()),
             context,
         ));
-        let header = page(&roots::label(root), &lede, View::empty());
+        let header = page(&roots::label(root), &lede, ypo_ui::layout::empty());
         return Grid::new()
             .rows([GridLength::Auto, GridLength::STAR])
             .row_spacing(space::XL)
-            .keyed_children([
+            .keyed_children(ypo_ui::layout::keyed_views([
                 ("header", cell(header, 0, 0)),
                 ("panes", cell(split.build(outline, inspector), 1, 0)),
-            ]);
+            ]))
+            .into();
     }
 
     let outline = outline_pane(settings, ui, split.primary(), false, context);
@@ -217,18 +218,25 @@ fn outline_pane(
                 .padding(Thickness::new(0.0, 0.0, SCROLLBAR, 0.0))
                 .content(outline),
         );
-        return card().content(
-            Grid::new()
-                .rows([GridLength::Auto, GridLength::STAR])
-                .row_spacing(space::M)
-                .keyed_children([("toolbar", cell(toolbar, 0, 0)), ("rows", cell(rows, 1, 0))]),
-        );
+        return card()
+            .content(
+                Grid::new()
+                    .rows([GridLength::Auto, GridLength::STAR])
+                    .row_spacing(space::M)
+                    .keyed_children(ypo_ui::layout::keyed_views([
+                        ("toolbar", cell(toolbar, 0, 0)),
+                        ("rows", cell(rows, 1, 0)),
+                    ])),
+            )
+            .into();
     }
-    card().content(
-        Stack::vertical(space::M)
-            .child("toolbar", toolbar)
-            .child("rows", outline),
-    )
+    card()
+        .content(
+            Stack::vertical(space::M)
+                .child("toolbar", toolbar)
+                .child("rows", outline),
+        )
+        .into()
 }
 
 // ---- the toolbar -----------------------------------------------------
@@ -248,6 +256,7 @@ fn tool(symbol: Symbol, label: &str, accent: bool, on_click: Callback<()>) -> Vi
                 .child("icon", SymbolIcon::new().symbol(symbol))
                 .child("label", text::body(label)),
         )
+        .into()
 }
 
 fn add_row(viewport: Viewport, context: &ViewContext<ConfigApp>) -> View {
@@ -445,7 +454,8 @@ fn item_row(
         .fill()
         .horizontal_content_alignment(HorizontalAlignment::Stretch)
         .on_click(context.callback(move |()| Msg::Menu(MenuMsg::Select(id))))
-        .content(body);
+        .content(body)
+        .into();
 
     let trailing: View = if hidden_comments > 0 {
         icon_button(
@@ -462,7 +472,7 @@ fn item_row(
 
     Grid::new()
         .columns([GridLength::Auto, GridLength::STAR, GridLength::Auto])
-        .keyed_children([
+        .keyed_children(ypo_ui::layout::keyed_views([
             (
                 "expand",
                 cell(
@@ -475,7 +485,8 @@ fn item_row(
             ),
             ("row", cell(row, 0, 1)),
             ("trailing", cell(trailing, 0, 2)),
-        ])
+        ]))
+        .into()
 }
 
 /// What is inside an item's row button.
@@ -493,18 +504,18 @@ fn row_body(settings: &Settings, item: &Item, ui: &MenuUi<'_>) -> View {
                 Some(title) => Grid::new()
                     .columns([GridLength::Auto, GridLength::STAR])
                     .column_spacing(space::S)
-                    .keyed_children([
+                    .keyed_children(ypo_ui::layout::keyed_views([
                         (
                             "title",
                             cell(
-                                text::caption(title.to_owned())
-                                    .vertical_alignment(VerticalAlignment::Center),
+                                text::caption(title).vertical_alignment(VerticalAlignment::Center),
                                 0,
                                 0,
                             ),
                         ),
                         ("rule", cell(rule, 0, 1)),
-                    ]),
+                    ]))
+                    .into(),
                 None => rule,
             }
         }
@@ -566,7 +577,7 @@ fn comment_row(first_line: &str, lines: usize, indent: f64) -> View {
         )
         .child(
             "text",
-            text::single_line(first_line.to_owned()).opacity(emphasis::MUTED),
+            text::single_line(first_line).opacity(emphasis::MUTED),
         );
     if lines > 1 {
         parts = parts.child("lines", text::caption(format!("{lines} lines")));
@@ -575,6 +586,7 @@ fn comment_row(first_line: &str, lines: usize, indent: f64) -> View {
         .margin(Thickness::new(indent + EXPAND_SLOT, 0.0, 0.0, 0.0))
         .padding(Thickness::xy(space::M, space::XS))
         .content(parts)
+        .into()
 }
 
 /// "The next item goes here."
@@ -593,6 +605,7 @@ fn marker_row(indent: f64) -> View {
                 .child("bar", bar)
                 .child("text", text::caption("next item goes here")),
         )
+        .into()
 }
 
 /// Comments with no item after them to hang a marker on.
@@ -612,6 +625,7 @@ fn hidden_row(count: usize, indent: f64, context: &ViewContext<ConfigApp>) -> Vi
                 .child("marker", marker)
                 .child("text", text::caption("hidden at the end")),
         )
+        .into()
 }
 
 impl MenuUi<'_> {
@@ -638,10 +652,15 @@ fn drop_target(
     context: &ViewContext<ConfigApp>,
 ) -> View {
     let over = ui.drag_over == Some(target);
-    Border::new()
+    let border = Border::new()
         .border_thickness(Thickness::new(2.0, 2.0, 2.0, 2.0))
-        .corner_radius(CornerRadius::uniform(radius::CONTROL))
-        .border_brush_optional(over.then_some(ThemeBrush::Accent))
+        .corner_radius(CornerRadius::uniform(radius::CONTROL));
+    let border = if over {
+        border.border_brush(ThemeBrush::Accent)
+    } else {
+        border
+    };
+    border
         .drop_policy(
             DragDropPolicy::new()
                 .storage_items(DragDropAction::new(DragDropOperation::Copy).caption("Add to menu")),
@@ -659,6 +678,7 @@ fn drop_target(
             _ => Msg::Menu(MenuMsg::DragOver(None)),
         }))
         .content(view)
+        .into()
 }
 
 /// The strip under the rows: drop files here to add them where the marker is.
@@ -780,7 +800,8 @@ fn start_list(settings: &Settings, ui: &StartUi<'_>, context: &ViewContext<Confi
         let check = CheckBox::new()
             .is_checked(ui.start.checked.contains(&entry.path))
             .on_is_checked_changed(
-                context.callback(move |_: bool| Msg::Menu(MenuMsg::StartToggle(path.clone()))),
+                context
+                    .callback(move |_: Option<bool>| Msg::Menu(MenuMsg::StartToggle(path.clone()))),
             )
             .content(label);
         list = list.child(entry.path.clone(), check);

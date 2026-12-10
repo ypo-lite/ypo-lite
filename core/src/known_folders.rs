@@ -11,10 +11,11 @@ use std::collections::HashMap;
 
 use windows::Win32::System::Com::CoTaskMemFree;
 use windows::Win32::UI::Shell::{
-    FOLDERID_CommonPrograms, FOLDERID_Desktop, FOLDERID_Documents, FOLDERID_LocalAppData,
-    FOLDERID_Music, FOLDERID_Profile, FOLDERID_ProgramFiles, FOLDERID_ProgramFilesX86,
-    FOLDERID_Programs, FOLDERID_RoamingAppData, FOLDERID_System, FOLDERID_SystemX86,
-    FOLDERID_Videos, FOLDERID_Windows, KF_FLAG_DEFAULT, KNOWN_FOLDER_FLAG, SHGetKnownFolderPath,
+    FOLDERID_CommonPrograms, FOLDERID_Desktop, FOLDERID_Documents, FOLDERID_Downloads,
+    FOLDERID_LocalAppData, FOLDERID_Music, FOLDERID_Pictures, FOLDERID_Profile,
+    FOLDERID_ProgramFiles, FOLDERID_ProgramFilesX86, FOLDERID_Programs, FOLDERID_RoamingAppData,
+    FOLDERID_System, FOLDERID_SystemX86, FOLDERID_Videos, FOLDERID_Windows, KF_FLAG_DEFAULT,
+    KNOWN_FOLDER_FLAG, SHGetKnownFolderPath,
 };
 use windows::core::GUID;
 
@@ -29,8 +30,10 @@ pub enum KnownFolder {
     ProgramFilesX86,
     Documents,
     Music,
+    Pictures,
     Videos,
     Desktop,
+    Downloads,
     LocalAppData,
     RoamingAppData,
     Profile,
@@ -50,8 +53,10 @@ impl KnownFolder {
             Self::ProgramFilesX86 => &FOLDERID_ProgramFilesX86,
             Self::Documents => &FOLDERID_Documents,
             Self::Music => &FOLDERID_Music,
+            Self::Pictures => &FOLDERID_Pictures,
             Self::Videos => &FOLDERID_Videos,
             Self::Desktop => &FOLDERID_Desktop,
+            Self::Downloads => &FOLDERID_Downloads,
             Self::LocalAppData => &FOLDERID_LocalAppData,
             Self::RoamingAppData => &FOLDERID_RoamingAppData,
             Self::Profile => &FOLDERID_Profile,

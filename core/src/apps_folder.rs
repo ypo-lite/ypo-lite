@@ -11,7 +11,7 @@
 //! Enumerating touches the shell and can take a moment: call it off the UI
 //! thread.
 
-use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx, CoTaskMemFree};
+use windows::Win32::System::Com::CoTaskMemFree;
 use windows::Win32::UI::Shell::{
     BHID_EnumItems, IEnumShellItems, IShellItem, SHCreateItemFromParsingName,
     SIGDN_DESKTOPABSOLUTEPARSING, SIGDN_NORMALDISPLAY,
@@ -32,8 +32,7 @@ pub struct StoreApp {
 /// Every packaged app in the folder, sorted by name. Empty when the folder
 /// cannot be read.
 pub fn store_apps() -> Vec<StoreApp> {
-    // S_FALSE and RPC_E_CHANGED_MODE both mean there is an apartment.
-    let _ = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
+    crate::com::ensure_apartment();
 
     let mut apps = enumerate().unwrap_or_default();
     apps.sort_by_key(|app| app.name.to_lowercase());
@@ -44,7 +43,7 @@ pub fn store_apps() -> Vec<StoreApp> {
 /// The display name the shell gives the packaged app `app_id`, if it is
 /// installed.
 pub fn display_name_of(app_id: &str) -> Option<String> {
-    let _ = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
+    crate::com::ensure_apartment();
     let item: IShellItem =
         unsafe { SHCreateItemFromParsingName(&HSTRING::from(format!(r"{FOLDER}\{app_id}")), None) }
             .ok()?;
@@ -69,7 +68,7 @@ fn enumerate() -> Option<Vec<StoreApp>> {
 /// `shell:AppsFolder\`: an AppUserModelID, a path, or a known-folder id and a
 /// path (`{1AC14E77-…}\notepad.exe`). Empty when the folder cannot be read.
 pub fn all_apps() -> Vec<(String, String)> {
-    let _ = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
+    crate::com::ensure_apartment();
     let mut apps = Vec::new();
     let read = for_each_item(|parsing, name| apps.push((bare_id(&parsing).to_owned(), name)));
     if read.is_none() {

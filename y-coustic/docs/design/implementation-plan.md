@@ -36,10 +36,9 @@ runs it and reports; sessions don't drive the desktop themselves)
 **Resume here:** the look of 8.3 and the fade of 8.4 (`<colors>`, and the mixer sharing font and radius), the live checks of 7b.2 and 7b.3 (the wheel over the icon; `<tray click double-click middle-click>`, with and without a `double-click`), of Phase 7 (hover on the tray icon with the icon on the taskbar; wheel, click, drag and glyph on the bar; a click elsewhere on it opens the panel; `interactive="false"`), then Phase 8, Phase 7b tasks 7b.2 to 7b.4 (tray clicks, wheel on the icon), then 8.3 (8.1 done, 8.2 built: its live check is the five styles, the positions and follow-cursor).
 
 Phase 0's last check (a call application's capture session) is for the record
-only and blocks nothing. `y-coustic/examples/phase0.rs` stays until the user
-has run it during a call; then record the answer in the design doc's Phase 0
-and delete the file (it is auto-discovered, there is no `[[example]]` entry to
-remove).
+only and blocks nothing. `y-coustic/examples/phase0.rs` was deleted on
+2026-12-06, with that check not run (it is in git history before the cleaning
+of y-coustic); run the check from `audio.rs` if it is ever wanted.
 
 ## What exists already (2026-11-04)
 
@@ -59,7 +58,7 @@ Most of the plumbing is in `y_core` or `y-snap`. Reuse, don't copy.
 | Startup toggle, working-set trim | `y_core::startup`, `y_core::memory::trim_working_set` | ready |
 | Target resolution | `y-snap/src/target.rs` (`resolve`, `pointed`, `focused`, `BANISHED`) | moves to `y_core` (Phase 5) |
 | Alt-tap guard | `y-snap/src/mouse/modifier_guard.rs` | moves to `y_core` (Phase 4) |
-| Core Audio calls | `y-coustic/examples/phase0.rs`: endpoint, mic roles, session listing, set on another process's session | proven; rewrite into `audio.rs`, don't paste |
+| Core Audio calls | `phase0.rs` (deleted 2026-12-06, in git history): endpoint, mic roles, session listing, set on another process's session | proven; rewrite into `audio.rs`, don't paste |
 | `windows` features | root `Cargo.toml`: `Win32_Media_Audio`, `_Endpoints`, `Com_StructuredStorage`, `Variant` are in | ready |
 
 ## Decisions

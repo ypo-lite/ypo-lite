@@ -3,7 +3,7 @@
 //!
 //! Nothing here needs a window. The tray application draws into a layered window's
 //! canvas, the mixer reuses the shapes and colours, and the settings app draws the
-//! same pictures into a canvas of its own to show a preview ([`render_hud`]), so
+//! same pictures into a canvas of its own to show a preview ([`render`]), so
 //! what it shows is what y-coustic draws and not a second copy of the rules.
 //!
 //! Draw order is fill, then text, then the vector shapes, with the corners rounded
@@ -27,19 +27,28 @@ use layout::{Geometry, PADDING};
 /// How the HUD looks, from the settings.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Skin {
+    /// The HUD's style.
     pub style: Style,
+    /// Size in percent of the design size.
     pub scale: u32,
+    /// Corner radius, in design pixels.
     pub radius: i32,
+    /// Border width, in design pixels; `0` for none.
     pub border: i32,
+    /// Opacity of the window, from 0 to 255.
     pub opacity: u8,
+    /// The font's name.
     pub font: String,
+    /// The colours the settings override.
     pub colors: config::Colors,
+    /// Whether the pointer can use the HUD.
     pub interactive: bool,
     /// Light (`Some(false)`) or dark (`Some(true)`), or the system's (`None`).
     pub dark: Option<bool>,
 }
 
 impl Skin {
+    /// The skin the HUD settings describe.
     pub fn of(settings: &config::HudConfig) -> Self {
         Self {
             style: settings.style,
@@ -69,11 +78,17 @@ impl Skin {
     }
 }
 
+/// The colours one picture is drawn with: the theme's, with what the settings override.
 pub struct Palette {
+    /// The background.
     pub panel: Color,
+    /// The text and the application's name.
     pub text: Color,
+    /// The empty part of the bar or ring.
     pub track: Color,
+    /// The part of it the level fills.
     pub fill: Color,
+    /// The glyph of the kind.
     pub glyph: Color,
 }
 
@@ -156,6 +171,10 @@ impl Palette {
 /// is no such device), with `look` for an application's name and icon, in `skin`
 /// at `dpi`. The canvas is the size the style asks for at that scale; draw order
 /// is fill, text, shapes, then the corners.
+///
+/// # Errors
+///
+/// When the text cannot be drawn into the canvas.
 pub fn draw(
     canvas: &mut Canvas,
     font: &Font,
@@ -180,22 +199,62 @@ pub fn draw(
     // Panel: opaque, so the text below has a uniform alpha to restore.
     canvas.clear(palette.panel);
 
-    // The percentage.
     if let (Some(state), Some(rect)) = (state, g.text) {
-        let text = if state.muted {
-            "Muted".to_owned()
-        } else {
-            format!("{}%", model::to_percent(state.level))
+        draw_percentage(canvas, font, skin.style, &palette, state, rect)?;
+    }
+    draw_glyph(canvas, &g, &palette, kind, (level, muted), look);
+
+    if let (true, Some(look), Some(track)) = (named, look, g.track) {
+        let name_rect = RECT {
+            left: track.left,
+            top: px(4),
+            right: width - px(PADDING),
+            bottom: g.row_top,
         };
-        let align = match skin.style {
-            Style::Bar => TextAlign::Right,
-            Style::Text => TextAlign::Left,
-            _ => TextAlign::Centre,
-        };
-        canvas.draw_text(&text, rect, font, palette.text, align)?;
+        canvas.draw_text_ellipsis(&look.name, name_rect, font, palette.text, TextAlign::Left)?;
+    }
+    if state.is_none() {
+        draw_missing(canvas, font, skin.style, &palette, &g, kind, &px)?;
+    } else if let Some(track) = g.track {
+        draw_track(canvas, &g, &palette, track, level);
     }
 
-    // Glyph, or the application's own icon.
+    finish(canvas, skin, &px, palette.track);
+    Ok(())
+}
+
+/// The percentage (or "Muted"), in the place the style gives it.
+fn draw_percentage(
+    canvas: &mut Canvas,
+    font: &Font,
+    style: Style,
+    palette: &Palette,
+    state: State,
+    rect: RECT,
+) -> Result<()> {
+    let text = if state.muted {
+        "Muted".to_owned()
+    } else {
+        format!("{}%", model::to_percent(state.level))
+    };
+    let align = match style {
+        Style::Bar => TextAlign::Right,
+        Style::Text => TextAlign::Left,
+        _ => TextAlign::Centre,
+    };
+    canvas.draw_text(&text, rect, font, palette.text, align)
+}
+
+/// The glyph of the kind, or the application's own icon when it has one at
+/// the glyph's size. The pair is the level and whether it is muted.
+fn draw_glyph(
+    canvas: &mut Canvas,
+    g: &Geometry,
+    palette: &Palette,
+    kind: Kind,
+    (level, muted): (Level, bool),
+    look: Option<&Look>,
+) {
     let glyph = g.glyph.right - g.glyph.left;
     let waves = waves(level, muted);
     let side = glyph as f32;
@@ -213,109 +272,104 @@ pub fn draw(
             |x, y| in_glyph(kind, x / side, y / side, waves, muted),
         ),
     }
+}
 
-    if let (true, Some(look), Some(track)) = (named, look, g.track) {
-        let name_rect = RECT {
-            left: track.left,
-            top: px(4),
-            right: width - px(PADDING),
-            bottom: g.row_top,
-        };
-        canvas.draw_text_ellipsis(&look.name, name_rect, font, palette.text, TextAlign::Left)?;
-    }
-    if state.is_none() {
-        // Nothing to set: say why, where the bar would be (a narrow style
-        // gets what fits of it).
-        let message = match skin.style {
-            Style::Bar | Style::Compact | Style::Text => RECT {
-                left: g.glyph.right + px(PADDING * 3 / 4),
-                top: 0,
-                right: width - px(PADDING),
-                bottom: height,
-            },
-            Style::VBar | Style::Ring => g.text.unwrap_or(RECT {
-                left: 0,
-                top: 0,
-                right: width,
-                bottom: height,
-            }),
-        };
-        let align = match skin.style {
-            Style::VBar | Style::Ring => TextAlign::Centre,
-            _ => TextAlign::Left,
-        };
-        canvas.draw_text_ellipsis(missing_text(kind), message, font, palette.text, align)?;
-        finish(canvas, skin, &px, palette.track);
-        return Ok(());
-    }
+/// Nothing to set: says why, where the bar would be (a narrow style gets what
+/// fits of it).
+fn draw_missing(
+    canvas: &mut Canvas,
+    font: &Font,
+    style: Style,
+    palette: &Palette,
+    g: &Geometry,
+    kind: Kind,
+    px: &impl Fn(i32) -> i32,
+) -> Result<()> {
+    let message = match style {
+        Style::Bar | Style::Compact | Style::Text => RECT {
+            left: g.glyph.right + px(PADDING * 3 / 4),
+            top: 0,
+            right: g.width - px(PADDING),
+            bottom: g.height,
+        },
+        Style::VBar | Style::Ring => g.text.unwrap_or(RECT {
+            left: 0,
+            top: 0,
+            right: g.width,
+            bottom: g.height,
+        }),
+    };
+    let align = match style {
+        Style::VBar | Style::Ring => TextAlign::Centre,
+        _ => TextAlign::Left,
+    };
+    canvas.draw_text_ellipsis(missing_text(kind), message, font, palette.text, align)
+}
 
-    if let Some(track) = g.track {
-        let (w, h) = (track.right - track.left, track.bottom - track.top);
-        if g.ring() {
-            let (outer, thickness) = (g.outer as f32, g.thickness as f32);
+/// The track of the bar or ring and what of it the level fills.
+fn draw_track(canvas: &mut Canvas, g: &Geometry, palette: &Palette, track: RECT, level: Level) {
+    let (w, h) = (track.right - track.left, track.bottom - track.top);
+    if g.ring() {
+        let (outer, thickness) = (g.outer as f32, g.thickness as f32);
+        paint(
+            canvas,
+            track.left,
+            track.top,
+            w,
+            h,
+            palette.track,
+            |x, y| in_ring(x - outer, y - outer, outer, thickness),
+        );
+        if level > 0.0 {
+            paint(canvas, track.left, track.top, w, h, palette.fill, |x, y| {
+                in_arc(x - outer, y - outer, outer, thickness, level)
+            });
+        }
+    } else if g.vertical() {
+        paint(
+            canvas,
+            track.left,
+            track.top,
+            w,
+            h,
+            palette.track,
+            |x, y| in_capsule(y, x, h as f32, w as f32),
+        );
+        let filled = fill_width(level, h, w);
+        if filled > 0 {
+            paint(
+                canvas,
+                track.left,
+                track.bottom - filled,
+                w,
+                filled,
+                palette.fill,
+                |x, y| in_capsule(y, x, filled as f32, w as f32),
+            );
+        }
+    } else {
+        paint(
+            canvas,
+            track.left,
+            track.top,
+            w,
+            h,
+            palette.track,
+            |x, y| in_capsule(x, y, w as f32, h as f32),
+        );
+        let filled = fill_width(level, w, h);
+        if filled > 0 {
             paint(
                 canvas,
                 track.left,
                 track.top,
-                w,
+                filled,
                 h,
-                palette.track,
-                |x, y| in_ring(x - outer, y - outer, outer, thickness),
+                palette.fill,
+                |x, y| in_capsule(x, y, filled as f32, h as f32),
             );
-            if level > 0.0 {
-                paint(canvas, track.left, track.top, w, h, palette.fill, |x, y| {
-                    in_arc(x - outer, y - outer, outer, thickness, level)
-                });
-            }
-        } else if g.vertical() {
-            paint(
-                canvas,
-                track.left,
-                track.top,
-                w,
-                h,
-                palette.track,
-                |x, y| in_capsule(y, x, h as f32, w as f32),
-            );
-            let filled = fill_width(level, h, w);
-            if filled > 0 {
-                paint(
-                    canvas,
-                    track.left,
-                    track.bottom - filled,
-                    w,
-                    filled,
-                    palette.fill,
-                    |x, y| in_capsule(y, x, filled as f32, w as f32),
-                );
-            }
-        } else {
-            paint(
-                canvas,
-                track.left,
-                track.top,
-                w,
-                h,
-                palette.track,
-                |x, y| in_capsule(x, y, w as f32, h as f32),
-            );
-            let filled = fill_width(level, w, h);
-            if filled > 0 {
-                paint(
-                    canvas,
-                    track.left,
-                    track.top,
-                    filled,
-                    h,
-                    palette.fill,
-                    |x, y| in_capsule(x, y, filled as f32, h as f32),
-                );
-            }
         }
     }
-
-    finish(canvas, skin, &px, palette.track);
-    Ok(())
 }
 
 /// The last step: the border, then the corners, which see the finished image.
@@ -538,8 +592,11 @@ pub fn mix(below: u32, color: Color, coverage: f32) -> u32 {
 /// A HUD drawn into memory: its size in pixels, and the surface as
 /// `0xAARRGGBB` premultiplied words, top row first.
 pub struct Rendered {
+    /// Width, in pixels.
     pub width: i32,
+    /// Height, in pixels.
     pub height: i32,
+    /// `width` by `height` words, top row first.
     pub pixels: Vec<u32>,
 }
 
@@ -547,6 +604,10 @@ pub struct Rendered {
 /// `None` for a device that is not there), in the light or dark theme and at
 /// `dpi`, into a canvas of its own: no window, no timer, nothing on the screen.
 /// What a settings app shows as a preview.
+///
+/// # Errors
+///
+/// When the canvas or the font cannot be created, or the text cannot be drawn.
 pub fn render(
     settings: &config::HudConfig,
     kind: Kind,
@@ -595,311 +656,4 @@ pub fn render_png(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_bar_is_empty_at_silence_and_full_at_one() {
-        assert_eq!(fill_width(0.0, 100, 6), 0);
-        assert_eq!(fill_width(1.0, 100, 6), 100);
-        assert_eq!(fill_width(0.5, 100, 6), 50);
-    }
-
-    #[test]
-    fn a_nearly_silent_bar_keeps_its_rounded_end() {
-        assert_eq!(fill_width(0.01, 100, 6), 6);
-    }
-
-    #[test]
-    fn waves_follow_the_level_and_vanish_when_muted() {
-        assert_eq!(waves(0.0, false), 0);
-        assert_eq!(waves(0.2, false), 1);
-        assert_eq!(waves(0.5, false), 2);
-        assert_eq!(waves(1.0, false), 2);
-        assert_eq!(waves(1.0, true), 0);
-    }
-
-    #[test]
-    fn the_glyph_has_a_body_and_a_cross_only_when_muted() {
-        assert!(in_speaker(0.18, 0.5, 0, false));
-        assert!(!in_speaker(0.76, 0.5, 0, false));
-        assert!(in_speaker(0.76, 0.5, 0, true)); // the cross' centre
-        assert!(!in_speaker(0.5, 0.05, 2, false));
-    }
-
-    #[test]
-    fn the_microphone_glyph_is_slashed_only_when_muted() {
-        assert!(in_microphone(0.5, 0.35, false)); // the capsule
-        assert!(in_microphone(0.5, 0.84, false)); // the base
-        assert!(!in_microphone(0.15, 0.15, false));
-        assert!(in_microphone(0.5, 0.52, true)); // the middle of the slash
-        assert!(!in_microphone(0.2, 0.9, true));
-        assert!(!in_microphone(0.8, 0.2, true));
-    }
-
-    #[test]
-    fn the_glyph_follows_the_kind() {
-        assert!(in_glyph(Kind::Master, 0.18, 0.5, 0, false)); // speaker body
-        assert!(!in_glyph(Kind::Mic, 0.18, 0.5, 0, false));
-        assert!(in_glyph(Kind::Mic, 0.5, 0.35, 0, false));
-    }
-
-    #[test]
-    fn each_missing_device_has_its_own_message() {
-        assert_eq!(missing_text(Kind::Mic), "No microphone");
-        assert_ne!(missing_text(Kind::Master), missing_text(Kind::Mic));
-    }
-
-    #[test]
-    fn a_wave_only_shows_when_asked_for() {
-        // On the inner ring, level with the cone's mouth.
-        assert!(in_speaker(0.5 + 0.24, 0.5, 1, false));
-        assert!(!in_speaker(0.5 + 0.24, 0.5, 0, false));
-        assert!(in_speaker(0.5 + 0.38, 0.5, 2, false));
-        assert!(!in_speaker(0.5 + 0.38, 0.5, 1, false));
-    }
-
-    #[test]
-    fn a_capsule_is_round_at_both_ends() {
-        assert!(in_capsule(50.0, 3.0, 100.0, 6.0));
-        assert!(in_capsule(3.0, 3.0, 100.0, 6.0));
-        assert!(!in_capsule(0.2, 0.2, 100.0, 6.0)); // outside the corner arc
-        assert!(!in_capsule(99.8, 5.8, 100.0, 6.0));
-    }
-
-    #[test]
-    fn mixing_blends_toward_the_colour() {
-        let below = 0xFF00_0000;
-        assert_eq!(mix(below, Color::rgb(200, 100, 50), 0.0), below);
-        assert_eq!(mix(below, Color::rgb(200, 100, 50), 1.0), 0xFFC8_6432);
-        assert_eq!(mix(below, Color::rgb(200, 100, 50), 0.5), 0xFF64_3219);
-    }
-
-    #[test]
-    fn a_ring_is_a_band_and_its_arc_runs_clockwise_from_the_top() {
-        // On the band at the right (a quarter turn), not in the middle or outside.
-        assert!(in_ring(40.0, 0.0, 44.0, 8.0));
-        assert!(!in_ring(0.0, 0.0, 44.0, 8.0));
-        assert!(!in_ring(50.0, 0.0, 44.0, 8.0));
-        // A quarter: the top and the right are filled, the bottom and the left are not.
-        assert!(in_arc(0.0, -40.0, 44.0, 8.0, 0.25));
-        assert!(in_arc(40.0, 0.0, 44.0, 8.0, 0.25));
-        assert!(!in_arc(0.0, 40.0, 44.0, 8.0, 0.25));
-        assert!(!in_arc(-40.0, 0.0, 44.0, 8.0, 0.25));
-        // Everything at full, a rounded start even at a sliver.
-        assert!(in_arc(-40.0, 0.0, 44.0, 8.0, 1.0));
-        assert!(in_arc(0.0, -40.0, 44.0, 8.0, 0.001));
-    }
-
-    #[test]
-    fn a_skin_scales_by_size_then_by_dpi_and_keeps_its_window_when_only_drawn_things_change() {
-        let mut settings = config::HudConfig::default();
-        let skin = Skin::of(&settings);
-        assert_eq!(skin.px(96, 100), 100);
-        assert_eq!(skin.px(192, 100), 200);
-        settings.scale = 150;
-        assert_eq!(Skin::of(&settings).px(96, 100), 150);
-
-        let base = Skin::of(&config::HudConfig::default());
-        let drawn = Skin::of(&config::HudConfig {
-            radius: 0,
-            border: 3,
-            opacity: 50,
-            ..config::HudConfig::default()
-        });
-        assert!(base.same_window(&drawn));
-        for different in [
-            config::HudConfig {
-                style: Style::Ring,
-                ..config::HudConfig::default()
-            },
-            config::HudConfig {
-                scale: 200,
-                ..config::HudConfig::default()
-            },
-            config::HudConfig {
-                font: "Consolas".into(),
-                ..config::HudConfig::default()
-            },
-            config::HudConfig {
-                interactive: false,
-                ..config::HudConfig::default()
-            },
-        ] {
-            assert!(!base.same_window(&Skin::of(&different)));
-        }
-    }
-}
-
-#[cfg(test)]
-mod colour_tests {
-    use super::*;
-    use config::{Colors, Tint};
-
-    #[test]
-    fn a_colour_reaches_its_kind_and_the_general_accent_spares_the_microphone() {
-        let green = Color::rgb(0, 255, 0);
-        let blue = Color::rgb(0, 0, 255);
-        let colors = Colors {
-            all: Tint {
-                accent: Some(green),
-                ..Tint::default()
-            },
-            application: Tint {
-                accent: Some(blue),
-                ..Tint::default()
-            },
-            ..Colors::default()
-        };
-        assert_eq!(Palette::current(Kind::Master, false, &colors).fill, green);
-        assert_eq!(Palette::current(Kind::App, false, &colors).fill, blue);
-        let mic = Palette::current(Kind::Mic, false, &colors).fill;
-        assert_ne!(mic, green);
-        assert_eq!(
-            mic,
-            Palette::current(Kind::Mic, false, &Colors::default()).fill
-        );
-
-        let own = Colors {
-            microphone: Tint {
-                accent: Some(blue),
-                ..Tint::default()
-            },
-            ..colors
-        };
-        assert_eq!(Palette::current(Kind::Mic, false, &own).fill, blue);
-        // Muted is its own colour, not the accent.
-        assert_ne!(Palette::current(Kind::Master, true, &colors).fill, green);
-    }
-}
-
-#[cfg(test)]
-mod render_tests {
-    use super::*;
-    use crate::config::HudConfig;
-
-    fn state(level: Level, muted: bool) -> Option<State> {
-        Some(State { level, muted })
-    }
-
-    fn pixel(picture: &Rendered, x: i32, y: i32) -> u32 {
-        picture.pixels[(y * picture.width + x) as usize]
-    }
-
-    fn opaque(color: Color) -> u32 {
-        0xFF00_0000 | (u32::from(color.r) << 16) | (u32::from(color.g) << 8) | u32::from(color.b)
-    }
-
-    #[test]
-    fn each_style_is_drawn_at_its_own_size_scaled_by_size_and_dpi() {
-        for style in [
-            Style::Bar,
-            Style::VBar,
-            Style::Ring,
-            Style::Text,
-            Style::Compact,
-        ] {
-            let settings = HudConfig {
-                style,
-                ..HudConfig::default()
-            };
-            let (width, height) = layout::design_size(style);
-            let picture =
-                render(&settings, Kind::Master, state(0.5, false), None, true, 96).unwrap();
-            assert_eq!(
-                (picture.width, picture.height),
-                (width, height),
-                "{style:?}"
-            );
-            assert_eq!(picture.pixels.len(), (width * height) as usize);
-
-            let scaled = HudConfig {
-                scale: 150,
-                ..settings
-            };
-            let big = render(&scaled, Kind::Master, state(0.5, false), None, true, 192).unwrap();
-            assert_eq!(big.width, width * 3, "{style:?}");
-        }
-    }
-
-    #[test]
-    fn the_bar_fills_as_far_as_the_level_and_in_the_colour_of_its_kind() {
-        let settings = HudConfig::default();
-        let (width, height) = layout::design_size(settings.style);
-        let geometry = Geometry::new(settings.style, width, height, false, |length| length);
-        let track = geometry.track.expect("the bar style has a track");
-        let probe = (
-            track.left + (track.right - track.left) * 4 / 5,
-            (track.top + track.bottom) / 2,
-        );
-
-        let palette = Palette::for_theme(true, Kind::Master, false, &settings.colors);
-        let high = render(&settings, Kind::Master, state(0.95, false), None, true, 96).unwrap();
-        let low = render(&settings, Kind::Master, state(0.10, false), None, true, 96).unwrap();
-        assert_eq!(pixel(&high, probe.0, probe.1), opaque(palette.fill));
-        assert_eq!(pixel(&low, probe.0, probe.1), opaque(palette.track));
-
-        // A live microphone is red, not the master's blue.
-        let mic = render(&settings, Kind::Mic, state(0.95, false), None, true, 96).unwrap();
-        let red = Palette::for_theme(true, Kind::Mic, false, &settings.colors);
-        assert_eq!(pixel(&mic, probe.0, probe.1), opaque(red.fill));
-        assert_ne!(red.fill, palette.fill);
-    }
-
-    #[test]
-    fn the_theme_and_the_colours_come_from_the_caller_not_from_windows() {
-        let settings = HudConfig::default();
-        let dark = render(&settings, Kind::Master, state(0.5, false), None, true, 96).unwrap();
-        let light = render(&settings, Kind::Master, state(0.5, false), None, false, 96).unwrap();
-        // Left of the glyph, mid height: nothing is drawn there, only the panel.
-        let at = (4, dark.height / 2);
-        assert_eq!(
-            pixel(&dark, at.0, at.1),
-            opaque(Palette::for_theme(true, Kind::Master, false, &settings.colors).panel)
-        );
-        assert_eq!(
-            pixel(&light, at.0, at.1),
-            opaque(Palette::for_theme(false, Kind::Master, false, &settings.colors).panel)
-        );
-
-        let mut tinted = HudConfig::default();
-        tinted.colors.all.panel = Some(Color::rgb(0x12, 0x34, 0x56));
-        let custom = render(&tinted, Kind::Master, state(0.5, false), None, true, 96).unwrap();
-        assert_eq!(
-            pixel(&custom, at.0, at.1),
-            opaque(Color::rgb(0x12, 0x34, 0x56))
-        );
-    }
-
-    #[test]
-    fn the_corners_are_cut_by_the_radius() {
-        let round = HudConfig {
-            radius: 12,
-            ..HudConfig::default()
-        };
-        let square = HudConfig {
-            radius: 0,
-            ..HudConfig::default()
-        };
-        let rounded = render(&round, Kind::Master, state(0.5, false), None, true, 96).unwrap();
-        let sharp = render(&square, Kind::Master, state(0.5, false), None, true, 96).unwrap();
-        assert_eq!(pixel(&rounded, 0, 0) >> 24, 0, "the corner is transparent");
-        assert_eq!(pixel(&sharp, 0, 0) >> 24, 0xFF, "no radius, no cut");
-    }
-
-    #[test]
-    fn a_picture_comes_out_as_a_png() {
-        let png = render_png(
-            &HudConfig::default(),
-            Kind::Master,
-            state(0.4, false),
-            None,
-            true,
-            96,
-        )
-        .expect("a PNG");
-        assert_eq!(&png[1..4], b"PNG");
-        // No device: a message instead of a bar, still a picture.
-        assert!(render_png(&HudConfig::default(), Kind::Mic, None, None, false, 96).is_some());
-    }
-}
+mod tests;

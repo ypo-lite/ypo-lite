@@ -142,6 +142,8 @@ pub fn uwp_app_pid(window: HWND) -> Option<u32> {
         found: Option<u32>,
     }
     unsafe extern "system" fn visit(child: HWND, lparam: LPARAM) -> BOOL {
+        // SAFETY: `lparam` is the `Search` passed below, alive for the whole
+        // enumeration, which runs synchronously on this thread.
         let search = unsafe { &mut *(lparam.0 as *mut Search) };
         let pid = window_process_id(child);
         if pid != search.host && class_name(child).as_deref() == Some("Windows.UI.Core.CoreWindow")

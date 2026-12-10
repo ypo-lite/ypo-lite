@@ -80,7 +80,11 @@ pub fn icon_field(
     let row: View = Grid::new()
         .columns([GridLength::STAR, GridLength::Auto])
         .column_spacing(space::XS)
-        .keyed_children([("input", cell(input, 0, 0)), ("button", cell(button, 0, 1))]);
+        .keyed_children(ypo_ui::layout::keyed_views([
+            ("input", cell(input, 0, 0)),
+            ("button", cell(button, 0, 1)),
+        ]))
+        .into();
     field("Icon", row)
 }
 
@@ -193,6 +197,7 @@ fn icon_choice(
     button
         .on_click(context.callback(move |()| Msg::IconPicked(icon)))
         .content(glyph(icon))
+        .into()
 }
 
 fn category_selector(
@@ -209,7 +214,7 @@ fn category_selector(
             (category.title(), item)
         });
         SelectorBar::new()
-            .on_selected_text_changed(context.callback(move |title: Option<String>| {
+            .on_selected_text_changed(context.callback(move |title: Option<std::rc::Rc<str>>| {
                 Msg::IconCategorySelected(
                     title
                         .as_deref()
@@ -217,7 +222,8 @@ fn category_selector(
                         .unwrap_or(current),
                 )
             }))
-            .slots([SlotView::collection(SelectorBarSlot::Items, items)])
+            .keyed_items(ypo_ui::layout::keyed_views(items))
+            .into()
     } else {
         let selected = IconCategory::ALL
             .iter()

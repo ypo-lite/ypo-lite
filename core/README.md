@@ -21,7 +21,7 @@ loop. Everything else is picked à la carte.
 | Module | Role |
 | ------ | ---- |
 | `app` | start-up, and the `TrayApp` trait that handles what every tray app handles the same way |
-| `window` | window classes, the window procedure, the message loop |
+| `window` | window classes, the window procedure, the message loop; the message parameters (`loword`, `lparam_point`, …) and the plain window calls without `unsafe` (`set_timer`, `kill_timer`, `invalidate`, `to_client`, `to_screen`, `show`, `focus`) |
 | `tray` | notification area icon, RAII; balloons through a `Notification` builder (custom icon, silent, quiet time) with click events — see `docs/notifications.md` |
 | `process` | the process behind a window: its name, and whether UIPI lets us drive it |
 | `menu` | popup menus — items, check marks, submenus — RAII |
@@ -30,6 +30,7 @@ loop. Everything else is picked à la carte.
 | `monitor` | monitor bounds, work areas, per-monitor DPI, cursor placement |
 | `config` | `.ini` settings, portable first, comment-preserving |
 | `startup` | run at logon (`HKCU\...\Run`) |
+| `icon` | an `Icon` and its conversions (bitmap, pixels, PNG); `IconCache`, the synchronous map that finds the icon of a file, folder, stock icon or Store app; and what it is made of, for a loader that must not wait: `locate` (where an icon is), `load` (a type's, folder's, stock icon at a size), `link` (a `.lnk`, and the shortcut arrow), `guard` (is a path on a share, is a file only online). Lean: no DLL and no system-list slot except for the types with no icon file and Store logos — see `docs/design/file-icons-core-plan.md` |
 | `resources` | icons embedded by `build.rs` |
 | `memory` | one-shot working set trim |
 | `ids` | message and command ids reserved by the core |

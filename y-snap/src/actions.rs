@@ -22,6 +22,15 @@ pub enum Status {
     Pending,
 }
 
+/// Logs a failed virtual-desktop call. They go through an undocumented COM
+/// interface that changes between Windows builds, and when one stops working
+/// the user only sees a hotkey doing nothing: the log is the one place that
+/// says why.
+fn log_failure(what: &str, result: windows::core::Result<()>) {
+    if let Err(error) = result {
+        y_core::log::line(format_args!("could not {what}: {error}"));
+    }
+}
 /// Runs `action` against `window`. `desktop` is only read by
 /// [`Action::DesktopMove`] and [`Action::DesktopSend`] — the 1-based desktop number from the `desktop`
 /// attribute, `0` (unset) for every other action.
@@ -55,13 +64,19 @@ pub fn dispatch(action: Action, target: Option<HWND>, desktop: u32) -> Status {
         // bring the window I opened this overlay on" is a reasonable thing
         // for a tile to mean even though a hotkey can't ask for it.
         (Action::DesktopNext, _) => {
-            let _ = virtual_desktop::switch(Direction::Right, target);
+            log_failure(
+                "switch to the next desktop",
+                virtual_desktop::switch(Direction::Right, target),
+            );
         }
         (Action::DesktopPrev, _) => {
-            let _ = virtual_desktop::switch(Direction::Left, target);
+            log_failure(
+                "switch to the previous desktop",
+                virtual_desktop::switch(Direction::Left, target),
+            );
         }
         (Action::DesktopNew, _) => {
-            let _ = virtual_desktop::create_desktop();
+            log_failure("create a desktop", virtual_desktop::create_desktop());
         }
 
         // `move` follows the window to its new desktop, `send` stays where
@@ -73,7 +88,10 @@ pub fn dispatch(action: Action, target: Option<HWND>, desktop: u32) -> Status {
         (Action::DesktopSendNext, Some(window)) => relocate(window, Place::Next, false),
         (Action::DesktopSendPrev, Some(window)) => relocate(window, Place::Prev, false),
         (Action::PinToggle, Some(window)) => {
-            let _ = virtual_desktop::toggle_window_pinned(window);
+            log_failure(
+                "pin or unpin a window",
+                virtual_desktop::toggle_window_pinned(window),
+            );
         }
 
         // `move` takes the pointer along, `send` leaves it.
@@ -124,7 +142,10 @@ fn relocate(window: HWND, place: Place, follow: bool) {
     // Only follow a window that actually moved: a number past the last
     // desktop would otherwise switch away for nothing.
     if virtual_desktop::move_window_to_desktop(window, index).is_ok() && follow {
-        let _ = virtual_desktop::switch_to(index, None);
+        log_failure(
+            "follow a window to its desktop",
+            virtual_desktop::switch_to(index, None),
+        );
     }
 }
 
@@ -159,6 +180,7 @@ fn to_monitor(window: HWND, next: bool, follow: bool) {
             monitors[index].work_area,
             monitors[destination].work_area,
         );
+        // The cursor stays where it was; the window itself was already moved.
         let _ = unsafe { SetCursorPos(spot.x, spot.y) };
     }
 }

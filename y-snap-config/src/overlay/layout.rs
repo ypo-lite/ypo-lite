@@ -89,5 +89,13 @@ pub fn layout_tab(overlay: &Overlay, viewport: Viewport, context: &ViewContext<C
                 context.callback(Msg::OverlayFocusBorderToggled),
             ),
         )
+        .child(
+            "emoji-helper",
+            labeled_switch(
+                "Draw colour emoji in a separate process (less memory)",
+                overlay.emoji_helper,
+                context.callback(Msg::OverlayEmojiHelperToggled),
+            ),
+        )
         .into()
 }

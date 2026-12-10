@@ -484,7 +484,7 @@ impl Component for ConfigApp {
         let (min_width, min_height) = shell::MIN_WINDOW;
         context.window_visuals(
             WindowVisuals::new()
-                .backdrop(WindowBackdrop::Mica)
+                .backdrop(SystemBackdrop::Mica)
                 .client_size(width, height)
                 .constraints(WindowConstraints {
                     min_width: Some(min_width),
@@ -500,21 +500,26 @@ impl Component for ConfigApp {
             // Nothing to edit if the file can't be read — say why, plainly,
             // and keep Reload within reach for when it's been fixed.
             Err(error) => {
-                let screen = page("Couldn't load y-pop.xml", &error.to_string(), View::empty());
+                let screen = page(
+                    "Couldn't load y-pop.xml",
+                    &error.to_string(),
+                    ypo_ui::layout::empty(),
+                );
                 let bar = self.bar("y-pop.xml couldn't be loaded", false, None, context);
                 let app: View = Grid::new()
                     .rows([GridLength::STAR, GridLength::Auto])
-                    .keyed_children([
+                    .keyed_children(ypo_ui::layout::keyed_views([
                         ("page", cell(shell::page_frame(screen, layout), 0, 0)),
                         ("bar", bar),
-                    ]);
+                    ]))
+                    .into();
                 return shell::window_frame(ipc::CONFIG_TITLE, app);
             }
         };
 
         // The notes box is created empty and filled one render later.
         if self.screen == Screen::General && !self.notes_ready {
-            let _ = context.callback(|()| Msg::NotesReady).call(());
+            context.callback(|()| Msg::NotesReady).call(());
         }
         let viewport = layout.content;
         let screen = match self.screen {
@@ -576,11 +581,14 @@ impl Component for ConfigApp {
             let screen = Grid::new()
                 .rows([GridLength::Auto, GridLength::STAR])
                 .row_spacing(space::L)
-                .keyed_children([
-                    ("warnings", cell(banner.unwrap_or_else(View::empty), 0, 0)),
+                .keyed_children(ypo_ui::layout::keyed_views([
+                    (
+                        "warnings",
+                        cell(banner.unwrap_or_else(ypo_ui::layout::empty), 0, 0),
+                    ),
                     ("screen", cell(screen, 1, 0)),
-                ]);
-            shell::page_frame_pinned(screen, layout)
+                ]));
+            shell::page_frame_pinned(screen.into(), layout)
         } else {
             let screen: View = Stack::vertical(space::L)
                 .maybe("warnings", banner)
@@ -589,10 +597,9 @@ impl Component for ConfigApp {
             shell::page_frame(screen, layout)
         };
 
-        let mut slots = vec![
-            SlotView::collection(NavigationViewSlot::MenuItems, self.nav_items(settings)),
-            SlotView::new(NavigationViewSlot::Content, page),
-        ];
+        let mut footer_view: Option<View> = None;
+        let menu_items = self.nav_items(settings);
+        let content = page;
         // The file path only fits a labelled pane; on the icon rail it's in
         // the status tooltip instead.
         if layout.pane_expanded {
@@ -602,18 +609,24 @@ impl Component for ConfigApp {
                     "path",
                     text::caption(self.path.display().to_string()).opacity(emphasis::SUBTLE),
                 );
-            slots.push(SlotView::new(
-                NavigationViewSlot::PaneFooter,
+            footer_view = Some(
                 Border::new()
                     .padding(Thickness::uniform(space::M))
-                    .content(footer),
-            ));
+                    .content(footer)
+                    .into(),
+            );
         }
 
-        let nav = shell::pane_mode(NavigationView::new(), layout)
-            .on_selected_tag_changed(context.callback(Msg::Navigated))
+        let mut nav = shell::pane_mode(NavigationView::new(), layout)
+            .on_selected_tag_changed(context.callback(|tag: Option<std::rc::Rc<str>>| {
+                Msg::Navigated(tag.map(|tag| tag.to_string()))
+            }))
             .grid_row(0)
-            .slots(slots);
+            .keyed_menu_items(ypo_ui::layout::keyed_views(menu_items))
+            .content(content);
+        if let Some(footer) = footer_view {
+            nav = nav.pane_footer(footer);
+        }
 
         let (status, healthy) = self.status(settings);
         let bar = self.bar(&status, healthy, Some(settings), context);
@@ -621,7 +634,11 @@ impl Component for ConfigApp {
         // Nav takes the height the bar doesn't (`Star` over `Auto`).
         let app: View = Grid::new()
             .rows([GridLength::STAR, GridLength::Auto])
-            .keyed_children([("nav", nav), ("bar", bar)]);
+            .keyed_children(ypo_ui::layout::keyed_views([
+                ("nav", View::from(nav)),
+                ("bar", bar),
+            ]))
+            .into();
         // A picker covers the whole window below the title bar, Save bar
         // included: the window can still be dragged while one is open.
         let window = Viewport::new(self.window_width);
@@ -656,7 +673,9 @@ impl Component for ConfigApp {
         // whole app under it and every scroll position would be lost.
         let mut layers = vec![("app", app)];
         layers.extend(modal.map(|modal| ("modal", modal)));
-        let layers: View = Grid::new().keyed_children(layers);
+        let layers: View = Grid::new()
+            .keyed_children(ypo_ui::layout::keyed_views(layers))
+            .into();
         shell::window_frame(ipc::CONFIG_TITLE, layers)
     }
 }
@@ -1047,13 +1066,9 @@ impl ConfigApp {
             NavigationViewItem::new()
                 .tag(target.tag())
                 .is_selected(selected)
-                .slots([
-                    SlotView::new(
-                        NavigationViewItemSlot::Icon,
-                        SymbolIcon::new().symbol(symbol),
-                    ),
-                    SlotView::new(NavigationViewItemSlot::Content, content),
-                ])
+                .icon(symbol)
+                .content(content)
+                .into()
         };
         let group =
             |tag: &str, title: &str, symbol: Symbol, children: Vec<(String, View)>| -> View {
@@ -1061,14 +1076,10 @@ impl ConfigApp {
                     .tag(tag)
                     .selects_on_invoked(false)
                     .is_expanded(true)
-                    .slots([
-                        SlotView::new(
-                            NavigationViewItemSlot::Icon,
-                            SymbolIcon::new().symbol(symbol),
-                        ),
-                        SlotView::new(NavigationViewItemSlot::Content, title),
-                        SlotView::collection(NavigationViewItemSlot::MenuItems, children),
-                    ])
+                    .icon(symbol)
+                    .content(title)
+                    .keyed_menu_items(ypo_ui::layout::keyed_views(children))
+                    .into()
             };
 
         let general = [
@@ -1117,13 +1128,11 @@ impl ConfigApp {
             })
             .collect();
 
-        let new_menu: View = NavigationViewItem::new().tag(Target::NewMenu.tag()).slots([
-            SlotView::new(
-                NavigationViewItemSlot::Icon,
-                SymbolIcon::new().symbol(Symbol::Add),
-            ),
-            SlotView::new(NavigationViewItemSlot::Content, "New tray menu"),
-        ]);
+        let new_menu: View = NavigationViewItem::new()
+            .tag(Target::NewMenu.tag())
+            .icon(Symbol::Add)
+            .content("New tray menu")
+            .into();
 
         let mut items = vec![
             (
@@ -1180,7 +1189,9 @@ impl ConfigApp {
                 ToggleButton::new()
                     .is_checked(on)
                     .min_width(0.0)
-                    .on_is_checked_changed(context.callback(Msg::ShowCommentsToggled))
+                    .on_is_checked_changed(context.callback(|checked: Option<bool>| {
+                        Msg::ShowCommentsToggled(checked.unwrap_or(false))
+                    }))
                     .content(SymbolIcon::new().symbol(Symbol::Comment))
                     .tooltip(tooltip),
             )

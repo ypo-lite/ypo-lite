@@ -1,12 +1,12 @@
 [workspace]
 resolver = "3"
-members = ["core", "ui-kit", "y-coustic", "y-coustic-config", "y-pop", "y-pop-config", "y-snap", "y-snap-config", "y-term"]
+members = ["core", "ui-kit", "y-coustic", "y-coustic-config", "y-pop", "y-pop-config", "y-snap", "y-snap-config", "y-term", "y-plore", "y-plore-config"]
 # The skeleton is a self-contained reference copy, not a workspace member:
 # it must keep building on its own when copied out of the repository.
 exclude = ["skeleton"]
 
 [workspace.package]
-version = "0.5.0"
+version = "0.6.0"
 edition = "2024"
 license = "GPL-3.0-or-later"
 
@@ -16,13 +16,13 @@ ui-kit = { path = "ui-kit" }
 embed-resource = "3.0.11"
 # Direct, only for `#[implement]`: the macro emits `::windows_core::` paths. Same
 # version as the one `windows` re-exports.
-windows-core = "0.62.2"
-windows-reactor = "0.100"
+windows-core = "0.101"
+windows-reactor = "0.101"
 
 # One feature set for the whole workspace: the `windows` crate is compiled
 # once and shared by every application.
 [workspace.dependencies.windows]
-version = "0.62.2"
+version = "0.101"
 features = [
     "Win32_Foundation",
     "Win32_Graphics_Direct2D",
@@ -35,15 +35,19 @@ features = [
     "Win32_Media_Audio_Endpoints",
     "Win32_Security",
     "Win32_Storage_FileSystem",
+    "Win32_Storage_Packaging_Appx",
     "Win32_System_Com",
     "Win32_System_Com_StructuredStorage",
     "Win32_System_DataExchange",
     "Win32_System_Diagnostics_ToolHelp",
+    "Win32_System_IO",
+    "Win32_System_JobObjects",
     "Win32_System_LibraryLoader",
     "Win32_System_Memory",
     "Win32_System_Ole",
     "Win32_System_ProcessStatus",
     "Win32_System_Registry",
+    "Win32_System_SystemServices",
     "Win32_System_Threading",
     "Win32_System_Variant",
     "Win32_UI_Accessibility",

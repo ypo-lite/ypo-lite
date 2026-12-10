@@ -24,15 +24,51 @@ use windows_reactor::*;
 /// ragged unless every control is told the same thing. Every control
 /// constructor in [`crate::controls`] already calls this; call it
 /// yourself only on a raw `windows-reactor` control.
-pub trait Fill: LayoutControl + Sized {
+pub trait Fill: Sized {
     /// Fill the cell's width; centre in its height.
-    fn fill(self) -> Self {
-        self.horizontal_alignment(HorizontalAlignment::Stretch)
-            .vertical_alignment(VerticalAlignment::Center)
-    }
+    fn fill(self) -> Self;
 }
 
-impl<T: LayoutControl> Fill for T {}
+// `windows-reactor` 0.101 has no common layout trait (the alignment setters
+// are inherent on each control), so `Fill` is implemented per control type.
+macro_rules! impl_fill {
+    ($($control:ty),* $(,)?) => {$(
+        impl Fill for $control {
+            fn fill(self) -> Self {
+                self.horizontal_alignment(HorizontalAlignment::Stretch)
+                    .vertical_alignment(VerticalAlignment::Center)
+            }
+        }
+    )*};
+}
+
+impl_fill!(
+    AutoSuggestBox,
+    Button,
+    ComboBox,
+    NumberBox,
+    Slider,
+    TextBox,
+    ToggleButton,
+    ToggleSwitch,
+);
+
+/// A view that shows nothing — a zero-size `Border`, standing in for the
+/// `View::empty()` that 0.100 had.
+pub fn empty() -> View {
+    Border::new().width(0.0).height(0.0).into()
+}
+
+/// Turns `(key, view)` pairs into the keyed children a panel takes — the
+/// 0.101 `keyed_children` wants `KeyedView`s, not tuples.
+pub fn keyed_views<K: Into<Key>, V: Into<View>>(
+    items: impl IntoIterator<Item = (K, V)>,
+) -> Vec<KeyedView> {
+    items
+        .into_iter()
+        .map(|(key, view)| keyed(key, view))
+        .collect()
+}
 
 /// Places `view` at (`row`, `column`) of the parent `Grid`, by wrapping it
 /// in a transparent `Border` — the "wrap a composed child in a native
@@ -44,6 +80,7 @@ pub fn cell(view: impl Into<View>, row: usize, column: usize) -> View {
         .grid_row(row as i32)
         .grid_column(column as i32)
         .content(view)
+        .into()
 }
 
 /// [`cell`] spanning `columns` columns.
@@ -53,6 +90,7 @@ pub fn cell_span(view: impl Into<View>, row: usize, column: usize, columns: usiz
         .grid_column(column as i32)
         .grid_column_span(columns.max(1) as i32)
         .content(view)
+        .into()
 }
 
 /// A vertical or horizontal run of keyed children.
@@ -115,7 +153,8 @@ impl From<Stack> for View {
         StackPanel::new()
             .orientation(stack.orientation)
             .spacing(stack.spacing)
-            .keyed_children(stack.children)
+            .keyed_children(keyed_views(stack.children))
+            .into()
     }
 }
 
@@ -224,7 +263,8 @@ impl AutoGrid {
             .rows(vec![GridLength::Auto; rows])
             .column_spacing(self.column_gap)
             .row_spacing(self.row_gap)
-            .keyed_children(cells)
+            .keyed_children(keyed_views(cells))
+            .into()
     }
 }
 
@@ -310,18 +350,20 @@ impl Split {
                     GridLength::Star(self.secondary_weight),
                 ])
                 .column_spacing(self.gap)
-                .keyed_children([
+                .keyed_children(keyed_views([
                     ("primary", cell(primary, 0, 0)),
                     ("secondary", cell(secondary, 0, 1)),
-                ])
+                ]))
+                .into()
         } else {
             Grid::new()
                 .rows([GridLength::Auto, GridLength::Auto])
                 .row_spacing(self.gap)
-                .keyed_children([
+                .keyed_children(keyed_views([
                     ("primary", cell(primary, 0, 0)),
                     ("secondary", cell(secondary, 1, 0)),
-                ])
+                ]))
+                .into()
         }
     }
 }
@@ -336,4 +378,5 @@ pub fn scroll_y(content: impl Into<View>) -> View {
         .horizontal_scroll_bar_visibility(ScrollBarVisibility::Disabled)
         .vertical_scroll_bar_visibility(ScrollBarVisibility::Auto)
         .content(content)
+        .into()
 }

@@ -146,8 +146,18 @@ pub fn key_picker_with(
         .text(ui.search.clone())
         .placeholder_text("Type a key name — F13, PgDn, Num 5…")
         .items_source(keys::search_among(&ui.search, rules.allows))
-        .on_text_changed(events.on_search_changed.clone())
-        .on_suggestion_chosen(events.on_search_chosen.clone())
+        .on_text_changed({
+            let on_changed = events.on_search_changed.clone();
+            move |text: std::rc::Rc<str>| {
+                on_changed.call(text.to_string());
+            }
+        })
+        .on_suggestion_chosen({
+            let on_chosen = events.on_search_chosen.clone();
+            move |text: std::rc::Rc<str>| {
+                on_chosen.call(text.to_string());
+            }
+        })
         .fill();
 
     let mut controls = AutoGrid::new(260.0).max_columns(2).gap(space::L, space::M);
@@ -166,7 +176,7 @@ pub fn key_picker_with(
                         checked,
                         true,
                         Callback::new(move |_: bool| {
-                            let _ = on_modifier.call(modifier);
+                            on_modifier.call(modifier);
                         }),
                     ),
                 )
@@ -209,19 +219,20 @@ fn category_selector(
                 .text(category.title())
                 .is_selected(category == current)
                 .into();
-            (category.title(), item)
+            keyed(category.title(), item)
         });
         let on_category = on_category.clone();
         SelectorBar::new()
-            .on_selected_text_changed(Callback::new(move |title: Option<String>| {
-                let _ = on_category.call(
+            .on_selected_text_changed(move |title: Option<std::rc::Rc<str>>| {
+                on_category.call(
                     title
                         .as_deref()
                         .and_then(KeyCategory::from_title)
                         .unwrap_or(current),
                 );
-            }))
-            .slots([SlotView::collection(SelectorBarSlot::Items, items)])
+            })
+            .keyed_items(items)
+            .into()
     } else {
         let selected = categories.iter().position(|&category| category == current);
         let titles: Vec<&str> = categories.iter().map(|category| category.title()).collect();
@@ -230,7 +241,7 @@ fn category_selector(
             titles,
             selected,
             Callback::new(move |choice: Option<usize>| {
-                let _ = on_category.call(choice.map_or(current, |index| categories[index]));
+                on_category.call(choice.map_or(current, |index| categories[index]));
             }),
         );
         field("Keys", picker)
@@ -263,9 +274,10 @@ fn key_grid(
                         .min_width(0.0)
                         .fill()
                         .on_click(Callback::new(move |()| {
-                            let _ = on_key.call(key);
+                            on_key.call(key);
                         }))
-                        .content(label);
+                        .content(label)
+                        .into();
                     (label, button)
                 }),
         )

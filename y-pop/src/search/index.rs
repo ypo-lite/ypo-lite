@@ -166,6 +166,7 @@ impl Entry {
         }
     }
 
+    /// The words `keywords=` adds to what is searched.
     pub fn with_keywords(mut self, keywords: &str) -> Self {
         self.keywords = fold(keywords).into();
         self
@@ -184,11 +185,13 @@ impl Entry {
         self
     }
 
+    /// The tooltip text, which a query also matches.
     pub fn with_tooltip(mut self, tooltip: &str) -> Self {
         self.tooltip = fold(tooltip).into();
         self
     }
 
+    /// Adds a hotkey of the item, for queries like `ctrl+shift+esc`.
     pub fn with_hotkey(mut self, hotkey: KeyCombo) -> Self {
         self.hotkeys.push(hotkey);
         self
@@ -208,10 +211,12 @@ impl Entry {
         .filter(|(_, text)| !text.is_empty())
     }
 
+    /// The displayed name.
     pub fn name(&self) -> &str {
         &self.name
     }
 
+    /// The hotkeys of the item.
     pub fn hotkeys(&self) -> &[KeyCombo] {
         &self.hotkeys
     }
@@ -307,18 +312,22 @@ impl Index {
         }
     }
 
+    /// Adds `entry` after the others: order is configuration order.
     pub fn push(&mut self, entry: Entry) {
         self.entries.push(entry);
     }
 
+    /// Every entry, in configuration order.
     pub fn entries(&self) -> &[Entry] {
         &self.entries
     }
 
+    /// How many entries there are.
     pub fn len(&self) -> usize {
         self.entries.len()
     }
 
+    /// Whether there is no entry.
     pub fn is_empty(&self) -> bool {
         self.entries.is_empty()
     }

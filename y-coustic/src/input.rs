@@ -22,10 +22,15 @@ pub enum Input {
     Wheel,
     /// The wheel tilted sideways: right raises, left lowers.
     WheelTilt,
+    /// The left button.
     Left,
+    /// The right button.
     Right,
+    /// The middle button, the wheel pressed.
     Middle,
+    /// The first side button (back).
     X1,
+    /// The second side button (forward).
     X2,
 }
 
@@ -45,6 +50,7 @@ impl Input {
         }
     }
 
+    /// Whether this is the wheel or its tilt, rather than a button.
     pub fn is_wheel(self) -> bool {
         matches!(self, Self::Wheel | Self::WheelTilt)
     }
@@ -84,9 +90,11 @@ impl Input {
 /// One `<wheel>` or `<button>`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct MouseBinding {
+    /// What the binding listens for.
     pub input: Input,
     /// `MOD_*` flags, without `MOD_NOREPEAT`; matched exactly.
     pub modifiers: u32,
+    /// What the binding controls.
     pub target: Target,
     /// What a button does. `None` for a wheel, whose action is the volume
     /// change the wheel itself stands for.
@@ -117,6 +125,7 @@ pub struct Machine {
 }
 
 impl Machine {
+    /// A machine for `bindings`, with no button held.
     pub fn new(bindings: &[MouseBinding]) -> Self {
         Self {
             bindings: bindings.to_vec(),
@@ -124,6 +133,7 @@ impl Machine {
         }
     }
 
+    /// The binding at `index` of the list given to [`Machine::new`].
     pub fn binding(&self, index: usize) -> Option<&MouseBinding> {
         self.bindings.get(index)
     }

@@ -38,13 +38,14 @@ use std::time::UNIX_EPOCH;
 
 use windows::Win32::Foundation::{ERROR_NO_MORE_ITEMS, ERROR_SUCCESS};
 use windows::Win32::System::Registry::{
-    HKEY, HKEY_CURRENT_USER, KEY_QUERY_VALUE, KEY_SET_VALUE, REG_VALUE_TYPE, RRF_RT_REG_DWORD,
-    RegCloseKey, RegDeleteValueW, RegEnumValueW, RegGetValueW, RegOpenKeyExW,
+    HKEY_CURRENT_USER, KEY_QUERY_VALUE, KEY_SET_VALUE, REG_VALUE_TYPE, RRF_RT_REG_DWORD,
+    RegDeleteValueW, RegEnumValueW, RegGetValueW,
 };
 use windows::Win32::UI::Shell::{FOLDERID_Recent, KF_FLAG_DEFAULT, SHARD_PATHW, SHAddToRecentDocs};
 use windows::core::{GUID, HSTRING, PCWSTR, PWSTR, w};
 
 use crate::known_folders;
+use crate::registry::open_user_key;
 
 const PROGRAMS: PCWSTR = w!(
     "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\UserAssist\\{CEBFF5CD-ACE2-4F4F-9178-9926F41749EA}\\Count"
@@ -182,11 +183,11 @@ pub fn tracks_files() -> bool {
 /// the Start menu. `false` if it could not.
 pub fn forget_launch(launch: &Launch) -> bool {
     let key_path = if launch.shortcut { SHORTCUTS } else { PROGRAMS };
-    let Some(key) = Key::open(key_path, KEY_SET_VALUE.0) else {
+    let Ok(key) = open_user_key(key_path, KEY_SET_VALUE) else {
         return false;
     };
     // SAFETY: the key is open and the name a valid wide string.
-    let status = unsafe { RegDeleteValueW(key.0, &HSTRING::from(launch.value.as_str())) };
+    let status = unsafe { RegDeleteValueW(*key, &HSTRING::from(launch.value.as_str())) };
     status == ERROR_SUCCESS
 }
 
@@ -197,7 +198,7 @@ pub fn forget_file(file: &RecentFile) -> bool {
 }
 
 fn read_key(path: PCWSTR, shortcut: bool) -> Vec<Launch> {
-    let Some(key) = Key::open(path, KEY_QUERY_VALUE.0) else {
+    let Ok(key) = open_user_key(path, KEY_QUERY_VALUE) else {
         return Vec::new();
     };
     let mut found = Vec::new();
@@ -211,7 +212,7 @@ fn read_key(path: PCWSTR, shortcut: bool) -> Vec<Launch> {
         // SAFETY: both buffers are ours and their lengths are passed with them.
         let status = unsafe {
             RegEnumValueW(
-                key.0,
+                *key,
                 index,
                 Some(PWSTR(name.as_mut_ptr())),
                 &mut name_length,
@@ -294,33 +295,6 @@ fn expanded_path(id: &str) -> Option<String> {
 fn known_folder_id(id: &str) -> Option<(&str, &str)> {
     let (folder, rest) = id.split_once('\\')?;
     Some((folder.strip_prefix('{')?.strip_suffix('}')?, rest))
-}
-
-/// Closes the registry key on drop.
-struct Key(HKEY);
-
-impl Key {
-    fn open(path: PCWSTR, access: u32) -> Option<Self> {
-        let mut key = HKEY::default();
-        // SAFETY: `path` is a valid wide string and `key` ours to fill.
-        let status = unsafe {
-            RegOpenKeyExW(
-                HKEY_CURRENT_USER,
-                path,
-                None,
-                windows::Win32::System::Registry::REG_SAM_FLAGS(access),
-                &mut key,
-            )
-        };
-        (status == ERROR_SUCCESS).then_some(Self(key))
-    }
-}
-
-impl Drop for Key {
-    fn drop(&mut self) {
-        // SAFETY: the key was opened by `open` and is closed once, here.
-        let _ = unsafe { RegCloseKey(self.0) };
-    }
 }
 
 #[cfg(test)]

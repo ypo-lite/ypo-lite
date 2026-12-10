@@ -57,44 +57,25 @@
 //! that just are not implemented *yet*.
 
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
-use windows::Win32::UI::Input::KeyboardAndMouse::{
-    TME_LEAVE, TRACKMOUSEEVENT, TrackMouseEvent, VIRTUAL_KEY, VK_1, VK_ESCAPE,
-};
+use windows::Win32::UI::Controls::WM_MOUSELEAVE;
+use windows::Win32::UI::Input::KeyboardAndMouse::{VIRTUAL_KEY, VK_1, VK_ESCAPE};
 use windows::Win32::UI::WindowsAndMessaging::{
-    GetForegroundWindow, PostMessageW, WM_KEYDOWN, WM_KILLFOCUS, WM_LBUTTONUP, WM_MOUSEMOVE,
-    WM_SYSKEYDOWN,
+    GetForegroundWindow, WM_KEYDOWN, WM_KILLFOCUS, WM_LBUTTONUP, WM_MOUSEMOVE, WM_SYSKEYDOWN,
 };
 use y_core::{
     Result,
     hotkey::key_name,
-    ids::WM_APP_FIRST,
     monitor::{self, Monitor},
-    overlay::{Canvas, Color, ColorFont, Font, Overlay, OverlaySpec, TextAlign},
+    overlay::{Canvas, Color, ColorFont, Font, Overlay, OverlaySpec, TextAlign, color_helper},
     virtual_desktop,
-    window::WindowHandler,
+    window::{WindowHandler, track_mouse_leave},
 };
-
-/// Not in the `windows` crate's `WindowsAndMessaging` module at this
-/// version, unlike its sibling `WM_NCMOUSELEAVE`.
-const WM_MOUSELEAVE: u32 = 0x02A3;
 
 use crate::action::Action;
 use crate::actions;
 use crate::config::{Item, Overlay as OverlayConfig, Palette};
+use crate::messages::{WM_OVERLAY_ACTION, WM_OVERLAY_CLOSE, WM_OVERLAY_HOVER};
 use crate::mouse;
-
-/// Posted to the owner window when a tile is activated, by click or by key.
-/// `wParam` is its index into [`ActionOverlay`]'s own tile list.
-pub const WM_OVERLAY_ACTION: u32 = WM_APP_FIRST + 4;
-
-/// Posted to the owner window on `Escape` — close without acting.
-pub const WM_OVERLAY_CLOSE: u32 = WM_APP_FIRST + 5;
-
-/// Posted to the owner window whenever the pointer moves onto, off, or
-/// between tiles. `wParam` is the tile index, or `usize::MAX` for "no tile" —
-/// there is no realistic grid large enough for that to collide with a real
-/// index.
-pub const WM_OVERLAY_HOVER: u32 = WM_APP_FIRST + 6;
 
 const CLASS: &str = "YpoLite.YSnap.Overlay";
 const BORDER_CLASS: &str = "YpoLite.YSnap.OverlayBorder";
@@ -255,7 +236,9 @@ impl ActionOverlay {
                 x: pt.x - position.x,
                 y: pt.y - position.y,
             };
-            self.tiles.iter().position(|tile| point_in(tile.rect, pt))
+            self.tiles
+                .iter()
+                .position(|tile| mouse::point_in(tile.rect, pt))
         });
 
         self.paint()?;
@@ -266,7 +249,7 @@ impl ActionOverlay {
         // comment on why, and [`Overlay::activate`] for why show_at alone
         // does not do it.
         if grant_foreground {
-            y_core::hotkey::absorb_modifier_tap();
+            y_core::keyboard::absorb_modifier_tap();
         }
         overlay.activate();
 
@@ -504,6 +487,41 @@ struct TileState {
     text: Color,
 }
 
+/// The part of a tile that holds its icon: the upper 60 %.
+fn glyph_rect(tile: RECT) -> RECT {
+    RECT {
+        bottom: tile.top + (tile.bottom - tile.top) * 6 / 10,
+        ..tile
+    }
+}
+
+/// Renders every icon the overlay can draw, in every colour a tile can give
+/// it, into the colour text cache: what a helper process does for the
+/// application. The desktop count only changes how many tiles an icon
+/// lands on, not their size, so one desktop is enough to find them all; an
+/// icon this misses is drawn by the application itself, a little later.
+pub fn prerender_icons(config: &OverlayConfig) -> Result<()> {
+    let font = ColorFont::new(&config.icon_font, config.icon_font_size as i32, false)?;
+    let (tiles, items, _) = layout(config, 1);
+    let palette = &config.palette;
+    for tile in &tiles {
+        let Some(icon) = items[tile.item].icon.as_deref() else {
+            continue;
+        };
+        let rect = glyph_rect(tile.rect);
+        let size = (rect.right - rect.left, rect.bottom - rect.top);
+        for color in [
+            palette.text,
+            palette.hover_text,
+            palette.active_text,
+            palette.disabled_text,
+        ] {
+            color_helper::prerender(icon, size, &font, color, TextAlign::Centre)?;
+        }
+    }
+    Ok(())
+}
+
 /// Draws one tile: its fill, icon-or-key glyph (plus the key's corner badge
 /// when both an icon and a key are set), label, and rounded corners — see
 /// [`ActionOverlay::paint`]'s own doc comment on `round_rect_corners`'s
@@ -525,11 +543,7 @@ fn draw_tile(
     } = state;
     canvas.fill_rect(tile.rect, back);
 
-    let glyph_height = (tile.rect.bottom - tile.rect.top) * 6 / 10;
-    let glyph_rect = RECT {
-        bottom: tile.rect.top + glyph_height,
-        ..tile.rect
-    };
+    let glyph_rect = glyph_rect(tile.rect);
     let label_rect = RECT {
         top: glyph_rect.bottom,
         ..tile.rect
@@ -630,12 +644,6 @@ fn muted(text: Color, back: Color) -> Color {
         mix(text.g, back.g),
         mix(text.b, back.b),
     )
-}
-
-/// Whether `pt` falls inside `rect` — used to hit-test tiles for both a
-/// click and a hover.
-fn point_in(rect: RECT, pt: POINT) -> bool {
-    pt.x >= rect.left && pt.x < rect.right && pt.y >= rect.top && pt.y < rect.bottom
 }
 
 /// Whether `item` is the `desktop-move` tile for `current_desktop` (0-based,
@@ -857,7 +865,11 @@ impl WindowHandler for ClickHandler {
 
             WM_LBUTTONUP => {
                 let pt = point_from_lparam(lparam);
-                if let Some(index) = self.tiles.iter().position(|rect| point_in(*rect, pt)) {
+                if let Some(index) = self
+                    .tiles
+                    .iter()
+                    .position(|rect| mouse::point_in(*rect, pt))
+                {
                     self.post(WM_OVERLAY_ACTION, index);
                 }
                 Some(LRESULT(0))
@@ -865,7 +877,10 @@ impl WindowHandler for ClickHandler {
 
             WM_MOUSEMOVE => {
                 let pt = point_from_lparam(lparam);
-                let hit = self.tiles.iter().position(|rect| point_in(*rect, pt));
+                let hit = self
+                    .tiles
+                    .iter()
+                    .position(|rect| mouse::point_in(*rect, pt));
                 if hit != self.hovered {
                     self.hovered = hit;
                     self.post_hover();
@@ -874,7 +889,7 @@ impl WindowHandler for ClickHandler {
                 // leave notification is one-shot, so it has to be re-armed
                 // each time or only the first WM_MOUSELEAVE after the popup
                 // shows would ever fire.
-                track_leave(hwnd);
+                track_mouse_leave(hwnd);
                 Some(LRESULT(0))
             }
 
@@ -896,7 +911,7 @@ impl ClickHandler {
     /// [`WM_OVERLAY_ACTION`] and [`WM_OVERLAY_CLOSE`] both just need an
     /// index (0 for close) delivered this way.
     fn post(&self, msg: u32, param: usize) {
-        let _ = unsafe { PostMessageW(Some(self.owner), msg, WPARAM(param), LPARAM(0)) };
+        y_core::window::post(self.owner, msg, WPARAM(param), LPARAM(0));
     }
 
     fn post_hover(&self) {
@@ -912,19 +927,6 @@ fn point_from_lparam(lparam: LPARAM) -> POINT {
         x: (lparam.0 & 0xFFFF) as i16 as i32,
         y: (lparam.0 >> 16 & 0xFFFF) as i16 as i32,
     }
-}
-
-/// Arms a one-shot [`WM_MOUSELEAVE`] for `hwnd` — see [`ClickHandler`]'s
-/// `WM_MOUSEMOVE` handling for why this is called on every move rather than
-/// once.
-fn track_leave(hwnd: HWND) {
-    let mut event = TRACKMOUSEEVENT {
-        cbSize: size_of::<TRACKMOUSEEVENT>() as u32,
-        dwFlags: TME_LEAVE,
-        hwndTrack: hwnd,
-        dwHoverTime: 0,
-    };
-    let _ = unsafe { TrackMouseEvent(&mut event) };
 }
 
 #[cfg(test)]

@@ -136,7 +136,7 @@ fn row(
                 Action::SetVolume(level) => Grid::new()
                     .columns([GridLength::STAR, GridLength::Pixel(LEVEL_WIDTH)])
                     .column_spacing(space::XS)
-                    .keyed_children([
+                    .keyed_children(ypo_ui::layout::keyed_views([
                         ("action", cell(kind, 0, 0)),
                         (
                             "level",
@@ -157,7 +157,8 @@ fn row(
                                 1,
                             ),
                         ),
-                    ]),
+                    ]))
+                    .into(),
                 _ => kind.into(),
             }
         }

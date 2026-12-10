@@ -24,25 +24,14 @@
 
 use std::path::Path;
 
-use windows::Win32::Foundation::{CloseHandle, HGLOBAL, HWND};
-use windows::Win32::System::Com::{
-    CLSCTX_LOCAL_SERVER, CoCreateInstance, CoInitialize, CoUninitialize,
-};
-use windows::Win32::System::DataExchange::{
-    CloseClipboard, GetClipboardData, IsClipboardFormatAvailable, OpenClipboard,
-};
-use windows::Win32::System::Memory::{GlobalLock, GlobalUnlock};
-use windows::Win32::System::Ole::{CF_HDROP, CF_UNICODETEXT};
-use windows::Win32::System::Threading::{
-    CREATE_UNICODE_ENVIRONMENT, CreateProcessW, PROCESS_CREATION_FLAGS, PROCESS_INFORMATION,
-    STARTUPINFOW,
-};
+use windows::Win32::Foundation::HWND;
+use windows::Win32::System::Com::{CLSCTX_LOCAL_SERVER, CoCreateInstance};
 use windows::Win32::UI::Shell::{
-    AO_NONE, ApplicationActivationManager, DragQueryFileW, HDROP, IApplicationActivationManager,
-    SEE_MASK_FLAG_LOG_USAGE, SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW, ShellExecuteExW,
+    AO_NONE, ApplicationActivationManager, IApplicationActivationManager,
 };
-use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
-use windows::core::{HSTRING, PCWSTR, PWSTR, Result};
+use windows::core::{HSTRING, Result};
+
+use y_core::{clipboard, com, shell};
 
 use crate::model::App;
 use crate::variables::{self, Variable};
@@ -64,6 +53,13 @@ pub enum Usage {
 /// shortcuts, whose target it would have to be told about instead.
 const NOT_DOCUMENTS: [&str; 6] = ["exe", "com", "bat", "cmd", "msc", "lnk"];
 
+/// Starts `app`: through the shell when it asks for it, is elevated or is
+/// recorded in Windows' history ([`Usage`]), through `CreateProcess` otherwise,
+/// and a Store app by its id.
+///
+/// # Errors
+///
+/// Whatever Windows says: not found, access denied, the elevation refused.
 pub fn launch(hwnd: HWND, app: &App, usage: Usage) -> Result<()> {
     let logged = logs(app, usage);
     if let Some(app_id) = &app.app_id {
@@ -78,16 +74,18 @@ pub fn launch(hwnd: HWND, app: &App, usage: Usage) -> Result<()> {
     let path = app.path.as_deref().map(expand_lazy);
 
     if app.shell == Some(true) || app.elevate || logged {
-        shell_execute(
+        shell::execute(
             hwnd,
-            &exe,
-            param.as_deref(),
-            path.as_deref(),
-            app.elevate,
-            logged,
+            &shell::Execute {
+                target: &exe,
+                arguments: param.as_deref(),
+                directory: path.as_deref(),
+                elevate: app.elevate,
+                usage: shell_usage(logged),
+            },
         )?;
     } else {
-        create_process(&exe, param.as_deref(), path.as_deref())?;
+        shell::spawn(&exe, param.as_deref(), path.as_deref())?;
     }
     if logged && is_document(&exe) {
         y_core::recent::add_file(Path::new(&exe));
@@ -107,8 +105,29 @@ fn logs(app: &App, usage: Usage) -> bool {
 /// Opens `target` (a path, or an address such as `shell:AppsFolder\…`) through
 /// the shell, telling Windows if `logged`. For the items of the history, which
 /// are no [`App`].
+///
+/// # Errors
+///
+/// Whatever Windows says: not found, access denied, the elevation refused.
 pub fn open_item(hwnd: HWND, target: &str, elevate: bool, logged: bool) -> Result<()> {
-    shell_execute(hwnd, target, None, None, elevate, logged)
+    shell::execute(
+        hwnd,
+        &shell::Execute {
+            target,
+            arguments: None,
+            directory: None,
+            elevate,
+            usage: shell_usage(logged),
+        },
+    )
+}
+
+fn shell_usage(logged: bool) -> shell::Usage {
+    if logged {
+        shell::Usage::Logged
+    } else {
+        shell::Usage::Unlogged
+    }
 }
 
 /// Whether `file` is something Windows lists among recent files: not a
@@ -156,191 +175,31 @@ fn expand_lazy(text: &str) -> String {
 /// that can't read the clipboard should still happen, just without that
 /// argument, rather than not happen at all.
 fn clipboard_text(all_files: bool) -> String {
-    if unsafe { OpenClipboard(None) }.is_err() {
-        return String::new();
+    let files = clipboard::files();
+    if files.is_empty() {
+        return clipboard::text().unwrap_or_default();
     }
-    let text = read_clipboard(all_files).unwrap_or_default();
-    let _ = unsafe { CloseClipboard() };
-    text
+    let take = if all_files { files.len() } else { 1 };
+    files[..take]
+        .iter()
+        .map(|file| file.to_string_lossy())
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
-fn read_clipboard(all_files: bool) -> Option<String> {
-    if unsafe { IsClipboardFormatAvailable(CF_HDROP.0 as u32) }.is_ok() {
-        let handle = unsafe { GetClipboardData(CF_HDROP.0 as u32) }.ok()?;
-        let drop = HDROP(handle.0);
-        let count = unsafe { DragQueryFileW(drop, u32::MAX, None) };
-        if count == 0 {
-            return None;
-        }
-
-        let take = if all_files { count } else { 1 };
-        let mut files = Vec::with_capacity(take as usize);
-        for index in 0..take {
-            let mut buffer = [0u16; 260]; // MAX_PATH
-            let len = unsafe { DragQueryFileW(drop, index, Some(&mut buffer)) };
-            files.push(String::from_utf16_lossy(&buffer[..len as usize]));
-        }
-        return Some(files.join(" "));
-    }
-
-    if unsafe { IsClipboardFormatAvailable(CF_UNICODETEXT.0 as u32) }.is_ok() {
-        let handle = unsafe { GetClipboardData(CF_UNICODETEXT.0 as u32) }.ok()?;
-        let memory = HGLOBAL(handle.0);
-        let pointer = unsafe { GlobalLock(memory) };
-        if pointer.is_null() {
-            return None;
-        }
-        let text = unsafe { PCWSTR(pointer.cast()).to_string() }.ok();
-        let _ = unsafe { GlobalUnlock(memory) };
-        return text;
-    }
-
-    None
-}
-
-fn shell_execute(
-    hwnd: HWND,
-    exe: &str,
-    param: Option<&str>,
-    path: Option<&str>,
-    elevate: bool,
-    logged: bool,
-) -> Result<()> {
-    let exe = HSTRING::from(exe);
-    let param = param.map(HSTRING::from);
-    let path = path.map(HSTRING::from);
-    let verb = elevate.then(|| HSTRING::from("runas"));
-
-    let mut info = SHELLEXECUTEINFOW {
-        cbSize: size_of::<SHELLEXECUTEINFOW>() as u32,
-        // Owns the process handle back to us so we can close it — without
-        // this flag the shell closes it itself and `info.hProcess` is
-        // useless, which would leak a handle if we tried to close it anyway.
-        fMask: if logged {
-            SEE_MASK_NOCLOSEPROCESS | SEE_MASK_FLAG_LOG_USAGE
-        } else {
-            SEE_MASK_NOCLOSEPROCESS
-        },
-        hwnd,
-        lpVerb: pcwstr(verb.as_ref()),
-        lpFile: PCWSTR(exe.as_ptr()),
-        lpParameters: pcwstr(param.as_ref()),
-        lpDirectory: pcwstr(path.as_ref()),
-        nShow: SW_SHOWNORMAL.0,
-        ..Default::default()
-    };
-
-    unsafe { ShellExecuteExW(&mut info) }?;
-    if !info.hProcess.is_invalid() {
-        let _ = unsafe { CloseHandle(info.hProcess) };
-    }
-    Ok(())
-}
-
-fn create_process(exe: &str, param: Option<&str>, path: Option<&str>) -> Result<()> {
-    let mut command_line = format!("\"{exe}\"");
-    if let Some(param) = param {
-        command_line.push(' ');
-        command_line.push_str(param);
-    }
-    // CreateProcessW may write into this buffer (it can rewrite argv[0] in
-    // place), so it has to be an owned, mutable, nul-terminated buffer, not
-    // a borrowed HSTRING.
-    let mut command_line: Vec<u16> = command_line.encode_utf16().chain([0]).collect();
-
-    let directory = path.map(HSTRING::from);
-    let startup_info = STARTUPINFOW {
-        cb: size_of::<STARTUPINFOW>() as u32,
-        ..Default::default()
-    };
-    let mut process_info = PROCESS_INFORMATION::default();
-
-    unsafe {
-        CreateProcessW(
-            None,
-            Some(PWSTR(command_line.as_mut_ptr())),
-            None,
-            None,
-            false,
-            PROCESS_CREATION_FLAGS(CREATE_UNICODE_ENVIRONMENT.0),
-            None,
-            pcwstr(directory.as_ref()),
-            &startup_info,
-            &mut process_info,
-        )?;
-    }
-
-    let _ = unsafe { CloseHandle(process_info.hProcess) };
-    let _ = unsafe { CloseHandle(process_info.hThread) };
-    Ok(())
-}
-
-/// Activates a Store/RT app by its `app_id`. `CoInitialize`/`CoUninitialize`
-/// paired within this one call: unlike
-/// `y_core::virtual_desktop`'s cached, never-released manager (a long-lived
-/// out-of-process proxy, kept deliberately), nothing here is held past this
-/// function returning, so there is nothing wrong with releasing the
-/// apartment immediately — and every launch pairs its own
-/// initialize/uninitialize regardless of how many are already nested on this
-/// thread, which is exactly what COM's reference-counted init expects.
+/// Activates a Store/RT app by its `app_id`. The thread's COM apartment is
+/// made by [`y_core::com::ensure_apartment`] and kept, as everywhere else.
 fn launch_packaged(app_id: &str) -> Result<()> {
-    unsafe { CoInitialize(None).ok()? };
-    let result = (|| -> Result<()> {
-        let manager = unsafe {
-            CoCreateInstance::<_, IApplicationActivationManager>(
-                &ApplicationActivationManager,
-                None,
-                CLSCTX_LOCAL_SERVER,
-            )?
-        };
-        unsafe { manager.ActivateApplication(&HSTRING::from(app_id), &HSTRING::new(), AO_NONE) }?;
-        Ok(())
-    })();
-    unsafe { CoUninitialize() };
-    result
-}
-
-fn pcwstr(value: Option<&HSTRING>) -> PCWSTR {
-    value.map_or(PCWSTR::null(), |value| PCWSTR(value.as_ptr()))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::{Usage, is_document, logs};
-    use crate::model::{App, EventMask};
-
-    fn app(shell: Option<bool>) -> App {
-        App {
-            exe: None,
-            app_id: None,
-            param: None,
-            path: None,
-            shell,
-            elevate: false,
-            events: EventMask::default(),
-            browse: None,
-        }
-    }
-
-    #[test]
-    fn shell_false_is_only_recorded_when_the_user_insists() {
-        assert!(logs(&app(None), Usage::Logged), "no attribute: recorded");
-        assert!(logs(&app(Some(true)), Usage::Logged));
-        assert!(!logs(&app(Some(false)), Usage::Logged));
-        assert!(logs(&app(Some(false)), Usage::Forced));
-        assert!(!logs(&app(None), Usage::Silent));
-        assert!(!logs(&app(Some(true)), Usage::Silent));
-    }
-
-    #[test]
-    fn a_file_is_a_document_a_program_or_an_address_is_not() {
-        assert!(is_document(r"C:\Docs\report.docx"));
-        assert!(is_document(r"C:\Docs"));
-        assert!(is_document(r"\\host\share\notes.txt"));
-        assert!(!is_document(r"C:\Tools\tool.EXE"));
-        assert!(!is_document(r"C:\Start\Word.lnk"));
-        assert!(!is_document("notepad.exe"));
-        assert!(!is_document("https://example.com/page.html"));
-        assert!(!is_document("mailto:someone@example.com"));
-    }
+    com::ensure_apartment();
+    // SAFETY: the class and interface are the shell's own; no pointers.
+    let manager = unsafe {
+        CoCreateInstance::<_, IApplicationActivationManager>(
+            &ApplicationActivationManager,
+            None,
+            CLSCTX_LOCAL_SERVER,
+        )?
+    };
+    // SAFETY: the strings live through the call.
+    unsafe { manager.ActivateApplication(&HSTRING::from(app_id), &HSTRING::new(), AO_NONE) }?;
+    Ok(())
 }

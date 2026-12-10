@@ -26,50 +26,23 @@
 use std::cell::RefCell;
 
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM};
-use windows::Win32::System::LibraryLoader::GetModuleHandleW;
-use windows::Win32::UI::Input::KeyboardAndMouse::{
-    GetCapture, ReleaseCapture, SetCapture, TME_LEAVE, TRACKMOUSEEVENT, TrackMouseEvent,
-};
 use windows::Win32::UI::WindowsAndMessaging::{
-    CallNextHookEx, HC_ACTION, HHOOK, MSLLHOOKSTRUCT, PostMessageW, SetWindowsHookExW,
-    UnhookWindowsHookEx, WH_MOUSE_LL, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEACTIVATE, WM_MOUSEMOVE,
-    WM_MOUSEWHEEL,
+    WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEACTIVATE, WM_MOUSEMOVE, WM_MOUSEWHEEL,
 };
 
-use y_core::ids::WM_APP_FIRST;
-use y_core::window::WindowHandler;
+use crate::messages::{
+    WM_HUD_DOWN, WM_HUD_ENTER, WM_HUD_LEAVE, WM_HUD_MOVE, WM_HUD_UP, WM_HUD_WHEEL, WM_TRAY_WHEEL,
+};
+use y_core::hook::{Hook, MouseEvent, pass_on};
+use y_core::hotkey::modifiers_held;
+use y_core::window::{WindowHandler, post, track_mouse_leave};
 
 /// `WM_MOUSELEAVE`, which the `windows` crate does not bind.
 const WM_MOUSELEAVE: u32 = 0x02A3;
 
-/// Posted by the handler: the pointer came onto the HUD.
-pub const WM_HUD_ENTER: u32 = WM_APP_FIRST + 32;
-/// The pointer left the HUD.
-pub const WM_HUD_LEAVE: u32 = WM_APP_FIRST + 33;
-/// The left button went down on the HUD. `lParam`: the client position, see
-/// [`point_of`].
-pub const WM_HUD_DOWN: u32 = WM_APP_FIRST + 34;
-/// The pointer moved with the left button held (captured).
-pub const WM_HUD_MOVE: u32 = WM_APP_FIRST + 35;
-/// The left button came up.
-pub const WM_HUD_UP: u32 = WM_APP_FIRST + 36;
-/// Posted by the wheel hook: delta waits to be taken ([`take_wheel`]).
-pub const WM_HUD_WHEEL: u32 = WM_APP_FIRST + 37;
-
-/// Posted by the tray icon's wheel hook ([`take_tray_wheel`]); not a HUD message.
-pub const WM_TRAY_WHEEL: u32 = WM_APP_FIRST + 38;
-
 /// Whether `msg` is one of the HUD's.
 pub fn is_message(msg: u32) -> bool {
     (WM_HUD_ENTER..=WM_HUD_WHEEL).contains(&msg)
-}
-
-/// The client position packed in a message's `lParam` (two signed words).
-pub fn point_of(lparam: LPARAM) -> (i32, i32) {
-    (
-        (lparam.0 & 0xFFFF) as i16 as i32,
-        ((lparam.0 >> 16) & 0xFFFF) as i16 as i32,
-    )
 }
 
 /// The window procedure of the interactive HUD.
@@ -88,7 +61,7 @@ impl Forwarder {
     }
 
     fn post(&self, msg: u32, lparam: isize) {
-        let _ = unsafe { PostMessageW(Some(self.owner), msg, WPARAM(0), LPARAM(lparam)) };
+        post(self.owner, msg, WPARAM(0), LPARAM(lparam));
     }
 }
 
@@ -106,17 +79,11 @@ impl WindowHandler for Forwarder {
 
             WM_MOUSEMOVE => {
                 if !self.tracking {
-                    let mut request = TRACKMOUSEEVENT {
-                        cbSize: size_of::<TRACKMOUSEEVENT>() as u32,
-                        dwFlags: TME_LEAVE,
-                        hwndTrack: hwnd,
-                        dwHoverTime: 0,
-                    };
-                    self.tracking = unsafe { TrackMouseEvent(&mut request) }.is_ok();
+                    self.tracking = track_mouse_leave(hwnd);
                     self.post(WM_HUD_ENTER, 0);
                 }
                 // Only a held button is a drag; a plain move is not worth a message.
-                if unsafe { GetCapture() } == hwnd {
+                if y_core::window::has_capture(hwnd) {
                     self.post(WM_HUD_MOVE, lparam.0);
                 }
                 Some(LRESULT(0))
@@ -131,13 +98,13 @@ impl WindowHandler for Forwarder {
             // The button is captured for the length of a press, so a drag that
             // leaves the HUD keeps reporting.
             WM_LBUTTONDOWN => {
-                let _ = unsafe { SetCapture(hwnd) };
+                y_core::window::capture_mouse(hwnd);
                 self.post(WM_HUD_DOWN, lparam.0);
                 Some(LRESULT(0))
             }
             WM_LBUTTONUP => {
-                if unsafe { GetCapture() } == hwnd {
-                    let _ = unsafe { ReleaseCapture() };
+                if y_core::window::has_capture(hwnd) {
+                    y_core::window::release_capture();
                 }
                 self.post(WM_HUD_UP, lparam.0);
                 Some(LRESULT(0))
@@ -180,7 +147,7 @@ fn cell(which: Which) -> &'static std::thread::LocalKey<RefCell<Option<WheelStat
 /// A wheel hook scoped to one rectangle: the HUD's, or the tray icon's.
 /// Uninstalled on drop.
 pub struct WheelHook {
-    hook: Option<HHOOK>,
+    hook: Option<Hook>,
     which: Which,
 }
 
@@ -211,11 +178,7 @@ impl WheelHook {
                 pending: 0,
             });
         });
-        let instance = unsafe { GetModuleHandleW(None) };
-        let hook = instance.and_then(|instance| unsafe {
-            SetWindowsHookExW(WH_MOUSE_LL, Some(procedure), Some(instance.into()), 0)
-        });
-        match hook {
+        match Hook::mouse(procedure) {
             Ok(hook) => Ok(Self {
                 hook: Some(hook),
                 which,
@@ -239,9 +202,7 @@ impl WheelHook {
 
 impl Drop for WheelHook {
     fn drop(&mut self) {
-        if let Some(hook) = self.hook.take() {
-            let _ = unsafe { UnhookWindowsHookEx(hook) };
-        }
+        self.hook = None;
         cell(self.which).with(|cell| *cell.borrow_mut() = None);
     }
 }
@@ -279,20 +240,21 @@ unsafe extern "system" fn tray_wheel_hook(code: i32, wparam: WPARAM, lparam: LPA
 }
 
 unsafe fn wheel_hook(which: Which, code: i32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
-    if code == HC_ACTION as i32 && wparam.0 as u32 == WM_MOUSEWHEEL {
-        let info = unsafe { &*(lparam.0 as *const MSLLHOOKSTRUCT) };
-        let delta = (info.mouseData >> 16) as i16;
+    if wparam.0 as u32 == WM_MOUSEWHEEL
+        && let Some(info) = MouseEvent::of(code, lparam)
+    {
+        let delta = info.high_word();
         // Our own re-injected wheel, and any wheel with a modifier held (a
         // binding's), are not ours.
         if delta != 0
-            && info.dwExtraInfo != crate::mouse::REINJECTED
-            && crate::mouse::modifiers_held() == 0
-            && claim(which, info.pt, delta)
+            && info.extra != crate::mouse::REINJECTED
+            && modifiers_held().0 == 0
+            && claim(which, info.point, delta)
         {
             return LRESULT(1);
         }
     }
-    unsafe { CallNextHookEx(None, code, wparam, lparam) }
+    pass_on(code, wparam, lparam)
 }
 
 /// Adds `delta` to what waits for the owner, when the pointer is in the
@@ -313,7 +275,7 @@ fn claim(which: Which, point: windows::Win32::Foundation::POINT, delta: i16) -> 
         let was_idle = state.pending == 0;
         state.pending += i32::from(delta);
         if was_idle {
-            let _ = unsafe { PostMessageW(Some(state.owner), state.message, WPARAM(0), LPARAM(0)) };
+            post(state.owner, state.message, WPARAM(0), LPARAM(0));
         }
         true
     })
@@ -322,12 +284,7 @@ fn claim(which: Which, point: windows::Win32::Foundation::POINT, delta: i16) -> 
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn a_packed_point_reads_back_with_its_signs() {
-        let packed = (-5i16 as u16 as isize) | ((12i16 as u16 as isize) << 16);
-        assert_eq!(point_of(LPARAM(packed)), (-5, 12));
-    }
+    use y_core::ids::WM_APP_FIRST;
 
     #[test]
     fn only_the_huds_messages_are_its_own() {

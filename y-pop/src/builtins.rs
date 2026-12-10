@@ -26,6 +26,10 @@ use y_core::known_folders::{KnownFolder, KnownFolders};
 /// "where is the file" and "what are its builtins" are both this function's
 /// business, not its caller's — a caller that had to gather `exe_dir` and
 /// the config path itself first would be doing this function's job for it.
+///
+/// # Errors
+///
+/// The same as [`config::load`].
 pub fn load() -> Result<ConfigTree, LoadError> {
     let path = config::path();
     let exe_dir = std::env::current_exe()
@@ -56,6 +60,8 @@ pub const NAMES: &[&str] = &[
     "user",
 ];
 
+/// The builtin variables (`%pop%`, `%config%`, the known folders…), resolved lazily
+/// when a file asks for one.
 pub struct Builtins {
     folders: KnownFolders,
     exe_dir: String,

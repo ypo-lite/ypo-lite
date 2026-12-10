@@ -145,6 +145,24 @@ impl Monitor {
         }
     }
 
+    /// Where a `size` window goes beside `anchor` (an icon, a button, or a
+    /// zero-sized rectangle for a point): centred on it, above when the anchor
+    /// is in the lower half of the work area (a bottom taskbar), below
+    /// otherwise, `gap` pixels apart, and kept inside the work area. The flag
+    /// is `true` when the window sits above its anchor, so it grows upward.
+    pub fn beside(&self, anchor: RECT, size: (i32, i32), gap: i32) -> (POINT, bool) {
+        let area = self.work_area;
+        let x = (anchor.left + anchor.right) / 2 - size.0 / 2;
+        let middle = area.top + (area.bottom - area.top) / 2;
+        let above = anchor.top >= middle;
+        let y = if above {
+            anchor.top - size.1 - gap
+        } else {
+            anchor.bottom + gap
+        };
+        (self.keep_inside(POINT { x, y }, size), above)
+    }
+
     fn describe(handle: HMONITOR) -> Self {
         let mut info = MONITORINFO {
             cbSize: size_of::<MONITORINFO>() as u32,
@@ -205,6 +223,48 @@ mod tests {
             work_area: bounds,
             dpi: DEFAULT_DPI,
         }
+    }
+
+    fn rect(left: i32, top: i32, right: i32, bottom: i32) -> RECT {
+        RECT {
+            left,
+            top,
+            right,
+            bottom,
+        }
+    }
+
+    #[test]
+    fn a_window_goes_above_an_anchor_in_the_lower_half_and_grows_up() {
+        let monitor = at(0, 0);
+        let icon = rect(1000, 1040, 1024, 1064);
+        let (point, above) = monitor.beside(icon, (200, 100), 8);
+        assert!(above);
+        assert_eq!((point.x, point.y), (912, 1040 - 100 - 8));
+    }
+
+    #[test]
+    fn a_window_goes_below_an_anchor_in_the_upper_half() {
+        let monitor = at(0, 0);
+        let (point, above) = monitor.beside(rect(500, 10, 524, 34), (200, 100), 8);
+        assert!(!above);
+        assert_eq!((point.x, point.y), (412, 34 + 8));
+    }
+
+    #[test]
+    fn a_point_is_an_anchor_of_no_size() {
+        let monitor = at(0, 0);
+        let pointer = rect(600, 700, 600, 700);
+        let (point, above) = monitor.beside(pointer, (100, 50), 4);
+        assert!(above);
+        assert_eq!((point.x, point.y), (550, 700 - 50 - 4));
+    }
+
+    #[test]
+    fn beside_stays_inside_the_work_area() {
+        let monitor = at(0, 0);
+        let (point, _) = monitor.beside(rect(1900, 10, 1920, 30), (300, 100), 8);
+        assert_eq!(point.x, 1920 - 300);
     }
 
     #[test]

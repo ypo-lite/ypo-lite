@@ -67,6 +67,8 @@ pub struct PaneView {
     pub details: Option<u32>,
 }
 
+/// The Miller columns of a browsed group: one pane per level entered, the last
+/// being the focused one.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct Columns {
     /// Never empty; the last is the focused one.
@@ -88,6 +90,7 @@ impl Columns {
         }
     }
 
+    /// The panes, outermost first. Never empty.
     pub fn panes(&self) -> &[Pane] {
         &self.panes
     }

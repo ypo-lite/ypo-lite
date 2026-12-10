@@ -18,7 +18,6 @@
 //! One size is loaded, 32 px, drawn at 16 DIPs: sharp up to 200 % scaling.
 
 use std::collections::HashMap;
-use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx, CoUninitialize};
@@ -100,26 +99,12 @@ pub fn spec_for(settings: &Settings, item: &Item, builtins: &mut dyn Lookup) -> 
 
 /// Loads `spec` as PNG bytes. Meant for a background thread: it may block.
 pub fn load_png(spec: &IconSpec) -> Option<Vec<u8>> {
-    // The shell's stock and folder icons fail when asked for from several
-    // threads at once (seen live: About and Quit lost their icons, as they load
-    // together at start). They are quick, so they simply take turns.
-    static SHELL_ICON_LOADS: Mutex<()> = Mutex::new(());
-    let _turn = matches!(
-        spec,
-        IconSpec::Directory
-            | IconSpec::Info
-            | IconSpec::Delete
-            | IconSpec::Settings
-            | IconSpec::Internal(_)
-    )
-    .then(|| {
-        SHELL_ICON_LOADS
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-    });
     // The shell wants COM on the calling thread; a pool thread has none yet.
     let entered = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) }.is_ok();
     let png = {
+        // Stock and folder icons are made the lean way (`y_core::icon`): they
+        // no longer fail when loaded from several threads at once, which is why
+        // they used to take turns here.
         let mut cache = IconCache::new();
         let icon = match spec {
             IconSpec::File { path, index } => cache.for_file(path, *index),
@@ -301,6 +286,7 @@ pub fn icon_or_symbol(image: Option<View>, symbol: Symbol, size: f64) -> View {
         .horizontal_alignment(HorizontalAlignment::Center)
         .vertical_alignment(VerticalAlignment::Center)
         .content(inner)
+        .into()
 }
 
 #[cfg(test)]

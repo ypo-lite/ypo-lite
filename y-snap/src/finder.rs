@@ -15,15 +15,15 @@
 use std::time::Instant;
 
 use windows::Win32::Foundation::{HWND, POINT, RECT};
-use windows::Win32::UI::WindowsAndMessaging::{
-    KillTimer, SetTimer, SetWindowDisplayAffinity, WINDOW_DISPLAY_AFFINITY,
-};
+use windows::Win32::UI::WindowsAndMessaging::{SetWindowDisplayAffinity, WINDOW_DISPLAY_AFFINITY};
 use y_core::monitor::{self, Monitor};
 use y_core::overlay::{Color, Overlay, OverlaySpec};
 
 use crate::config::{Look, Shape, Style};
-use overlay::{self as paint, Capturer, Frame};
+use capture::Capturer;
+use overlay::{self as paint, Frame};
 
+pub mod capture;
 pub mod detect;
 pub mod input;
 pub mod overlay;
@@ -228,7 +228,9 @@ impl Player {
             total_ms: play_time_ms(&look) as f32,
             shown: 0,
         });
-        let _ = unsafe { SetTimer(Some(self.owner), TIMER_ID, FRAME_MS, None) };
+        // Cannot realistically fail on an existing window; if it did, the
+        // animation would show its first frame only.
+        y_core::window::set_timer(self.owner, TIMER_ID, FRAME_MS);
         self.tick();
     }
 
@@ -247,7 +249,7 @@ impl Player {
     /// Ends the animation: the timer, then the window.
     pub fn stop(&mut self) {
         if self.run.take().is_some() {
-            let _ = unsafe { KillTimer(Some(self.owner), TIMER_ID) };
+            y_core::window::kill_timer(self.owner, TIMER_ID);
         }
     }
 }
@@ -286,6 +288,8 @@ fn spread(look: &Look) -> Spread {
 /// A layered overlay of `size`, kept out of screen captures.
 fn new_overlay(size: (i32, i32)) -> Option<Overlay> {
     let overlay = Overlay::new(&OverlaySpec::new("YpoFinder", size)).ok()?;
+    // Only keeps the animation out of screenshots; a Windows that refuses it
+    // plays the same animation.
     let _ = unsafe { SetWindowDisplayAffinity(overlay.hwnd(), EXCLUDE_FROM_CAPTURE) };
     Some(overlay)
 }

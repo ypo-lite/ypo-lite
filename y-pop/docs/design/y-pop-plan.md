@@ -1061,6 +1061,9 @@ asking further:
    tested. **Not done:** the async icon worker pool — wraps a pool around
    step 4's extraction functions; not a replacement for the sync
    `IconCache`, which stays the foundation both paths build on.
+   *(2026-12-07: the functions to wrap are now `y_core::icon::{load, link,
+   locate, guard}`, plain and for any thread with COM; `IconCache` is the
+   synchronous map over them. See `docs/design/file-icons-core-plan.md`.)*
 8. 🟡 **Events, file watcher/live reload, variables.** `start`/`exit` events
    shipped in step 2; custom `<var>`s and builtin expansion shipped in step
    1. Reloading without a restart shipped with `y-pop-config` (`y_pop::ipc`: a

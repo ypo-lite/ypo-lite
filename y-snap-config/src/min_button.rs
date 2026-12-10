@@ -332,13 +332,15 @@ fn preview(min_button: &MinButton, overlay: &Overlay, viewport: Viewport) -> Vie
         if highlighted {
             button = button.background(ThemeBrush::Accent);
         }
-        button.content(
-            TextBlock::new()
-                .text(glyph)
-                .font_size((font::CAPTION * scale).max(6.0))
-                .horizontal_alignment(HorizontalAlignment::Center)
-                .vertical_alignment(VerticalAlignment::Center),
-        )
+        button
+            .content(
+                TextBlock::new()
+                    .text(glyph)
+                    .font_size((font::CAPTION * scale).max(6.0))
+                    .horizontal_alignment(HorizontalAlignment::Center)
+                    .vertical_alignment(VerticalAlignment::Center),
+            )
+            .into()
     };
     let title_bar: View = Grid::new()
         .columns([
@@ -347,7 +349,7 @@ fn preview(min_button: &MinButton, overlay: &Overlay, viewport: Viewport) -> Vie
             GridLength::Auto,
             GridLength::Auto,
         ])
-        .keyed_children([
+        .keyed_children(ypo_ui::layout::keyed_views([
             (
                 "title",
                 cell(
@@ -361,7 +363,8 @@ fn preview(min_button: &MinButton, overlay: &Overlay, viewport: Viewport) -> Vie
             ("min", cell(caption("—", true), 0, 1)),
             ("max", cell(caption("☐", false), 0, 2)),
             ("close", cell(caption("✕", false), 0, 3)),
-        ]);
+        ]))
+        .into();
     let window: View = Border::new()
         .corner_radius(CornerRadius::new(radius::CARD, radius::CARD, 0.0, 0.0))
         .border_thickness(Thickness::new(
@@ -372,7 +375,8 @@ fn preview(min_button: &MinButton, overlay: &Overlay, viewport: Viewport) -> Vie
         ))
         .border_brush(ThemeBrush::CardStroke)
         .background(ThemeBrush::CardBackground)
-        .content(title_bar);
+        .content(title_bar)
+        .into();
 
     let popup: View = if tiles == 0 {
         text::caption("No tiles — nothing appears on hover.").into()
@@ -458,7 +462,8 @@ fn popup(min_button: &MinButton, overlay: &Overlay, scale: f64, available: f64) 
     let row: View = Grid::new()
         .columns(vec![GridLength::Pixel(width); columns])
         .rows(vec![GridLength::Pixel(height); rows])
-        .keyed_children(glyphs.collect::<Vec<_>>());
+        .keyed_children(ypo_ui::layout::keyed_views(glyphs.collect::<Vec<_>>()))
+        .into();
 
     Border::new()
         .horizontal_alignment(HorizontalAlignment::Right)
@@ -469,6 +474,7 @@ fn popup(min_button: &MinButton, overlay: &Overlay, scale: f64, available: f64) 
             ..overlay.palette.back
         }))
         .content(row)
+        .into()
 }
 
 #[cfg(test)]

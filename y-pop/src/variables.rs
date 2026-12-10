@@ -43,6 +43,7 @@ pub struct Variable {
 /// `&mut self` so a lazily-resolved implementation can cache what it
 /// computes on the way past.
 pub trait Lookup {
+    /// The value of the builtin `name`, or `None` if there is none such.
     fn get(&mut self, name: &str) -> Option<String>;
 }
 
@@ -120,6 +121,7 @@ impl Pool {
         Self::default()
     }
 
+    /// The one shared copy of `value`: equal strings are stored once.
     pub fn intern(&mut self, value: String) -> Arc<str> {
         if let Some(existing) = self.interned.get(value.as_str()) {
             return Arc::clone(existing);

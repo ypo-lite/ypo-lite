@@ -15,10 +15,13 @@ cargo test -p y-snap config::tests::the_default_configuration_is_valid  # one te
 | | |
 | --- | --- |
 | `main.rs` | the tray app: the message loop, hotkey registration, dispatch |
+| `messages.rs` | every private window message and timer id, in one table (a test fails on a duplicate) |
+| `tray_menu.rs` | the tray menus: the main one, and that of a hidden window's own icon |
+| `settings_app.rs` | opening the settings app, or the configuration file |
 | `hidden.rs` | the windows `iconize`/`traynize` hid: the registry, the tray icons, the purge |
 | `about.rs` | the text of the *About* balloon, built to the balloon's size limit |
 | `action.rs` | the action vocabulary, shared by hotkeys and the overlay |
-| `config.rs` | reading `y-snap.xml` |
+| `config.rs` | `y-snap.xml`: the settings types, loading and saving, where the file lives; `config/read.rs` reads it, `config/write.rs` writes it |
 | `ipc.rs` | what another process can ask of a running y-snap |
 | `actions.rs` | action → Win32 call, in one place |
 | `y_core::target` | choosing the window, and refusing the shell's (moved to `y-core`, shared with y-coustic) |
@@ -28,6 +31,7 @@ cargo test -p y-snap config::tests::the_default_configuration_is_valid  # one te
 | `overlay.rs` | the action overlay: tile grid, hover, click, key, focus-driven close |
 | `finder.rs` | the mouse finder's player: one style around the pointer (or, with `all-monitors`, the map on each monitor), a timer only while it plays. Its submodules (`detect`, `input`, `overlay`) are in `finder/`, all in the library |
 | `finder/overlay.rs` | its drawing: the seven shapes, and reading what is behind (backdrop brightness, auto colour) |
+| `finder/capture.rs` | `Capturer`: a reusable copy of a screen region, for the shapes that read the backdrop |
 | `finder/detect.rs` | taps and shakes recognised from key and move events, pure and tested |
 | `finder/input.rs` | the hooks that feed it, and the message posted on a hit |
 | `guard.rs` | when y-snap stays out of the way: confined pointer, full-screen window, excluded application |

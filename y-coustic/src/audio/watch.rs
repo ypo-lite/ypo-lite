@@ -29,30 +29,20 @@ use windows::Win32::Media::Audio::{
     eRender,
 };
 use windows::Win32::System::Com::{CLSCTX_ALL, CoCreateInstance};
-use windows::Win32::UI::WindowsAndMessaging::PostMessageW;
 use windows::core::{PCWSTR, Result, implement};
 
-use y_core::ids::WM_APP_FIRST;
+use crate::messages::{WM_DEFAULT_DEVICE_CHANGED, WM_ENDPOINT_CHANGED};
 
 use super::{EVENT_CONTEXT, Endpoint, Flow, Role};
 
-/// Posted when a watched endpoint's volume or mute changed from outside.
-/// `wParam` is the [`Flow`] as [`Flow::to_wparam`] encodes it.
-pub const WM_ENDPOINT_CHANGED: u32 = WM_APP_FIRST;
-
-/// Posted when the default device of a flow changed. Same `wParam`.
-pub const WM_DEFAULT_DEVICE_CHANGED: u32 = WM_APP_FIRST + 1;
-
 fn post(owner: isize, message: u32, flow: Flow) {
     // Fails only when the window is gone, which is the end of the process.
-    let _ = unsafe {
-        PostMessageW(
-            Some(HWND(owner as *mut _)),
-            message,
-            WPARAM(flow.to_wparam()),
-            LPARAM(0),
-        )
-    };
+    y_core::window::post(
+        HWND(owner as *mut _),
+        message,
+        WPARAM(flow.to_wparam()),
+        LPARAM(0),
+    );
 }
 
 #[implement(IAudioEndpointVolumeCallback)]
@@ -189,6 +179,7 @@ impl Watchers {
         let devices = if flows.is_empty() {
             None
         } else {
+            // Without it a change of default device goes unnoticed; the endpoint watchers still report their own changes.
             DeviceWatch::new(owner).ok()
         };
         Self {
@@ -205,6 +196,7 @@ impl Watchers {
         for (watched, watch) in &mut self.endpoints {
             if *watched == flow {
                 *watch = None;
+                // No device now: retried at the next change of default device.
                 *watch = EndpointWatch::new(owner, flow).ok();
             }
         }

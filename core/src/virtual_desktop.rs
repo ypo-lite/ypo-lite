@@ -18,11 +18,11 @@
 //! wrong method with the wrong arguments.
 //!
 //! This module declares both shapes as distinct Rust types —
-//! [`legacy::IVirtualDesktopManagerInternal`] (the older, 10-method layout)
-//! and [`modern::IVirtualDesktopManagerInternal`] (the current, 24H2/25H2
-//! layout) — and [`acquire`] probes a table of known interface IDs, newest
+//! `legacy::IVirtualDesktopManagerInternal` (the older, 10-method layout)
+//! and `modern::IVirtualDesktopManagerInternal` (the current, 24H2/25H2
+//! layout) — and `acquire` probes a table of known interface IDs, newest
 //! first, pairing each one with the shape it is known (or, for the oldest
-//! ones, believed) to carry. [`Manager`] then dispatches every operation to
+//! ones, believed) to carry. `Manager` then dispatches every operation to
 //! whichever shape was actually found, so a call is never made through a
 //! struct whose method order does not match the object answering it.
 //!
@@ -51,8 +51,8 @@
 //! stuck, but nothing else was visibly moving either.
 //!
 //! The fix is to never make that round trip in the first place. The
-//! thread-local [`Manager`] this module caches, and the short-lived
-//! `IServiceProvider`/rejected-candidate values [`acquire`] touches along
+//! thread-local `Manager` this module caches, and the short-lived
+//! `IServiceProvider`/rejected-candidate values `acquire` touches along
 //! the way, are wrapped in [`ManuallyDrop`] specifically so their `Release`
 //! never runs — not at shutdown, not ever. This does leak one COM reference
 //! per acquired interface for the life of the process, which is the
@@ -60,7 +60,7 @@
 //! graceful COM teardown, and Windows reclaims everything (including the
 //! server-side proxy state) the moment the process itself dies, without a
 //! synchronous round trip through this module at all. Per-call objects
-//! returned from inside [`ShapeOps`] (a desktop, a view, an object array)
+//! returned from inside `ShapeOps` (a desktop, a view, an object array)
 //! are *not* covered by this and still drop normally — those are acquired
 //! and released continuously over a session, not once at start-up, so
 //! leaking them would be an actual unbounded leak instead of a bounded,
@@ -905,7 +905,7 @@ pub fn current_desktop_index() -> Option<u32> {
 
 /// Switches to the desktop adjacent to the current one, wrapping around at
 /// either end. `move_window`, if given, is carried along to the destination
-/// desktop first — see [`with_parked_focus`]'s doc comment for the
+/// desktop first — see `with_parked_focus`'s doc comment for the
 /// foreground-window dance this does around the actual switch.
 pub fn switch(dir: Direction, move_window: Option<HWND>) -> Result<()> {
     with_manager(|manager| manager.switch(dir, move_window))

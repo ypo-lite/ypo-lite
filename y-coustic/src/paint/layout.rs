@@ -9,12 +9,18 @@ use windows::Win32::Foundation::{POINT, RECT};
 use crate::config::{Position, Style};
 use y_core::monitor::Monitor;
 
-// Design sizes, at 100% scaling.
+// Design sizes, in pixels at 100% scaling and 96 dpi.
+/// Space between the window's edge and what is drawn.
 pub const PADDING: i32 = 16;
+/// The glyph's side.
 pub const GLYPH: i32 = 28;
+/// Space between the glyph and the bar.
 pub const GAP: i32 = 12;
+/// Width of the percentage's room.
 pub const TEXT_WIDTH: i32 = 56;
+/// Height of the bar's track.
 pub const BAR_HEIGHT: i32 = 6;
+/// Height of the text's font.
 pub const FONT_HEIGHT: i32 = 16;
 /// Distance from the work area's edge.
 pub const MARGIN: i32 = 64;
@@ -33,14 +39,19 @@ pub fn design_size(style: Style) -> (i32, i32) {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
+/// Where everything of one picture is, in pixels of the canvas.
 pub struct Geometry {
+    /// The style it was worked out for.
     pub style: Style,
+    /// The canvas's width.
     pub width: i32,
+    /// The canvas's height.
     pub height: i32,
     /// Where the lower row starts and where its middle is: the whole height
     /// for a HUD of one row, the lower 60% for an application's in the `bar`
     /// style, which names itself above.
     pub row_top: i32,
+    /// The middle of the lower row, from the top.
     pub row_centre: i32,
     /// The icon or glyph, a square.
     pub glyph: RECT,
@@ -53,7 +64,9 @@ pub struct Geometry {
     pub text: Option<RECT>,
     /// The middle, the outer radius and the thickness of a ring (else zero).
     pub centre: POINT,
+    /// The outer radius of a ring.
     pub outer: i32,
+    /// The thickness of a ring's band.
     pub thickness: i32,
 }
 
@@ -219,10 +232,12 @@ impl Geometry {
         }
     }
 
+    /// Whether the bar runs from the bottom up (the `vbar` style).
     pub fn vertical(&self) -> bool {
         self.style == Style::VBar
     }
 
+    /// Whether the style is a ring.
     pub fn ring(&self) -> bool {
         self.style == Style::Ring
     }
@@ -282,16 +297,7 @@ impl Geometry {
 /// when the icon is in the lower half of the monitor (a bottom taskbar), below
 /// otherwise, a small gap between. Kept inside the work area.
 pub fn against(icon: RECT, size: (i32, i32), monitor: &Monitor) -> POINT {
-    let gap = monitor.scaled(GAP / 2);
-    let area = monitor.work_area;
-    let x = (icon.left + icon.right) / 2 - size.0 / 2;
-    let middle = area.top + (area.bottom - area.top) / 2;
-    let y = if icon.top >= middle {
-        icon.top - size.1 - gap
-    } else {
-        icon.bottom + gap
-    };
-    monitor.keep_inside(POINT { x, y }, size)
+    monitor.beside(icon, size, monitor.scaled(GAP / 2)).0
 }
 
 /// Where the top left of a `size` HUD goes in `area`. `follow-cursor` is

@@ -102,7 +102,7 @@ fn gesture_card(
 
     let title: View = Grid::new()
         .columns([GridLength::STAR, GridLength::Auto])
-        .keyed_children([
+        .keyed_children(ypo_ui::layout::keyed_views([
             (
                 "title",
                 cell(
@@ -122,7 +122,8 @@ fn gesture_card(
                     1,
                 ),
             ),
-        ]);
+        ]))
+        .into();
 
     let chips = AutoGrid::new(56.0)
         .max_columns(4)
@@ -161,4 +162,5 @@ fn gesture_card(
     card()
         .opacity(if on { 1.0 } else { emphasis::OFF })
         .content(body)
+        .into()
 }

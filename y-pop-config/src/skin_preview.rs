@@ -11,7 +11,7 @@
 //! encoding a picture is not free).
 
 use windows_reactor::EncodedImage;
-use y_core::menu::preview::{Bitmap, PreviewRow, render_menu};
+use y_core::menu::preview::{PreviewRow, RgbaImage, render_menu};
 use y_core::menu::{Border, ColorPair, Fill, MenuDesign};
 use y_core::overlay::Color;
 use y_pop::search::preview::{self as search_preview, Sample};
@@ -186,7 +186,7 @@ fn draw(
     {
         let x = menu.image.width as i32 - CASCADE_OVERLAP;
         let y = menu.row_tops.get(parent).copied().unwrap_or(0);
-        let mut wide = Bitmap::blank(
+        let mut wide = RgbaImage::blank(
             (x + sub.image.width as i32) as u32,
             menu.image.height.max((y + sub.image.height as i32) as u32),
         );
@@ -205,7 +205,7 @@ fn draw_search(design: Option<MenuDesign>, sample: Sample) -> Option<Picture> {
     encode(&search_preview::render(design, scale, sample)?)
 }
 
-fn encode(canvas: &Bitmap) -> Option<Picture> {
+fn encode(canvas: &RgbaImage) -> Option<Picture> {
     let png = y_core::png::encode_rgba(canvas.width, canvas.height, &canvas.rgba);
     if png.is_empty() {
         return None;

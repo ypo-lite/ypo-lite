@@ -1,4 +1,5 @@
-//! A minimal PNG writer: 8-bit RGBA, no interlacing, no filtering.
+//! A minimal PNG writer (8-bit RGBA, no interlacing, no filtering) and reader
+//! ([`decode_rgba`], for a packaged app's logo).
 //!
 //! Just enough to hand an icon to a UI toolkit that wants encoded image
 //! bytes (`windows-reactor`'s `Image::source_data`). The pixel data goes in
@@ -6,6 +7,11 @@
 //! dependency, and no COM/WIC to initialise; the price is a file the size of
 //! the raw pixels, which for an icon (4 KB at 32×32, 256 KB at 256×256) held
 //! in memory for a moment is nothing.
+
+mod decode;
+mod inflate;
+
+pub use decode::{Image, decode_rgba};
 
 /// The 8-byte signature every PNG starts with.
 const SIGNATURE: [u8; 8] = [0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A];
@@ -86,6 +92,9 @@ fn adler32(data: &[u8]) -> u32 {
     }
     (b << 16) | a
 }
+
+#[cfg(test)]
+mod decode_tests;
 
 #[cfg(test)]
 mod tests {

@@ -1,19 +1,11 @@
-//! Drawing for the mouse finder: the shapes, and the screen capture some of
-//! them read.
+//! Drawing for the mouse finder: the shapes.
 //!
 //! Everything here is pure pixel work on a premultiplied `0xAARRGGBB` buffer
-//! (the [`y_core::overlay::Canvas`]'s), apart from [`Capturer`], the one
-//! piece of GDI. The shapes were prototyped in a probe program (since removed)
-//! and tuned live; the numbers below come from there.
-
-use std::ffi::c_void;
+//! (the [`y_core::overlay::Canvas`]'s); the screen capture some shapes read
+//! is in [`super::capture`]. The shapes were prototyped in a probe program
+//! (since removed) and tuned live; the numbers below come from there.
 
 use windows::Win32::Foundation::{POINT, RECT};
-use windows::Win32::Graphics::Gdi::{
-    BI_RGB, BITMAPINFO, BITMAPINFOHEADER, BitBlt, CreateCompatibleDC, CreateDIBSection,
-    DIB_RGB_COLORS, DeleteDC, DeleteObject, GetDC, HBITMAP, HDC, HGDIOBJ, ReleaseDC, SRCCOPY,
-    SelectObject,
-};
 use y_core::monitor::Monitor;
 use y_core::overlay::Color;
 
@@ -175,136 +167,149 @@ pub fn reads_backdrop(shape: Shape) -> bool {
 /// pointer at `centre` on that surface.
 pub fn draw(pixels: &mut [u32], (w, h): (i32, i32), centre: (f32, f32), f: &Frame<'_>) {
     let mut s = Surface { p: pixels, w, h };
-    let (r, t) = (f.radius, f.t);
-    let fade = envelope(t);
+    let fade = envelope(f.t);
     // The persistent shapes ease in over 0.3 s and out over the last 0.3 s.
     let steady = smoothstep(0.0, 0.3, f.secs) * (1.0 - smoothstep(f.total - 0.3, f.total, f.secs));
-    let (cx, cy) = centre;
 
     match f.shape {
-        // Rings converging on the pointer over a soft halo.
-        Shape::Beacon => {
-            s.soft_disc(centre, 0.6 * r, f.color, 0.40 * fade);
-            for i in 0..3 {
-                let q = t * 1.5 - i as f32 * 0.2;
-                if (0.0..=1.0).contains(&q) {
-                    let radius = r * (1.0 - ease_out(q) * 0.85);
-                    let alpha = smoothstep(0.0, 0.15, q) * (1.0 - 0.5 * q) * fade;
-                    s.ring(centre, radius, 6.0 * f.scale, f.color, alpha);
-                }
-            }
-        }
-        // The screen dims; a clear circle shrinks onto the pointer.
-        Shape::Spotlight => {
-            let dim = f.dim * fade;
-            s.p.fill(((dim * 255.0) as u32) << 24);
-            let hole = r * (0.9 + 3.0 * (1.0 - ease_out(t / 0.35)));
-            let soft = 0.3 * r;
-            let reach = hole + soft;
-            for y in ((cy - reach).floor() as i32).max(0)..=((cy + reach).ceil() as i32).min(h - 1)
-            {
-                for x in
-                    ((cx - reach).floor() as i32).max(0)..=((cx + reach).ceil() as i32).min(w - 1)
-                {
-                    let d = ((x as f32 + 0.5 - cx).powi(2) + (y as f32 + 0.5 - cy).powi(2)).sqrt();
-                    let alpha = dim * smoothstep(hole, hole + soft, d);
-                    s.p[(y * w + x) as usize] = ((alpha * 255.0) as u32) << 24;
-                }
-            }
-        }
-        // Lines across the whole monitor, with a gap and a ring at the pointer.
-        Shape::Crosshair => {
-            let grow = ease_out(t / 0.25);
-            let extent = (grow * w.max(h) as f32) as i32;
-            let gap = (0.6 * r) as i32;
-            let thick = ((3.0 * f.scale) as i32).max(1);
-            let alpha = 0.65 * fade;
-            let (ix, iy) = (cx as i32, cy as i32);
-            for y in (iy - thick / 2).max(0)..(iy - thick / 2 + thick).min(h) {
-                for x in 0..w {
-                    let dx = (x - ix).abs();
-                    if dx >= gap && dx <= extent {
-                        blend(s.p, (y * w + x) as usize, f.color, alpha);
-                    }
-                }
-            }
-            for x in (ix - thick / 2).max(0)..(ix - thick / 2 + thick).min(w) {
-                for y in 0..h {
-                    let dy = (y - iy).abs();
-                    if dy >= gap && dy <= extent {
-                        blend(s.p, (y * w + x) as usize, f.color, alpha);
-                    }
-                }
-            }
-            s.ring(centre, gap as f32, 3.0 * f.scale, f.color, 0.9 * fade);
-        }
-        // Which monitor: a pulsing border, and a map of all the monitors.
+        Shape::Beacon => draw_beacon(&mut s, centre, f, fade),
+        Shape::Spotlight => draw_spotlight(&mut s, centre, f, fade),
+        Shape::Crosshair => draw_crosshair(&mut s, centre, f, fade),
         Shape::Monitor => draw_monitor(&mut s, f, fade),
-        // A persistent ring and glow that follow the pointer, with a thin
-        // outline of the opposite tone so it reads on mixed backgrounds.
-        Shape::Halo => {
-            s.soft_disc(centre, 0.55 * r, f.color, 0.40 * steady);
-            s.ring(centre, 0.5 * r, 4.0 * f.scale, f.color, 0.95 * steady);
-            s.ring(
-                centre,
-                0.5 * r + 3.5 * f.scale,
-                2.0 * f.scale,
-                outline_for(f.lum),
-                0.8 * steady,
-            );
+        Shape::Halo => draw_halo(&mut s, centre, f, steady),
+        Shape::Negative => draw_negative(&mut s, centre, f, steady),
+        Shape::Contrast => draw_contrast(&mut s, centre, f, steady),
+    }
+}
+
+/// Rings converging on the pointer over a soft halo.
+fn draw_beacon(s: &mut Surface<'_>, centre: (f32, f32), f: &Frame<'_>, fade: f32) {
+    let (r, t) = (f.radius, f.t);
+    s.soft_disc(centre, 0.6 * r, f.color, 0.40 * fade);
+    for i in 0..3 {
+        let q = t * 1.5 - i as f32 * 0.2;
+        if (0.0..=1.0).contains(&q) {
+            let radius = r * (1.0 - ease_out(q) * 0.85);
+            let alpha = smoothstep(0.0, 0.15, q) * (1.0 - 0.5 * q) * fade;
+            s.ring(centre, radius, 6.0 * f.scale, f.color, alpha);
         }
-        // A lens that shows the screen behind the pointer as a negative.
-        Shape::Negative => {
-            let radius = 0.5 * r;
-            let soft = 0.12 * r;
-            if f.backdrop.len() >= (w * h) as usize {
-                let mut lens = Vec::new();
-                s.around(centre, radius + 1.0, |index, d| {
-                    let coverage = 1.0 - smoothstep(radius - soft, radius, d);
-                    if coverage > 0.0 {
-                        lens.push((index, coverage));
-                    }
-                });
-                for (index, coverage) in lens {
-                    let b = f.backdrop[index];
-                    let inverted = Color::rgb(
-                        255 - ((b >> 16) & 0xFF) as u8,
-                        255 - ((b >> 8) & 0xFF) as u8,
-                        255 - (b & 0xFF) as u8,
-                    );
-                    blend(s.p, index, inverted, coverage * steady);
-                }
-            }
-            s.ring(
-                centre,
-                radius,
-                2.0 * f.scale,
-                outline_for(f.lum),
-                0.7 * steady,
-            );
+    }
+}
+
+/// The screen dims; a clear circle shrinks onto the pointer.
+fn draw_spotlight(s: &mut Surface<'_>, (cx, cy): (f32, f32), f: &Frame<'_>, fade: f32) {
+    let (r, t, w, h) = (f.radius, f.t, s.w, s.h);
+    let dim = f.dim * fade;
+    s.p.fill(((dim * 255.0) as u32) << 24);
+    let hole = r * (0.9 + 3.0 * (1.0 - ease_out(t / 0.35)));
+    let soft = 0.3 * r;
+    let reach = hole + soft;
+    for y in ((cy - reach).floor() as i32).max(0)..=((cy + reach).ceil() as i32).min(h - 1) {
+        for x in ((cx - reach).floor() as i32).max(0)..=((cx + reach).ceil() as i32).min(w - 1) {
+            let d = ((x as f32 + 0.5 - cx).powi(2) + (y as f32 + 0.5 - cy).powi(2)).sqrt();
+            let alpha = dim * smoothstep(hole, hole + soft, d);
+            s.p[(y * w + x) as usize] = ((alpha * 255.0) as u32) << 24;
         }
-        // A ring painted black or white pixel by pixel, whichever contrasts
-        // with the pixel behind it.
-        Shape::Contrast => {
-            let radius = 0.5 * r;
-            let thickness = 8.0 * f.scale;
-            if f.backdrop.len() >= (w * h) as usize {
-                let mut band = Vec::new();
-                s.around(centre, radius + thickness, |index, d| {
-                    let coverage = (thickness / 2.0 + 0.5 - (d - radius).abs()).clamp(0.0, 1.0);
-                    if coverage > 0.0 {
-                        band.push((index, coverage));
-                    }
-                });
-                for (index, coverage) in band {
-                    let colour = if luminance(f.backdrop[index]) > 0.5 {
-                        Color::BLACK
-                    } else {
-                        Color::WHITE
-                    };
-                    blend(s.p, index, colour, 0.92 * coverage * steady);
-                }
+    }
+}
+
+/// Lines across the whole monitor, with a gap and a ring at the pointer.
+fn draw_crosshair(s: &mut Surface<'_>, centre: (f32, f32), f: &Frame<'_>, fade: f32) {
+    let (r, t, w, h) = (f.radius, f.t, s.w, s.h);
+    let (cx, cy) = centre;
+    let grow = ease_out(t / 0.25);
+    let extent = (grow * w.max(h) as f32) as i32;
+    let gap = (0.6 * r) as i32;
+    let thick = ((3.0 * f.scale) as i32).max(1);
+    let alpha = 0.65 * fade;
+    let (ix, iy) = (cx as i32, cy as i32);
+    for y in (iy - thick / 2).max(0)..(iy - thick / 2 + thick).min(h) {
+        for x in 0..w {
+            let dx = (x - ix).abs();
+            if dx >= gap && dx <= extent {
+                blend(s.p, (y * w + x) as usize, f.color, alpha);
             }
+        }
+    }
+    for x in (ix - thick / 2).max(0)..(ix - thick / 2 + thick).min(w) {
+        for y in 0..h {
+            let dy = (y - iy).abs();
+            if dy >= gap && dy <= extent {
+                blend(s.p, (y * w + x) as usize, f.color, alpha);
+            }
+        }
+    }
+    s.ring(centre, gap as f32, 3.0 * f.scale, f.color, 0.9 * fade);
+}
+
+/// A persistent ring and glow that follow the pointer, with a thin outline of
+/// the opposite tone so it reads on mixed backgrounds.
+fn draw_halo(s: &mut Surface<'_>, centre: (f32, f32), f: &Frame<'_>, steady: f32) {
+    let r = f.radius;
+    s.soft_disc(centre, 0.55 * r, f.color, 0.40 * steady);
+    s.ring(centre, 0.5 * r, 4.0 * f.scale, f.color, 0.95 * steady);
+    s.ring(
+        centre,
+        0.5 * r + 3.5 * f.scale,
+        2.0 * f.scale,
+        outline_for(f.lum),
+        0.8 * steady,
+    );
+}
+
+/// A lens that shows the screen behind the pointer as a negative.
+fn draw_negative(s: &mut Surface<'_>, centre: (f32, f32), f: &Frame<'_>, steady: f32) {
+    let (r, w, h) = (f.radius, s.w, s.h);
+    let radius = 0.5 * r;
+    let soft = 0.12 * r;
+    if f.backdrop.len() >= (w * h) as usize {
+        let mut lens = Vec::new();
+        s.around(centre, radius + 1.0, |index, d| {
+            let coverage = 1.0 - smoothstep(radius - soft, radius, d);
+            if coverage > 0.0 {
+                lens.push((index, coverage));
+            }
+        });
+        for (index, coverage) in lens {
+            let b = f.backdrop[index];
+            let inverted = Color::rgb(
+                255 - ((b >> 16) & 0xFF) as u8,
+                255 - ((b >> 8) & 0xFF) as u8,
+                255 - (b & 0xFF) as u8,
+            );
+            blend(s.p, index, inverted, coverage * steady);
+        }
+    }
+    s.ring(
+        centre,
+        radius,
+        2.0 * f.scale,
+        outline_for(f.lum),
+        0.7 * steady,
+    );
+}
+
+/// A ring painted black or white pixel by pixel, whichever contrasts with the
+/// pixel behind it.
+fn draw_contrast(s: &mut Surface<'_>, centre: (f32, f32), f: &Frame<'_>, steady: f32) {
+    let (r, w, h) = (f.radius, s.w, s.h);
+    let radius = 0.5 * r;
+    let thickness = 8.0 * f.scale;
+    if f.backdrop.len() >= (w * h) as usize {
+        let mut band = Vec::new();
+        s.around(centre, radius + thickness, |index, d| {
+            let coverage = (thickness / 2.0 + 0.5 - (d - radius).abs()).clamp(0.0, 1.0);
+            if coverage > 0.0 {
+                band.push((index, coverage));
+            }
+        });
+        for (index, coverage) in band {
+            let colour = if luminance(f.backdrop[index]) > 0.5 {
+                Color::BLACK
+            } else {
+                Color::WHITE
+            };
+            blend(s.p, index, colour, 0.92 * coverage * steady);
         }
     }
 }
@@ -701,78 +706,6 @@ fn outline_for(lum: f32) -> Color {
         Color::WHITE
     } else {
         Color::BLACK
-    }
-}
-
-/// A reusable copy of a screen region. Layered windows (ours) are not part of
-/// a plain `BitBlt` from the screen, and the overlays also opt out of capture
-/// (`WDA_EXCLUDEFROMCAPTURE`), so what comes back is what is *behind* the
-/// effect.
-pub struct Capturer {
-    dc: HDC,
-    bitmap: HBITMAP,
-    previous: HGDIOBJ,
-    bits: *mut u32,
-    w: i32,
-    h: i32,
-}
-
-impl Capturer {
-    pub fn new(w: i32, h: i32) -> Option<Self> {
-        let bmi = BITMAPINFO {
-            bmiHeader: BITMAPINFOHEADER {
-                biSize: size_of::<BITMAPINFOHEADER>() as u32,
-                biWidth: w,
-                biHeight: -h,
-                biPlanes: 1,
-                biBitCount: 32,
-                biCompression: BI_RGB.0,
-                ..Default::default()
-            },
-            ..Default::default()
-        };
-        let dc = unsafe { CreateCompatibleDC(None) };
-        let mut bits: *mut c_void = std::ptr::null_mut();
-        let bitmap =
-            unsafe { CreateDIBSection(Some(dc), &bmi, DIB_RGB_COLORS, &mut bits, None, 0) };
-        let Ok(bitmap) = bitmap else {
-            let _ = unsafe { DeleteDC(dc) };
-            return None;
-        };
-        if bits.is_null() {
-            let _ = unsafe { DeleteObject(bitmap.into()) };
-            let _ = unsafe { DeleteDC(dc) };
-            return None;
-        }
-        let previous = unsafe { SelectObject(dc, bitmap.into()) };
-        Some(Self {
-            dc,
-            bitmap,
-            previous,
-            bits: bits as *mut u32,
-            w,
-            h,
-        })
-    }
-
-    /// The `w`x`h` region of the screen whose top left is `(x, y)`, top row first.
-    pub fn grab(&mut self, x: i32, y: i32) -> &[u32] {
-        unsafe {
-            let screen = GetDC(None);
-            let _ = BitBlt(self.dc, 0, 0, self.w, self.h, Some(screen), x, y, SRCCOPY);
-            ReleaseDC(None, screen);
-            std::slice::from_raw_parts(self.bits, (self.w * self.h) as usize)
-        }
-    }
-}
-
-impl Drop for Capturer {
-    fn drop(&mut self) {
-        unsafe {
-            SelectObject(self.dc, self.previous);
-            let _ = DeleteObject(self.bitmap.into());
-            let _ = DeleteDC(self.dc);
-        }
     }
 }
 

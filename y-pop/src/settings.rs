@@ -48,6 +48,7 @@ mod tests;
 pub struct ItemId(u32);
 
 impl ItemId {
+    /// The number.
     pub fn get(self) -> u32 {
         self.0
     }
@@ -208,6 +209,7 @@ pub struct AppFields {
     pub open_folder: Option<OpenFolder>,
 }
 
+/// A `<hotkey>` of the tray menu, as written.
 #[derive(Clone, PartialEq, Debug)]
 pub struct HotkeyEntry {
     /// `Win+Y`, raw.

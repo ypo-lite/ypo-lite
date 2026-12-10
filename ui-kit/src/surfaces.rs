@@ -2,7 +2,7 @@
 //! note. One look per role, so a card on one screen and a card on another
 //! are the same card.
 
-use crate::layout::{Stack, cell};
+use crate::layout::{Stack, cell, keyed_views};
 use crate::text;
 use crate::tokens::{radius, size, space};
 use crate::viewport::Viewport;
@@ -30,7 +30,7 @@ pub fn card() -> Border {
 /// A card with a header row — `title` on the left, `trailing` (actions,
 /// a status) on the right — over `body`. The editor panels and the live
 /// preview are all one of these.
-pub fn panel(title: impl Into<String>, trailing: Option<View>, body: impl Into<View>) -> View {
+pub fn panel(title: impl AsRef<str>, trailing: Option<View>, body: impl Into<View>) -> View {
     let mut header = vec![(
         "title",
         cell(
@@ -45,17 +45,20 @@ pub fn panel(title: impl Into<String>, trailing: Option<View>, body: impl Into<V
     let header: View = Grid::new()
         .columns([GridLength::STAR, GridLength::Auto])
         .column_spacing(space::M)
-        .keyed_children(header);
+        .keyed_children(keyed_views(header))
+        .into();
 
-    card().content(
-        Stack::vertical(space::M)
-            .child("header", header)
-            .child("body", body),
-    )
+    card()
+        .content(
+            Stack::vertical(space::M)
+                .child("header", header)
+                .child("body", body),
+        )
+        .into()
 }
 
 /// A titled block inside a page ("Layout", "Palette", "Tiles — 16").
-pub fn section(title: impl Into<String>, body: impl Into<View>) -> View {
+pub fn section(title: impl AsRef<str>, body: impl Into<View>) -> View {
     Stack::vertical(space::S)
         .child("title", text::section_title(title))
         .child("body", body)
@@ -64,7 +67,7 @@ pub fn section(title: impl Into<String>, body: impl Into<View>) -> View {
 
 /// A short explanatory callout with an accent bar — the layout mock's
 /// `.note`, for the one thing on a screen worth explaining.
-pub fn note(message: impl Into<String>) -> View {
+pub fn note(message: impl AsRef<str>) -> View {
     Border::new()
         .padding(Thickness::xy(space::M, space::S + 2.0))
         .corner_radius(CornerRadius::uniform(radius::CONTROL))
@@ -72,6 +75,7 @@ pub fn note(message: impl Into<String>) -> View {
         .border_brush(ThemeBrush::Accent)
         .background(ThemeBrush::CardBackground)
         .content(text::caption(message))
+        .into()
 }
 
 /// A screen: title, lede, then `body`.
@@ -110,7 +114,7 @@ pub fn setting(
         Grid::new()
             .columns([GridLength::STAR, GridLength::Auto])
             .column_spacing(space::L)
-            .keyed_children([
+            .keyed_children(keyed_views([
                 (
                     "words",
                     cell(
@@ -131,27 +135,30 @@ pub fn setting(
                         1,
                     ),
                 ),
-            ])
+            ]))
+            .into()
     } else {
         Stack::vertical(space::M)
             .child("words", words)
             .child("control", control)
             .into()
     };
-    card().content(body)
+    card().content(body).into()
 }
 
 /// [`setting`] with the control always under the text, at the card's full
 /// width: for a control that needs room, a slider with its number box.
 pub fn setting_wide(title: &str, description: &str, control: impl Into<View>) -> View {
-    card().content(
-        Stack::vertical(space::M)
-            .child(
-                "words",
-                Stack::vertical(space::XXS)
-                    .child("title", text::body(title))
-                    .child("description", text::caption(description)),
-            )
-            .child("control", control),
-    )
+    card()
+        .content(
+            Stack::vertical(space::M)
+                .child(
+                    "words",
+                    Stack::vertical(space::XXS)
+                        .child("title", text::body(title))
+                        .child("description", text::caption(description)),
+                )
+                .child("control", control),
+        )
+        .into()
 }
