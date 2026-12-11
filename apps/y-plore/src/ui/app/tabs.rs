@@ -13,6 +13,7 @@ use y_plore::settings::{Loaded, NewTab};
 use y_plore::state::{WindowState, history};
 
 use crate::ui::frame::{SecondHalf, StripEvent, TabLabel};
+use crate::ui::frameid::icon_key;
 use crate::ui::instance::{self, Where};
 use crate::ui::sidebar::{self, Sidebar};
 use crate::ui::tabmenu::{self, Picked, TabCommand};
@@ -57,7 +58,7 @@ impl App {
                 } else {
                     title
                 },
-                look: toplevel::look_for(&path),
+                icon_key: icon_key(&path),
                 path,
                 pinned: entry.pinned,
                 second: self.tabs.partner(index).map(|partner| {
@@ -68,7 +69,7 @@ impl App {
                         } else {
                             partner.tab.title()
                         },
-                        look: toplevel::look_for(&path),
+                        icon_key: icon_key(&path),
                         path,
                     }
                 }),

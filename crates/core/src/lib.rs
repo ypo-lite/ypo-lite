@@ -81,7 +81,9 @@
 //! | [`color`] | the one colour type, for overlays and menus |
 //! | [`font`] | a GDI font to draw and measure with; which characters a font has |
 //! | [`icon`] | an icon and its pixels; which icon a file, folder or app gets, cached |
+//! | [`frame`] | the window's own title bar: caption buttons, system menu, tabs (reorder, drag between windows), carried by `FrameIdentity` per app |
 //! | [`gdi`] | GDI resources that free themselves: memory DC, selection, DIB section |
+//! | [`paint`] | the GDI painter of the parts an app draws itself (back buffer, rounded fills, ClearType text, icons); `Rgba`, `Rect` |
 //! | [`png`] | a minimal PNG writer |
 //!
 //! **The shell and the system**
@@ -136,6 +138,8 @@ pub mod file_info;
 #[cfg(feature = "win")]
 pub mod font;
 #[cfg(feature = "win")]
+pub mod frame;
+#[cfg(feature = "win")]
 pub mod gdi;
 #[cfg(feature = "win")]
 pub mod hook;
@@ -161,6 +165,8 @@ pub mod monitor;
 pub mod open_windows;
 #[cfg(feature = "win")]
 pub mod overlay;
+#[cfg(feature = "win")]
+pub mod paint;
 pub mod png;
 #[cfg(feature = "win")]
 pub mod prelude;

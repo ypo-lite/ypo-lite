@@ -124,6 +124,7 @@ fn main() -> Result<()> {
     if args.first().map(String::as_str) == Some("--host") {
         return y_plore::shell::menuhost::run_host(&args[1..]);
     }
+    ui::frameid::init();
     let started = Instant::now();
     // One process: a y-plore already running takes the folder (see
     // instance.rs), and this one has nothing left to do.

@@ -129,15 +129,7 @@ pub enum Narrow {
     Nothing,
 }
 
-/// Which tabs show a close button.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum CloseButton {
-    /// Every tab.
-    #[default]
-    All,
-    /// The active tab and the one under the pointer.
-    Active,
-}
+pub use y_core::frame::CloseButton;
 
 /// What a start without a folder brings back of the last session (see
 /// `state`).

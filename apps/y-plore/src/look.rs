@@ -30,7 +30,7 @@ const FOLDER: &str = "folder";
 /// A folder's look: the names of its icon and of its colour in the
 /// [`Catalog`] (none: the folder glyph, in the text's colour). A name the
 /// catalog does not have is kept, and shows as none.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
 pub struct Look {
     pub icon: Option<Arc<str>>,
     /// For a glyph: a file's icon has its own colours.

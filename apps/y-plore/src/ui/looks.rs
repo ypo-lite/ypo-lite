@@ -23,7 +23,7 @@ use y_core::window::post_box;
 use y_plore::look::{Catalog, ListIcons, ListStyle, Look, Source, catalog};
 
 use crate::ui::settings_watch;
-use y_plore::controls::paint::{Align, Font, Gdi, Rect, Rgba};
+use y_plore::controls::paint::Rgba;
 
 pub use y_plore::msgs::WM_ICON_LOADED;
 
@@ -230,14 +230,9 @@ pub fn received(mut loaded: Loaded) -> Option<String> {
     })
 }
 
-/// A look ready to draw: a glyph and maybe its colour, or a file's icon.
-pub struct Drawn {
-    /// What to write in the icon font where there is no `image`.
-    pub glyph: String,
-    /// The look's colour; none: the caller's own (the text's).
-    pub color: Option<Rgba>,
-    pub image: Option<Rc<Icon>>,
-}
+/// A look ready to draw: a glyph and maybe its colour, or a file's icon (the
+/// frame's [`TabIcon`](crate::ui::frame::TabIcon)).
+pub type Drawn = crate::ui::frame::TabIcon;
 
 /// What to draw for a folder with `look`: `folder` is the glyph it has
 /// without one, `size` the side in pixels a file's icon is drawn at. A name
@@ -258,24 +253,5 @@ pub fn drawn(look: &Look, folder: &str, dark: bool, size: i32) -> Drawn {
         glyph,
         color,
         image,
-    }
-}
-
-impl Drawn {
-    /// Draws it centred in `area`: the image as it is, else the glyph at
-    /// `glyph_size` in `color`. The size of the image is the one asked of
-    /// [`drawn`].
-    pub fn paint(&self, p: &mut Gdi, area: Rect, glyph_size: f32, image_size: i32, color: Rgba) {
-        match &self.image {
-            Some(icon) => p.icon(area, icon.handle(), image_size),
-            None => p.text(
-                area,
-                &self.glyph,
-                Font::Icon,
-                glyph_size,
-                color,
-                Align::Center,
-            ),
-        }
     }
 }

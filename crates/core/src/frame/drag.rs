@@ -1,8 +1,6 @@
 //! A tab held by the left button: reordered in the strip (its neighbours
-//! slide, [`ANIM_TIMER`]), dragged out to another window's strip or to a
+//! slide, the identity's `anim_timer`), dragged out to another window's strip or to a
 //! window of its own (`carry`), and a tab of another window held over ours.
-
-use crate::ui::timers::ANIM_TIMER;
 
 use super::*;
 
@@ -65,7 +63,7 @@ impl Frame {
         });
         DRAGGING.store(true, Ordering::Relaxed);
         // The tab keeps following the pointer outside the window too.
-        y_core::window::capture_mouse(hwnd);
+        crate::window::capture_mouse(hwnd);
     }
 
     /// The pointer moved with a tab held: once past the click threshold the
@@ -213,12 +211,12 @@ impl Frame {
     fn animate(&mut self, hwnd: HWND) {
         if !self.animating {
             self.animating = true;
-            y_core::window::set_timer(hwnd, ANIM_TIMER, ANIM_MS);
+            crate::window::set_timer(hwnd, identity().anim_timer, ANIM_MS);
         }
         invalidate(hwnd);
     }
 
-    /// One step of the slide (`WM_TIMER` [`ANIM_TIMER`]): the shifts decay,
+    /// One step of the slide (`WM_TIMER` the identity's `anim_timer`): the shifts decay,
     /// and the timer ends with them.
     pub fn animation_step(&mut self, hwnd: HWND) {
         let mut moving = false;
@@ -232,7 +230,7 @@ impl Frame {
         }
         if !moving {
             self.animating = false;
-            y_core::window::kill_timer(hwnd, ANIM_TIMER);
+            crate::window::kill_timer(hwnd, identity().anim_timer);
         }
         invalidate(hwnd);
     }
@@ -246,7 +244,7 @@ impl Frame {
         // must find no drag left.
         let Some(drag) = self.drag.take() else { return };
         DRAGGING.store(false, Ordering::Relaxed);
-        y_core::window::release_capture();
+        crate::window::release_capture();
         // SAFETY: reads the keyboard state of this thread.
         let copy = unsafe { GetKeyState(i32::from(VK_CONTROL.0)) } < 0;
         if drag.out {

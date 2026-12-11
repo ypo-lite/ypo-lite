@@ -279,14 +279,7 @@ impl<'a> StripPainter<'a> {
         let active = index == self.active_tab;
         // A colour keeps the tab's dimming: dimmer when the tab is idle.
         let image_size = (16.0 * scale).round() as i32;
-        let drawn = sidebar::folder_icon(
-            &label.path,
-            glyph::FOLDER,
-            &label.look,
-            looks::folder_icons().tabs,
-            colors.dark,
-            image_size,
-        );
+        let drawn = (identity().tab_icon)(&label.path, colors.dark, image_size);
         let glyph_color = match drawn.color {
             Some(color) if self.gone == Some(index) => color.with_alpha(color.3 / 2),
             Some(color) if active || self.hovered_tab == Some(index) => color,
@@ -295,14 +288,7 @@ impl<'a> StripPainter<'a> {
         };
         let (shift, back) = match &label.second {
             Some(second) => {
-                let back = sidebar::folder_icon(
-                    &second.path,
-                    glyph::FOLDER,
-                    &second.look,
-                    looks::folder_icons().tabs,
-                    colors.dark,
-                    image_size,
-                );
+                let back = (identity().tab_icon)(&second.path, colors.dark, image_size);
                 let color = back.color.unwrap_or(tab_text);
                 (4.0 * scale, Some((back, color)))
             }

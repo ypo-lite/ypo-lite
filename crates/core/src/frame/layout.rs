@@ -6,7 +6,7 @@
 //! even the minimum does not fit they keep it and the row scrolls, with `+`
 //! staying put at its right end and an arrow at each end of the row.
 
-use y_plore::controls::paint::Rect;
+use crate::paint::Rect;
 
 /// The height of the strip, in device-independent pixels.
 pub(super) const STRIP_H: f32 = 40.0;
@@ -76,7 +76,7 @@ pub enum Hit {
 }
 
 /// What changes the layout besides the size.
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Copy, Debug)]
 pub struct Opts {
     /// How far the row of tabs is scrolled, in pixels.
     pub scroll: f32,
@@ -84,6 +84,18 @@ pub struct Opts {
     /// close by mouse, until the pointer leaves, so the next close button is
     /// under the pointer.
     pub fixed_w: Option<f32>,
+    /// The strip has the magnifier (quick jump); `false` leaves it out.
+    pub quick_jump: bool,
+}
+
+impl Default for Opts {
+    fn default() -> Self {
+        Self {
+            scroll: 0.0,
+            fixed_w: None,
+            quick_jump: true,
+        }
+    }
 }
 
 /// The geometry of the strip at one width and scale (physical pixels). No
@@ -178,7 +190,7 @@ impl Layout {
         let plus_w = s(PLUS_W);
         let tool = Rect::new(width - 3.0 * button_w - tool_w, 0.0, tool_w, strip_h);
         // The magnifier gives way in a very narrow window (Ctrl+P stays).
-        let search_w = if width >= s(SEARCH_MIN_WIDTH) {
+        let search_w = if opts.quick_jump && width >= s(SEARCH_MIN_WIDTH) {
             tool_w
         } else {
             0.0

@@ -21,6 +21,7 @@
 //! messages and the system menu), `paint.rs` (painting the strip),
 //! `layout.rs` (where everything is), `carry.rs` (a tab between windows).
 
+use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
@@ -42,20 +43,16 @@ use windows::Win32::UI::WindowsAndMessaging::{
     WM_SETTINGCHANGE, WM_SIZE, WM_SYSCOMMAND,
 };
 
+use crate::monitor::cursor_position;
+use crate::overlay::Overlay;
+use crate::window::wide;
+use crate::window::{client_size, loword, lparam_point, track_mouse_leave};
 use windows::Win32::UI::WindowsAndMessaging::{
     AppendMenuW, GetMenuState, MF_SEPARATOR, MF_STRING, ModifyMenuW,
 };
 use windows::core::PCWSTR;
-use y_core::monitor::cursor_position;
-use y_core::overlay::Overlay;
-use y_core::window::{client_size, loword, lparam_point, track_mouse_leave};
-use y_plore::controls::text::wide;
-use y_plore::settings::CloseButton;
 
-use crate::ui::looks;
-use crate::ui::navbar::{Shortcut, with_key};
-use crate::ui::sidebar;
-use y_plore::controls::paint::{Align, Font, Gdi, Rect, Rgba, glyph};
+use crate::paint::{Align, Font, Gdi, Rect, Rgba, glyph};
 
 mod caption;
 pub mod carry;
@@ -66,14 +63,47 @@ mod paint;
 use drag::Drag;
 pub use drag::dragging;
 
-/// The system menu's *Exit y-plore* (every window closes, all kept in the
-/// session): posted as `WM_SYSCOMMAND` for the window to handle. A system
-/// command of our own: below `0xF000`, a multiple of 16.
-pub const SC_EXIT: u32 = 0x0010;
-/// The system menu's *Settings…*: the settings app (see `settings_app`).
-pub const SC_SETTINGS: u32 = 0x0020;
+/// What makes the frame one app's and not another's: the strip is shared by
+/// several apps, and two of them must not take each other's dragged tabs,
+/// nor mistake each other's windows for their own. Given once, at the start
+/// of the process, to [`set_identity`].
+pub struct FrameIdentity {
+    /// The class of the app's main windows: a tab dropped on one of them is
+    /// carried there.
+    pub window_class: &'static str,
+    /// The class of the floating copy of a tab.
+    pub ghost_class: &'static str,
+    /// `COPYDATASTRUCT::dwData` of carried tabs.
+    pub carry_magic: usize,
+    /// The message telling a window where a dragged tab is over its strip.
+    pub hover_message: u32,
+    /// The timer of the tabs' slide (`WM_TIMER` calls
+    /// [`Frame::animation_step`]).
+    pub anim_timer: usize,
+    /// The strip has the magnifier (quick jump) before the tab list.
+    pub quick_jump: bool,
+    /// The items the system menu has after *Close*: a command (a multiple of
+    /// 16 below `0xF000`, posted as `WM_SYSCOMMAND`) and its text, asked each
+    /// time the menu opens, so a key that was changed shows.
+    pub system_items: fn() -> Vec<(u32, String)>,
+    /// The icon of the tab of `path` for the theme (`dark`) and the side in
+    /// pixels a file's icon is drawn at: the folder's own look, or what it is.
+    pub tab_icon: fn(path: &str, dark: bool, size: i32) -> TabIcon,
+}
 
-pub use carry::WM_TAB_HOVER;
+static IDENTITY: OnceLock<FrameIdentity> = OnceLock::new();
+
+/// Sets the frame's identity; the first call wins.
+pub fn set_identity(identity: FrameIdentity) {
+    let _ = IDENTITY.set(identity);
+}
+
+fn identity() -> &'static FrameIdentity {
+    IDENTITY
+        .get()
+        .expect("frame::set_identity was not called at the start of the process")
+}
+
 pub use layout::{Arrow, Button, Hit, Layout, Opts, Tool};
 use layout::{STRIP_H, TAB_RADIUS};
 
@@ -169,8 +199,10 @@ pub struct TabLabel {
     pub path: String,
     /// Pinned: small, icon only, no close button.
     pub pinned: bool,
-    /// The folder's look (D11): its own glyph and colour on the tab.
-    pub look: y_plore::look::Look,
+    /// Tells the icon apart (a hash of the folder's look, D11): the strip
+    /// repaints when it changes. The icon itself comes from the identity's
+    /// `tab_icon`.
+    pub icon_key: u64,
     /// Its second pane's tab, if it has one (dual pane): *A | B*, two icons.
     pub second: Option<SecondHalf>,
     /// The second pane's icon in front (it is the focus pane).
@@ -185,7 +217,7 @@ pub struct TabLabel {
 pub struct SecondHalf {
     pub title: String,
     pub path: String,
-    pub look: y_plore::look::Look,
+    pub icon_key: u64,
 }
 
 /// What a click on the strip means for the app.
@@ -224,6 +256,12 @@ fn invalidate(hwnd: HWND) {
     let _ = unsafe { InvalidateRect(Some(hwnd), None, false) };
 }
 
+impl Default for Frame {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl Frame {
     /// Whether the window is the active one.
     pub fn is_active(&self) -> bool {
@@ -233,7 +271,7 @@ impl Frame {
     pub fn new() -> Self {
         Self {
             dpi: 96,
-            dark: y_core::theme::is_dark(),
+            dark: crate::theme::is_dark(),
             active: true,
             hover: Hit::None,
             pressed: Hit::None,
@@ -279,7 +317,7 @@ impl Frame {
     /// about the theme, and makes it compute the non-client area again now
     /// that we handle it.
     pub fn attach(&mut self, hwnd: HWND) {
-        self.dpi = y_core::window::dpi(hwnd);
+        self.dpi = crate::window::dpi(hwnd);
         self.apply_theme(hwnd);
         // SAFETY: our own window.
         let _ = unsafe {
@@ -335,6 +373,7 @@ impl Frame {
             Opts {
                 scroll: self.scroll,
                 fixed_w: self.frozen,
+                quick_jump: identity().quick_jump,
             },
         )
     }
@@ -551,4 +590,43 @@ impl Frame {
             invalidate(hwnd);
         }
     }
+}
+
+/// A tab's icon, ready to draw: a glyph and maybe its colour, or a file's
+/// icon.
+pub struct TabIcon {
+    /// What to write in the icon font where there is no `image`.
+    pub glyph: String,
+    /// The look's colour; none: the caller's own (the text's).
+    pub color: Option<Rgba>,
+    pub image: Option<std::rc::Rc<crate::icon::Icon>>,
+}
+
+impl TabIcon {
+    /// Draws it centred in `area`: the image as it is, else the glyph at
+    /// `glyph_size` in `color`. The size of the image is the one asked of
+    /// the identity's `tab_icon`.
+    pub fn paint(&self, p: &mut Gdi, area: Rect, glyph_size: f32, image_size: i32, color: Rgba) {
+        match &self.image {
+            Some(icon) => p.icon(area, icon.handle(), image_size),
+            None => p.text(
+                area,
+                &self.glyph,
+                Font::Icon,
+                glyph_size,
+                color,
+                Align::Center,
+            ),
+        }
+    }
+}
+
+/// Which tabs show a close button.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum CloseButton {
+    /// Every tab.
+    #[default]
+    All,
+    /// The active tab and the one under the pointer.
+    Active,
 }

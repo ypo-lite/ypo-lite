@@ -39,10 +39,10 @@ impl Frame {
         unsafe {
             match button {
                 Button::Min => {
-                    y_core::window::show(hwnd, SW_MINIMIZE);
+                    crate::window::show(hwnd, SW_MINIMIZE);
                 }
                 Button::Max => {
-                    y_core::window::show(
+                    crate::window::show(
                         hwnd,
                         if IsZoomed(hwnd).as_bool() {
                             SW_RESTORE
@@ -52,7 +52,7 @@ impl Frame {
                     );
                 }
                 Button::Close => {
-                    y_core::window::post(hwnd, WM_CLOSE, WPARAM(0), LPARAM(0));
+                    crate::window::post(hwnd, WM_CLOSE, WPARAM(0), LPARAM(0));
                 }
             }
         }
@@ -78,27 +78,33 @@ impl Frame {
             let _ = SetMenuDefaultItem(menu, SC_CLOSE, 0);
             // Ours, after Close, added to the window's copy of the menu once;
             // their keys are the ones in use, which `<keys>` may change.
-            let settings = wide(&with_key("Settings…", Shortcut::Settings));
-            let text = wide(&with_key("Exit y-plore", Shortcut::Exit));
-            if GetMenuState(menu, SC_EXIT, MF_BYCOMMAND) != u32::MAX {
-                let by = MF_BYCOMMAND | MF_STRING;
-                let ours = [(SC_SETTINGS, &settings), (SC_EXIT, &text)];
-                for (command, text) in ours {
-                    let _ = ModifyMenuW(menu, command, by, command as usize, PCWSTR(text.as_ptr()));
+            let items: Vec<(u32, Vec<u16>)> = (identity().system_items)()
+                .into_iter()
+                .map(|(command, text)| (command, wide(&text)))
+                .collect();
+            if let Some(&(first, _)) = items.first() {
+                if GetMenuState(menu, first, MF_BYCOMMAND) != u32::MAX {
+                    for (command, text) in &items {
+                        let by = MF_BYCOMMAND | MF_STRING;
+                        let _ = ModifyMenuW(
+                            menu,
+                            *command,
+                            by,
+                            *command as usize,
+                            PCWSTR(text.as_ptr()),
+                        );
+                    }
+                } else {
+                    let _ = AppendMenuW(menu, MF_SEPARATOR, 0, PCWSTR::null());
+                    for (command, text) in &items {
+                        let _ =
+                            AppendMenuW(menu, MF_STRING, *command as usize, PCWSTR(text.as_ptr()));
+                    }
                 }
-            } else {
-                let _ = AppendMenuW(menu, MF_SEPARATOR, 0, PCWSTR::null());
-                let _ = AppendMenuW(
-                    menu,
-                    MF_STRING,
-                    SC_SETTINGS as usize,
-                    PCWSTR(settings.as_ptr()),
-                );
-                let _ = AppendMenuW(menu, MF_STRING, SC_EXIT as usize, PCWSTR(text.as_ptr()));
             }
             // The menu closes by a click elsewhere only if its window is the
             // foreground one.
-            y_core::window::set_foreground(hwnd);
+            crate::window::set_foreground(hwnd);
             let command = TrackPopupMenu(
                 menu,
                 TPM_RETURNCMD | TPM_RIGHTBUTTON,
@@ -111,7 +117,7 @@ impl Frame {
             if command.0 != 0 {
                 // lParam 0, as from the keyboard: Move and Size then work
                 // with the arrow keys, as from Windows' own system menu.
-                y_core::window::post(hwnd, WM_SYSCOMMAND, WPARAM(command.0 as usize), LPARAM(0));
+                crate::window::post(hwnd, WM_SYSCOMMAND, WPARAM(command.0 as usize), LPARAM(0));
             }
         }
     }
@@ -275,7 +281,7 @@ impl Frame {
                 None
             }
             WM_SETTINGCHANGE => {
-                let dark = y_core::theme::is_dark();
+                let dark = crate::theme::is_dark();
                 if dark != self.dark {
                     self.dark = dark;
                     self.apply_theme(hwnd);

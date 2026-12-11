@@ -39,6 +39,7 @@ fn scrolled(width: f32, count: usize, scroll: f32) -> Layout {
         Opts {
             scroll,
             fixed_w: None,
+            ..Opts::default()
         },
     )
 }
@@ -190,6 +191,7 @@ fn a_frozen_width_keeps_the_tabs_as_wide_as_they_were() {
         Opts {
             scroll: 0.0,
             fixed_w: Some(150.0),
+            ..Opts::default()
         },
     );
     assert_eq!(frozen.tab_w, 150.0);
