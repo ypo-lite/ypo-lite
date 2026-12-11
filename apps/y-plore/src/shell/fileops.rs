@@ -21,9 +21,6 @@ use windows::Win32::UI::Shell::{
     FOF_NOCONFIRMMKDIR, FileOperation, IFileOperation, IFileOperationProgressSink,
     IFileOperationProgressSink_Impl, IShellItem, SHCreateItemFromParsingName, SIGDN_FILESYSPATH,
 };
-use windows::Win32::UI::WindowsAndMessaging::{
-    IDYES, MB_DEFBUTTON2, MB_ICONWARNING, MB_YESNO, MessageBoxW,
-};
 use windows::core::{HRESULT, PCWSTR, Ref, Result};
 use windows_core::implement;
 use y_core::window::{post_box, take_box};
@@ -420,23 +417,12 @@ fn confirmed(owner: HWND, job: &Job) -> bool {
         Job::Delete(items) => (items, true),
         _ => return true,
     };
-    let text = wide(&confirmation(items, permanent));
-    let title = wide(if permanent {
+    let title = if permanent {
         "Delete permanently"
     } else {
         "Delete"
-    });
-    // SAFETY: NUL-terminated texts; a modal box on this thread, which runs its
-    // own message loop for it.
-    let answer = unsafe {
-        MessageBoxW(
-            Some(owner),
-            PCWSTR(text.as_ptr()),
-            PCWSTR(title.as_ptr()),
-            MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2,
-        )
     };
-    answer == IDYES
+    y_core::dialog::confirm_warning(owner, &confirmation(items, permanent), title)
 }
 
 /// `New folder`, `New folder (2)`... the first name not taken in `dir`.

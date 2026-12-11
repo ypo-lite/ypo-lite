@@ -10,7 +10,10 @@ use std::sync::Arc;
 use windows_reactor::*;
 use y_plore::look::ListIcons;
 use y_plore::settings::edit::{QUICK_JUMP_MAX, RECENT_KEEP, TREE_MAX_FOLDERS};
-use y_plore::settings::{CloseButton, InstanceOpen, NewTab, Restore, Settings};
+use y_plore::settings::{
+    CloseButton, InstanceOpen, NewTab, PINNED_PIXELS, PINNED_SHARE, PinnedMark, PinnedShow,
+    PinnedWidth, Restore, Settings,
+};
 use y_plore::tree::Reveal;
 
 use crate::edit::{Edit, IconsOf, JumpSource, NewTabKind, whole};
@@ -61,6 +64,33 @@ fn number_setting(
             slide,
             type_in,
         ),
+    )
+}
+
+/// The number of the pinned width, in the unit chosen above it.
+fn pinned_width(width: PinnedWidth, context: &ViewContext<ConfigApp>) -> View {
+    let (title, description, value, range) = match width {
+        PinnedWidth::Share(percent) => (
+            "Pinned width, percent",
+            "Of another tab's width.",
+            percent,
+            &PINNED_SHARE,
+        ),
+        PinnedWidth::Pixels(pixels) => (
+            "Pinned width, pixels",
+            "At 100 % scaling.",
+            pixels,
+            &PINNED_PIXELS,
+        ),
+    };
+    number_setting(
+        title,
+        description,
+        usize::from(value),
+        range,
+        5.0,
+        context,
+        Edit::PinnedWidth,
     )
 }
 
@@ -282,6 +312,22 @@ const CLOSE: &[(CloseButton, &str)] = &[
     (CloseButton::Active, "The current tab"),
 ];
 
+const PINNED_SHOW: &[(PinnedShow, &str)] = &[
+    (PinnedShow::Name, "Icon and name"),
+    (PinnedShow::Icon, "Icon only"),
+];
+
+const PINNED_UNIT: &[(bool, &str)] = &[(false, "Share of a tab"), (true, "Fixed")];
+
+const PINNED_DIVIDER: &[(bool, &str)] = &[(true, "Shown"), (false, "Hidden")];
+
+const PINNED_MARK: &[(PinnedMark, &str)] = &[
+    (PinnedMark::Line, "Top border"),
+    (PinnedMark::Pin, "Pin"),
+    (PinnedMark::Both, "Both"),
+    (PinnedMark::None, "Nothing"),
+];
+
 /// The folder a new *A folder* starts at: the user's own.
 fn home() -> String {
     std::env::var("USERPROFILE").unwrap_or_default()
@@ -433,6 +479,50 @@ pub fn tabs_view(
                 "Close button",
                 "On every tab, or only on the current one and the one under the pointer.",
                 choice(context, CLOSE, settings.close_button, Edit::CloseButton),
+                viewport,
+            ),
+        )
+        .child(
+            "pinned",
+            setting(
+                "Pinned tabs",
+                "What a pinned tab shows. It comes first and has no close button.",
+                choice(context, PINNED_SHOW, settings.pinned.show, Edit::PinnedShow),
+                viewport,
+            ),
+        )
+        .child(
+            "pinned-unit",
+            setting(
+                "Pinned width",
+                "A share of another tab's width, or a fixed size. A share does not change a tab that shows \
+                 its icon only.",
+                choice(
+                    context,
+                    PINNED_UNIT,
+                    matches!(settings.pinned.width, PinnedWidth::Pixels(_)),
+                    Edit::PinnedWidthInPixels,
+                ),
+                viewport,
+            ),
+        )
+        .child("pinned-width", pinned_width(settings.pinned.width, context))
+        .child(
+            "pinned-mark",
+            setting(
+                "Pinned mark",
+                "What tells a pinned tab from the others: a border round its top, a pin after the name, both, \
+                 or nothing. A tab with its icon only has no room for a pin.",
+                choice(context, PINNED_MARK, settings.pinned.mark, Edit::PinnedMark),
+                viewport,
+            ),
+        )
+        .child(
+            "pinned-divider",
+            setting(
+                "Pinned divider",
+                "A thin upright line between the pinned tabs and the others.",
+                choice(context, PINNED_DIVIDER, settings.pinned.divider, Edit::PinnedDivider),
                 viewport,
             ),
         )

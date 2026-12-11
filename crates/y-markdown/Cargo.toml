@@ -1,0 +1,13 @@
+[package]
+name = "y-markdown"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "A Markdown preview that reads any text through windows: parser, layout, GDI and DirectWrite painters"
+
+[dependencies]
+y-core.workspace = true
+y-text.workspace = true
+windows.workspace = true
+# The parser only: no HTML output.
+pulldown-cmark = { version = "0.13", default-features = false }

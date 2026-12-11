@@ -19,9 +19,47 @@ use windows::Win32::Graphics::Gdi::{
     FW_NORMAL, GGI_MARK_NONEXISTING_GLYPHS, GetDC, GetGlyphIndicesW, GetTextExtentExPointW,
     GetTextExtentPoint32W, GetTextFaceW, HFONT, LOGFONTW, ReleaseDC, SelectObject,
 };
+use windows::Win32::UI::HiDpi::SystemParametersInfoForDpi;
+use windows::Win32::UI::WindowsAndMessaging::{NONCLIENTMETRICSW, SPI_GETNONCLIENTMETRICS};
 use windows::core::{Error, HSTRING, PCWSTR, Result};
 
 use crate::gdi::{MemoryDc, Owned};
+
+/// `value` device-independent pixels at `dpi`.
+pub fn scale(value: i32, dpi: u32) -> i32 {
+    (value as i64 * dpi as i64 / 96) as i32
+}
+
+/// The system's message font (what dialogs and Explorer's list use) at `dpi`.
+/// The caller owns it and deletes it with `DeleteObject`.
+pub fn message_font(dpi: u32) -> HFONT {
+    // SAFETY: a valid LOGFONTW.
+    unsafe { CreateFontIndirectW(&message_logfont(dpi)) }
+}
+
+/// The height of the message font at `dpi`, in pixels: the size to ask the
+/// painter ([`Gdi`](crate::paint::Gdi)) for text as large as the system's.
+pub fn message_font_height(dpi: u32) -> f32 {
+    message_logfont(dpi).lfHeight.unsigned_abs().max(1) as f32
+}
+
+fn message_logfont(dpi: u32) -> LOGFONTW {
+    let mut metrics = NONCLIENTMETRICSW {
+        cbSize: size_of::<NONCLIENTMETRICSW>() as u32,
+        ..Default::default()
+    };
+    // SAFETY: `metrics` is a valid buffer of the announced size.
+    let _ = unsafe {
+        SystemParametersInfoForDpi(
+            SPI_GETNONCLIENTMETRICS.0,
+            metrics.cbSize,
+            Some(&mut metrics as *mut _ as *mut _),
+            0,
+            dpi,
+        )
+    };
+    metrics.lfMessageFont
+}
 
 /// For each of `chars`, whether the font `face` has a glyph for it. `None`
 /// when no font of that name is installed (GDI would answer for another

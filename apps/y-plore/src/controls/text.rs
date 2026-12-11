@@ -3,51 +3,13 @@
 //! until the list of our own replaced it, 2026-12-05; the module was `list`.)
 
 use windows::Win32::Foundation::FILETIME;
-use windows::Win32::Graphics::Gdi::{CreateFontIndirectW, HFONT, LOGFONTW};
 use windows::Win32::Storage::FileSystem::FileTimeToLocalFileTime;
-use windows::Win32::UI::HiDpi::SystemParametersInfoForDpi;
-use windows::Win32::UI::WindowsAndMessaging::{NONCLIENTMETRICSW, SPI_GETNONCLIENTMETRICS};
 
 use crate::model::civil_from_days;
 
 pub use y_core::window::wide;
 
-/// `value` device-independent pixels at `dpi`.
-pub fn scale(value: i32, dpi: u32) -> i32 {
-    (value as i64 * dpi as i64 / 96) as i32
-}
-
-/// The system's message font (what dialogs and Explorer's list use) at `dpi`.
-/// The caller owns it and deletes it with `DeleteObject`.
-pub fn message_font(dpi: u32) -> HFONT {
-    // SAFETY: a valid LOGFONTW.
-    unsafe { CreateFontIndirectW(&message_logfont(dpi)) }
-}
-
-/// The height of the message font at `dpi`, in pixels: the size to ask the
-/// painter ([`Gdi`](crate::controls::paint::Gdi)) for text as large as the
-/// system's.
-pub fn message_font_height(dpi: u32) -> f32 {
-    message_logfont(dpi).lfHeight.unsigned_abs().max(1) as f32
-}
-
-fn message_logfont(dpi: u32) -> LOGFONTW {
-    let mut metrics = NONCLIENTMETRICSW {
-        cbSize: size_of::<NONCLIENTMETRICSW>() as u32,
-        ..Default::default()
-    };
-    // SAFETY: `metrics` is a valid buffer of the announced size.
-    let _ = unsafe {
-        SystemParametersInfoForDpi(
-            SPI_GETNONCLIENTMETRICS.0,
-            metrics.cbSize,
-            Some(&mut metrics as *mut _ as *mut _),
-            0,
-            dpi,
-        )
-    };
-    metrics.lfMessageFont
-}
+pub use y_core::font::{message_font, message_font_height, scale};
 
 /// A `FILETIME` (UTC) in local time, as minutes since 1601-01-01.
 pub fn local_minutes(filetime: i64) -> Option<i64> {

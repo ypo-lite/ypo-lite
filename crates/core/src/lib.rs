@@ -57,6 +57,7 @@
 //! | ------ | --- |
 //! | [`hotkey`] | system-wide hotkeys, with a low-level-hook override |
 //! | [`keyboard`] | cancelling the Start menu a lone Win tap would open; repairing key state a hook missed |
+//! | [`keys`] | a window\'s shortcuts: key combinations, how files write them, the table of an app\'s keys |
 //! | [`modifier_guard`] | keeps an Alt/Win-modified mouse gesture from opening the Start or window menu on release |
 //!
 //! **Windows on screen**
@@ -152,6 +153,8 @@ pub mod ids;
 #[cfg(feature = "win")]
 pub mod keyboard;
 #[cfg(feature = "win")]
+pub mod keys;
+#[cfg(feature = "win")]
 pub mod known_folders;
 #[cfg(feature = "win")]
 pub mod memory;
@@ -167,6 +170,8 @@ pub mod open_windows;
 pub mod overlay;
 #[cfg(feature = "win")]
 pub mod paint;
+#[cfg(feature = "win")]
+pub mod popmenu;
 pub mod png;
 #[cfg(feature = "win")]
 pub mod prelude;
@@ -184,6 +189,7 @@ pub mod shell;
 pub mod single_instance;
 #[cfg(feature = "win")]
 pub mod startup;
+pub mod symbols;
 #[cfg(feature = "win")]
 pub mod target;
 #[cfg(feature = "win")]

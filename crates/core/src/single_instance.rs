@@ -6,13 +6,20 @@
 //! when the last handle closes, so dropping it early lets a second instance
 //! through.
 
-use windows::Win32::Foundation::{CloseHandle, ERROR_ALREADY_EXISTS, HANDLE, LPARAM, WPARAM};
-use windows::Win32::System::Threading::{CreateMutexW, OpenMutexW, SYNCHRONIZATION_SYNCHRONIZE};
-use windows::Win32::UI::WindowsAndMessaging::{
-    FindWindowW, HWND_BROADCAST, IsIconic, PostMessageW, SW_RESTORE, SetForegroundWindow,
-    ShowWindow,
+use windows::Win32::Foundation::{
+    CloseHandle, ERROR_ALREADY_EXISTS, HANDLE, HWND, LPARAM, WPARAM,
 };
-use windows::core::{Error, HSTRING, PCWSTR, Result};
+use windows::Win32::System::DataExchange::COPYDATASTRUCT;
+use windows::Win32::System::Threading::{
+    CreateMutexW, OpenMutexW, OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION,
+    QueryFullProcessImageNameW, SYNCHRONIZATION_SYNCHRONIZE,
+};
+use windows::Win32::UI::WindowsAndMessaging::{
+    AllowSetForegroundWindow, FindWindowExW, FindWindowW, GetWindowThreadProcessId, HWND_BROADCAST,
+    IsIconic, PostMessageW, SMTO_ABORTIFHUNG, SW_RESTORE, SendMessageTimeoutW, SetForegroundWindow,
+    ShowWindow, WM_COPYDATA,
+};
+use windows::core::{Error, HSTRING, PCWSTR, PWSTR, Result};
 
 /// Holds the named mutex for as long as this process is the running instance.
 pub struct SingleInstance {
@@ -125,6 +132,100 @@ pub fn broadcast_message(name: &str) -> u32 {
     unsafe {
         windows::Win32::UI::WindowsAndMessaging::RegisterWindowMessageW(PCWSTR(name.as_ptr()))
     }
+}
+
+/// A window of class `class` of a running copy of this same executable (a
+/// portable copy and an installed one, or a debug and a release build, stay
+/// apart).
+pub fn window_of_this_program(class: &str) -> Option<HWND> {
+    let ours = std::env::current_exe().ok()?.display().to_string();
+    let me = std::process::id();
+    let class = HSTRING::from(class);
+    let mut after: Option<HWND> = None;
+    loop {
+        // SAFETY: a plain search among the top-level windows.
+        let hwnd =
+            unsafe { FindWindowExW(None, after, PCWSTR(class.as_ptr()), PCWSTR::null()) }.ok()?;
+        let pid = process_of(hwnd);
+        if pid != me && image_of(pid).is_some_and(|image| image.eq_ignore_ascii_case(&ours)) {
+            return Some(hwnd);
+        }
+        after = Some(hwnd);
+    }
+}
+
+fn process_of(hwnd: HWND) -> u32 {
+    let mut pid = 0;
+    // SAFETY: a plain query.
+    unsafe { GetWindowThreadProcessId(hwnd, Some(&mut pid)) };
+    pid
+}
+
+/// The file a process runs, `None` if it cannot be asked.
+fn image_of(pid: u32) -> Option<String> {
+    // SAFETY: a handle opened, queried and closed here.
+    unsafe {
+        let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;
+        let mut buffer = [0u16; 1024];
+        let mut length = buffer.len() as u32;
+        let queried = QueryFullProcessImageNameW(
+            process,
+            PROCESS_NAME_WIN32,
+            PWSTR(buffer.as_mut_ptr()),
+            &mut length,
+        );
+        let _ = CloseHandle(process);
+        queried.ok()?;
+        Some(String::from_utf16_lossy(&buffer[..length as usize]))
+    }
+}
+
+/// Hands `data` to the window `target` of another process as `WM_COPYDATA`
+/// marked `magic`: whether it took it (answered other than 0) in `timeout_ms`.
+/// Its process is allowed to bring a window to the front.
+pub fn send_data(target: HWND, magic: usize, data: &[u8], timeout_ms: u32) -> bool {
+    // We are the foreground process (the user just started us).
+    // SAFETY: a plain call.
+    let _ = unsafe { AllowSetForegroundWindow(process_of(target)) };
+    let carried = COPYDATASTRUCT {
+        dwData: magic,
+        cbData: data.len() as u32,
+        lpData: data.as_ptr() as _,
+    };
+    let mut accepted = 0usize;
+    // SAFETY: `carried` and `data` outlive the call.
+    let sent = unsafe {
+        SendMessageTimeoutW(
+            target,
+            WM_COPYDATA,
+            WPARAM(0),
+            LPARAM(&carried as *const COPYDATASTRUCT as isize),
+            SMTO_ABORTIFHUNG,
+            timeout_ms,
+            Some(&mut accepted),
+        )
+    };
+    sent.0 != 0 && accepted != 0
+}
+
+/// The bytes of a `WM_COPYDATA` marked `magic`, `None` for another's.
+///
+/// # Safety
+/// `lparam` is the `lParam` of a `WM_COPYDATA` being handled.
+pub unsafe fn received_data(lparam: LPARAM, magic: usize) -> Option<Vec<u8>> {
+    // SAFETY: with WM_COPYDATA, lParam is a COPYDATASTRUCT valid for the
+    // duration of the call.
+    let data = unsafe { &*(lparam.0 as *const COPYDATASTRUCT) };
+    if data.dwData != magic {
+        return None;
+    }
+    if data.lpData.is_null() || data.cbData == 0 {
+        return Some(Vec::new());
+    }
+    // SAFETY: as above, cbData bytes at lpData.
+    let bytes =
+        unsafe { std::slice::from_raw_parts(data.lpData as *const u8, data.cbData as usize) };
+    Some(bytes.to_vec())
 }
 
 #[cfg(test)]

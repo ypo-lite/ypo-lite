@@ -38,11 +38,22 @@
                     a path, as "D:\Work" (%VAR% is not replaced here)
     close-button  which tabs show one: "all", or "active" (the current tab
                   and the one under the pointer)
+    pinned        what a pinned tab shows: "name", its icon and name,
+                  narrower than the others; or "icon", its icon only
+    pinned-width  "30%" to "100%" of another tab's width, or a fixed size in
+                  pixels, "44" to "220"; a percentage leaves an icon-only tab
+                  as it is
+    pinned-mark   what each pinned tab shows: "line", a thin border round its
+                  top edge; "pin", a pin after the name; "both"; "none"
+    pinned-divider
+                  "yes" or "no": a thin upright line between the pinned tabs
+                  and the others
     icons         how a tab shows its folder: "windows", the Windows icon
                   of what the folder is (as in the sidebar), or "glyphs".
                   A folder given a look of its own shows it in both.
   -->
-  <tabs new-tab="same-folder" close-button="all" icons="windows"/>
+  <tabs new-tab="same-folder" close-button="all" pinned="name" pinned-width="70%"
+        pinned-mark="line" pinned-divider="yes" icons="windows"/>
 
   <!--
     The start page's tab (new-tab="start" above):

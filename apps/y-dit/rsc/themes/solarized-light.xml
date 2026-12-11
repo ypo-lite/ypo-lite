@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A theme of y-dit: <editor theme="solarized-light"/> in y-dit.xml. To change it,
+     copy this file to a "themes" folder next to y-dit.xml and edit the copy. -->
+<theme base="light">
+  <colors background="#FDF6E3" text="#586E75" caret="#586E75" line-numbers="#93A1A1"
+          whitespace="#93A1A1" selection="#DDD6C1" found="#F4DE8F" current-line="#EEE8D5A0"
+          bracket="#586E7540" scrollbar="#EEE8D5" scrollbar-thumb="#93A1A1"/>
+  <colors keyword="#859900" string="#2AA198" comment="#93A1A1 italic" number="#D33682"
+          heading="#CB4B16 bold" link="#268BD2" code="#2AA198"/>
+</theme>

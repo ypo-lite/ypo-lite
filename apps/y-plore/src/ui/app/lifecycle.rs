@@ -29,6 +29,7 @@ impl App {
         settings_watch::set_receiver(hwnd);
         self.frame.attach(hwnd);
         self.frame.set_close_button(self.settings.close_button);
+        self.frame.set_pinned_style(self.settings.pinned);
         self.ux.set_app_mode(AppMode::AllowDark);
         let dpi = self.frame.dpi();
         match ListPane::create(hwnd, dpi, Side::Main) {

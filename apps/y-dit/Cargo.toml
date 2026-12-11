@@ -5,14 +5,21 @@ edition.workspace = true
 license.workspace = true
 description = "A small text editor with a very small memory footprint"
 
+[features]
+default = ["preview", "bookmarks", "hex"]
+# The Markdown preview beside the editor (y-markdown).
+preview = ["dep:y-markdown"]
+# Lines marked to come back to, kept per file.
+bookmarks = ["y-editor/bookmarks"]
+# Binary files shown as bytes, 16 a row.
+hex = ["y-editor/hex"]
+
 [dependencies]
 y-core.workspace = true
+y-editor.workspace = true
+y-text.workspace = true
+y-markdown = { workspace = true, optional = true }
 windows.workspace = true
 
 [build-dependencies]
-y-core = { path = "../core", default-features = false, features = ["build"] }
-
-
-[dev-dependencies]
-# S4 only (examples/md-spike.rs): the Markdown parser the preview would use.
-pulldown-cmark = { version = "0.13", default-features = false }
+y-build = { workspace = true }

@@ -179,6 +179,7 @@ impl Frame {
             Hit::Tab(_)
             | Hit::TabClose(_)
             | Hit::NewTab
+            | Hit::Menu
             | Hit::Tool(_)
             | Hit::Arrow(_)
             | Hit::Body

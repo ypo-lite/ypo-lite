@@ -19,7 +19,8 @@
 //!
 //! Files: `drag.rs` (holding a tab), `caption.rs` (the non-client
 //! messages and the system menu), `paint.rs` (painting the strip),
-//! `layout.rs` (where everything is), `carry.rs` (a tab between windows).
+//! `layout.rs` (where everything is), `carry.rs` (a tab between windows),
+//! `tip.rs` (the tabs' tooltip), `pinned.rs` (how pinned tabs look).
 
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -59,9 +60,14 @@ pub mod carry;
 mod drag;
 mod layout;
 mod paint;
+mod pinned;
+pub mod tip;
 
 use drag::Drag;
 pub use drag::dragging;
+pub use pinned::{
+    PINNED_PIXELS, PINNED_SHARE, PinnedMark, PinnedShow, PinnedStyle, PinnedWidth,
+};
 
 /// What makes the frame one app's and not another's: the strip is shared by
 /// several apps, and two of them must not take each other's dragged tabs,
@@ -82,13 +88,18 @@ pub struct FrameIdentity {
     pub anim_timer: usize,
     /// The strip has the magnifier (quick jump) before the tab list.
     pub quick_jump: bool,
+    /// The strip starts with a button showing the program's icon (or a menu
+    /// glyph without one), which asks for [`StripEvent::Menu`].
+    pub menu_button: bool,
     /// The items the system menu has after *Close*: a command (a multiple of
     /// 16 below `0xF000`, posted as `WM_SYSCOMMAND`) and its text, asked each
     /// time the menu opens, so a key that was changed shows.
     pub system_items: fn() -> Vec<(u32, String)>,
     /// The icon of the tab of `path` for the theme (`dark`) and the side in
     /// pixels a file's icon is drawn at: the folder's own look, or what it is.
-    pub tab_icon: fn(path: &str, dark: bool, size: i32) -> TabIcon,
+    /// `key` is the label's [`TabLabel::icon_key`], for an app that puts the
+    /// look in it.
+    pub tab_icon: fn(path: &str, key: u64, dark: bool, size: i32) -> TabIcon,
 }
 
 static IDENTITY: OnceLock<FrameIdentity> = OnceLock::new();
@@ -172,6 +183,7 @@ pub struct Frame {
     labels: Vec<TabLabel>,
     active_tab: usize,
     close_button: CloseButton,
+    pinned_style: PinnedStyle,
     /// Tracking the pointer in the client area (the strip's hover).
     client_tracking: bool,
     /// How far the row of tabs is scrolled (pixels), and the width the tabs
@@ -197,8 +209,11 @@ pub struct TabLabel {
     pub title: String,
     /// The folder, for the tooltip and to find the tabs showing the same one.
     pub path: String,
-    /// Pinned: small, icon only, no close button.
+    /// Pinned: first, narrower, no close button (see [`PinnedStyle`]).
     pub pinned: bool,
+    /// Not saved: a dot where the close button is (the button comes back
+    /// under the pointer), or on a pinned tab's icon.
+    pub modified: bool,
     /// Tells the icon apart (a hash of the folder's look, D11): the strip
     /// repaints when it changes. The icon itself comes from the identity's
     /// `tab_icon`.
@@ -226,6 +241,8 @@ pub enum StripEvent {
     Activate(usize),
     Close(usize),
     NewTab,
+    /// The app's button: its menu; the point is under it (client).
+    Menu(i32, i32),
     /// The chevron: the tab-list menu; the point is under it (client).
     ListTabs(i32, i32),
     /// The magnifier: quick jump.
@@ -280,6 +297,7 @@ impl Frame {
             labels: Vec::new(),
             active_tab: 0,
             close_button: CloseButton::default(),
+            pinned_style: PinnedStyle::default(),
             client_tracking: false,
             scroll: 0.0,
             frozen: None,
@@ -361,7 +379,8 @@ impl Frame {
     }
 
     fn layout_at(&self, width: f32, count: usize, pinned: usize) -> Layout {
-        // A pinned tab with a second pane is a little wider (two icons).
+        // A pinned tab with a second pane is a little wider (two icons, or
+        // two names).
         let pins: Vec<bool> = (0..pinned)
             .map(|i| self.labels.get(i).is_some_and(|l| l.second.is_some()))
             .collect();
@@ -374,6 +393,8 @@ impl Frame {
                 scroll: self.scroll,
                 fixed_w: self.frozen,
                 quick_jump: identity().quick_jump,
+                menu_button: identity().menu_button,
+                pinned: self.pinned_style,
             },
         )
     }
@@ -416,8 +437,13 @@ impl Frame {
         self.close_button = mode;
     }
 
+    /// How pinned tabs are drawn from now on; the caller repaints.
+    pub fn set_pinned_style(&mut self, style: PinnedStyle) {
+        self.pinned_style = style;
+    }
+
     /// The tab under the pointer, and its tooltip: the folder's path (a
-    /// pinned tab shows no title, so its name comes first).
+    /// pinned tab may show no title, so its name comes first).
     pub fn hovered_tab(&self) -> Option<(usize, String)> {
         match self.hover {
             Hit::Tab(i) | Hit::TabClose(i) => self.labels.get(i).map(|l| {
@@ -510,6 +536,11 @@ impl Frame {
                 self.begin_drag(hwnd, index, x, y);
                 true
             }
+            Hit::Menu => {
+                let (x, y) = self.menu_anchor(hwnd);
+                self.event = Some(StripEvent::Menu(x, y));
+                true
+            }
             Hit::NewTab => {
                 self.event = Some(StripEvent::NewTab);
                 true
@@ -534,6 +565,13 @@ impl Frame {
             }
             _ => false,
         }
+    }
+
+    /// Where the menu of the app's button opens (client): under its left
+    /// end.
+    pub fn menu_anchor(&self, hwnd: HWND) -> (i32, i32) {
+        let menu = self.layout(hwnd).menu;
+        (menu.x as i32, (menu.y + menu.h) as i32)
     }
 
     /// What is under the client point `x`, `y`.

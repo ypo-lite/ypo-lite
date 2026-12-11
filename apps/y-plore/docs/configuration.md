@@ -70,6 +70,10 @@ here. One folder is forgotten with its menu on the start page, or
 | --- | --- | --- |
 | `new-tab` | where `Ctrl+T` and the + button open: `same-folder` (the current tab's folder), `home` (your user folder), `start` (the start page), or a path (`D:\Work`; `%VAR%` is not replaced) | `same-folder` |
 | `close-button` | which tabs show one: `all`, or `active` (the current tab and the one under the pointer) | `all` |
+| `pinned` | what a pinned tab shows: `name` (its icon and name, narrower than the others) or `icon` (its icon only, as in web browsers) | `name` |
+| `pinned-width` | how wide a pinned tab is: a percentage of another tab's width (`30%` to `100%`), or a fixed size in pixels (`44` to `220`). A percentage leaves a tab with its icon only as it is | `70%` |
+| `pinned-mark` | what tells pinned tabs apart: `line` (a thin border round their top edge), `pin` (a pin after the name), `both`, `none`. A tab with its icon only has no room for a pin | `line` |
+| `pinned-divider` | a thin upright line between the pinned tabs and the others: `yes` or `no` | `yes` |
 | `icons` | a tab's icon: `windows` (the Windows icon of what the folder is), or `glyphs` | `windows` |
 
 A folder given a look of its own shows it in both styles.

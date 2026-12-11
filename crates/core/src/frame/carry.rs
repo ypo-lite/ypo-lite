@@ -42,7 +42,7 @@ pub fn ghost(label: &TabLabel, width: f32, scale: f32, colors: &Palette) -> Opti
     let (pad, glyph_w) = (s(12.0), s(16.0));
     let canvas = ghost.canvas_mut();
     canvas.clear(to_color(colors.body));
-    let drawn = (identity().tab_icon)(&label.path, colors.dark, glyph_w);
+    let drawn = (identity().tab_icon)(&label.path, label.icon_key, colors.dark, glyph_w);
     match drawn.image.as_ref().and_then(|i| i.to_pixels(glyph_w)) {
         Some(pixels) => canvas.blit(pad, (h - glyph_w) / 2, glyph_w, glyph_w, &pixels),
         None => {

@@ -9,7 +9,8 @@
 //! ```xml
 //! <y-plore>
 //!   <operations confirm-delete="yes" confirm-permanent-delete="yes"/>
-//!   <tabs new-tab="same-folder" close-button="all" icons="windows"/>
+//!   <tabs new-tab="same-folder" close-button="all" icons="windows"
+//!         pinned="name" pinned-mark="line"/>
 //!   <!-- new-tab: same-folder, home, start (the start page), or a path -->
 //!   <session restore="yes" tree="no"/>
 //!   <instance open="auto"/>
@@ -129,7 +130,9 @@ pub enum Narrow {
     Nothing,
 }
 
-pub use y_core::frame::CloseButton;
+pub use y_core::frame::{
+    CloseButton, PINNED_PIXELS, PINNED_SHARE, PinnedMark, PinnedShow, PinnedStyle, PinnedWidth,
+};
 
 /// What a start without a folder brings back of the last session (see
 /// `state`).
@@ -166,6 +169,8 @@ pub struct Settings {
     pub new_tab: NewTab,
     pub start_page: StartPage,
     pub close_button: CloseButton,
+    /// `<tabs pinned pinned-mark>`: how pinned tabs look.
+    pub pinned: PinnedStyle,
     pub restore: Restore,
     /// `<session tree>`: each tab's open folders of the tree are written in
     /// the state file, so the tree comes back after a restart. Off by default.
@@ -236,6 +241,7 @@ impl Default for Settings {
             new_tab: NewTab::default(),
             start_page: StartPage::default(),
             close_button: CloseButton::default(),
+            pinned: PinnedStyle::default(),
             restore: Restore::default(),
             session_tree: false,
             instance_open: InstanceOpen::default(),

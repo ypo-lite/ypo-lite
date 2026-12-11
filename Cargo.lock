@@ -568,9 +568,31 @@ dependencies = [
 name = "y-dit"
 version = "0.6.0"
 dependencies = [
+ "windows",
+ "y-build",
+ "y-core",
+ "y-editor",
+ "y-markdown",
+ "y-text",
+]
+
+[[package]]
+name = "y-editor"
+version = "0.6.0"
+dependencies = [
+ "windows",
+ "y-core",
+ "y-text",
+]
+
+[[package]]
+name = "y-markdown"
+version = "0.6.0"
+dependencies = [
  "pulldown-cmark",
  "windows",
  "y-core",
+ "y-text",
 ]
 
 [[package]]
@@ -644,4 +666,11 @@ version = "0.6.0-rc1"
 dependencies = [
  "windows",
  "y-core",
+]
+
+[[package]]
+name = "y-text"
+version = "0.6.0"
+dependencies = [
+ "windows",
 ]

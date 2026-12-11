@@ -6,6 +6,7 @@
 //! even the minimum does not fit they keep it and the row scrolls, with `+`
 //! staying put at its right end and an arrow at each end of the row.
 
+use super::pinned::{PinnedShow, PinnedStyle, PinnedWidth};
 use crate::paint::Rect;
 
 /// The height of the strip, in device-independent pixels.
@@ -16,13 +17,19 @@ pub(super) const TAB_RADIUS: f32 = 7.0;
 
 const TAB_MAX: f32 = 220.0;
 const TAB_MIN: f32 = 96.0;
-/// A pinned tab shows just its icon.
-const PIN_W: f32 = 44.0;
-/// What a pinned tab with a second pane has more, for its two icons
-/// (dual pane).
-const PIN_WIDE: f32 = 8.0;
+/// A pinned tab that shows just its icon.
+const PIN_ICON_W: f32 = 44.0;
+/// What it has more with a second pane, for its two icons (dual pane).
+const PIN_ICON_WIDE: f32 = 8.0;
+/// What it has more with a second pane (two names), and with a pin mark.
+const PIN_NAME_WIDE: f32 = 24.0;
+const PIN_MARK_W: f32 = 20.0;
+/// The room of the divider between the pinned tabs and the others.
+const DIVIDER_W: f32 = 11.0;
 const CLOSE_W: f32 = 20.0;
 const PLUS_W: f32 = 32.0;
+/// The width of the app's button.
+const MENU_W: f32 = 40.0;
 const TOOL_W: f32 = 40.0;
 /// Narrower than this (device-independent pixels) the strip has no magnifier.
 const SEARCH_MIN_WIDTH: f32 = 300.0;
@@ -69,6 +76,8 @@ pub enum Hit {
     TabClose(usize),
     /// The `+` after the last tab.
     NewTab,
+    /// The app's button at the strip's left end.
+    Menu,
     Tool(Tool),
     /// A scroll arrow (only on a row that scrolls).
     Arrow(Arrow),
@@ -86,6 +95,10 @@ pub struct Opts {
     pub fixed_w: Option<f32>,
     /// The strip has the magnifier (quick jump); `false` leaves it out.
     pub quick_jump: bool,
+    /// The strip starts with the app's button, which opens its menu.
+    pub menu_button: bool,
+    /// How pinned tabs look, which decides their width.
+    pub pinned: PinnedStyle,
 }
 
 impl Default for Opts {
@@ -94,6 +107,8 @@ impl Default for Opts {
             scroll: 0.0,
             fixed_w: None,
             quick_jump: true,
+            menu_button: false,
+            pinned: PinnedStyle::default(),
         }
     }
 }
@@ -107,11 +122,15 @@ pub struct Layout {
     /// Every tab, left to right; with a scrolled row some are partly or
     /// wholly outside `area`.
     pub tabs: Vec<Rect>,
+    /// The line between the pinned tabs and the others; empty without one.
+    pub divider: Rect,
     /// The close button of each tab, inside it.
     pub closes: Vec<Rect>,
     /// Where tabs show: what lies outside is cut off.
     pub area: Rect,
     pub plus: Rect,
+    /// The app's button; empty without one.
+    pub menu: Rect,
     pub tool: Rect,
     /// The magnifier button, just left of `tool`.
     pub search: Rect,
@@ -145,23 +164,28 @@ fn caption_buttons(width: f32, button_w: f32, strip_h: f32) -> [(Button, Rect); 
     ]
 }
 
+/// The place at a tab's right end: its close button, or a mark.
+pub(super) fn end_rect(tab: Rect, scale: f32) -> Rect {
+    let side = CLOSE_W * scale;
+    Rect::new(
+        tab.x + tab.w - side - 6.0 * scale,
+        tab.y + (tab.h - side) / 2.0,
+        side,
+        side,
+    )
+}
+
 /// The close button of each tab, at its right; none on a pinned tab.
 fn close_rects(tabs: &[Rect], pinned: usize, scale: f32) -> Vec<Rect> {
-    let s = |value: f32| value * scale;
-    let close = s(CLOSE_W);
     tabs.iter()
         .enumerate()
-        .map(|(i, t)| {
+        .map(|(i, &tab)| {
             if i < pinned {
                 // No close button: an empty rectangle is never hit.
-                return Rect::new(t.x, t.y, 0.0, 0.0);
+                Rect::new(tab.x, tab.y, 0.0, 0.0)
+            } else {
+                end_rect(tab, scale)
             }
-            Rect::new(
-                t.x + t.w - close - s(6.0),
-                t.y + (t.h - close) / 2.0,
-                close,
-                close,
-            )
         })
         .collect()
 }
@@ -174,8 +198,8 @@ impl Layout {
     }
 
     /// A strip of `count` tabs of which the first are pinned, one per item of
-    /// `pins`: small, icon only, no close button; a little wider where `pins`
-    /// says `true` (a tab with a second pane: two icons).
+    /// `pins`: narrower, no close button; a little wider where `pins` says
+    /// `true` (a tab with a second pane).
     pub fn with_pins(width: f32, scale: f32, count: usize, pins: &[bool], opts: Opts) -> Self {
         let pinned = pins.len().min(count);
         let normal = count - pinned;
@@ -183,7 +207,8 @@ impl Layout {
         let strip_h = s(STRIP_H);
         let button_w = s(46.0);
         let buttons = caption_buttons(width, button_w, strip_h);
-        let left = s(8.0);
+        let menu = Rect::new(0.0, 0.0, if opts.menu_button { s(MENU_W) } else { 0.0 }, strip_h);
+        let left = menu.w + s(8.0);
         let top = s(6.0);
         let tab_h = strip_h - top;
         let tool_w = s(TOOL_W);
@@ -199,18 +224,46 @@ impl Layout {
         // Never into the tools or the caption buttons.
         let hard_right = search.x;
         let room = (hard_right - left - plus_w - s(2.0)).max(0.0);
-        let pin_ws: Vec<f32> = pins[..pinned]
-            .iter()
-            .map(|&wide| s(PIN_W) + if wide { s(PIN_WIDE) } else { 0.0 })
-            .collect();
-        let pins_w: f32 = pin_ws.iter().sum();
-        let after_pins = (room - pins_w).max(0.0);
+        let named = opts.pinned.show == PinnedShow::Name;
+        // A share of another tab's width, or a size of its own.
+        let (share, base) = match opts.pinned.width {
+            PinnedWidth::Pixels(pixels) => (0.0, s(f32::from(pixels))),
+            PinnedWidth::Share(percent) if named => (f32::from(percent) / 100.0, 0.0),
+            PinnedWidth::Share(_) => (0.0, s(PIN_ICON_W)),
+        };
+        // What each pinned tab has whatever the others' width is.
+        let fixed_part = |wide: bool| {
+            let extra = if named {
+                let pin = if opts.pinned.mark.has_pin() { PIN_MARK_W } else { 0.0 };
+                pin + if wide { PIN_NAME_WIDE } else { 0.0 }
+            } else if wide {
+                PIN_ICON_WIDE
+            } else {
+                0.0
+            };
+            base + s(extra)
+        };
+        let fixed_parts: f32 = pins[..pinned].iter().map(|&wide| fixed_part(wide)).sum();
+        // Between the two groups only: none with one of them alone.
+        let gap = if opts.pinned.divider && pinned > 0 && normal > 0 {
+            s(DIVIDER_W)
+        } else {
+            0.0
+        };
+        // How many widths of a tab the room left is divided into.
+        let shares = normal as f32 + share * pinned as f32;
         let each = match opts.fixed_w {
             Some(fixed) => fixed,
-            None if normal == 0 => 0.0,
-            None => ((after_pins - s(GRAB)).max(0.0) / normal as f32).clamp(s(TAB_MIN), s(TAB_MAX)),
+            None if shares == 0.0 => 0.0,
+            None => ((room - fixed_parts - gap - s(GRAB)).max(0.0) / shares).clamp(s(TAB_MIN), s(TAB_MAX)),
         };
-        let content = pins_w + each * normal as f32;
+        let pin_ws: Vec<f32> = pins[..pinned]
+            .iter()
+            // Never narrower than its icon.
+            .map(|&wide| (share * each + fixed_part(wide)).max(s(PIN_ICON_W)))
+            .collect();
+        let pins_w: f32 = pin_ws.iter().sum();
+        let content = pins_w + gap + each * normal as f32;
         let scrollable = content > room + 0.5;
         // A row that scrolls has an arrow at each end, inside the room.
         let arrow_w = if scrollable { s(ARROW_W) } else { 0.0 };
@@ -236,19 +289,27 @@ impl Layout {
                     let x = start + pin_ws[..i].iter().sum::<f32>();
                     Rect::new(x - scroll, top, pin_ws[i], tab_h)
                 } else {
-                    let x = start + pins_w + each * (i - pinned) as f32;
+                    let x = start + pins_w + gap + each * (i - pinned) as f32;
                     Rect::new(x - scroll, top, each, tab_h)
                 }
             })
             .collect();
         let closes = close_rects(&tabs, pinned, scale);
+        let divider = if gap > 0.0 {
+            let x = start + pins_w - scroll + (gap - s(1.0)) / 2.0;
+            Rect::new(x, top + s(8.0), s(1.0), tab_h - s(16.0))
+        } else {
+            Rect::new(0.0, 0.0, 0.0, 0.0)
+        };
         Self {
             scale,
             strip_h,
             tabs,
+            divider,
             closes,
             area: Rect::new(start, 0.0, area_w, strip_h),
             plus: Rect::new(plus_x, top, plus_w, tab_h),
+            menu,
             tool,
             search,
             arrows,
@@ -306,6 +367,9 @@ impl Layout {
             if rect.contains(x, y) {
                 return Hit::Button(button);
             }
+        }
+        if self.menu.contains(x, y) {
+            return Hit::Menu;
         }
         if self.tool.contains(x, y) {
             return Hit::Tool(Tool::TabList);

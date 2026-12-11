@@ -1,28 +1,72 @@
 //! The window: the shared frame (title bar and tabs), the documents the tabs
 //! stand for, the text of the active one, and a status bar.
+//!
+//! The window procedure is here; the rest is by job: `documents` (tabs,
+//! opening, saving), `paint`, `input` (keys and mouse), `commands` (running
+//! one), `files` (the dialogs, drops, reloading), `find` (search, replace, go
+//! to line), `settings` (`y-dit.xml`), `menu` (the right-click menu),
+//! `palette` (the command palette), `reading` (the preview pane), `status`
+//! (the status bar), `zoom`, `access` (read-only, following a file), `tabs`
+//! (a tab's menu, pinning, reopening), `tip` (the tabs' tooltip), `toolbar`
+//! (the Markdown buttons).
 
-use std::path::Path;
+use std::ffi::OsString;
+use std::cell::RefCell;
+use std::path::{Path, PathBuf};
+use std::rc::Rc;
 
-use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, WPARAM};
-use windows::Win32::Graphics::Gdi::{BeginPaint, EndPaint, PAINTSTRUCT};
+use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::UI::Controls::WM_MOUSELEAVE;
-use windows::Win32::UI::Input::KeyboardAndMouse::{
-    GetKeyState, VK_BACK, VK_CONTROL, VK_DELETE, VK_DOWN, VK_END, VK_ESCAPE, VK_HOME, VK_LEFT,
-    VK_NEXT, VK_PRIOR, VK_RIGHT, VK_UP,
-};
+use windows::Win32::UI::Input::KeyboardAndMouse::VK_ESCAPE;
 use windows::Win32::UI::WindowsAndMessaging::{
-    IDYES, MB_DEFBUTTON2, MB_ICONWARNING, MB_YESNO, MessageBoxW, WM_CAPTURECHANGED, WM_CHAR,
-    WM_CLOSE, WM_CREATE, WM_DESTROY, WM_KEYDOWN, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MBUTTONUP,
-    WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_PAINT, WM_RBUTTONUP, WM_SYSCOMMAND, WM_TIMER,
+    HTCLIENT, SC_KEYMENU, WM_ACTIVATE, WM_CAPTURECHANGED, WM_CHAR, WM_CLOSE, WM_CONTEXTMENU, WM_COPYDATA, WM_CREATE, WM_DESTROY, WM_ENDSESSION,
+    WM_DROPFILES,
+    WM_KEYDOWN, WM_KILLFOCUS, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MBUTTONUP, WM_MOUSEMOVE,
+    WM_KEYUP, WM_MOUSEHWHEEL, WM_MOUSEWHEEL, WM_NOTIFY, WM_PAINT, WM_RBUTTONDOWN, WM_RBUTTONUP, WM_SETCURSOR, WM_SETFOCUS, WM_SYSCHAR,
+    WM_SYSCOMMAND, WM_SYSKEYDOWN, WM_TIMER,
 };
-use windows::core::HSTRING;
-use y_core::frame::{Frame, StripEvent, TabLabel};
-use y_dit::lexer::Kind;
-use y_core::paint::{Align, Font, Gdi, Rect, Rgba, fill_dc};
-use y_core::window::{self, WindowHandler, client_size, hiword, lparam_point};
+use y_core::frame::Frame;
+use y_core::frame::tip::TabTip;
+use y_core::paint::Gdi;
+use y_core::window::{self, WindowHandler};
+use y_editor::{Area, Editor};
 
-use crate::identity::{ANIM_TIMER, SC_EXIT};
-use crate::view::TextView;
+use crate::location;
+use crate::config::Config;
+use crate::identity::{
+    ANIM_TIMER, SC_EXIT, WM_FIND_ACTION, WM_FIND_KEY, WM_IMAGE_PICKED, WM_MENU_DONE, WM_OPEN_PICKED,
+    WM_ASKED, WM_PALETTE_DONE, WM_RELOAD_CONFIRMED, WM_TABLE_CLOSE, WM_TABLE_PICKED, WM_SAVE_PICKED, WM_SEARCH, WM_ZOOM_CLOSE, WM_ZOOM_SET,
+};
+use crate::preview::{Page, Preview};
+use crate::split::{Mode, Split, Viewing};
+use closing::WM_CLOSE_ANSWER;
+use reading::previewable;
+
+mod access;
+#[cfg_attr(not(feature = "bookmarks"), path = "app/bookmarks_none.rs")]
+mod bookmarks;
+mod clipboard;
+mod closing;
+mod commands;
+mod documents;
+mod files;
+mod find;
+mod instance;
+mod input;
+mod menu;
+mod named;
+mod paint;
+mod palette;
+mod reading;
+mod recent;
+mod session;
+mod settings;
+mod status;
+mod tables;
+mod tabs;
+mod tip;
+mod toolbar;
+mod zoom;
 
 /// The timer that refreshes the status bar while lines are being counted, and
 /// the one that looks for the end of a save.
@@ -30,503 +74,242 @@ const INDEX_TIMER: usize = 2;
 const INDEX_MS: u32 = 250;
 const SAVE_TIMER: usize = 3;
 const SAVE_MS: u32 = 150;
-/// The status bar's height, the scrollbar's width, the text's size and its
-/// left margin, in device-independent pixels.
+/// The preview is cut again this long after the last change, and its
+/// renderer is given back when it has been idle for the time it asks.
+const PREVIEW_TIMER: usize = 4;
+const PREVIEW_MS: u32 = 200;
+const IDLE_TIMER: usize = 5;
+/// The caret's blinking, at the system's rate, while the window has the focus.
+const BLINK_TIMER: usize = 6;
+/// How often a followed file is looked at.
+const FOLLOW_TIMER: usize = 7;
+const FOLLOW_MS: u32 = 500;
+/// The session is written this long after the last change.
+const SESSION_TIMER: usize = 8;
+const SESSION_MS: u32 = 2000;
+/// The status bar's height, in device-independent pixels.
 const STATUS_H: f32 = 24.0;
-const SCROLL_W: f32 = 14.0;
-const TEXT_SIZE: f32 = 14.0;
-const MARGIN: f32 = 8.0;
-/// Lines a notch of the wheel scrolls.
-const WHEEL_LINES: i64 = 3;
-
-/// The colour of a run of code, for a dark or a light body.
-fn kind_color(kind: Kind, dark: bool) -> Rgba {
-    let (r, g, b) = match (kind, dark) {
-        (Kind::Comment, true) => (106, 153, 85),
-        (Kind::Str, true) => (206, 145, 120),
-        (Kind::Number, true) => (181, 206, 168),
-        (Kind::Keyword, true) => (86, 156, 214),
-        (Kind::Comment, false) => (0, 128, 0),
-        (Kind::Str, false) => (163, 21, 21),
-        (Kind::Number, false) => (9, 134, 88),
-        (Kind::Keyword, false) => (0, 0, 255),
-    };
-    Rgba(r, g, b, 255)
-}
 
 /// A document as its tab knows it.
 struct Document {
+    /// Which it is, whatever its tab's place.
+    id: usize,
     title: String,
+    closing: closing::Closing,
+    /// Small, first, and not closed until unpinned.
+    pinned: bool,
     /// What the tab's tooltip says: the file's path.
     path: String,
-    view: TextView,
-}
-
-/// Where things are in the client area, in pixels.
-struct Areas {
-    /// The text: from `top` to `bottom`, `left` to `bar_left`.
-    top: i32,
-    bottom: i32,
-    bar_left: i32,
-    right: i32,
-    line_h: i32,
-}
-
-impl Areas {
-    fn rows(&self) -> usize {
-        (((self.bottom - self.top) / self.line_h.max(1)).max(1)) as usize
-    }
+    view: Editor,
+    page: Page,
+    /// The editor, the preview or both.
+    viewing: Viewing,
 }
 
 pub struct App {
     frame: Frame,
     documents: Vec<Document>,
     active: usize,
+    tabs: tabs::State,
     /// The number the next new document is given ("Untitled 2").
     next_number: usize,
-    /// One line high: the text is painted a line at a time.
-    lines: Gdi,
-    status: Gdi,
-    /// The width of a character of the text, as last measured (pixels).
-    char_w: f32,
-    /// The scrollbar's thumb is held.
-    holding_thumb: bool,
+    bar: status::Bar,
+    /// The Markdown toolbar.
+    toolbar: toolbar::Row,
+    /// The tabs' tooltip, once the window exists.
+    tip: Option<TabTip>,
+    split: Split,
+    preview: Preview,
+    config: Config,
+    /// What a file dialog chose, until its message is handled.
+    picked: Rc<RefCell<Vec<PathBuf>>>,
+    /// The key just pressed ran a command: the character it types is not
+    /// text.
+    swallow_char: bool,
+    /// The preview was clicked last, not the editor.
+    preview_focus: bool,
+    /// The link under the click that opened the preview's menu.
+    menu_link: Option<String>,
+    /// The picture that menu was opened on.
+    menu_picture: Option<String>,
+    /// The window composed with a picture over it, while one is enlarged.
+    backdrop: Option<Gdi>,
     /// What the last command has to say, until the next key.
     notice: Option<String>,
-    /// The first half of a character that came as two UTF-16 units.
-    high_surrogate: Option<u16>,
+    /// The text's size, in percent of the settings', and what the wheel has
+    /// turned short of a step.
+    zoom: u32,
+    zoom_wheel: i32,
+    /// The zoom's panel while it is open, and the area it was put over.
+    zoom_panel: Option<HWND>,
+    zoom_over: Option<Area>,
+    /// A new table's grid, likewise.
+    table_panel: Option<HWND>,
+    table_over: Option<Area>,
+    /// The id the next document is given.
+    next_id: usize,
+    /// The line and column the command line asked for, until the window is
+    /// first painted.
+    asked_line: Option<(u64, usize)>,
+    /// What other starts of y-dit asked for, until it is done.
+    asked: Vec<crate::instance::Request>,
+    keeping: session::Keeping,
+    /// The window is closing, a document at a time, and a question about one
+    /// is on screen.
+    quitting: bool,
+    asking: bool,
+    /// The window has the focus: the caret shows and blinks.
+    focused: bool,
+    /// The blink's phase: the caret is on.
+    caret_on: bool,
+    finding: find::Finding,
+    picking: palette::Picking,
+    clip: clipboard::Clip,
 }
 
-fn ctrl_down() -> bool {
-    // SAFETY: a plain key-state query.
-    unsafe { GetKeyState(i32::from(VK_CONTROL.0)) < 0 }
+/// The hit-test code in a `WM_SETCURSOR`'s `lparam` (its low word).
+fn hit_code(lparam: LPARAM) -> u16 {
+    lparam.0 as u16
 }
 
 impl App {
-    pub fn new() -> Self {
+    pub fn new(first: bool, argument: Option<OsString>) -> Self {
         let mut app = Self {
             frame: Frame::new(),
             documents: Vec::new(),
             active: 0,
+            tabs: tabs::State::default(),
             next_number: 1,
-            lines: Gdi::new(),
-            status: Gdi::new(),
-            char_w: 8.0,
-            holding_thumb: false,
+            bar: status::Bar::default(),
+            toolbar: toolbar::Row::default(),
+            tip: None,
+            split: Split::new(),
+            preview: Preview::new(Default::default()),
+            config: Config::default(),
+            picked: Rc::default(),
+            swallow_char: false,
+            preview_focus: false,
+            menu_link: None,
+            menu_picture: None,
+            backdrop: None,
             notice: None,
-            high_surrogate: None,
+            focused: false,
+            zoom: 100,
+            zoom_wheel: 0,
+            zoom_panel: None,
+            zoom_over: None,
+            table_panel: None,
+            table_over: None,
+            next_id: 0,
+            asked_line: None,
+            asked: Vec::new(),
+            keeping: session::Keeping::new(first),
+            quitting: false,
+            asking: false,
+            caret_on: true,
+            finding: find::Finding::default(),
+            picking: palette::Picking::default(),
+            clip: clipboard::Clip::default(),
         };
-        match std::env::args_os().nth(1) {
-            Some(path) => app.open(Path::new(&path)),
-            None => app.add_document(),
+        app.load_config();
+        app.load_clipboard();
+        app.restore_session();
+        if let Some(argument) = argument {
+            let is_file = |name: &str| Path::new(name).is_file();
+            let (path, place) = location::read(argument, is_file);
+            // Kept whole: the next start may be from another folder.
+            let path = std::path::absolute(&path).unwrap_or(path);
+            match app.tab_of(&path) {
+                Some(index) => app.active = index,
+                None => app.open(&path),
+            }
+            app.asked_line = place;
+        }
+        if app.documents.is_empty() {
+            app.add_document();
         }
         app
     }
 
-    fn add_document(&mut self) {
-        let title = format!("Untitled {}", self.next_number);
-        self.next_number += 1;
-        self.documents.push(Document {
-            path: title.clone(),
-            title,
-            view: TextView::empty(),
-        });
-        self.active = self.documents.len() - 1;
-    }
-
-    /// Opens `path` in a tab of its own; if it cannot be read, says so and
-    /// leaves an empty document.
-    fn open(&mut self, path: &Path) {
-        match TextView::open(path) {
-            Ok(view) => {
-                let title = path.file_name().map_or_else(
-                    || path.display().to_string(),
-                    |n| n.to_string_lossy().into(),
-                );
-                self.documents.push(Document {
-                    title,
-                    path: path.display().to_string(),
-                    view,
-                });
-                self.active = self.documents.len() - 1;
-            }
-            Err(error) => {
-                self.notice = Some(format!("Cannot open {}: {error}", path.display()));
-                self.add_document();
-            }
-        }
-    }
-
-    /// What the strip shows of the documents: a dot after a title that was
-    /// changed.
-    fn sync_strip(&mut self, hwnd: HWND) {
-        let labels = self
-            .documents
-            .iter()
-            .map(|document| TabLabel {
-                title: if document.view.is_modified() {
-                    format!("{} •", document.title)
-                } else {
-                    document.title.clone()
-                },
-                path: document.path.clone(),
-                pinned: false,
-                icon_key: u64::from(document.view.is_modified()),
-                second: None,
-                second_front: false,
-                paired: false,
-            })
-            .collect();
-        self.frame.set_tabs(hwnd, labels, self.active);
-    }
-
-    /// Asks before changes are lost; `true` to go on.
-    fn confirm_discard(hwnd: HWND, what: &str) -> bool {
-        // SAFETY: a modal box over our own window.
-        let answer = unsafe {
-            MessageBoxW(
-                Some(hwnd),
-                &HSTRING::from(format!("{what} not saved. Close anyway?")),
-                &HSTRING::from("y-dit"),
-                MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2,
-            )
-        };
-        answer == IDYES
-    }
-
-    fn on_strip_event(&mut self, hwnd: HWND, event: StripEvent) {
-        match event {
-            StripEvent::Activate(index) => self.active = index.min(self.documents.len() - 1),
-            StripEvent::NewTab => self.add_document(),
-            StripEvent::Close(index) => {
-                let Some(document) = self.documents.get(index) else {
-                    return;
-                };
-                if document.view.is_modified()
-                    && !Self::confirm_discard(
-                        hwnd,
-                        &format!("{} has changes that are", document.title),
-                    )
-                {
-                    self.sync_strip(hwnd);
-                    return;
-                }
-                self.documents.remove(index);
-                if self.documents.is_empty() {
-                    window::post(hwnd, WM_CLOSE, WPARAM(0), LPARAM(0));
-                    return;
-                }
-                if index < self.active || self.active >= self.documents.len() {
-                    self.active = self.active.saturating_sub(1);
-                }
-            }
-            // The strip has moved the tab already (and slides the others).
-            StripEvent::Moved(from, to) => {
-                let document = self.documents.remove(from);
-                self.documents.insert(to, document);
-                self.active = if self.active == from {
-                    to
-                } else if from < self.active && self.active <= to {
-                    self.active - 1
-                } else if to <= self.active && self.active < from {
-                    self.active + 1
-                } else {
-                    self.active
-                };
-            }
-            // Tab menus, the tab list, copies and carrying a tab to another
-            // window come with the editor.
-            _ => {}
-        }
-        self.sync_strip(hwnd);
-        self.start_counting_timer(hwnd);
-        window::invalidate(hwnd, None);
-    }
-
-    fn take_strip_event(&mut self, hwnd: HWND) {
-        if let Some(event) = self.frame.take_event() {
-            self.on_strip_event(hwnd, event);
-        }
-    }
-
-    /// The status text refreshes while the active file's lines are counted.
-    fn start_counting_timer(&self, hwnd: HWND) {
-        if self.view_indexing() {
-            window::set_timer(hwnd, INDEX_TIMER, INDEX_MS);
-        }
-    }
-
-    fn view_indexing(&self) -> bool {
-        self.documents
-            .get(self.active)
-            .is_some_and(|d| d.view.indexing())
-    }
-
-    fn areas(&self, hwnd: HWND) -> Areas {
-        let (width, height) = client_size(hwnd);
-        let scale = self.frame.scale();
-        let status = (STATUS_H * scale).round() as i32;
-        let top = self.frame.strip_height();
-        Areas {
-            top,
-            bottom: (height - status).max(top),
-            bar_left: width - (SCROLL_W * scale).round() as i32,
-            right: width,
-            line_h: (TEXT_SIZE * scale * 1.4).round() as i32,
-        }
-    }
-
-    fn view(&mut self) -> Option<&mut TextView> {
-        self.documents.get_mut(self.active).map(|d| &mut d.view)
-    }
-
-    /// The thumb's top and height inside the track (pixels from the track's
-    /// top), for the active view.
-    fn thumb(&self, areas: &Areas, scale: f32) -> Option<(i32, i32)> {
-        let view = &self.documents.get(self.active)?.view;
-        let track = (areas.bottom - areas.top).max(1);
-        let length = ((track as f64 * view.shown_fraction()) as i32)
-            .max((24.0 * scale) as i32)
-            .min(track);
-        Some((((track - length) as f64 * view.fraction()) as i32, length))
-    }
-
-    fn scroll_to_pointer(&mut self, hwnd: HWND, y: i32) {
-        let areas = self.areas(hwnd);
-        let scale = self.frame.scale();
-        let Some((_, length)) = self.thumb(&areas, scale) else {
+    /// Changes how the active document is looked at. Only Markdown has a
+    /// preview.
+    fn toggle_view(&mut self, hwnd: HWND, toggle: fn(&mut Viewing)) {
+        let Some(document) = self.documents.get_mut(self.active) else {
             return;
         };
-        let room = ((areas.bottom - areas.top) - length).max(1);
-        let f = f64::from(y - areas.top - length / 2) / f64::from(room);
-        if let Some(view) = self.view() {
-            view.scroll_to_fraction(f);
+        if !previewable(document.view.view()) {
+            self.notice = Some("The preview is for Markdown documents".to_string());
+            window::invalidate(hwnd, None);
+            return;
         }
+        toggle(&mut document.viewing);
+        self.preview_focus = false;
+        self.close_picture(hwnd);
+        self.close_hidden_find(hwnd);
+        self.session_changed(hwnd);
         window::invalidate(hwnd, None);
     }
 
-    fn paint(&mut self, hwnd: HWND) {
-        let mut ps = PAINTSTRUCT::default();
-        // SAFETY: paired with EndPaint below.
-        let hdc = unsafe { BeginPaint(hwnd, &mut ps) };
-        let (width, height) = client_size(hwnd);
-        let colors = self.frame.palette();
-        let scale = self.frame.scale();
-        let strip_rows = self.frame.paint_strip(hwnd, hdc, width);
-        let areas = self.areas(hwnd);
-        let rows = areas.rows();
-        let text_w = areas.bar_left;
-        let size = TEXT_SIZE * scale;
-        self.char_w = self.lines.text_width("0", Font::Mono, size).max(1.0);
-        // The text, a line at a time through a buffer one line high.
-        let (lines, caret) = match self.documents.get_mut(self.active) {
-            Some(document) => (document.view.rows(rows), document.view.caret_cell()),
-            None => (Vec::new(), None),
-        };
-        let dark = colors.dark;
-        for (i, row) in lines.iter().enumerate() {
-            self.lines.begin(text_w, areas.line_h, colors.body);
-            // `begin` keeps the buffer when its size is the same: clear it, or
-            // the lines pile up over each other.
-            self.lines.clear(colors.body);
-            // Plain runs and coloured ones, each at its column (the font is
-            // monospaced).
-            let text = row.text.as_str();
-            let mut at = 0;
-            let runs = row.spans.iter().map(|s| (s.start, s.end, Some(s.kind)));
-            for (start, end, kind) in runs.chain([(text.len(), text.len(), None)]) {
-                for (from, to, kind) in [(at, start, None), (start, end, kind)] {
-                    if to <= from || text[from..to].trim().is_empty() {
-                        continue;
-                    }
-                    let col = text[..from].chars().count() as f32;
-                    let x = MARGIN * scale + col * self.char_w;
-                    let color = kind.map_or(colors.text, |k| kind_color(k, dark));
-                    self.lines.text(
-                        Rect::new(x, 0.0, text_w as f32, areas.line_h as f32),
-                        &text[from..to],
-                        Font::Mono,
-                        size,
-                        color,
-                        Align::Left,
-                    );
-                }
-                at = at.max(end);
-            }
-            let y = areas.top + i as i32 * areas.line_h;
-            self.lines.end_at(hdc, 0, y);
-            if let Some((row, col)) = caret
-                && row == i
-            {
-                let x = (MARGIN * scale + col as f32 * self.char_w) as i32;
-                let thick = (scale * 1.5).round().max(1.0) as i32;
-                fill_dc(
-                    hdc,
-                    x,
-                    y,
-                    (x + thick).min(text_w),
-                    y + areas.line_h,
-                    colors.text,
-                );
-            }
+    /// The search's card is the editor's: it goes when the editor does.
+    fn close_hidden_find(&mut self, hwnd: HWND) {
+        if self.mode() == Mode::Preview {
+            self.close_find(hwnd);
         }
-        let below = areas.top + lines.len() as i32 * areas.line_h;
-        fill_dc(
-            hdc,
-            0,
-            below.max(strip_rows),
-            text_w,
-            areas.bottom,
-            colors.body,
-        );
-        // The scrollbar: a track and a thumb by bytes.
-        fill_dc(
-            hdc,
-            areas.bar_left,
-            areas.top,
-            areas.right,
-            areas.bottom,
-            colors.strip,
-        );
-        if let Some((at, length)) = self.thumb(&areas, scale) {
-            let inset = (3.0 * scale) as i32;
-            fill_dc(
-                hdc,
-                areas.bar_left + inset,
-                areas.top + at,
-                areas.right - inset,
-                areas.top + at + length,
-                colors.border,
-            );
-        }
-        // The status bar.
-        let status_h = height - areas.bottom;
-        let notice = self.notice.clone();
-        let mut text = self.view().map(|v| v.status()).unwrap_or_default();
-        if let Some(notice) = notice {
-            text = format!("{text}    {notice}");
-        }
-        self.status.begin(width, status_h, colors.strip);
-        self.status.clear(colors.strip);
-        self.status.text(
-            Rect::new(12.0 * scale, 0.0, width as f32, status_h as f32),
-            &text,
-            Font::Ui,
-            12.0 * scale,
-            Rgba(colors.text.0, colors.text.1, colors.text.2, 255),
-            Align::Left,
-        );
-        self.status.end_at(hdc, 0, areas.bottom);
-        // SAFETY: paired with BeginPaint above.
-        let _ = unsafe { EndPaint(hwnd, &ps) };
     }
 
     /// Something changed in the active document: repaint, and show whether
     /// its tab says it was changed.
     fn changed(&mut self, hwnd: HWND) {
+        if self.editor().is_some_and(|e| e.view_mut().take_refused()) {
+            self.notice = Some("Too many carets: 10,000 at most".to_string());
+        }
+        // Its language may have changed to one the preview shows.
+        self.close_hidden_find(hwnd);
+        if self.mode() != Mode::Edit {
+            window::set_timer(hwnd, PREVIEW_TIMER, PREVIEW_MS);
+        }
+        self.find_edited();
+        self.session_changed(hwnd);
         self.sync_strip(hwnd);
         window::invalidate(hwnd, None);
     }
 
-    fn save(&mut self, hwnd: HWND) {
-        let Some(view) = self.view() else { return };
-        match view.begin_save() {
-            Ok(()) => {
-                window::set_timer(hwnd, SAVE_TIMER, SAVE_MS);
+    /// A timer of the window fired. `false` if it is not one of ours.
+    fn on_timer(&mut self, hwnd: HWND, id: usize) -> bool {
+        match id {
+            ANIM_TIMER => self.frame.animation_step(hwnd),
+            INDEX_TIMER => {
+                // The last refresh is the one that shows the count done.
+                if !self.view_indexing() {
+                    window::kill_timer(hwnd, INDEX_TIMER);
+                }
+                window::invalidate(hwnd, None);
             }
-            Err(message) => self.notice = Some(message),
-        }
-    }
-
-    /// The end of the saves in progress.
-    fn poll_saves(&mut self, hwnd: HWND) {
-        for document in &mut self.documents {
-            match document.view.poll_save() {
-                Some(Ok(())) => self.notice = Some(format!("Saved {}", document.title)),
-                Some(Err(message)) => self.notice = Some(format!("Not saved: {message}")),
-                None => {}
+            PREVIEW_TIMER => {
+                window::kill_timer(hwnd, PREVIEW_TIMER);
+                if let Some(document) = self.documents.get_mut(self.active)
+                    && self.preview.refresh(&mut document.page, &mut document.view)
+                {
+                    window::invalidate(hwnd, None);
+                }
             }
-        }
-        if !self.documents.iter().any(|d| d.view.is_saving()) {
-            window::kill_timer(hwnd, SAVE_TIMER);
-        }
-        self.start_counting_timer(hwnd);
-        self.changed(hwnd);
-    }
-
-    fn on_key(&mut self, hwnd: HWND, key: u16) -> bool {
-        let ctrl = ctrl_down();
-        self.notice = None;
-        if ctrl && key == u16::from(b'S') {
-            self.save(hwnd);
-            window::invalidate(hwnd, None);
-            return true;
-        }
-        let Some(view) = self.view() else {
-            return false;
-        };
-        match key {
-            k if k == VK_LEFT.0 => view.move_left(),
-            k if k == VK_RIGHT.0 => view.move_right(),
-            k if k == VK_UP.0 => view.move_up(),
-            k if k == VK_DOWN.0 => view.move_down(),
-            k if k == VK_PRIOR.0 => view.move_page(true),
-            k if k == VK_NEXT.0 => view.move_page(false),
-            k if k == VK_HOME.0 && ctrl => view.move_doc_start(),
-            k if k == VK_END.0 && ctrl => view.move_doc_end(),
-            k if k == VK_HOME.0 => view.move_line_start(),
-            k if k == VK_END.0 => view.move_line_end(),
-            k if k == VK_BACK.0 => view.backspace(),
-            k if k == VK_DELETE.0 => view.delete_forward(),
-            k if ctrl && k == u16::from(b'Z') => view.undo(),
-            k if ctrl && k == u16::from(b'Y') => view.redo(),
+            BLINK_TIMER => {
+                self.caret_on = !self.caret_on;
+                self.invalidate_caret(hwnd);
+            }
+            IDLE_TIMER => {
+                window::kill_timer(hwnd, IDLE_TIMER);
+                self.preview.idle();
+            }
+            SAVE_TIMER => self.poll_saves(hwnd),
+            SESSION_TIMER => {
+                window::kill_timer(hwnd, SESSION_TIMER);
+                self.write_session();
+            }
+            FOLLOW_TIMER => self.poll_followed(hwnd),
             _ => return false,
         }
-        self.changed(hwnd);
         true
-    }
-
-    /// A character typed: Enter and Tab are text, other control codes (what
-    /// Ctrl+letter makes) are not.
-    fn on_char(&mut self, hwnd: HWND, unit: u16) {
-        if ctrl_down() {
-            return;
-        }
-        let character = match unit {
-            13 => Some('\n'),
-            9 => Some('\t'),
-            0..=31 | 127 => None,
-            0xD800..=0xDBFF => {
-                self.high_surrogate = Some(unit);
-                None
-            }
-            0xDC00..=0xDFFF => self
-                .high_surrogate
-                .take()
-                .and_then(|high| char::decode_utf16([high, unit]).next().and_then(Result::ok)),
-            _ => char::from_u32(u32::from(unit)),
-        };
-        let Some(character) = character else { return };
-        self.notice = None;
-        if let Some(view) = self.view() {
-            view.type_text(character.encode_utf8(&mut [0; 4]));
-        }
-        self.changed(hwnd);
-    }
-
-    /// A click in the text: the caret goes there.
-    fn on_text_click(&mut self, hwnd: HWND, x: i32, y: i32) {
-        let areas = self.areas(hwnd);
-        if x >= areas.bar_left || y < areas.top || y >= areas.bottom {
-            return;
-        }
-        let row = ((y - areas.top) / areas.line_h.max(1)) as usize;
-        let scale = self.frame.scale();
-        let col = ((x as f32 - MARGIN * scale) / self.char_w).round().max(0.0) as usize;
-        if let Some(view) = self.view() {
-            view.place_caret(row, col);
-        }
-        window::invalidate(hwnd, None);
     }
 }
 
@@ -541,140 +324,221 @@ impl WindowHandler for App {
         if let Some(result) = self.frame.handle(hwnd, msg, wparam, lparam) {
             return Some(result);
         }
+        let handled = Some(LRESULT(0));
         match msg {
             WM_CREATE => {
                 self.frame.attach(hwnd);
+                self.tip = TabTip::new(hwnd);
+                self.toolbar.tip = TabTip::new(hwnd);
+                self.clip.tip = TabTip::new(hwnd);
                 self.sync_strip(hwnd);
                 self.start_counting_timer(hwnd);
-                Some(LRESULT(0))
+                handled
             }
             WM_PAINT => {
                 self.paint(hwnd);
-                Some(LRESULT(0))
-            }
-            WM_CLOSE => {
-                let unsaved = self
-                    .documents
-                    .iter()
-                    .filter(|d| d.view.is_modified())
-                    .count();
-                let what = match unsaved {
-                    0 => return None,
-                    1 => "A document has changes that are".to_string(),
-                    n => format!("{n} documents have changes that are"),
-                };
-                // A "no" leaves the window as it is.
-                if Self::confirm_discard(hwnd, &what) {
-                    None
-                } else {
-                    Some(LRESULT(0))
+                // Once the editor knows how many rows it shows.
+                if let Some((number, column)) = self.asked_line.take() {
+                    self.go_to_place(hwnd, number, column);
                 }
+                handled
             }
+            // A "no" to the question leaves the window as it is.
+            WM_CLOSE if self.may_close(hwnd) => None,
+            WM_CLOSE => handled,
+            WM_CLOSE_ANSWER => {
+                self.on_close_answer(hwnd, wparam.0, lparam.0);
+                handled
+            }
+            // Alt let go after a column was dragged would put the keyboard in
+            // the system's menu, which there is no sign of. Alt+Space stays.
+            WM_SYSCOMMAND if (wparam.0 & 0xFFF0) as u32 == SC_KEYMENU && lparam.0 == 0 => handled,
             WM_SYSCOMMAND if (wparam.0 & 0xFFF0) as u32 == SC_EXIT => {
                 window::post(hwnd, WM_CLOSE, WPARAM(0), LPARAM(0));
-                Some(LRESULT(0))
+                handled
             }
             WM_MOUSEMOVE => {
-                let (x, y) = lparam_point(lparam);
-                if self.holding_thumb {
-                    self.scroll_to_pointer(hwnd, y);
-                } else {
-                    self.frame.mouse_move(hwnd, x, y);
-                    self.take_strip_event(hwnd);
-                }
-                Some(LRESULT(0))
+                self.on_mouse_move(hwnd, lparam);
+                self.relay_tip(hwnd, msg, wparam, lparam);
+                self.relay_toolbar_tip(hwnd, msg, wparam, lparam);
+                self.relay_panel_tip(hwnd, msg, wparam, lparam);
+                handled
             }
             WM_MOUSELEAVE => {
                 self.frame.mouse_leave(hwnd);
-                Some(LRESULT(0))
+                self.leave_preview(hwnd);
+                self.leave_status(hwnd);
+                self.leave_toolbar(hwnd);
+                self.hover_clipboard_panel(hwnd, -1, -1);
+                handled
             }
             WM_LBUTTONDOWN => {
-                let (x, y) = lparam_point(lparam);
-                let taken = self.frame.button_down(hwnd, x, y);
-                self.take_strip_event(hwnd);
-                if !taken {
-                    let areas = self.areas(hwnd);
-                    if x >= areas.bar_left && y >= areas.top && y < areas.bottom {
-                        self.holding_thumb = true;
-                        window::capture_mouse(hwnd);
-                        self.scroll_to_pointer(hwnd, y);
-                    } else {
-                        self.on_text_click(hwnd, x, y);
-                    }
-                }
-                Some(LRESULT(0))
+                self.relay_tip(hwnd, msg, wparam, lparam);
+                self.relay_toolbar_tip(hwnd, msg, wparam, lparam);
+                self.relay_panel_tip(hwnd, msg, wparam, lparam);
+                self.on_button_down(hwnd, lparam);
+                handled
             }
             WM_LBUTTONUP => {
-                let (x, y) = lparam_point(lparam);
-                if self.holding_thumb {
-                    self.holding_thumb = false;
-                    window::release_capture();
-                } else {
-                    self.frame.button_up(hwnd, x, y);
-                    self.take_strip_event(hwnd);
-                }
-                Some(LRESULT(0))
+                self.relay_tip(hwnd, msg, wparam, lparam);
+                self.relay_toolbar_tip(hwnd, msg, wparam, lparam);
+                self.relay_panel_tip(hwnd, msg, wparam, lparam);
+                self.on_button_up(hwnd, lparam);
+                handled
             }
             WM_MBUTTONUP => {
-                let (x, y) = lparam_point(lparam);
-                self.frame.middle_up(hwnd, x, y);
-                self.take_strip_event(hwnd);
-                Some(LRESULT(0))
+                self.on_middle_up(hwnd, lparam);
+                handled
             }
-            WM_RBUTTONUP => {
-                let (x, y) = lparam_point(lparam);
-                self.frame.right_up(hwnd, x, y);
-                self.take_strip_event(hwnd);
-                Some(LRESULT(0))
+            // So that the tabs' tooltip goes before their menu shows.
+            WM_RBUTTONDOWN => {
+                self.relay_tip(hwnd, msg, wparam, lparam);
+                None
             }
+            // On the text, the system turns it into WM_CONTEXTMENU.
+            WM_RBUTTONUP => self.on_right_up(hwnd, lparam).then_some(LRESULT(0)),
             WM_MOUSEWHEEL => {
-                // The wheel's point is on the screen.
-                let (x, y) = lparam_point(lparam);
-                let at = window::to_client(hwnd, POINT { x, y });
-                let delta = hiword(wparam.0) as i16;
-                if self.frame.wheel(hwnd, delta, at.x, at.y) {
-                    return Some(LRESULT(0));
-                }
-                let notches = i64::from(delta) / 120;
-                if let Some(view) = self.view() {
-                    view.scroll_lines(-notches * WHEEL_LINES);
-                    window::invalidate(hwnd, None);
-                }
-                Some(LRESULT(0))
+                self.on_wheel(hwnd, wparam, lparam);
+                handled
+            }
+            WM_MOUSEHWHEEL => {
+                self.on_tilt_wheel(hwnd, wparam, lparam);
+                handled
             }
             WM_KEYDOWN if wparam.0 == usize::from(VK_ESCAPE.0) => {
                 self.frame.cancel_drag(hwnd);
-                Some(LRESULT(0))
+                if !self.leave_clipboard_keys(hwnd) {
+                    self.cancel_drag(hwnd);
+                    if self.preview_focused() {
+                        self.on_preview_key(hwnd, VK_ESCAPE.0, false, false);
+                    } else {
+                        self.close_find(hwnd);
+                    }
+                }
+                handled
             }
-            WM_KEYDOWN => self.on_key(hwnd, wparam.0 as u16).then_some(LRESULT(0)),
+            WM_KEYDOWN => {
+                self.swallow_char = false;
+                self.on_key(hwnd, wparam.0 as u16).then_some(LRESULT(0))
+            }
+            // Alt and a key: a command's, or else the system's (Alt+F4).
+            WM_SYSKEYDOWN => {
+                self.swallow_char = false;
+                let key = wparam.0 as u16;
+                let used = self.on_command_key(hwnd, key) || self.on_column_key(hwnd, key);
+                used.then_some(LRESULT(0))
+            }
+            WM_SYSCHAR if self.swallow_char => handled,
+            WM_KEYUP => {
+                self.swallow_char = false;
+                None
+            }
             WM_CHAR => {
                 self.on_char(hwnd, wparam.0 as u16);
-                Some(LRESULT(0))
+                handled
             }
-            WM_TIMER if wparam.0 == ANIM_TIMER => {
-                self.frame.animation_step(hwnd);
-                Some(LRESULT(0))
+            WM_TIMER => self.on_timer(hwnd, wparam.0).then_some(LRESULT(0)),
+            WM_SETCURSOR if u32::from(hit_code(lparam)) == HTCLIENT => self.on_set_cursor(hwnd),
+            WM_CONTEXTMENU => {
+                self.open_context_menu(hwnd, lparam);
+                handled
             }
-            WM_TIMER if wparam.0 == INDEX_TIMER => {
-                // The last refresh is the one that shows the count done.
-                if !self.view_indexing() {
-                    window::kill_timer(hwnd, INDEX_TIMER);
+            WM_MENU_DONE => {
+                self.on_menu_choice(hwnd, wparam.0 as u32);
+                handled
+            }
+            WM_OPEN_PICKED => {
+                self.on_open_picked(hwnd);
+                handled
+            }
+            WM_SAVE_PICKED => {
+                self.on_save_picked(hwnd, wparam.0);
+                handled
+            }
+            WM_IMAGE_PICKED => {
+                self.on_image_picked(hwnd);
+                handled
+            }
+            WM_RELOAD_CONFIRMED => {
+                self.reload_now(hwnd, wparam.0, lparam.0 as usize);
+                handled
+            }
+            WM_SEARCH => {
+                self.on_search(hwnd);
+                handled
+            }
+            WM_FIND_ACTION => {
+                self.on_find_action(hwnd, wparam.0);
+                handled
+            }
+            WM_FIND_KEY => {
+                let taken = self.on_find_key(hwnd, wparam.0 as u16, lparam.0 as usize);
+                Some(LRESULT(isize::from(taken)))
+            }
+            WM_PALETTE_DONE => {
+                self.on_palette_done(hwnd, wparam.0);
+                handled
+            }
+            WM_TABLE_PICKED => {
+                self.on_table_picked(hwnd, wparam.0, lparam.0 as usize);
+                handled
+            }
+            WM_TABLE_CLOSE => {
+                self.on_table_close(hwnd, wparam.0);
+                handled
+            }
+            WM_ZOOM_SET => {
+                self.zoom_to(hwnd, wparam.0 as u32);
+                handled
+            }
+            WM_ZOOM_CLOSE => {
+                self.on_zoom_close(hwnd, wparam.0);
+                handled
+            }
+            WM_NOTIFY => self.on_tip_notify(lparam),
+            WM_DROPFILES => {
+                self.on_drop(hwnd, wparam.0);
+                handled
+            }
+            // Back from another program, which may have changed the file.
+            WM_ACTIVATE => {
+                if wparam.0 & 0xFFFF != 0 {
+                    self.check_disk(hwnd);
+                    // Another program may have copied something.
+                    self.import_system();
+                    window::invalidate(hwnd, None);
                 }
-                window::invalidate(hwnd, None);
-                Some(LRESULT(0))
+                None
             }
-            WM_TIMER if wparam.0 == SAVE_TIMER => {
-                self.poll_saves(hwnd);
-                Some(LRESULT(0))
+            WM_SETFOCUS => {
+                self.focused = true;
+                self.restart_blink(hwnd);
+                window::invalidate(hwnd, None);
+                None
+            }
+            WM_KILLFOCUS => {
+                self.focused = false;
+                window::kill_timer(hwnd, BLINK_TIMER);
+                window::invalidate(hwnd, None);
+                None
             }
             WM_CAPTURECHANGED => {
-                self.holding_thumb = false;
-                self.frame.capture_lost(hwnd, lparam.0);
-                Some(LRESULT(0))
+                self.on_capture_lost(hwnd, lparam);
+                handled
+            }
+            WM_COPYDATA => self.on_copy_data(hwnd, lparam),
+            WM_ASKED => {
+                self.on_asked(hwnd);
+                handled
+            }
+            // Windows is shutting down: nothing can be asked any more.
+            WM_ENDSESSION if wparam.0 != 0 => {
+                self.write_session();
+                handled
             }
             WM_DESTROY => {
                 window::quit(0);
-                Some(LRESULT(0))
+                handled
             }
             _ => None,
         }

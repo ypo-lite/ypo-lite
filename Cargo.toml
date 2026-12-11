@@ -19,6 +19,9 @@ license = "GPL-3.0-or-later"
 y-core = { path = "crates/core" }
 y-build = { path = "crates/build" }
 ui-kit = { path = "crates/ui-kit" }
+y-text = { path = "crates/y-text" }
+y-markdown = { path = "crates/y-markdown" }
+y-editor = { path = "crates/y-editor" }
 
 y-snap = { path = "apps/y-snap" }
 y-pop = { path = "apps/y-pop" }
@@ -38,12 +41,14 @@ windows-reactor = "0.101"
 version = "0.101"
 features = [
     "Win32_Foundation",
+    "Win32_Globalization",
     "Win32_Graphics_Direct2D",
     "Win32_Graphics_Direct2D_Common",
     "Win32_Graphics_DirectWrite",
     "Win32_Graphics_Dwm",
     "Win32_Graphics_Dxgi_Common",
     "Win32_Graphics_Gdi",
+    "Win32_Graphics_Imaging",
     "Win32_Media_Audio",
     "Win32_Media_Audio_Endpoints",
     "Win32_Security",
@@ -66,6 +71,7 @@ features = [
     "Win32_UI_Accessibility",
     "Win32_UI_Controls",
     "Win32_UI_HiDpi",
+    "Win32_UI_Input_Ime",
     "Win32_UI_Input_KeyboardAndMouse",
     "Win32_UI_Shell",
     "Win32_UI_Shell_Common",

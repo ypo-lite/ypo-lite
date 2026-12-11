@@ -87,7 +87,7 @@ use crate::ui::startpage::{StartPage, TileMenu, WM_START_MENU, WM_START_OPEN};
 use crate::ui::stats::{Stats, listing_line};
 use crate::ui::statusbar::{Piece, Section, StatusBar};
 use crate::ui::tabmenu::{Picked, TabCommand};
-use crate::ui::tabtip::{TabTip, VIEW_BUTTON};
+use crate::ui::tabtip::{self, TabTip, VIEW_BUTTON};
 use crate::ui::timers::{
     ANIM_TIMER, CLIP_TIMER, DRIVE_TIP_TIMER, GIT_TIMER, LOADING_TIMER, STATS_TIMER, STATUS_TIMER,
     SWITCH_TIMER, WATCH_TIMER, WATCH_TIMER_SECOND,
@@ -509,8 +509,8 @@ impl App {
         if let Some(sidebar) = &mut self.sidebar {
             sidebar.set_colors(self.frame.palette());
         }
-        if let Some(tip) = &self.tip {
-            tip.apply_theme(&self.ux, dark);
+        if let Some(tip) = &mut self.tip {
+            tabtip::apply_theme(tip, &self.ux, dark);
         }
         self.git_panel_theme();
         // SAFETY: repaint our window and every child, frames included.
@@ -561,6 +561,7 @@ impl App {
                 self.git_rows(hwnd);
             }
             self.frame.set_close_button(self.settings.close_button);
+            self.frame.set_pinned_style(self.settings.pinned);
             let options = tree_options(&self.settings);
             if let Some(sidebar) = &mut self.sidebar {
                 sidebar.set_tree_options(options);

@@ -146,8 +146,8 @@ An action of the shortcut table with no default key.
   says which pane has the focus. Two alike icons still show as two.
 * Proposed: the two halves of the title share the room equally; a half that
   needs less gives the rest to the other.
-* A **pinned** owner (icon only): the two overlapped icons, the pinned tab
-  slightly wider (to check: about 8 px at 100 %).
+* A **pinned** owner: the two overlapped icons and, like any title, *A | B*,
+  in a pinned tab a little wider. With `<tabs pinned="icon">`, the icons only.
 
 ### The pair's colour (user; colours DP5)
 

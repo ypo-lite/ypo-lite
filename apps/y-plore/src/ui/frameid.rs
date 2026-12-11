@@ -31,6 +31,7 @@ pub fn init() {
         hover_message: WM_TAB_HOVER,
         anim_timer: ANIM_TIMER,
         quick_jump: true,
+        menu_button: false,
         system_items,
         tab_icon,
     });
@@ -38,7 +39,7 @@ pub fn init() {
 
 /// The icon of the tab of `path`: the folder's look, or what it is (the
 /// tabs' style of icons).
-fn tab_icon(path: &str, dark: bool, size: i32) -> TabIcon {
+fn tab_icon(path: &str, _key: u64, dark: bool, size: i32) -> TabIcon {
     sidebar::folder_icon(
         path,
         glyph::FOLDER,

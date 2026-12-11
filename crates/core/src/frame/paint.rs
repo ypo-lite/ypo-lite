@@ -2,7 +2,15 @@
 //! icons and titles), the scroll arrows, the tools and the caption buttons,
 //! through a [`StripPainter`].
 
+use crate::resources::{IconSize, load_app_icon};
 use super::*;
+
+/// Segoe's "three lines": the app's button without an icon.
+const MENU_GLYPH: &str = "\u{E700}";
+/// Segoe's pin, after a pinned tab's name.
+const PIN_GLYPH: &str = "\u{E718}";
+/// The thickness of a pinned tab's top border.
+const PINNED_BORDER: f32 = 1.5;
 
 /// The title of a tab with a second pane: *a | b* in `room` as `width`
 /// measures it, each half cut with "…" where needed; the two share the room
@@ -77,6 +85,7 @@ impl Frame {
             pressed: self.pressed,
             active_tab: self.active_tab,
             close_button: self.close_button,
+            pinned_style: self.pinned_style,
             hovered_tab,
             hovered_path: hovered_tab
                 .and_then(|i| labels.get(i))
@@ -92,6 +101,7 @@ impl Frame {
             0.0,
             colors.body,
         );
+        strip.divider();
         for (index, tab, close) in places {
             strip.tab(index, tab, close);
         }
@@ -102,6 +112,7 @@ impl Frame {
             strip.incoming_marker(x, pinned);
         }
         strip.tools();
+        strip.menu_button();
         strip.caption_buttons(maximized);
         strip.p.end(hdc);
         self.labels = labels;
@@ -150,6 +161,47 @@ impl Frame {
     }
 }
 
+/// What is drawn at a tab's right end.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Mark {
+    None,
+    /// Not saved.
+    Dot,
+    /// The close button.
+    Cross,
+    /// Pinned.
+    Pin,
+}
+
+/// What decides a tab's [`Mark`].
+#[derive(Clone, Copy, Default)]
+struct EndMark {
+    pinned: bool,
+    /// The settings ask for a pin on pinned tabs.
+    pin_mark: bool,
+    modified: bool,
+    /// The setting shows a close button on this tab.
+    close_shown: bool,
+    hovered: bool,
+}
+
+impl EndMark {
+    /// The dot of an unsaved tab gives way to the close button under the
+    /// pointer only; it shows even on a tab whose button does not. A pinned
+    /// tab has no button, so its dot stays, over its pin.
+    fn mark(self) -> Mark {
+        if self.modified && (self.pinned || !self.hovered) {
+            Mark::Dot
+        } else if self.pinned {
+            if self.pin_mark { Mark::Pin } else { Mark::None }
+        } else if self.close_shown {
+            Mark::Cross
+        } else {
+            Mark::None
+        }
+    }
+}
+
 /// What painting the strip reads of the frame, borrowed field by field
 /// beside the painter.
 struct StripPainter<'a> {
@@ -165,6 +217,7 @@ struct StripPainter<'a> {
     pressed: Hit,
     active_tab: usize,
     close_button: CloseButton,
+    pinned_style: PinnedStyle,
     /// The tab under the pointer, and its folder (lower case): the other
     /// tabs showing it are lit too.
     hovered_tab: Option<usize>,
@@ -197,9 +250,51 @@ impl<'a> StripPainter<'a> {
             self.colors.dim
         };
         let shift = self.tab_icons(index, label, tab, tab_text);
-        if !label.pinned {
+        if !self.icon_only(label) {
             self.tab_title(index, label, tab, close, shift, tab_text);
+        } else if label.modified {
+            // No close button: the dot sits on the icon's corner.
+            let scale = self.scale();
+            let at = (tab.x + tab.w / 2.0 + 7.0 * scale, tab.y + tab.h / 2.0 - 7.0 * scale);
+            self.dot(at, 3.0 * scale, tab_text);
         }
+    }
+
+    /// A pinned tab with no room for its name.
+    fn icon_only(&self, label: &TabLabel) -> bool {
+        label.pinned && self.pinned_style.show == PinnedShow::Icon
+    }
+
+    /// The border round the top edge that tells a pinned tab from the others:
+    /// the same on the active tab and on another, greyed while the window is
+    /// not the active one (as the pair's line at the bottom). `shape` is the
+    /// tab as its background draws it.
+    fn pinned_border(&mut self, label: &TabLabel, shape: Rect, radius: f32) {
+        if !label.pinned || !self.pinned_style.mark.has_line() {
+            return;
+        }
+        let color = if self.window_active {
+            self.colors.accent
+        } else {
+            self.colors.dim
+        };
+        let thickness = PINNED_BORDER * self.scale();
+        self.p.top_edge(shape, radius, thickness, color);
+    }
+
+    /// The line between the pinned tabs and the others.
+    fn divider(&mut self) {
+        let line = self.layout.divider;
+        if line.w > 0.0 {
+            self.p.fill(line, 0.0, self.colors.dim.with_alpha(100));
+        }
+    }
+
+    /// A filled circle: "not saved".
+    fn dot(&mut self, (x, y): (f32, f32), radius: f32, color: Rgba) {
+        let side = radius * 2.0;
+        self.p
+            .fill(Rect::new(x - radius, y - radius, side, side), radius, color);
     }
 
     /// The tab's background: the active one merges into the body; another is
@@ -208,6 +303,12 @@ impl<'a> StripPainter<'a> {
     fn tab_background(&mut self, index: usize, label: &TabLabel, tab: Rect) {
         let (colors, scale) = (self.colors, self.scale());
         let radius = TAB_RADIUS * scale;
+        let inner = Rect::new(
+            tab.x + 1.0,
+            tab.y + 2.0 * scale,
+            tab.w - 2.0,
+            tab.h - 4.0 * scale,
+        );
         if index == self.active_tab {
             // Drawn taller, its rounded bottom covered by a square of
             // body colour, so it merges into the body.
@@ -221,14 +322,10 @@ impl<'a> StripPainter<'a> {
                 0.0,
                 colors.body,
             );
+            let shape = Rect::new(tab.x, tab.y, tab.w, tab.h + radius);
+            self.pinned_border(label, shape, radius);
             return;
         }
-        let inner = Rect::new(
-            tab.x + 1.0,
-            tab.y + 2.0 * scale,
-            tab.w - 2.0,
-            tab.h - 4.0 * scale,
-        );
         // The pair's colour: a tint of the accent and a line along
         // the bottom, greyed while the window is not the active one.
         if label.paired {
@@ -260,6 +357,7 @@ impl<'a> StripPainter<'a> {
             self.p
                 .fill(inner, 6.0 * scale, colors.selection.with_alpha(110));
         }
+        self.pinned_border(label, inner, 6.0 * scale);
     }
 
     /// Where a tab's icon goes when it has a title: after the padding.
@@ -279,7 +377,7 @@ impl<'a> StripPainter<'a> {
         let active = index == self.active_tab;
         // A colour keeps the tab's dimming: dimmer when the tab is idle.
         let image_size = (16.0 * scale).round() as i32;
-        let drawn = (identity().tab_icon)(&label.path, colors.dark, image_size);
+        let drawn = (identity().tab_icon)(&label.path, label.icon_key, colors.dark, image_size);
         let glyph_color = match drawn.color {
             Some(color) if self.gone == Some(index) => color.with_alpha(color.3 / 2),
             Some(color) if active || self.hovered_tab == Some(index) => color,
@@ -288,13 +386,14 @@ impl<'a> StripPainter<'a> {
         };
         let (shift, back) = match &label.second {
             Some(second) => {
-                let back = (identity().tab_icon)(&second.path, colors.dark, image_size);
+                let back =
+                    (identity().tab_icon)(&second.path, second.icon_key, colors.dark, image_size);
                 let color = back.color.unwrap_or(tab_text);
                 (4.0 * scale, Some((back, color)))
             }
             None => (0.0, None),
         };
-        let place = if label.pinned {
+        let place = if self.icon_only(label) {
             tab
         } else {
             self.glyph_box(tab, shift)
@@ -329,7 +428,7 @@ impl<'a> StripPainter<'a> {
     }
 
     /// The tab's title (*a | b* with a second pane), and its close button
-    /// when the setting shows one on this tab.
+    /// when the setting shows one on this tab, or the unsaved dot there.
     fn tab_title(
         &mut self,
         index: usize,
@@ -343,13 +442,28 @@ impl<'a> StripPainter<'a> {
         let ui = 12.0 * scale;
         let active = index == self.active_tab;
         let glyph_box = self.glyph_box(tab, shift);
-        let show_close = match self.close_button {
-            CloseButton::All => true,
-            CloseButton::Active => active || self.hovered_tab == Some(index),
+        let hovered = self.hovered_tab == Some(index);
+        let mark = EndMark {
+            pinned: label.pinned,
+            pin_mark: self.pinned_style.mark.has_pin(),
+            modified: label.modified,
+            close_shown: match self.close_button {
+                CloseButton::All => true,
+                CloseButton::Active => active || hovered,
+            },
+            hovered,
+        }
+        .mark();
+        // A pinned tab's close button is empty: its mark goes where one
+        // would be.
+        let end = if label.pinned {
+            layout::end_rect(tab, scale)
+        } else {
+            close
         };
         let text_x = glyph_box.x + glyph_box.w + shift + 8.0 * scale;
-        let text_right = if show_close {
-            close.x
+        let text_right = if mark != Mark::None {
+            end.x
         } else {
             tab.x + tab.w - 12.0 * scale
         };
@@ -369,22 +483,37 @@ impl<'a> StripPainter<'a> {
             tab_text,
             Align::Left,
         );
-        if show_close {
-            if self.hover == Hit::TabClose(index) {
-                p.fill(
+        match mark {
+            Mark::None => {}
+            Mark::Dot => {
+                let at = (end.x + end.w / 2.0, end.y + end.h / 2.0);
+                self.dot(at, 4.0 * scale, tab_text);
+            }
+            Mark::Pin => p.text(
+                end,
+                PIN_GLYPH,
+                Font::Icon,
+                10.0 * scale,
+                colors.dim,
+                Align::Center,
+            ),
+            Mark::Cross => {
+                if self.hover == Hit::TabClose(index) {
+                    p.fill(
+                        close,
+                        4.0 * scale,
+                        colors.hover.with_alpha(colors.hover.3 * 2),
+                    );
+                }
+                p.text(
                     close,
-                    4.0 * scale,
-                    colors.hover.with_alpha(colors.hover.3 * 2),
+                    glyph::CLOSE,
+                    Font::Icon,
+                    8.0 * scale,
+                    tab_text,
+                    Align::Center,
                 );
             }
-            p.text(
-                close,
-                glyph::CLOSE,
-                Font::Icon,
-                8.0 * scale,
-                tab_text,
-                Align::Center,
-            );
         }
     }
 
@@ -446,6 +575,29 @@ impl<'a> StripPainter<'a> {
     }
 
     /// `+`, the tab list's chevron and quick jump's magnifier.
+    /// The app's button: the program's own icon, or a menu glyph for a
+    /// program that has none.
+    fn menu_button(&mut self) {
+        let (colors, scale, layout, text) = (self.colors, self.scale(), self.layout, self.text);
+        if layout.menu.w == 0.0 {
+            return;
+        }
+        if self.hover == Hit::Menu {
+            self.p.fill(layout.menu, 0.0, colors.hover);
+        }
+        match load_app_icon(IconSize::Small) {
+            Ok(icon) => self.p.icon(layout.menu, icon, (16.0 * scale).round() as i32),
+            Err(_) => self.p.text(
+                layout.menu,
+                MENU_GLYPH,
+                Font::Icon,
+                14.0 * scale,
+                text,
+                Align::Center,
+            ),
+        }
+    }
+
     fn tools(&mut self) {
         let (colors, scale, layout, text) = (self.colors, self.scale(), self.layout, self.text);
         let icon = 10.0 * scale;
@@ -522,6 +674,39 @@ impl<'a> StripPainter<'a> {
             self.p
                 .text(rect, glyph, Font::Icon, icon, glyph_color, Align::Center);
         }
+    }
+}
+
+#[cfg(test)]
+mod end_mark_tests {
+    use super::{EndMark, Mark};
+
+    #[test]
+    fn an_unsaved_tab_shows_its_dot_until_the_pointer_is_over_it() {
+        let unsaved = EndMark {
+            modified: true,
+            close_shown: true,
+            ..EndMark::default()
+        };
+        assert_eq!(unsaved.mark(), Mark::Dot);
+        let hovered = EndMark { hovered: true, ..unsaved };
+        assert_eq!(hovered.mark(), Mark::Cross);
+        let saved = EndMark { modified: false, ..unsaved };
+        assert_eq!(saved.mark(), Mark::Cross);
+    }
+
+    #[test]
+    fn a_pinned_tab_has_no_close_button_and_its_dot_hides_its_pin() {
+        let pinned = EndMark {
+            pinned: true,
+            pin_mark: true,
+            close_shown: true,
+            hovered: true,
+            ..EndMark::default()
+        };
+        assert_eq!(pinned.mark(), Mark::Pin);
+        assert_eq!(EndMark { modified: true, ..pinned }.mark(), Mark::Dot);
+        assert_eq!(EndMark { pin_mark: false, ..pinned }.mark(), Mark::None);
     }
 }
 

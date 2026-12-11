@@ -61,6 +61,7 @@ impl App {
                 icon_key: icon_key(&path),
                 path,
                 pinned: entry.pinned,
+                modified: false,
                 second: self.tabs.partner(index).map(|partner| {
                     let path = partner.tab.location().to_string();
                     SecondHalf {
@@ -422,6 +423,8 @@ impl App {
             StripEvent::Activate(index) => self.switch_to_tab(hwnd, index),
             StripEvent::Close(index) => self.close_tab(hwnd, index),
             StripEvent::NewTab => self.new_tab(hwnd),
+            // y-plore's strip has no app button.
+            StripEvent::Menu(..) => {}
             StripEvent::ListTabs(x, y) => self.list_tabs(hwnd, x, y),
             StripEvent::QuickJump => self.open_quick_jump(hwnd),
             StripEvent::TabMenu(index, x, y) => self.tab_menu(hwnd, index, x, y),

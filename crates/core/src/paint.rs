@@ -18,6 +18,7 @@ use windows::Win32::Graphics::Gdi::{
     DT_LEFT, DT_NOPREFIX, DT_RIGHT, DT_SINGLELINE, DT_VCENTER, DeleteDC, DeleteObject, DrawTextW,
     FONT_CHARSET, FONT_CLIP_PRECISION, FONT_OUTPUT_PRECISION, FillRect, GdiFlush,
     GetTextExtentPoint32W, HBITMAP, HDC, HFONT, HGDIOBJ, SRCCOPY, SelectObject, SetBkMode,
+    SetTextCharacterExtra,
     SetTextColor, TRANSPARENT,
 };
 use windows::Win32::UI::WindowsAndMessaging::{DI_NORMAL, DrawIconEx, HICON};
@@ -85,6 +86,8 @@ pub enum Font {
     UiBold,
     UiItalic,
     UiBoldItalic,
+    /// [`Font::Mono`] in another weight (100 to 900), or slanted.
+    MonoStyled { weight: u16, italic: bool },
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -93,6 +96,9 @@ pub enum Align {
     Center,
     Right,
 }
+
+/// The face of [`Font::Mono`] unless [`Gdi::set_mono_face`] chose another.
+const MONO_FACE: &str = "Consolas";
 
 /// The icon font face installed here.
 pub fn icon_face() -> &'static str {
@@ -190,6 +196,10 @@ pub struct Gdi {
     /// The colour translucent text is blended over.
     base: Rgba,
     fonts: HashMap<(Font, i32), HFONT>,
+    /// The face chosen for [`Font::Mono`], if not the usual one.
+    mono: Option<String>,
+    /// Pixels added after each character of the text drawn.
+    spacing: i32,
     /// A DC of its own to measure text with, made when first needed.
     measure: Option<MemoryDc>,
 }
@@ -215,8 +225,34 @@ impl Gdi {
             size: (0, 0),
             base: Rgba::rgb(0),
             fonts: HashMap::new(),
+            mono: None,
+            spacing: 0,
             measure: None,
         }
+    }
+
+    /// The face [`Font::Mono`] is drawn with, in place of Consolas (an
+    /// editor's setting). A face that is not installed is replaced by GDI.
+    pub fn set_mono_face(&mut self, face: &str) {
+        if self.mono.as_deref().unwrap_or(MONO_FACE) == face {
+            return;
+        }
+        self.mono = Some(face.to_string());
+        self.fonts.retain(|&(font, _), handle| {
+            let keep = !matches!(font, Font::Mono | Font::MonoStyled { .. });
+            if !keep {
+                // SAFETY: a font of ours, selected only while text is drawn.
+                let _ = unsafe { DeleteObject((*handle).into()) };
+            }
+            keep
+        });
+    }
+
+    /// Pixels added after each character of the text drawn from now on, 0 to
+    /// stop: it holds a font to a grid of cells. Not counted by
+    /// [`Gdi::text_width`].
+    pub fn set_spacing(&mut self, pixels: i32) {
+        self.spacing = pixels;
     }
 
     /// The width of `text` in `font` at `size`, in pixels.
@@ -251,18 +287,21 @@ impl Gdi {
 
     fn font(&mut self, font: Font, size: f32) -> HFONT {
         let key = (font, size.round() as i32);
+        let mono = self.mono.as_deref().unwrap_or(MONO_FACE);
         *self.fonts.entry(key).or_insert_with(|| {
             let face = match font {
                 Font::Ui | Font::UiBold | Font::UiItalic | Font::UiBoldItalic => "Segoe UI",
                 Font::Icon => icon_face(),
-                Font::Mono => "Consolas",
+                Font::Mono | Font::MonoStyled { .. } => mono,
             };
-            let weight = if matches!(font, Font::UiBold | Font::UiBoldItalic) {
-                700
-            } else {
-                400
+            let (weight, italic) = match font {
+                Font::UiBold => (700, false),
+                Font::UiItalic => (400, true),
+                Font::UiBoldItalic => (700, true),
+                Font::MonoStyled { weight, italic } => (i32::from(weight), italic),
+                Font::Ui | Font::Icon | Font::Mono => (400, false),
             };
-            let italic = u32::from(matches!(font, Font::UiItalic | Font::UiBoldItalic));
+            let italic = u32::from(italic);
             let face: Vec<u16> = face.encode_utf16().chain(Some(0)).collect();
             // SAFETY: a NUL-terminated face name.
             unsafe {
@@ -303,6 +342,47 @@ impl Gdi {
         }
     }
 
+    /// Draws the upper edge of a rounded rectangle, `thickness` wide: its top
+    /// side and its two top corners, down to where they meet the sides.
+    pub fn top_edge(&mut self, rect: Rect, radius: f32, thickness: f32, color: Rgba) {
+        if self.bits.is_null() || color.3 == 0 {
+            return;
+        }
+        // The shape on whole pixels, as `fill` has it.
+        let shape = Rect::new(
+            rect.x.round(),
+            rect.y.round(),
+            (rect.x + rect.w).round() - rect.x.round(),
+            (rect.y + rect.h).round() - rect.y.round(),
+        );
+        let hole = Rect::new(
+            shape.x + thickness,
+            shape.y + thickness,
+            shape.w - 2.0 * thickness,
+            shape.h - 2.0 * thickness,
+        );
+        let (w, h) = self.size;
+        let (l, r) = (shape.x as i32, (shape.x + shape.w) as i32);
+        let (t, b) = (shape.y as i32, (shape.y + radius.max(thickness).ceil()) as i32);
+        // GDI may still be drawing into the buffer.
+        // SAFETY: no arguments.
+        let _ = unsafe { GdiFlush() };
+        // SAFETY: the DIB section holds width × height pixels.
+        let pixels = unsafe { std::slice::from_raw_parts_mut(self.bits, (w * h) as usize) };
+        let alpha = color.3 as f32 / 255.0;
+        for y in t.max(0)..b.min(h) {
+            for x in l.max(0)..r.min(w) {
+                let (px, py) = (x as f32 + 0.5, y as f32 + 0.5);
+                let ring = coverage(shape, radius, px, py)
+                    - coverage(hole, radius - thickness, px, py);
+                if ring > 0.0 {
+                    let i = (y * w + x) as usize;
+                    pixels[i] = mixed(pixels[i], color, ring * alpha);
+                }
+            }
+        }
+    }
+
     /// Blends `color` by hand over the pixels of `[x0, x1) × [y0, y1)`,
     /// weighted by how much of each pixel the rounded rectangle `shape`
     /// (radius `radius`) covers.
@@ -324,29 +404,17 @@ impl Gdi {
         let pixels = unsafe {
             std::slice::from_raw_parts_mut(self.bits, (self.size.0 * self.size.1) as usize)
         };
-        let (cx, cy) = (shape.x + shape.w / 2.0, shape.y + shape.h / 2.0);
-        let (hx, hy) = (shape.w / 2.0, shape.h / 2.0);
-        let r = radius.min(hx).min(hy).max(0.0);
         let alpha = color.3 as f32 / 255.0;
         for y in y0..y1 {
             let py = y as f32 + 0.5;
             for x in x0..x1 {
                 let px = x as f32 + 0.5;
-                let qx = (px - cx).abs() - (hx - r);
-                let qy = (py - cy).abs() - (hy - r);
-                let outside = (qx.max(0.0).powi(2) + qy.max(0.0).powi(2)).sqrt();
-                let distance = outside + qx.max(qy).min(0.0) - r;
-                let a = (0.5 - distance).clamp(0.0, 1.0) * alpha;
+                let a = coverage(shape, radius, px, py) * alpha;
                 if a <= 0.0 {
                     continue;
                 }
                 let i = (y * width + x) as usize;
-                let dst = pixels[i];
-                let mix = |src: u8, shift: u32| -> u32 {
-                    let d = ((dst >> shift) & 0xFF) as f32;
-                    ((src as f32 * a + d * (1.0 - a)).round() as u32) << shift
-                };
-                pixels[i] = mix(color.0, 16) | mix(color.1, 8) | mix(color.2, 0);
+                pixels[i] = mixed(pixels[i], color, a);
             }
         }
     }
@@ -388,6 +456,12 @@ impl Gdi {
         self.size = (width, height);
     }
 
+    /// Frees the frame's pixels and keeps the fonts, for what is seldom
+    /// painted again: the next [`Gdi::begin`] makes them anew.
+    pub fn discard(&mut self) {
+        self.release();
+    }
+
     /// Sets every pixel.
     pub fn clear(&mut self, color: Rgba) {
         self.fill_rect(0, 0, self.size.0, self.size.1, color);
@@ -414,19 +488,26 @@ impl Gdi {
             self.blend((l, t, r, b), shape, radius, color);
             return;
         }
+        if r <= l || b <= t {
+            return;
+        }
         let k = if radius > 0.0 {
             (radius.min(shape.w / 2.0).min(shape.h / 2.0).ceil() as i32).max(0)
         } else {
             0
         };
-        // GDI fills the cross; the four k × k corners are blended.
-        self.fill_rect(l, t + k, r, b - k, color);
+        // The strips and corners come from the rectangle's own edges, not
+        // from the clamped ones: a rectangle just outside the frame must
+        // not leave a strip on its border. GDI clips what it is given.
+        let (sl, st) = (shape.x as i32, shape.y as i32);
+        let (sr, sb) = ((shape.x + shape.w) as i32, (shape.y + shape.h) as i32);
+        self.fill_rect(sl, st + k, sr, sb - k, color);
         if k == 0 {
             return;
         }
-        self.fill_rect(l + k, t, r - k, t + k, color);
-        self.fill_rect(l + k, b - k, r - k, b, color);
-        for (x0, y0) in [(l, t), (r - k, t), (l, b - k), (r - k, b - k)] {
+        self.fill_rect(sl + k, st, sr - k, st + k, color);
+        self.fill_rect(sl + k, sb - k, sr - k, sb, color);
+        for (x0, y0) in [(sl, st), (sr - k, st), (sl, sb - k), (sr - k, sb - k)] {
             self.blend(
                 (x0.max(l), y0.max(t), (x0 + k).min(r), (y0 + k).min(b)),
                 shape,
@@ -479,6 +560,7 @@ impl Gdi {
         unsafe {
             let old = SelectObject(self.dc, font.into());
             SetTextColor(self.dc, colorref(color));
+            SetTextCharacterExtra(self.dc, self.spacing);
             DrawTextW(self.dc, &mut wide, &mut area, flags);
             SelectObject(self.dc, old);
         }
@@ -491,6 +573,13 @@ impl Gdi {
         // SAFETY: our own memory DC and an icon the caller keeps alive. One
         // that cannot be drawn leaves the frame as it was.
         let _ = unsafe { DrawIconEx(self.dc, x, y, icon, size, size, 0, None, DI_NORMAL) };
+    }
+
+    /// The memory DC the frame is drawn in, for another renderer to draw
+    /// into before [`Gdi::end`] puts the frame on the window (so that the
+    /// two never show apart). Invalid before the first [`Gdi::begin`].
+    pub fn dc(&self) -> HDC {
+        self.dc
     }
 
     /// Puts the frame on the window at its top-left (`hdc` from `BeginPaint`).
@@ -527,6 +616,28 @@ impl Drop for Gdi {
     }
 }
 
+/// How much of the pixel centred at (`px`, `py`) the rounded rectangle
+/// `shape` covers, from 0 to 1.
+fn coverage(shape: Rect, radius: f32, px: f32, py: f32) -> f32 {
+    let (cx, cy) = (shape.x + shape.w / 2.0, shape.y + shape.h / 2.0);
+    let (hx, hy) = (shape.w / 2.0, shape.h / 2.0);
+    let r = radius.min(hx).min(hy).max(0.0);
+    let qx = (px - cx).abs() - (hx - r);
+    let qy = (py - cy).abs() - (hy - r);
+    let outside = (qx.max(0.0).powi(2) + qy.max(0.0).powi(2)).sqrt();
+    let distance = outside + qx.max(qy).min(0.0) - r;
+    (0.5 - distance).clamp(0.0, 1.0)
+}
+
+/// The pixel `under` with `color` over it, as far as `a` (0 to 1) says.
+fn mixed(under: u32, color: Rgba, a: f32) -> u32 {
+    let mix = |src: u8, shift: u32| -> u32 {
+        let d = ((under >> shift) & 0xFF) as f32;
+        ((src as f32 * a + d * (1.0 - a)).round() as u32) << shift
+    };
+    mix(color.0, 16) | mix(color.1, 8) | mix(color.2, 0)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -546,5 +657,83 @@ mod tests {
         // No room at all, too.
         let none = Rect::new(0.0, 0.0, 0.0, 30.0);
         painter.text(none, "text", Font::Ui, 12.0, white, Align::Left);
+    }
+
+    /// The pixels of row `y` of the frame.
+    fn row(painter: &Gdi, y: i32) -> Vec<u32> {
+        // SAFETY: GDI is done, and the section holds size.0 × size.1 pixels.
+        unsafe {
+            let _ = GdiFlush();
+            (0..painter.size.0)
+                .map(|x| *painter.bits.add((y * painter.size.0 + x) as usize) & 0xFF_FFFF)
+                .collect()
+        }
+    }
+
+    fn frame_with(rect: Rect, radius: f32) -> Gdi {
+        let mut painter = Gdi::new();
+        painter.begin(30, 20, Rgba::rgb(0xFF_FFFF));
+        painter.clear(Rgba::rgb(0xFF_FFFF));
+        painter.fill(rect, radius, Rgba::rgb(0));
+        painter
+    }
+
+    /// A rounded rectangle cut by the edge of the frame shows what the part
+    /// of the same rectangle that is inside shows: the page painted in bands
+    /// (y-dit's preview) has rectangles cut by every band's edge.
+    #[test]
+    fn a_rounded_rectangle_cut_by_the_top_edge_matches_the_whole_one() {
+        let cut = frame_with(Rect::new(5.0, -3.0, 14.0, 14.0), 3.0);
+        let whole = frame_with(Rect::new(5.0, 0.0, 14.0, 14.0), 3.0);
+        for y in 0..11 {
+            assert_eq!(row(&cut, y), row(&whole, y + 3), "row {y}");
+        }
+    }
+
+    #[test]
+    fn a_rounded_rectangle_cut_by_the_bottom_edge_matches_the_whole_one() {
+        let cut = frame_with(Rect::new(5.0, 12.0, 14.0, 14.0), 3.0);
+        let whole = frame_with(Rect::new(5.0, 6.0, 14.0, 14.0), 3.0);
+        for y in 12..20 {
+            assert_eq!(row(&cut, y), row(&whole, y - 6), "row {y}");
+        }
+    }
+
+    /// Nothing of a rectangle entirely outside the frame reaches its border:
+    /// the strips of a rounded rectangle were once taken from the clamped
+    /// edges, which drew a ghost in the first or last rows of every band.
+    #[test]
+    fn a_rectangle_outside_the_frame_draws_nothing() {
+        let blank = frame_with(Rect::new(0.0, 0.0, 0.0, 0.0), 0.0);
+        for y in [-30.0, 21.0, 40.0] {
+            let outside = frame_with(Rect::new(5.0, y, 14.0, 14.0), 3.0);
+            for row_y in 0..20 {
+                assert_eq!(row(&outside, row_y), row(&blank, row_y), "y {y} row {row_y}");
+            }
+        }
+    }
+
+    /// Only the rows a rectangle covers are drawn, even when it is cut.
+    #[test]
+    fn a_rectangle_with_one_row_inside_draws_one_row() {
+        let cut = frame_with(Rect::new(5.0, 19.0, 14.0, 14.0), 3.0);
+        let blank = frame_with(Rect::new(0.0, 0.0, 0.0, 0.0), 0.0);
+        for y in 0..19 {
+            assert_eq!(row(&cut, y), row(&blank, y), "row {y}");
+        }
+    }
+
+    #[test]
+    fn a_top_edge_follows_the_corners_and_leaves_the_rest() {
+        let mut painter = frame_with(Rect::new(0.0, 0.0, 0.0, 0.0), 0.0);
+        painter.top_edge(Rect::new(5.0, 2.0, 20.0, 16.0), 6.0, 2.0, Rgba::rgb(0));
+        let white = 0xFF_FFFF;
+        assert_eq!(row(&painter, 1)[15], white, "above");
+        assert_eq!(row(&painter, 2)[15], 0, "the top side");
+        assert_eq!(row(&painter, 3)[15], 0);
+        assert_eq!(row(&painter, 4)[15], white, "thin");
+        assert_eq!(row(&painter, 2)[5], white, "outside the corner");
+        assert_ne!(row(&painter, 7)[5], white, "the corner's end");
+        assert_eq!(row(&painter, 8)[5], white, "not down the side");
     }
 }

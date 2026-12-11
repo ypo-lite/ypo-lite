@@ -16,7 +16,7 @@ fn ids(items: &[Item]) -> Vec<u32> {
         .flat_map(|item| match item {
             Item::Icons(buttons) => buttons.iter().map(|b| b.id).collect(),
             Item::Entry(entry) => vec![entry.id],
-            Item::Separator => vec![],
+            Item::Submenu(_) | Item::Separator => vec![],
         })
         .collect()
 }

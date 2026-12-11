@@ -1,0 +1,17 @@
+[package]
+name = "y-editor"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "The text editor as a control any app can host: view, caret, edits, painting, keys and mouse"
+
+[features]
+# Lines marked to come back to.
+bookmarks = ["y-text/marks"]
+# Binary files shown as bytes, 16 a row.
+hex = []
+
+[dependencies]
+y-core.workspace = true
+y-text.workspace = true
+windows.workspace = true

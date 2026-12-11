@@ -3,14 +3,14 @@
 //! never trusts. A modal loop: call it from `window::defer`.
 
 use windows::Win32::Foundation::HWND;
-use windows::Win32::System::LibraryLoader::{GetProcAddress, LoadLibraryW};
 use windows::Win32::UI::Controls::{
     TASKDIALOG_BUTTON, TASKDIALOGCONFIG, TASKDIALOGCONFIG_0, TD_WARNING_ICON, TDCBF_CANCEL_BUTTON,
     TDF_ALLOW_DIALOG_CANCELLATION, TDF_POSITION_RELATIVE_TO_WINDOW, TDF_SIZE_TO_CONTENT,
     TDF_VERIFICATION_FLAG_CHECKED,
 };
 use windows::Win32::UI::WindowsAndMessaging::IDCANCEL;
-use windows::core::{BOOL, HRESULT, PCWSTR, s, w};
+use windows::core::{BOOL, PCWSTR, w};
+use y_core::dialog::task_dialog;
 use y_core::window::wide;
 use y_plore::vcs::ask::Question;
 
@@ -25,24 +25,6 @@ pub struct Answer {
     pub parent: bool,
     /// Show git there by default.
     pub show: bool,
-}
-
-type TaskDialog =
-    unsafe extern "system" fn(*const TASKDIALOGCONFIG, *mut i32, *mut i32, *mut BOOL) -> HRESULT;
-
-/// `TaskDialogIndirect`, looked up when needed rather than imported: only the
-/// common controls the app's manifest asks for have it, and a program without
-/// that manifest (a test's) would not even start with the import.
-fn task_dialog() -> Option<TaskDialog> {
-    // SAFETY: a system library, and a function of this signature.
-    unsafe {
-        let library = LoadLibraryW(w!("comctl32.dll")).ok()?;
-        let function = GetProcAddress(library, s!("TaskDialogIndirect"))?;
-        Some(std::mem::transmute::<
-            unsafe extern "system" fn() -> isize,
-            TaskDialog,
-        >(function))
-    }
 }
 
 /// Asks. `None`: no (or the dialog could not be shown).

@@ -94,7 +94,10 @@ picks it up once it is fixed.
   folder, your user folder, the start page, or a folder you type. A folder that
   does not exist is marked ⚠: a new tab then opens in your folder. `%VARIABLES%`
   are not replaced.
-- **Tabs**: the close button on every tab or only the current one (and the one
+- **Tabs**: what a pinned tab shows (icon and name, or icon only), how wide it
+  is (a share of another tab, or a fixed size) and how it is
+  marked (top border, pin, both, nothing); whether a divider parts the pinned
+  tabs from the others; the close button on every tab or only the current one (and the one
   under the pointer); Windows icons or glyphs on the tabs.
 - **Start page**: its title, icon and colour, from the lists of *Icons and
   colours*: click the icon or colour to see every one of them and choose by
