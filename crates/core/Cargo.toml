@@ -12,10 +12,6 @@ name = "y_core"
 default = ["win"]
 # The application-side library: everything that talks to Win32.
 win = ["dep:windows", "dep:windows-core"]
-# The build-script helper (`y_core::build`), used from `build.rs`.
-# Kept behind its own feature so a build dependency does not drag the
-# `windows` crate into the host build: see `crates/core/src/build.rs`.
-build = ["dep:embed-resource"]
 # `overlay::ColorFont`/`Canvas::draw_text_color` through DirectWrite, so emoji
 # keep their colours. Off: the same API falls back to GDI (monochrome emoji)
 # and Direct2D/DirectWrite are never loaded. Not a default: an application
@@ -30,4 +26,3 @@ windows = { workspace = true, optional = true }
 # has to be the *same* version windows itself depends on, or the
 # `Interface`/`GUID` types it produces are a different, incompatible copy.
 windows-core = { workspace = true, optional = true }
-embed-resource = { workspace = true, optional = true }

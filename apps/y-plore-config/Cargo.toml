@@ -9,7 +9,7 @@ windows = { workspace = true }
 windows-reactor = { workspace = true }
 y-core = { workspace = true }
 ui-kit = { workspace = true }
-y-plore = { path = "../y-plore" }
+y-plore.workspace = true
 
 [build-dependencies]
-y-core = { path = "../core", default-features = false, features = ["build"] }
+y-build.workspace = true

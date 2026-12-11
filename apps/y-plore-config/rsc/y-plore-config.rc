@@ -1,10 +1,10 @@
-// Resource script: compiled by build.rs through `y_core::build::embed_resources`.
+// Resource script: compiled by build.rs through `y_build::embed_resources`.
 //
 // Identifiers must stay in sync with `y_core::resources`.
 // Paths are relative to this file.
 //
 // The version is not written here: `@VERSION@` ("0.2.0.0") and `@VERSION_COMMAS@`
-// ("0,2,0,0") are filled in from Cargo.toml by `y_core::build` at build time.
+// ("0,2,0,0") are filled in from Cargo.toml by `y_build` at build time.
 
 
 /////////////////////////////////////////////////////////////////////////////

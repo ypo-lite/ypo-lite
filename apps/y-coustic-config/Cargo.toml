@@ -9,7 +9,7 @@ windows = { workspace = true }
 windows-reactor = { workspace = true }
 y-core = { workspace = true }
 ui-kit = { workspace = true }
-y-coustic = { path = "../y-coustic" }
+y-coustic.workspace = true
 
 [build-dependencies]
-y-core = { path = "../core", default-features = false, features = ["build"] }
+y-build.workspace = true

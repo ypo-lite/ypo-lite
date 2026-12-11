@@ -108,9 +108,6 @@
 //! # Features
 //!
 //! * `win` (default) — every module that talks to Win32.
-//! * `build` — the `build` module, the `build.rs` helper. Enable it *without*
-//!   `default-features` in `[build-dependencies]`, so compiling the build
-//!   script does not also compile the `windows` crate.
 //! * `color-text` — colour emoji in overlays, through DirectWrite (see
 //!   [`overlay`]).
 //!
@@ -118,9 +115,6 @@
 //! built without `win` too.
 
 #![cfg_attr(docsrs, feature(doc_cfg))]
-
-#[cfg(feature = "build")]
-pub mod build;
 
 #[cfg(feature = "win")]
 pub mod app;

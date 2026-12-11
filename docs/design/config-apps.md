@@ -88,7 +88,7 @@ thing is the sign to lift it, as the comment-keeping pieces were (2026-12-04).
 ```
 <app>-config/
   Cargo.toml        windows, windows-reactor, y-core, ui-kit, <app> (path)
-  build.rs          y_core::build::embed_resources("rsc/<app>-config.rc")
+  build.rs          y_build::embed_resources("rsc/<app>-config.rc")
   rsc/              version info only; no .ico, no manifest (the title bar stays icon-less)
   src/main.rs       ConfigApp, Msg, update, the shell, test_app + tests
   src/edit.rs       the edits

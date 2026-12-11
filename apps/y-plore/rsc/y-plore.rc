@@ -1,9 +1,9 @@
-// Resource script: compiled by build.rs through `y_core::build::embed_resources`.
+// Resource script: compiled by build.rs through `y_build::embed_resources`.
 // Linked into every executable of the crate (the spikes included), which is
 // what gives them common controls v6 and per-monitor DPI awareness.
 //
 // The version is not written here: `@VERSION@` ("0.2.0.0") and `@VERSION_COMMAS@`
-// ("0,2,0,0") are filled in from Cargo.toml by `y_core::build` at build time.
+// ("0,2,0,0") are filled in from Cargo.toml by `y_build` at build time.
 
 /////////////////////////////////////////////////////////////////////////////
 // Icon

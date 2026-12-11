@@ -17,4 +17,4 @@ git2 = { version = "0.21.0", default-features = false, optional = true }
 libgit2 = ["dep:git2"]
 
 [build-dependencies]
-y-core = { path = "../core", default-features = false, features = ["build"] }
+y-build.workspace = true

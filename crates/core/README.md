@@ -34,7 +34,6 @@ loop. Everything else is picked à la carte.
 | `resources` | icons embedded by `build.rs` |
 | `memory` | one-shot working set trim |
 | `ids` | message and command ids reserved by the core |
-| `build` | `build.rs` helper: compiles the `.rc`, filling its `@VERSION@` / `@VERSION_COMMAS@` tokens from the crate's version |
 
 The Win32 rationale behind each of these — why a hidden top-level window and
 not `HWND_MESSAGE`, why notification icon version 4, why the tray menu needs
@@ -59,18 +58,11 @@ opaque to begin with, and only if the corners are cut after the text.
 ## Features
 
 * `win` (default) — everything above.
-* `build` — the `build.rs` helper alone. Enable it *without* default features
-  in `[build-dependencies]`, so building the build script does not also
-  compile the `windows` crate for the host.
-
-```toml
-[build-dependencies]
-y-core = { workspace = true, default-features = false, features = ["build"] }
-```
+(The `build.rs` helper is its own crate, `crates/y-build`.)
 
 ## Resources
 
 An application that wants its own icon, manifest and version info copies
-`skeleton/rsc/` and `build.rs`, then calls `y_core::build::embed_resources`.
+`skeleton/rsc/` and `build.rs`, then calls `y_build::embed_resources`.
 Until then `resources::app_icon_or_stock` falls back to the generic system
 icon: an icon is cosmetic, and failing to start over one would be absurd.
