@@ -1,4 +1,4 @@
-//! The fallback engine (`docs/design/git-plan.md`, G14): a status read by
+//! The fallback engine (`docs/design/git.md`, G14): a status read by
 //! **libgit2**, in the process, when git is not installed. It fills the same
 //! [`RepoStatus`] as git.
 //!

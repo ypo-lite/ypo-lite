@@ -1,5 +1,5 @@
 //! The search window: a focusable overlay that the search hotkey opens
-//! (`docs/search-plan.md`, phase 4; the design is `docs/overlay-modes.md` §2).
+//! (`docs/design/search.md`, phase 4; the design is `docs/design/search.md` §2).
 //!
 //! # Shape
 //!

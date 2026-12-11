@@ -1,5 +1,5 @@
 //! y-coustic Config: a WinUI 3 settings app for `y-coustic.xml`, built on
-//! `windows-reactor` and the `ui-kit` toolkit (**read `ui-kit/docs/
+//! `windows-reactor` and the `ui-kit` toolkit (**read `crates/ui-kit/docs/
 //! ui-toolkit.md` before adding or changing a screen**). The plan, and what is
 //! built, is `docs/design/plan.md`.
 //!

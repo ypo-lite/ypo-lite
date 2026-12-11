@@ -1,7 +1,7 @@
 //! The parsed configuration tree.
 //!
 //! A flat arena addressed by [`NodeId`], not a recursive `Vec<Node>`-owns-
-//! children tree — see `docs/y-pop-plan.md`'s "Data model" section for why:
+//! children tree — see `docs/design/menu.md`'s "The configuration tree" section for why:
 //! one allocation for the whole tree instead of one per node, no drop
 //! recursion on a deep tree, and hotkey dispatch that is a direct array
 //! index rather than a scan or a hash lookup. The shape mirrors
@@ -104,7 +104,7 @@ impl Default for Defaults {
     }
 }
 
-/// Which renderer builds the popup — see `docs/y-pop-plan.md`'s "The menu".
+/// Which renderer builds the popup — see `docs/design/menu.md`'s "The menu".
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum PopupMode {
     /// Owner-draw native `HMENU`. The only backend required for v1.
@@ -135,7 +135,7 @@ pub struct TrayExtras {
 }
 
 /// What can be done to a result — the built-in actions of the search box,
-/// configured by `<actions>` (`docs/overlay-modes.md` §2.9).
+/// configured by `<actions>` (`docs/design/search.md` §2.9).
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
 pub enum ActionId {
     /// Launch it; on a group, go inside it.
@@ -275,7 +275,7 @@ impl Default for ActionsConfig {
     }
 }
 
-/// `<search>` — see `docs/overlay-modes.md` §2.
+/// `<search>` — see `docs/design/search.md` §2.
 #[derive(Clone, Debug)]
 pub struct SearchConfig {
     /// `hotkey="…"` (and `override="true"`): search has exactly one entry
@@ -559,7 +559,7 @@ pub struct NodeData {
     /// everything under it, unless a descendant overrides it again.
     pub popup: Option<PopupMode>,
     /// Empty for a leaf, and for an unexpanded `Browse` app — see
-    /// `docs/y-pop-plan.md`'s "Data model" for why `Browse` children are
+    /// `docs/design/menu.md`'s "The configuration tree" for why `Browse` children are
     /// generated later, at menu-build time, rather than stored here.
     pub children: Vec<NodeId>,
 }

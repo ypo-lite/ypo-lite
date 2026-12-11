@@ -1,13 +1,13 @@
 # y-pop-config — specification
 
 A WinUI 3 settings app for `y-pop.xml`, built the way `y-snap-config` is:
-`windows-reactor` plus the `ui/` toolkit (`ui-kit/docs/ui-toolkit.md`).
+`windows-reactor` plus the `ui/` toolkit (`crates/ui-kit/docs/ui-toolkit.md`).
 This document has three parts: a review of what `y-pop.xml` can hold today,
 the requirements for the editor, and the decisions behind the first mockup
 (`mockup.html`, next to this file).
 
-Status: **draft, written before the crate exists.** Nothing here is built yet.
-The step-by-step build order is in [`plan.md`](plan.md).
+Status: the editor is built; this is the requirements and the reasons behind the mockup. How the app works is [`architecture.md`](architecture.md), what is left is in [`../todo/`](../todo/).
+
 
 The mock (`mockup.html`) is static HTML/CSS/JS, like `y-snap-config`'s. Open
 it directly in a browser. It's also published as a Claude Artifact:
@@ -19,8 +19,8 @@ which are marked as examples.
 
 ## 1. Review: what `y-pop.xml` holds
 
-Source of truth: `y-pop/src/config.rs`, `config/reader.rs`, `theme.rs`,
-`model.rs`, and the shipped `y-pop/rsc/y-pop.xml`.
+Source of truth: `apps/y-pop/src/config.rs`, `config/reader.rs`, `theme.rs`,
+`model.rs`, and the shipped `apps/y-pop/rsc/y-pop.xml`.
 
 ### 1.1 Root `<y-pop>` attributes (global defaults)
 
@@ -36,7 +36,7 @@ Source of truth: `y-pop/src/config.rs`, `config/reader.rs`, `theme.rs`,
 
 `<var name="" value=""/>`, in document order. Each value is expanded against
 the builtins and the variables **above** it, never below. Builtins (from
-`y-pop/src/builtins.rs`): `%pop%` (exe folder), `%config%` (config path),
+`apps/y-pop/src/builtins.rs`): `%pop%` (exe folder), `%config%` (config path),
 `%win%`, `%system%`, `%system86%`, `%programfiles%`, `%programfiles86%`,
 `%mydocs%`, `%mymusic%`, `%myvideo%`, `%desktop%`, `%appdata%` (local),
 `%appdata-r%` (roaming), `%user%`. `%clipboard%`/`%clipboards%` are expanded
@@ -88,7 +88,7 @@ folder icon.
    configs heavily. The editor reads comments into the model as items of
    their own, shows them in the tree behind a visibility toggle, and writes
    them back in place (§2.8). Today `y_core::xml` skips comments while
-   parsing (`core/src/xml.rs`, both `<!--` branches), so this needs a
+   parsing (`crates/core/src/xml.rs`, both `<!--` branches), so this needs a
    parser change (§4). Whitespace and attribute layout are still
    regenerated. Only the comments themselves, and blank lines between
    items, are kept.
@@ -313,7 +313,7 @@ inspector screen with no tree.
 | `y-core` (`xml`) | Keep comments, opt-in: comment nodes in the arena (text and line), plus a "blank line before" flag on each node. `Element::children()` keeps returning elements only, so `y-snap`'s and `y-pop`'s readers are unchanged. A new `children_with_comments()` and `Document::prolog_comments()` serve the editor. A small XML writer (escaping, `--` handling, indentation) shared by both config apps. `y-snap-config` could then drop its own "comments aren't kept" limitation the same way. |
 | `y-pop` (lib) | Raw `Settings` model (comments as items, attached ones carried by the item they precede) + `to_xml`, sharing the reader's validation; `ipc` module (reload message, instance check, config exe name); tray "Settings…". |
 | `y-core` | Icon → PNG bytes (WIC); `.lnk` resolution (`IShellLinkW` + `IPersistFile`); exe `FileDescription` (`GetFileVersionInfoW`); `IFileOpenDialog` wrapper; Start-menu / AppsFolder enumeration (maybe `y-pop-config`-local). |
-| `y-snap-config/src/ui` | Promote `ui/` to a shared crate or path-include it, since two apps now need it. Rule 6 (`ui/` never imports `crate::Msg`) already makes this mechanical. Same for `key_picker`/`keys`. |
+| `apps/y-snap-config/src/ui` | Promote `ui/` to a shared crate or path-include it, since two apps now need it. Rule 6 (`ui/` never imports `crate::Msg`) already makes this mechanical. Same for `key_picker`/`keys`. |
 
 ## 5. Decisions on the open questions
 

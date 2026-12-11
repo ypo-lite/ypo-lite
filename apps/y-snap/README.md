@@ -4,7 +4,7 @@
 window from anywhere inside it, and minimize, roll up, fade, hide or pin it from
 the keyboard or from one popup, with no need to aim for a title bar.
 
-<!-- Add once recorded, see docs/design/media-shots.md:
+<!-- Add once recorded, see docs/todo/media-shots.md:
 ![Moving and resizing with Alt](docs/images/y-snap_drag_01.gif)
 -->
 
@@ -117,7 +117,7 @@ about it and loads the rest.
 ## Get it
 
 y-snap runs on Windows 10 and 11 (x64). The
-[main page](../README.md#install) has the installer and the portable zip.
+[main page](../../README.md#install) has the installer and the portable zip.
 
 ## Documentation
 
@@ -126,7 +126,7 @@ y-snap runs on Windows 10 and 11 (x64). The
 | [User manual](docs/user-manual.md) | how to use y-snap: the defaults, common changes, troubleshooting |
 | [Configuration reference](docs/configuration.md) | every setting of `y-snap.xml` |
 | [Settings app](../y-snap-config/docs/user-manual.md) | using y-snap-config: every page, with screenshots |
-| [Development](docs/development.md) | how the code is organised, and the design notes |
+| [Development](docs/development.md) | how the code is organised; [design notes](docs/design/) and [what is left to build](docs/todo/) |
 
 y-snap is the Rust rewrite of [HulK](http://glatigny.github.io/guipro/), part of
-[Ypo-Lite](../README.md).
+[Ypo-Lite](../../README.md).

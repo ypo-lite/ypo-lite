@@ -1,4 +1,4 @@
-//! The names y-plore and its settings app share (`y-plore-config/docs/
+//! The names y-plore and its settings app share (`apps/y-plore-config/docs/
 //! design/plan.md`, Phase 2): the executable, the single-instance name, the
 //! window title, the screens a `--screen` opens, and how to tell whether
 //! y-plore runs. In the library so both programs derive them from the same

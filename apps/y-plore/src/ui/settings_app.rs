@@ -1,5 +1,5 @@
 //! Opening the settings app, `y-plore-config.exe`, on one of its screens
-//! (`y-plore-config/docs/design/plan.md`, D0.3 and D4): *Settings…* in the
+//! (`apps/y-plore-config/docs/design/architecture.md`, D0.3 and D4): *Settings…* in the
 //! window menu and `Ctrl+,`, *Manage favourites…* and *Manage folder looks…*
 //! in the sidebar's menu, *Stop remembering folders…* on the start page.
 //! y-plore never writes `y-plore.xml`: a setting the user asks to change from

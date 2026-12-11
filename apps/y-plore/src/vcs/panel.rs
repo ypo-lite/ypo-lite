@@ -1,4 +1,4 @@
-//! What the git panel shows (`docs/design/git-plan.md`, G16): the changes of
+//! What the git panel shows (`docs/design/git.md`, G16): the changes of
 //! the whole repository in sections, as lines; what stays selected when the
 //! status is read again; where a line leads. No window.
 

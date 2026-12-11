@@ -1,6 +1,6 @@
 //! y-plore: the light file explorer of the suite. The library holds what has
 //! no window of its own (or a control the app builds on); the app is
-//! `src/main.rs` and `src/ui/` (see `docs/design/phase-1-plan.md`).
+//! `src/main.rs` and `src/ui/` (see `docs/design/skeleton.md`).
 //!
 //! | Module | What |
 //! | --- | --- |

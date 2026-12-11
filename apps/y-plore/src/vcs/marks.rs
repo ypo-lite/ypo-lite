@@ -1,4 +1,4 @@
-//! What a row of the list shows of git (`docs/design/git-plan.md`, G1, G4 and
+//! What a row of the list shows of git (`docs/design/git.md`, G1, G4 and
 //! G5): the states of the rows of one folder, and the symbol of each state.
 //! No window, no disk.
 

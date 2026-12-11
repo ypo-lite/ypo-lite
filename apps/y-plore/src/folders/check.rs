@@ -1,5 +1,5 @@
 //! Whether the folders of `y-plore-folders.xml` are still there
-//! (`y-plore-config/docs/design/plan.md`, D6 and Phase 9). No window: disk
+//! (`apps/y-plore-config/docs/design/architecture.md`, D6 and Phase 9). No window: disk
 //! work, to run on a worker.
 //!
 //! A folder that is not there may only be on a disk that is not plugged in or

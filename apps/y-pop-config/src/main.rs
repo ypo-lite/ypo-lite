@@ -1,5 +1,5 @@
 //! y-pop Config — a WinUI 3 settings app for `y-pop.xml`, built on
-//! `windows-reactor` and the `ui-kit` toolkit (**read `ui-kit/docs/
+//! `windows-reactor` and the `ui-kit` toolkit (**read `crates/ui-kit/docs/
 //! ui-toolkit.md` before adding or changing a screen**).
 //!
 //! Module map:

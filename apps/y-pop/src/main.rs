@@ -1,4 +1,4 @@
-//! Y-Pop — `docs/y-pop-plan.md`'s roadmap steps 1–5.
+//! Y-Pop — `docs/design/menu.md`'s roadmap steps 1–5.
 //!
 //! Tray icon(s), hotkey registration and launching (including `start`/`exit`
 //! events) work end to end. The popup is `menu`'s native `HMENU`, themed

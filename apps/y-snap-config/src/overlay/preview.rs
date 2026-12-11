@@ -1,5 +1,5 @@
 //! The Overlay screen's live preview, drawn from the same [`Overlay`] the
-//! real popup uses (`y-snap/src/overlay.rs`).
+//! real popup uses (`apps/y-snap/src/overlay.rs`).
 //!
 //! **It fits the width it's given.** Tile sizes are the config's own pixel
 //! sizes (88×64 by default), so four columns plus a group of nine is

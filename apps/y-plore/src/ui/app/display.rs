@@ -1,4 +1,4 @@
-//! The tab's display (`docs/design/display-plan.md`): the status bar's View
+//! The tab's display (`docs/design/display-views.md`): the status bar's View
 //! button, the view menu it opens, and what a choice there changes in the tab
 //! and the list.
 

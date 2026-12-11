@@ -1,4 +1,4 @@
-//! The view menu (`docs/design/display-plan.md`, step 1): the popup the
+//! The view menu (`docs/design/display-views.md`, step 1): the popup the
 //! status bar's View button opens, over the button, where the tab's display
 //! is chosen: its layout, the pictures' size, compact or normal spacing, the
 //! sort, hidden files.

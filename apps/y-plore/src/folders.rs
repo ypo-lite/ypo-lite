@@ -1,6 +1,6 @@
 //! `y-plore-folders.xml`: what was said about **a given folder**. The
 //! favourites, the looks given to other folders, and where git may run.
-//! (`y-plore-config/docs/design/plan.md`, D0.)
+//! (`apps/y-plore-config/docs/design/architecture.md`, D0.)
 //!
 //! ```xml
 //! <y-plore-folders>

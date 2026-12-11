@@ -1,7 +1,7 @@
 //! When y-snap should stay out of the way.
 //!
 //! Two signals, both measured live with a probe program (since removed) against a
-//! real game and a full-screen video (see `docs/design/mouse-finder-plan.md`):
+//! real game and a full-screen video (see `docs/design/guard.md`):
 //!
 //! * **Confined pointer** (`GetClipCursor` smaller than the virtual screen).
 //!   A game in play does it, and so would a remote desktop or a virtual

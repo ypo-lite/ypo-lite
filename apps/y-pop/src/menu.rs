@@ -2,7 +2,7 @@
 //! (`MIIM_BITMAP`/owner-drawn, depending on theme) and, per `<y-pop
 //! theme="...">`, owner-draw colour/background theming via
 //! `y_core::menu::PopupMenu::themed`. No `MenuLayout` indirection yet. See
-//! `docs/y-pop-plan.md`'s phased roadmap: this exists to prove the tree,
+//! `docs/design/menu.md`'s phased roadmap: this exists to prove the tree,
 //! tray icons, hotkeys and launcher work end to end before the overlay
 //! renderer is built on top of a shared `MenuLayout` step.
 //!
@@ -58,7 +58,7 @@
 //! `WM_INITMENUPOPUP` arrives while `PopupMenu::track` is still blocked on
 //! the stack (`TrackPopupMenu` runs its own nested message loop, and that
 //! loop dispatches messages for our window like any other — the same fact
-//! the async-icon-refresh design in `docs/y-pop-plan.md` already leans on).
+//! the async-icon-refresh design in `docs/design/menu.md` already leans on).
 //! That reentrant call needs to reach the same [`Session`] the blocked call
 //! built, so it lives in `YPop::session`, not a local in `YPop::show_menu` —
 //! see that method.

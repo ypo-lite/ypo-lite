@@ -1,5 +1,5 @@
 //! The UI toolkit every WinUI screen in the workspace is built from — see
-//! `ui-kit/docs/ui-toolkit.md` for the guide (principles, recipes, WinUI
+//! `crates/ui-kit/docs/ui-toolkit.md` for the guide (principles, recipes, WinUI
 //! traps). Nothing here knows an app's `Msg` or settings: it takes `View`s,
 //! `Callback`s and a [`viewport::Viewport`], which is what let it move out of
 //! `y-snap-config` for `y-pop-config` to share.

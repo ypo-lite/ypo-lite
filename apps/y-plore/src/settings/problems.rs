@@ -1,6 +1,6 @@
 //! What y-plore would say about a settings text, each message with the place
 //! it is about: for the settings app's problem markers
-//! (`y-plore-config/docs/design/plan.md`, 11.1). No window, no disk.
+//! (`apps/y-plore-config/docs/design/architecture.md`, 11.1). No window, no disk.
 //!
 //! The reader's warnings end with `(line N)`: the element that opens on that
 //! line is the one they are about. Its place is the way to it from the root,

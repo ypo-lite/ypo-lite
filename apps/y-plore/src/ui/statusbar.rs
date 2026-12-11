@@ -1,7 +1,7 @@
 //! Our own status bar (a decision of the phase 1 plan: the common control
 //! stays light in dark mode). One line of text at the bottom of the client
 //! area, in the strip's colours, in a back buffer of its own size, and at its
-//! right the **View button** (`docs/design/display-plan.md`, step 1): the
+//! right the **View button** (`docs/design/display-views.md`, step 1): the
 //! tab's layout, a click opens the view menu.
 //!
 //! With two panes (`docs/design/dual-pane.md`, DP11) the text is in two

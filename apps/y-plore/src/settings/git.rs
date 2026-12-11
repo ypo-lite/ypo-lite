@@ -1,4 +1,4 @@
-//! `<git>` of `y-plore.xml` (`docs/design/git-plan.md`, G19): whether git is
+//! `<git>` of `y-plore.xml` (`docs/design/git.md`, G19): whether git is
 //! on and how it shows; and `<git-trust>` of `y-plore-folders.xml`: where it
 //! may run.
 //!

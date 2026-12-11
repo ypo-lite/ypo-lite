@@ -1,5 +1,5 @@
 //! Asking to trust a repository, and the settings changes the answers make
-//! (`docs/design/git-plan.md`, "The trust dialog", G15 and G19). The words of
+//! (`docs/design/git.md`, "The trust dialog", G15 and G19). The words of
 //! the dialog are made here; the dialog itself is the app's. No window.
 //!
 //! **Nobody accepts what they were not shown whole.** When a value is too long

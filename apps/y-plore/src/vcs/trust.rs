@@ -1,4 +1,4 @@
-//! Where git may run (`docs/design/git-plan.md`, G7 and G19). **Nowhere, by
+//! Where git may run (`docs/design/git.md`, G7 and G19). **Nowhere, by
 //! default.** A repository is read once it is trusted **and** everything its
 //! configuration asks for that blocks has been accepted.
 //!

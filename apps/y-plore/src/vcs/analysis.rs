@@ -1,5 +1,5 @@
 //! What a repository's own configuration would make git do
-//! (`docs/design/git-plan.md`, G18). Looked at **before** git runs on it:
+//! (`docs/design/git.md`, G18). Looked at **before** git runs on it:
 //! this reads files and starts nothing.
 //!
 //! It reads the configuration of the repository, the files it includes, and

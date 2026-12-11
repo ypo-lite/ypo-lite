@@ -12,7 +12,7 @@
 //! module is pure Rust, no Win32. A caller passes in anything implementing
 //! [`variables::Lookup`] — a plain `Vec<Variable>` in every test below, or
 //! `y-pop`'s own lazy, `SHGetKnownFolderPath`-backed table in the real
-//! application (see `docs/y-pop-plan.md`'s phased roadmap) — and this
+//! application (see `docs/design/menu.md`'s phased roadmap) — and this
 //! module never has to know or care which.
 //!
 //! This file is the loading pipeline (`load`/`load_from`/`load_str`) and

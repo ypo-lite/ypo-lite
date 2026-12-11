@@ -2,7 +2,7 @@
 
 How y-snap is built. To use it, see the [user manual](user-manual.md) and the
 [configuration reference](configuration.md). Building the workspace is on the
-[main page](../../README.md#build-from-source).
+[main page](../../../README.md#build-from-source).
 
 ```sh
 cargo run -p y-snap      # debug run
@@ -41,7 +41,7 @@ cargo test -p y-snap config::tests::the_default_configuration_is_valid  # one te
 and writes the same `Settings` without linking the message loop or the hooks. The
 rest is the binary. Everything Win32 that is not specific to window management
 (the hidden message window, the tray icon, menus, hotkey registration, the XML
-reader, the overlay surface) is in [`y-core`](../../core/README.md).
+reader, the overlay surface) is in [`y-core`](../../../crates/core/README.md).
 
 ## How it works
 
@@ -66,7 +66,7 @@ by a probe over restore-then-maximize variants (B, C), which landed right but
 showed the restore/maximize animation, and over a single placement call, which
 failed. `rcNormalPosition` is in workspace coordinates, shifted by a taskbar on the
 top or left, except for tool windows (what `hide-taskbar` makes). Design notes and
-results: [`design/multi-monitor-plan.md`](design/multi-monitor-plan.md).
+results: [`design/multi-monitor.md`](design/multi-monitor.md).
 
 **The minimize button.** Its position is estimated from the window's frame and
 the caption metrics (`mouse::hover::min_button_rect`), because hit-testing another
@@ -75,22 +75,22 @@ uses a looser rectangle, and one bounded check against the real window confirms
 it before the popup shows.
 
 **Choosing the window.** There is no Win32 flag meaning "not a real application
-window", so `y_core::target` (`core/src/target.rs`) refuses the shell's windows by class name. Extend its
+window", so `y_core::target` (`crates/core/src/target.rs`) refuses the shell's windows by class name. Extend its
 `BANISHED` list by observation, erring toward refusing.
 
 **Virtual desktops.** Windows has no public interface for moving a window between
-desktops. [`y-core`'s `virtual_desktop` module](../../core/src/virtual_desktop.rs)
+desktops. [`y-core`'s `virtual_desktop` module](../../../crates/core/src/virtual_desktop.rs)
 wraps the undocumented COM interface and handles the differences between Windows
 versions.
 
 **Hidden windows.** A window is minimized, then hidden, so a maximized one comes
 back maximized. A purge runs every five seconds, only while something is hidden.
 If y-snap is killed, hidden windows stay hidden;
-[`design/iconize-traynize-plan.md`](design/iconize-traynize-plan.md) describes the
+[`todo/hidden-windows.md`](todo/hidden-windows.md) describes the
 opt-in cache file planned for that.
 
 **The mouse finder.** Design notes and the live measurements are in
-[`design/mouse-finder-plan.md`](design/mouse-finder-plan.md); the outline:
+[`design/mouse-finder.md`](design/mouse-finder.md); the outline:
 
 * *Detection is in the hooks, drawing is not.* Shakes are fed from the mouse hook
   that already runs (`finder::input::on_move`, a no-op unless a shake is declared);

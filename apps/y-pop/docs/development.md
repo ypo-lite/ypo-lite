@@ -2,7 +2,7 @@
 
 How y-pop is built. To use it, see the [user manual](user-manual.md) and the
 [configuration reference](configuration.md). Building the workspace is on the
-[main page](../../README.md#build-from-source).
+[main page](../../../README.md#build-from-source).
 
 ```sh
 cargo run -p y-pop       # debug run
@@ -32,8 +32,8 @@ cargo test -p y-pop
 The first five are the `y-pop` binary, the rest is the `y_pop` library that
 `y-pop-config` shares. Everything Win32 that is not specific to a launcher (the
 hidden message window, the tray icon, menus, hotkey registration, the XML reader,
-the overlay surface) is in [`y-core`](../../core/README.md). The settings app is
-[`y-pop-config`](../../y-pop-config/docs/design/plan.md).
+the overlay surface) is in [`y-core`](../../../crates/core/README.md). The settings app is
+[`y-pop-config`](../../y-pop-config/docs/design/architecture.md).
 
 ## How it works
 
@@ -53,8 +53,8 @@ them. The history and the `/` files are read on threads of their own.
 the life of the window. The cache makes icons the lean way (a place is read and
 extracted: no DLL, no slot of the system image list; only a type with no icon
 file, such as `.txt`, and a Store logo cost more, see
-`y-plore/docs/spikes.md`, S21). An icon on a share can still hold the menu up.
-When that is fixed (async icons, `docs/design/y-pop-plan.md` step 7), the worker
+`apps/y-plore/docs/spikes.md`, S21). An icon on a share can still hold the menu up.
+When that is fixed (async icons, `docs/todo/menu.md` step 7), the worker
 calls the plain functions of `y_core::icon` (`load`, `link`, `locate`, and
 `guard::is_remote` to skip a share), not the cache, from a thread with COM.
 
@@ -65,4 +65,4 @@ the rows above the target. That is why it is best effort: see
 **Talking to the running app.** `ipc.rs` holds the names both sides derive from:
 a registered window message asks y-pop to reload after `y-pop-config` saves, and
 a request hands "show this item" or "add this app" to an open `y-pop-config`.
-The design is y-snap's, see `y-snap/src/ipc.rs`.
+The design is y-snap's, see `apps/y-snap/src/ipc.rs`.

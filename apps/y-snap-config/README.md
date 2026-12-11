@@ -21,8 +21,9 @@ in it, edit the file by hand instead.
 | --- | --- |
 | [User manual](docs/user-manual.md) | every page of the app, with screenshots |
 | [Configuration reference](../y-snap/docs/configuration.md) | every setting of `y-snap.xml` |
-| [`design/`](docs/design/) | roadmap, UI checklist and mockup |
-| [UI toolkit](../ui-kit/docs/ui-toolkit.md) | the shared `ui-kit` the screens are built from |
+| [`design/`](docs/design/) | behaviour and the mockup |
+| [`todo/`](docs/todo/) | what is left to build, the live checks |
+| [UI toolkit](../../crates/ui-kit/docs/ui-toolkit.md) | the shared `ui-kit` the screens are built from |
 
 ## Build
 
@@ -30,5 +31,5 @@ in it, edit the file by hand instead.
 cargo run -p y-snap-config
 ```
 
-Built on [`windows-reactor`](../docs/design/windows-reactor.md) and `ui-kit`, part of
-[Ypo-Lite](../README.md).
+Built on [`windows-reactor`](../../docs/design/windows-reactor.md) and `ui-kit`, part of
+[Ypo-Lite](../../README.md).

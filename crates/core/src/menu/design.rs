@@ -11,7 +11,7 @@ use crate::color::Color;
 /// `PortalMenuDesign` (`menu.h`) grouping: a border with its own size/round/
 /// colour, a fill that's either solid or a gradient, and a per-row
 /// [`margin`](Self::margin) PortAL never had at all. See
-/// `y-pop/docs/y-pop-plan.md`'s "Theme system v2" section for the full
+/// `apps/y-pop/docs/design/menu.md`'s "Themes and skins" section for the full
 /// design rationale and the exact [`handle_draw_item`](super::handle_draw_item) algorithm this
 /// implements. Reuses [`crate::color::Color`] rather than a new colour
 /// type — the same reasoning `y-snap`'s own `Palette` already follows for

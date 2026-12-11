@@ -1,5 +1,5 @@
 //! What a window knows of git in the folder it shows, and what follows from
-//! it (`docs/design/git-plan.md`, G11 and G15): the line of the status bar,
+//! it (`docs/design/git.md`, G11 and G15): the line of the status bar,
 //! what `Ctrl+G` does, and the look itself, which a worker thread makes
 //! ([`look`]). No window.
 

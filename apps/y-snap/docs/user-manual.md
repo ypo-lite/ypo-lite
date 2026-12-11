@@ -7,7 +7,7 @@ keyboard or from a popup, on whichever window the pointer is over.
 This manual describes **what works today**, and how to use it. Every attribute of
 the configuration file is in the [configuration reference](configuration.md); this
 page shows the ones you are likely to want. The design notes are in
-[`design/`](design/).
+[`design/`](design/), and what is specified but not built in [`todo/`](todo/).
 
 - [First steps](#first-steps)
 - [The tray icon](#the-tray-icon)
@@ -483,7 +483,7 @@ moment ago. Windows already hidden can still be brought back from the tray menu.
 ## Not there yet
 
 - **A window switcher**, on the wheel or otherwise: there are
-  [options](design/switcher-plan.md), nothing built;
+  [options](todo/switcher.md), nothing built;
 - **recovering hidden windows** after y-snap is killed;
 - **choosing how far `transparency` fades.**
 

@@ -172,7 +172,7 @@ impl ActionOverlay {
     /// `grant_foreground` is for a caller that has no input to its name — a
     /// mouse shortcut, whose click the hook swallowed. `WM_HOTKEY` lets a
     /// process take the foreground; a swallowed click does not, and Probe B
-    /// (`docs/mouse-shortcuts-plan.md`) saw Windows refuse. A synthetic key
+    /// (`docs/design/mouse-shortcuts.md`) saw Windows refuse. A synthetic key
     /// tap just before `activate` is what got it granted.
     ///
     /// Whatever the caller, an overlay that still did not get the foreground

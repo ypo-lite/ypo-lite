@@ -1,5 +1,5 @@
 //! What a save of `y-plore.xml` gives back besides the values (Phase 1 of
-//! `y-plore-config/docs/design/plan.md`): the comments, the attributes
+//! `apps/y-plore-config/docs/design/architecture.md`): the comments, the attributes
 //! y-plore does not read, and the elements it could not use. The pieces are
 //! `y_core::xml::kept` (see there for the model: a comment goes with the entry
 //! that follows it); this is the shape of y-plore's file.

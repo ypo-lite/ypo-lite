@@ -1,8 +1,8 @@
 # y-plore — development notes
 
 For whoever works on the code (the design is in
-[`docs/design/file-explorer.md`](../../docs/design/file-explorer.md), what is
-being built in [`design/phase-1-plan.md`](design/phase-1-plan.md), what the
+[`docs/design/file-explorer.md`](../../../docs/design/file-explorer.md), what is
+built in [`design/`](design/) (start with [`skeleton.md`](design/skeleton.md), what the
 spikes found in [`spikes.md`](spikes.md)). For users:
 the [user manual](user-manual.md) and the
 [configuration reference](configuration.md), which cover git only so far. A
@@ -28,7 +28,7 @@ switch nothing of this runs.
 ## The `libgit2` feature
 
 The fallback that reads a git status when git is not installed
-(`design/git-plan.md`, G14) is **left out unless asked for**: it makes the
+(`design/git.md`, G14) is **left out unless asked for**: it makes the
 release program about twice as large and asks for two more DLLs at start.
 
 ```sh
@@ -65,7 +65,7 @@ their results stay in [`spikes.md`](spikes.md)).
 | `listing/` | `mod.rs`: one folder's entries in a compact store, natural sort, hidden filter, type-ahead, and the type-to-filter (slice 10: `set_filter` keeps the unfiltered order beside the shown one, so typing never sorts; the filter is a view of the sort, tested); `lister.rs`: reads a folder on its own thread (one per request) and posts batches; `icons.rs`: icons by extension. |
 | `controls/` | `text.rs` (was `list.rs`, with the `ListView` it held until 2026-12-05): wide strings, the message font at a DPI, times and sizes as the list shows them; `paint.rs`: the GDI painter of the parts we draw (`Gdi`, `Rect`, `Rgba`, glyphs; was `ui/paint.rs`); `popmenu.rs`: our popup menu, modal like `TrackPopupMenu`, drawn with `Gdi` (was `shell/popmenu.rs`, with GDI calls of its own); `dark.rs`: dark mode for controls (uxtheme). |
 | `metrics.rs` | The process's memory figures. |
-| `settings/` | The user's settings, `y-plore.xml` (see `docs/design/phase-3-plan.md`): `mod.rs` reading the file (severity split, tested); `favourites.rs` `<favourites>` (their keys, `Alt+1…9` by default) and the two edits the app makes to the file as text, one `<folder/>` line added or removed, everything else untouched (tested). A file that cannot be parsed is never edited. |
+| `settings/` | The user's settings, `y-plore.xml` (see `docs/design/file-operations.md`): `mod.rs` reading the file (severity split, tested); `favourites.rs` `<favourites>` (their keys, `Alt+1…9` by default) and the two edits the app makes to the file as text, one `<folder/>` line added or removed, everything else untouched (tested). A file that cannot be parsed is never edited. |
 | `state/` | The app's own state, `y-plore-state.txt` next to the `y-plore.xml` in use (phase 4, D7): `mod.rs` what it holds (the session: windows, their place and tabs, the windows closed in it, the shelf; the previous sessions; the columns of the list hidden), its text format and what a start opens, tested; `history.rs` how many sessions and closed windows are kept and how the menu names them, tested; `recent.rs` the recent folders (for quick jump), tested; `shelf.rs` the shelf's operations (put, take off, move, merge; one list for the process), tested; `store.rs` reading it at start and the thread that writes it (debounced, atomically). New things kept across starts (folder looks) go here. |
 | `shell/` | The watcher of a folder and all under it, with the names that changed (`treewatch`, for git); file operations (`fileops`: a copy or a move reports the paths it made through an `IFileOperationProgressSink`, `Made`, which the list selects when they are in the folder shown), clipboard (`clipfiles`), drag and drop (`dragdrop`: `RoutedTarget`, which asks the window what a drop at the pointer does, for the list and the strip; `choose_effect`, the rules, a folder never into itself), folder watcher (`watch`), the shell menu in a helper process (`menuhost`, `shellmenu`), behind our popup menu (`controls::popmenu`). |
 | `places/` | What the sidebar lists (phase 4, D2): `mod.rs` the sections (Favourites; This PC: home, Desktop, Documents, Downloads, the drives; WSL; Shelf) made from what `gather` read on a worker, tested (each favourite and each shelf folder is checked to be a folder, with the drives' time limit: `probe`); `drives.rs` the drives, each read on a thread of its own with a time limit (label, file system, free and total space; one that does not answer is greyed). The Shelf section comes last, empty it is not shown. |
@@ -87,7 +87,7 @@ their results stay in [`spikes.md`](spikes.md)).
 | `ui/navbar/` | `mod.rs` the bar (buttons, breadcrumb with its middle and right clicks (slice 12; the menu is `crumb_menu` in `ui/app/side.rs`), the go-to box, quick jump as its second mode, the filter box at the right: a second edit with its own subclass, `Ctrl+F`); `crumbs.rs` the breadcrumb's layout (tested); `shortcut.rs` the window-wide keys (the keys held; their table is the library's `shortcuts.rs`, which the settings app shares); `worker.rs` the threads that list subfolders and check a path. |
 | `ui/popup.rs`, `ui/statusbar.rs`, `ui/stats.rs` | The suggestions under the bar; our own status bar; `--stats`. |
 | `ui/clipmarks.rs` | The files cut or copied, as the clipboard holds them, by path for the whole process (own list plan, N1): read once per change of the clipboard (every window listens, `WM_CLIPBOARDUPDATE`), asked by our list's painter and its screen reader for each row (no allocation), `Esc`'s cancel of a cut. |
-| `ui/view.rs`, `ui/view/` | The list of the folder. `view.rs` the listing, sort, filter, selection kept by item, what the app is told; `control.rs` what the view asks of a list and what a list tells it (`ListControl`, `Notice`; one list behind it since the former `ListView` was removed, 2026-12-05); `edgescroll.rs` the scroll while files are held near the top or the bottom (time-based at each `DragOver`, no timer; tested alone); `rows.rs` what the rows show, shared by the view and its list ([own list plan](design/own-list-plan.md)). |
+| `ui/view.rs`, `ui/view/` | The list of the folder. `view.rs` the listing, sort, filter, selection kept by item, what the app is told; `control.rs` what the view asks of a list and what a list tells it (`ListControl`, `Notice`; one list behind it since the former `ListView` was removed, 2026-12-05); `edgescroll.rs` the scroll while files are held near the top or the bottom (time-based at each `DragOver`, no timer; tested alone); `rows.rs` what the rows show, shared by the view and its list ([own list plan](design/own-list.md)). |
 | `ui/ownlist/` | The list of our own, behind `ListControl` (the default since 2026-12-02, the only one since 2026-12-05: the former `ListView` and `--legacy-list` are gone): `mod.rs` the state, scrolling and `ListControl`; `handler.rs` the window procedure; `select.rs`, `geometry.rs`, `input.rs` the selection by entry, the places, the double click and type-ahead (no window, tested); `paint.rs` one row high; `header.rs` the header control (its right click tells `Notice::HeaderMenu`: the menu of columns, `contextmenu::header_items`, handled in `app/list.rs`); `access/` what a screen reader sees (UI Automation providers that name a row by its item, the events, and a test client); `rename.rs` the rename box; `columns.rs` the columns shown, their order and widths (git's after the name; the name first; any but the name hidden by the user, one choice for the process kept in the state file as `hide-column`); `fit.rs` a column fitted to its rows; `tip.rs` the tip over a name; `gesture.rs` what the left button is doing (a press that may be a drag, a rectangle). State per window, behind its procedure; **no borrow of it across a call that sends messages**. |
 
 Code that another app of the suite could use (`controls/dark.rs`,
@@ -97,7 +97,7 @@ here until a second app needs it.
 ## Dual pane
 
 Spec [`design/dual-pane.md`](design/dual-pane.md), build plan and what each
-step made [`design/dual-pane-plan.md`](design/dual-pane-plan.md).
+step made [`design/dual-pane-as-built.md`](design/dual-pane-as-built.md).
 
 - **The model**: a pair is an owner tab's `Entry::second`, `Second::Shown(id)`
   (the partner is in the strip) or `Second::Inside(entry)` (moved in: stored
@@ -137,7 +137,7 @@ step made [`design/dual-pane-plan.md`](design/dual-pane-plan.md).
 
 ## Keys
 
-Plan [`design/keys-plan.md`](design/keys-plan.md) (roadmap slice 17).
+Plan [`design/keys.md`](design/keys.md) (roadmap slice 17).
 
 - **The table** (`src/shortcuts.rs`): `Shortcut` is every window-wide
   action, `name`/`from_name` its word in `<keys>` (`CancelDrag` has none:
@@ -168,7 +168,7 @@ Plan [`design/keys-plan.md`](design/keys-plan.md) (roadmap slice 17).
 ## Git
 
 The design and every decision are in
-[`design/git-plan.md`](design/git-plan.md) ("Built" says what each slice made
+[`design/git.md`](design/git.md) ("Built" says what each slice made
 and where it differs). This is the map.
 
 ### From a folder to what shows

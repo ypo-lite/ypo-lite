@@ -2,16 +2,17 @@
 
 The recipe for a settings app of the suite: a WinUI 3 editor for one
 application's XML file, built on `windows-reactor`, `ui-kit` and `y_core`. It is
-drawn from the three that exist, in the order they were made:
+drawn from the ones that exist, in the order they were made:
 
-| App | Edits | Its plan | What it taught |
+| App | Edits | Its doc | What it taught |
 | --- | --- | --- | --- |
-| `y-snap-config` | `y-snap.xml` | `y-snap-config/docs/design/roadmap.md` | the toolkit (`ui-kit` grew out of its bugs); a Save that drops the comments is a poor first impression |
-| `y-pop-config` | `y-pop.xml` | `y-pop-config/docs/design/plan.md` | comments kept, `xml::Writer`, the ipc reload, the WinUI traps |
-| `y-coustic-config` | `y-coustic.xml` | `y-coustic-config/docs/design/plan.md` | the cleanest precedent: the phase order below, `edit.rs`, a preview drawn by the app's own painter |
+| `y-snap-config` | `y-snap.xml` | `apps/y-snap-config/docs/todo/roadmap.md` | the toolkit (`ui-kit` grew out of its bugs); a Save that drops the comments is a poor first impression |
+| `y-pop-config` | `y-pop.xml` | `apps/y-pop-config/docs/design/architecture.md` | comments kept, `xml::Writer`, the ipc reload, the WinUI traps |
+| `y-coustic-config` | `y-coustic.xml` | `apps/y-coustic-config/docs/design/architecture.md` | the cleanest precedent: the phase order below, `edit.rs`, a preview drawn by the app's own painter |
+| `y-plore-config` | `y-plore.xml`, `y-plore-folders.xml` | `apps/y-plore-config/docs/design/architecture.md` | two files (settings saved, folders written live), problem markers, a Missing folders check |
 
 **Copy `y-coustic-config`, not `y-snap-config`.** Read this page, then
-[`ui-kit/docs/ui-toolkit.md`](../../ui-kit/docs/ui-toolkit.md) (the screen rules
+[`crates/ui-kit/docs/ui-toolkit.md`](../../crates/ui-kit/docs/ui-toolkit.md) (the screen rules
 and the WinUI trap table), then
 [`windows-reactor.md`](windows-reactor.md) when a control does something
 unexpected.
@@ -67,15 +68,15 @@ unexpected.
 | --- | --- | --- |
 | `Settings`: the typed values, `load_from`, `parse`, `warnings` | application library | all three |
 | Comment and unknown-content keeping: the pieces (`Note`, `Part`, `Section`, `walk`, `element_xml`, the writing helpers) | `y_core::xml::kept` | y-coustic and y-plore use it; y-pop keeps its own `Entry` tree, shaped by its menus |
-| The shape of the app's file (its `Kept`: sections, lists, parts parallel to the typed lists) | application library | `y-coustic/src/kept.rs`, `y-plore/src/settings/kept.rs` |
+| The shape of the app's file (its `Kept`: sections, lists, parts parallel to the typed lists) | application library | `apps/y-coustic/src/kept.rs`, `apps/y-plore/src/settings/kept.rs` |
 | `to_xml` on `xml::Writer`, `save_to` (temp + rename + `.bak`) | application library | `y_coustic::config` |
 | `DEFAULT_XML = include_str!("../rsc/<app>.xml")` | application library | `y_coustic::config::DEFAULT_XML` |
 | `ipc`: `CLASS`, `CONFIG_EXE`, `CONFIG_INSTANCE`, `CONFIG_TITLE`, `reload_message`, `request_reload`, `is_running` | application library | `y_coustic::ipc`, `y_pop::ipc`, `y_snap::ipc` |
 | *Settings…* entry that launches `<app>-config.exe` from next to the executable, else opens the XML with a note | application | y-coustic's and y-snap's tray menus |
 | Reload on the message (or on the file changing) | application | y-coustic `on_message` |
-| `Edit` and `apply` | editor `edit.rs`, or library | `y-coustic-config/src/edit.rs` |
-| Shell: navigation, banner, action bar (Save, Reload, Undo, *Start with Windows*) | editor `main.rs` on `ui_kit::shell` | `y-coustic-config/src/main.rs` |
-| Per-user UI state (the last screen…) | `<app>-config.ini` next to the XML, never in the XML | `y-coustic-config/src/prefs.rs` |
+| `Edit` and `apply` | editor `edit.rs`, or library | `apps/y-coustic-config/src/edit.rs` |
+| Shell: navigation, banner, action bar (Save, Reload, Undo, *Start with Windows*) | editor `main.rs` on `ui_kit::shell` | `apps/y-coustic-config/src/main.rs` |
+| Per-user UI state (the last screen…) | `<app>-config.ini` next to the XML, never in the XML | `apps/y-coustic-config/src/prefs.rs` |
 | Pictures (glyph, icon, HUD…) | library renderer → PNG | `y_coustic::paint::render_png` |
 
 What two editors need goes into `ui-kit` (never importing an app's `Msg`); what
@@ -96,8 +97,8 @@ thing is the sign to lift it, as the comment-keeping pieces were (2026-12-04).
   README.md         presentation, with the documentation table
   docs/user-manual.md
   docs/development.md   where things are, rules that held, limits found
-  docs/ui-checklist.md  one table per screen, for the user's live checks
-  docs/design/plan.md   decisions and phases; the running progress record
+  docs/todo/live-checks.md  one table per screen, for the user's live checks
+  docs/design/architecture.md   how it is built (while building: the plan, with a status per row)
 ```
 
 - A workspace member in the root `Cargo.toml`. The application crate stays free
@@ -140,19 +141,24 @@ warnings and `cargo test --workspace`, and can be merged on its own.
 | 4 | The simple screens (proves the shell, dirty tracking and save) |
 | 5… | The large screens, one per phase, independent of each other |
 | n−1 | A painter in the library, when a screen needs a preview |
-| n | Polish: problem markers, keyboard paths, docs, `ui-checklist.md`, the live pass |
+| n | Polish: problem markers, keyboard paths, docs, `todo/live-checks.md`, the live pass |
 
 The round trip comes first because it is the hard part, tested against the real
 shipped file before any UI exists.
 
-## The plan file
+## The docs of a config app
 
-`docs/design/plan.md` is the progress record: a status per row (⬜ todo · 🔨 in
-progress · ✅ done · 👁 done, verify live), changed in the same change as the
-work, with **As built:** notes where the build differs from the plan. It opens
-with *Where we are* (kept current), then *What the editor has to cover* (one row
-per screen: what it edits, notes), *Decisions* (numbered, the ones worth a second
-look flagged), the phases, *Changes outside the new crate*, and *Risks*.
+While it is being built, the plan is a working file with a status per row
+(⬜ todo · 🔨 in progress · ✅ done · 👁 done, verify live), changed in the same
+change as the work, with **As built:** notes. It opens with *What the editor has
+to cover* (one row per screen: what it edits, notes), *Decisions* (numbered),
+the phases, *Changes outside the new crate* and *Risks*.
+
+When the app is built the plan becomes the technical doc
+(`docs/design/architecture.md`: the decisions, the screens, what was built where,
+without status or phases), the unchecked rows go to `docs/todo/live-checks.md`
+and what is left to `docs/todo/later.md`. `y-coustic-config`, `y-pop-config`
+and `y-plore-config` are done that way.
 
 ## Screens
 
@@ -180,7 +186,7 @@ without a level).
 
 In the application's README and user manual, a *Settings* section; for the
 editor, the README, the user manual (every screen), `development.md` and
-`ui-checklist.md`. The configuration reference stays the application's
+`todo/live-checks.md`. The configuration reference stays the application's
 (`<app>/docs/configuration.md`): the editor's manual links to it rather than
 repeating it. Pictures that the library can render (styles, colours) are
 rendered by an example program, not captured by hand.

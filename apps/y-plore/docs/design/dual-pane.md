@@ -1,22 +1,11 @@
-# Dual pane — specification
+# Dual pane: the second pane is a tab
 
-Status: **built 2026-12-05**, live checks pending (decisions taken with the
-user 2026-12-05, see [Decisions](#decisions); what each step made, and where
-it departs from this text, is in
-[dual-pane-plan.md](dual-pane-plan.md)). Step 5b (each pane in its own
-repository) built too.
-Decided while building (step 10): the *Second pane* button hides a pair's
-second pane **per pair**, kept in the session; the setting is
-`<second-pane narrow="sidebar|second|nothing">`; what hides for lack of room
-comes back by itself. It takes up
-improvement 5 of [improvements.md](improvements.md) and the *split view* of
-the main design (`docs/design/file-explorer.md`, phase 8). Asked for again by
-a user who wants the classic two-list copy and move.
+What the dual pane is and every decision (DP1–DP14). How it was built, step by step, and where it departs from this text: [`dual-pane-as-built.md`](dual-pane-as-built.md). Its setting is `<second-pane narrow="sidebar|second|nothing">`; the *Second pane* button hides a pair's second pane per pair, kept in the session; what hides for lack of room comes back by itself.
 
-What is marked **(user)** was decided by the user, in `improvements.md` or
+What is marked **(user)** was decided by the user, in `todo/improvements.md` or
 since; every DP1… decision is now taken ([Decisions](#decisions)). "Read in
 the code" means just that; **to check** has not been tried. The build plan:
-[dual-pane-plan.md](dual-pane-plan.md).
+[dual-pane-as-built.md](dual-pane-as-built.md).
 
 **The rule that settles the cases not written here** (user): the second pane
 **is** the partner tab, displayed in another place. It shows whatever that
@@ -320,7 +309,7 @@ With one pane only, `Tab`, `F7` and `F8` do nothing (user).
 | Part | What happens |
 | --- | --- |
 | **Start page** | A tab on `start:` shows the start page, in whichever pane it is shown: the owner's in the main pane, the partner's in the second pane (user). A tab on `start:` can be made a partner like any other |
-| **Display modes** | The second pane shows its tab's display (user, `improvements.md` 2). The column layout in one pane of two is narrow: allowed, not adapted (`display-modes.md` already notes it) |
+| **Display modes** | The second pane shows its tab's display (user, `todo/improvements.md` 2). The column layout in one pane of two is narrow: allowed, not adapted (`display-modes.md` already notes it) |
 | **Cut/copy marks** (N1) | Each pane shows the marks of the items it lists |
 | **Folder watcher** | One per shown pane; the second one exists only while a pair is shown |
 | **Git** | Each pane's rows have their badges; each pane may be in another repository, so each has its own status read |

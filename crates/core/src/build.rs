@@ -1,7 +1,7 @@
 //! Helper for the applications' `build.rs`, behind the `build` feature.
 //!
 //! ```no_run
-//! // In `main` of y-snap/build.rs:
+//! // In `main` of apps/y-snap/build.rs:
 //! y_core::build::embed_resources("rsc/y-snap.rc");
 //! ```
 //!

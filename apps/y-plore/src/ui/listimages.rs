@@ -1,7 +1,7 @@
 //! The file list's **own** image lists (`docs/design/icons.md`, §2), in place
 //! of the system's: **one per size in use, per process** (every window runs on
 //! the one UI thread). The small one, the system's size, always exists; a
-//! larger one (`docs/design/display-plan.md`, step 3) is made when a list first
+//! larger one (`docs/design/display-views.md`, step 3) is made when a list first
 //! shows that size ([`hold`]) and freed with its images when none shows it any
 //! more ([`let_go`]). Every function takes the size, in pixels, of the list it
 //! is about.

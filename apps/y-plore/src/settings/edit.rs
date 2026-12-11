@@ -1,5 +1,5 @@
 //! Changing `y-plore.xml`'s lists the way the settings app does: add, remove,
-//! move, duplicate (Phase 1.6 of `y-plore-config/docs/design/plan.md`). The
+//! move, duplicate (Phase 1.6 of `apps/y-plore-config/docs/design/architecture.md`). The
 //! typed lists and their [`Part`]s (comments, unknown attributes) change
 //! together, so a comment stays with its entry through every move; the
 //! comments of a removed entry go with it.

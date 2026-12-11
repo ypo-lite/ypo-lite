@@ -1,8 +1,8 @@
 //! Finding the icon of a file, a folder, a stock icon or a Store app,
 //! synchronously, with a small cache.
 //!
-//! The icons are made the lean way (spikes S11, S12 and S21 of `y-plore/docs/
-//! spikes.md`, `docs/design/file-icons-core-plan.md`): the **place** of an icon
+//! The icons are made the lean way (spikes S11, S12 and S21 of `apps/y-plore/docs/
+//! spikes.md`, `crates/core/docs/icons.md`): the **place** of an icon
 //! is read ([`super::locate`]) and [`Icon::extract`] draws it at the size
 //! asked. That loads no DLL, takes no slot of the system image list and never
 //! failed from several threads, which the shell calls that *make* an icon

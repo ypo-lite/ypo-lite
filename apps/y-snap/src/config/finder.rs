@@ -12,7 +12,7 @@
 //! A missing `<finder>` section, or one without styles, means no automatic
 //! trigger at all: only the action is available, with the built-in look. The
 //! defaults below are the values tuned live with the Phase 0 probes
-//! (`docs/design/mouse-finder-plan.md`); a few — noted on the field — were
+//! (`docs/design/mouse-finder.md`); a few — noted on the field — were
 //! never exercised and are first guesses.
 //!
 //! Severity follows the rest of the file: a value that is not a number, a
@@ -88,7 +88,7 @@ impl Shape {
     /// Whether `all-monitors` does something for the shape: the monitor map
     /// (the same panel on each screen) and the spotlight (a glow on the side
     /// facing the pointer). Crosshair still needs its cue, an arrow
-    /// (`docs/design/finder-all-monitors-plan.md`).
+    /// (`docs/design/mouse-finder.md`).
     pub fn spreads(self) -> bool {
         matches!(self, Self::Monitor | Self::Spotlight)
     }

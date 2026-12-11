@@ -50,10 +50,10 @@ file, `touch` the changed `.rs` files and run it again.
 
 | Path | What it is |
 | --- | --- |
-| `core` (`y-core`) | shared Win32 plumbing: message window, tray icon, menus, hotkeys, overlays, `.ini` and XML configuration |
-| `y-snap`, `y-pop` | the tools. Each has a `docs/development.md` explaining how its code is organised |
-| `y-snap-config`, `y-pop-config` | the WinUI 3 settings apps |
-| `ui-kit` | the toolkit shared by the settings apps. Read [`ui-kit/docs/ui-toolkit.md`](ui-kit/docs/ui-toolkit.md) before touching a screen |
+| `crates/core` (`y-core`) | shared Win32 plumbing: message window, tray icon, menus, hotkeys, overlays, `.ini` and XML configuration |
+| `apps/y-snap`, `apps/y-pop` | the tools (every application lives under `apps/`). Each has a `docs/development.md` explaining how its code is organised |
+| `apps/y-snap-config`, `apps/y-pop-config` | the WinUI 3 settings apps |
+| `crates/ui-kit` | the toolkit shared by the settings apps. Read [`crates/ui-kit/docs/ui-toolkit.md`](crates/ui-kit/docs/ui-toolkit.md) before touching a screen |
 | `skeleton` | a self-contained reference application. It is **not** a workspace member and must keep building on its own |
 
 The [main README](README.md#repository-layout) has the full layout, and
@@ -66,7 +66,7 @@ These come from how the tools have to behave, so a pull request that breaks one
 will be asked to change.
 
 - **`unsafe` and Win32 plumbing belong in `core`**, or in a crate's own thin
-  wrapper module (for example `y-snap/src/mouse`). Application code stays a plain
+  wrapper module (for example `apps/y-snap/src/mouse`). Application code stays a plain
   `match` on messages and typed actions.
 - **Low-level hooks must be fast.** Windows silently drops a `WH_KEYBOARD_LL` or
   `WH_MOUSE_LL` hook that takes longer than 300 ms. A hook procedure must not
@@ -78,12 +78,12 @@ will be asked to change.
   in `[workspace.dependencies.windows]` of the root `Cargo.toml`. Do not add
   features in a per-crate `Cargo.toml`.
 - **Keep dependencies out.** Reach for the standard library and the existing
-  `core` modules first. XML is parsed by hand in `core/src/xml.rs` on purpose.
+  `core` modules first. XML is parsed by hand in `crates/core/src/xml.rs` on purpose.
   Any new dependency needs a reason in the pull request.
 - **Overlays are drawn in a fixed order**: fill the panel, draw the text, round
   the corners. GDI text zeroes alpha where it touches, so the corner cut comes
   last.
-- **Window targeting errs toward refusing.** `y-snap/src/target.rs` filters out
+- **Window targeting errs toward refusing.** `apps/y-snap/src/target.rs` filters out
   shell and transient windows by class name. When you find a window that should
   not be touched, add it to the `BANISHED` list.
 - **Follow the configuration severity split.** A malformed XML document aborts

@@ -1,4 +1,4 @@
-//! The git panel's window (`docs/design/git-plan.md`, G16), docked at the
+//! The git panel's window (`docs/design/git.md`, G16), docked at the
 //! right of the list: a child window of ours that paints a header (the
 //! branch, "read again", "close"), the edge its width is dragged by, and why
 //! there is nothing; and holds a virtual list of the changes, which draws only

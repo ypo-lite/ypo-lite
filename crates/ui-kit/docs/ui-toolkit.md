@@ -2,9 +2,9 @@
 
 How to build screens in `y-snap-config` (and later any WinUI 3 app in this repo)
 so they match the mock, line up, and fit any window size. The code lives in
-`ui-kit/src/`; the screens built on it in `y-snap-config` (`hotkeys.rs`, `mouse.rs`, `overlay/`) are the
+`crates/ui-kit/src/`; the screens built on it in `y-snap-config` (`hotkeys.rs`, `mouse.rs`, `overlay/`) are the
 worked examples. For how `windows-reactor` itself works, see
-[`docs/windows-reactor.md`](../../docs/windows-reactor.md); this guide is about
+[`docs/windows-reactor.md`](../../../docs/design/windows-reactor.md); this guide is about
 what we build on top of it.
 
 ## Why this exists
@@ -225,7 +225,7 @@ documented defaults; confirm them on a live run if one looks off.
 - [ ] Works at `shell::MIN_WINDOW` (560×472, title bar included): nothing clipped, nothing sideways.
 - [ ] Works at a maximized 1920px window: nothing absurdly stretched (cap `max_columns`).
 - [ ] Icon-only buttons have tooltips.
-- [ ] `ui-checklist.md` updated for the screen.
+- [ ] `todo/live-checks.md` updated for the screen.
 
 ## Known limits
 

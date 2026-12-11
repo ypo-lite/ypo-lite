@@ -8,8 +8,8 @@ This manual is about the search window, and describes **what works today**.
 Each section ends, where it matters, with what is not there yet. Tray icons, menu
 items, hotkeys, variables and themes are in the
 [configuration reference](configuration.md). The design behind search is in
-[`design/overlay-modes.md`](design/overlay-modes.md)
-(the spec) and [`design/search-plan.md`](design/search-plan.md) (the build plan);
+[`design/search.md`](design/search.md) and what is not built yet in
+[`todo/`](todo/);
 this page is for using it. It grows with each feature.
 
 - [The configuration file](#the-configuration-file)

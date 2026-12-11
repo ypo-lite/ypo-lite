@@ -4,7 +4,7 @@
 //! to say which favourite key y-plore would refuse.
 //!
 //! Each action has a stable name, as `<keys>` writes it (roadmap slice 17,
-//! `docs/design/keys-plan.md`); [`DEFAULTS`] gives their keys, and a
+//! `docs/design/keys.md`); [`DEFAULTS`] gives their keys, and a
 //! [`KeyTable`] is the defaults with the file's entries over them.
 
 use windows::Win32::UI::Input::KeyboardAndMouse::{

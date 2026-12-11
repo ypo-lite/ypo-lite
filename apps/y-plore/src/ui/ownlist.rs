@@ -1,6 +1,6 @@
-//! The list of our own (`docs/design/own-list-plan.md`): a child window that
+//! The list of our own (`docs/design/own-list.md`): a child window that
 //! paints the rows itself, behind [`ListControl`] like today's. Its layouts
-//! (`docs/design/display-plan.md`): details, rows under a header, as S19
+//! (`docs/design/display-views.md`): details, rows under a header, as S19
 //! measured them; list, small pictures and names down then across, scrolling
 //! sideways (step 6); content, full-width rows with the name large and the
 //! date and size labelled (step 5); the grid, pictures with their names

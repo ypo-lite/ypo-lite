@@ -1,4 +1,4 @@
-//! When a status is read again by itself (`docs/design/git-plan.md`, G8):
+//! When a status is read again by itself (`docs/design/git.md`, G8):
 //! which changes on disk ask for it, how soon, and where else than under the
 //! repository's root they can happen. No window.
 

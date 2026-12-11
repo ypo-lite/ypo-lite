@@ -18,7 +18,7 @@ choice of filler key, looks like the part y-snap has been missing.
 ## 1. Two hooks, opposite lifetimes
 
 y-snap today: one `WH_MOUSE_LL` hook, installed for the process's whole
-run ([`y-snap/src/mouse/mod.rs`](../src/mouse/mod.rs)); no keyboard hook
+run ([`apps/y-snap/src/mouse/mod.rs`](../../src/mouse/mod.rs)); no keyboard hook
 except the unrelated one `y_core::hotkey` installs only for a stolen
 `Win+…` hotkey.
 

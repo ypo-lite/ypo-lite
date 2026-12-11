@@ -1,4 +1,4 @@
-//! Finding `git.exe` and reading a status with it (`docs/design/git-plan.md`,
+//! Finding `git.exe` and reading a status with it (`docs/design/git.md`,
 //! "How git is run").
 //!
 //! **A status can run programs a repository's configuration names.** So

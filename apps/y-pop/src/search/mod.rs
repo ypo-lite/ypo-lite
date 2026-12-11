@@ -1,5 +1,5 @@
 //! Search: finding a menu item, a group or a command by typing a few
-//! letters. `docs/overlay-modes.md` §2 is the design, `docs/search-plan.md`
+//! letters. `docs/design/search.md` §2 is the design, `docs/design/search.md`
 //! the build order.
 //!
 //! Everything here is pure Rust with no Win32 and no window, but for [`look`]

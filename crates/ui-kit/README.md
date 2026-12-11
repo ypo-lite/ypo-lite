@@ -1,9 +1,9 @@
 # Ypo-Lite ui-kit
 
 The WinUI toolkit shared by the Ypo-Lite settings apps
-([`y-snap-config`](../y-snap-config/README.md) and
-[`y-pop-config`](../y-pop-config/README.md)). It sits on top of
-[`windows-reactor`](../docs/design/windows-reactor.md), and the crate is imported as
+([`y-snap-config`](../../apps/y-snap-config/README.md) and
+[`y-pop-config`](../../apps/y-pop-config/README.md)). It sits on top of
+[`windows-reactor`](../../docs/design/windows-reactor.md), and the crate is imported as
 `ypo_ui`.
 
 It exists to make the right layout the default one. Every screen gets the width it
@@ -51,4 +51,4 @@ The reasons, the recipes, the WinUI traps already handled and a checklist for a 
 screen are in the **[UI toolkit guide](docs/ui-toolkit.md)**. Read it before touching a
 screen.
 
-Part of [Ypo-Lite](../README.md).
+Part of [Ypo-Lite](../../README.md).

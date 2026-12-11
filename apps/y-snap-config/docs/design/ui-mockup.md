@@ -21,7 +21,7 @@ real:
   group).
 - **Minimize button** — hover-delay slider, tiles per row, right-click action, popup tiles.
 
-Data shown is the real shipped `y-snap/rsc/y-snap.xml`, not placeholder text.
+Data shown is the real shipped `apps/y-snap/rsc/y-snap.xml`, not placeholder text.
 
 ## From mock to WinUI
 
@@ -36,8 +36,8 @@ losing them on the way into Rust caused most of the app's layout bugs:
    `ui::viewport::Viewport` (the width each piece really gets) down the tree,
    and `AutoGrid`, `Split` and `Table` reflow from it.
 
-[`ui-toolkit.md`](../../ui-kit/docs/ui-toolkit.md) is the guide to both;
-[`ui-checklist.md`](ui-checklist.md) tracks each screen against them.
+[`ui-toolkit.md`](../../../../crates/ui-kit/docs/ui-toolkit.md) is the guide to both;
+The behaviour of the screens is in [`behaviour.md`](behaviour.md); the live checks still to do are in [`../todo/live-checks.md`](../todo/live-checks.md).
 
 ## Deliberate departures from this mock
 
@@ -60,8 +60,6 @@ Each is also noted in the code where it happens.
   rather than the mock's tables, which simply shrink.
 - **The nav pane collapses to an icon rail** below a 1000px window. The mock's
   rail is always labelled.
-- **Not editable yet**: `label-on`, the icon font and its size, the label font
-  size and `theme`. These round-trip through `Settings::save()` untouched. New
-  groups get a `group-N` id that can't be renamed in the UI.
+- **Not editable yet**: see [`../todo/roadmap.md`](../todo/roadmap.md) (these settings round-trip through `Settings::save()` untouched).
 - **Icons have a picker** (emoji only: suggestions per action, search, categories) beside the free-text field. Fluent icon glyphs aren't offered, because nothing here can render them (`TextBlock` has no font choice in this crate).
 - **Minimize-button preview** is a stub title bar with the popup under its minimize button, scaled to fit. The mock's slider gained a number box beside it for exact values.

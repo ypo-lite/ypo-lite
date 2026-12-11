@@ -1,6 +1,6 @@
 //! Our own reader of git's configuration format, so that a repository's
 //! configuration can be looked at **before** git or any library opens it
-//! (`docs/design/git-plan.md`, G18). It reads one file's text: following
+//! (`docs/design/git.md`, G18). It reads one file's text: following
 //! includes is the analysis's job.
 //!
 //! It follows git's own reading, which a test compares it with on the

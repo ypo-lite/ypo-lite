@@ -67,7 +67,7 @@ const TEXT_PAD: i32 = 8;
 /// starts text at `rect.left + iconSize.cx + 24` while its icon itself
 /// starts at `rect.left + 8` — so PortAL's icon-to-text gap is `24 -
 /// TEXT_PAD(8) = 16`, confirmed against a real screenshot comparison
-/// (`y-pop/docs/portal-analysis.md`'s pixel-numbers section), not a value
+/// (`apps/y-pop/docs/portal-analysis.md`'s pixel-numbers section), not a value
 /// chosen by eye.
 const ICON_GAP: i32 = 16;
 /// Reserved on a submenu item's right edge for its own themed arrow glyph —

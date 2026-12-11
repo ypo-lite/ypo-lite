@@ -14,7 +14,7 @@ line of `y-pop` code:
   hotkeys, launch, most of `menu.rs`). Worth reading module-by-module as prior
   art — particularly `menu.rs` (owner-draw) and `xml_config.rs` — before
   reinventing those decisions, but it is not a dependency: `y-pop` follows
-  `y-core` conventions instead (see [[y-pop-plan]]).
+  `y-core` conventions instead (see [the menu design](menu.md)).
 
 ## Feature inventory
 
@@ -97,7 +97,7 @@ unconditionally). The idea: entries form a **prefix trie stored as a flat
   exactly the case a portable-launcher config full of `%programfiles%\...`
   entries hits over and over.
 - This is real complexity for real payoff only at scale (many hundreds of
-  `app` nodes with long shared path prefixes) — see [[y-pop-plan]] for how to
+  `app` nodes with long shared path prefixes) — see [the menu design](menu.md) for how to
   get the same effect idiomatically in Rust without hand-rolling a trie.
 
 ## Skin / owner-draw menu (`menu.cpp`)
@@ -107,14 +107,14 @@ The largest and gnarliest C++ module (46 KB) — `WM_MEASUREITEM` +
 GDI gradient fills, and (per `common.h`) an experimental subclassing hack
 (`DEV_MENU_DESIGN_SUBCLASSING_FOR_BORDER`) just to avoid the native white
 border around an owner-draw popup — never finished. This module is the
-strongest argument in [[y-pop-plan]] for *not* going the owner-draw-`HMENU`
+strongest argument in [the menu design](menu.md) for *not* going the owner-draw-`HMENU`
 route at all and instead rendering the popup as a `y_core::overlay::Overlay`
 window the way `y-snap` already does, which sidesteps `WM_MEASUREITEM`/
 `WM_DRAWITEM` and the border problem entirely.
 
 ### The theme data model (`menu.h`'s `PortalMenuDesign`), exact
 
-Read in full for the [[y-pop-plan|Phase 5 gap analysis]] — not just the
+Read in full for the [the menu design](menu.md) — not just the
 feature list above, the actual struct and the three built-in skins' literal
 values:
 
@@ -204,7 +204,7 @@ compatibility gap: it isn't one, since `y-pop.xml` isn't `portal.xml` (see
   from what the hex string visually says, for every colour PortAL parses
   this way (`base`, `selected`, gradients, border, all of it). Neither bug
   is worth reproducing; `y-pop`'s `y_core::overlay::Color::parse` (already
-  reused for `*-color` attributes per [[y-pop-plan]]) does the channel
+  reused for `*-color` attributes per [the menu design](menu.md)) does the channel
   order correctly and `border-color` is wired to something that's actually
   read.
 - `<background>`/`<icon>`: a **gradient**, `getColorPair`'s `textcolor`/
@@ -275,7 +275,7 @@ what PortAL actually shipped, not a guess:
 - **Title separator** (`MENU_TITLE`): text centred (`(rect.right/2) -
   tSize.cx/2`), `EDGE_ETCHED` rules flanking it on both sides with a `5px`
   outer margin and `2px` gap from the text — `y-core`'s themed titled
-  separator (per [[y-pop-plan]]'s roadmap step 5) matches this look, not
+  separator (per [the menu design](menu.md)'s roadmap step 5) matches this look, not
   measured against these exact numbers pixel-for-pixel but the same visual
   shape (text-in-the-middle, rule-on-both-sides).
 - **Icon-gradient backdrop**: drawn *only* for an unselected row
@@ -283,7 +283,7 @@ what PortAL actually shipped, not a guess:
   wide — i.e. a coloured backdrop specifically behind the icon column,
   independent of the row's own `base`/`selected` background. Nothing in
   `y-core::menu::MenuColors` has an equivalent slot — see the gap table in
-  [[y-pop-plan]].
+  [the menu design](menu.md).
 
 ## Config schema takeaways for a clean-slate `y-pop.xml`
 

@@ -1,11 +1,11 @@
 # y-plore-config: development
 
 How the settings app is built. To use it, see the
-[user manual](user-manual.md); the plan, with what was decided and why, is
-[`design/plan.md`](design/plan.md); what to look at in a real window is
-[`ui-checklist.md`](ui-checklist.md). Read
-[`ui-kit/docs/ui-toolkit.md`](../../ui-kit/docs/ui-toolkit.md) before adding or
-changing a screen, and [`docs/design/config-apps.md`](../../docs/design/config-apps.md)
+[user manual](user-manual.md); how it is built, with what was decided and why, is
+[`design/architecture.md`](design/architecture.md); what to look at in a real window is
+[`todo/live-checks.md`](todo/live-checks.md). Read
+[`crates/ui-kit/docs/ui-toolkit.md`](../../../crates/ui-kit/docs/ui-toolkit.md) before adding or
+changing a screen, and [`docs/design/config-apps.md`](../../../docs/design/config-apps.md)
 for how the config apps are made.
 
 ```sh

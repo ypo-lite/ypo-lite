@@ -1,6 +1,6 @@
 //! Git and WSL access.
 //!
-//! The app's git reading (`docs/design/git-plan.md`): `trust` says where git
+//! The app's git reading (`docs/design/git.md`): `trust` says where git
 //! may run, after `analysis` has looked at a repository's configuration
 //! (`gitconfig`, `index`); `git` runs it and `status` holds what it says.
 //! With the `libgit2` feature, `libgit` reads in git's place when there is

@@ -1,7 +1,7 @@
 # Coding rules
 
 > **Adopted 2026-12-05.** The decisions taken are listed at the end; change
-> a rule by editing this file and noting why.
+> a rule by editing this file and noting why. The reviews made with it (each app's and crate's) are done and deleted; what they left open is in the `docs/todo/` of each.
 
 These rules apply to every crate of the workspace. They exist for one reason:
 **the code is read, reviewed and changed by humans**, more often than it is
@@ -73,7 +73,7 @@ lines of code, there is no map. `pub use` lets the sub-modules change shape
 without touching every caller.
 
 ```rust
-// Good: y-plore/src/ui/sidebar/mod.rs as it should read
+// Good: apps/y-plore/src/ui/sidebar/mod.rs as it should read
 //! The sidebar: the folder tree, the favourites and the drives, stacked.
 //! `tree` draws and hit-tests, `model` holds what is shown, `input` maps
 //! keys and mouse to actions.
@@ -123,8 +123,8 @@ Unit tests live in a `#[cfg(test)] mod tests`.
   mod tests;
   ```
 
-  Ten modules already do this, e.g. `y-plore/src/folders.rs` +
-  `y-plore/src/folders/tests.rs`. Don't put tests in a sibling file instead
+  Ten modules already do this, e.g. `apps/y-plore/src/folders.rs` +
+  `apps/y-plore/src/folders/tests.rs`. Don't put tests in a sibling file instead
   (`menu_tests.rs`).
 
 - Test helpers shared by several test files go in a `test_support.rs`
@@ -266,14 +266,14 @@ PostMessageW(hwnd, WM_MIN_HOVER, ..);
 Conventions the code already follows; look for the precedent before writing a
 new pattern.
 
-- **Error codes**: compare with `ERROR_X.to_hresult()` (`core/src/window.rs`,
-  `y-plore/src/model/complete.rs`). No hand-built `HRESULT`.
+- **Error codes**: compare with `ERROR_X.to_hresult()` (`crates/core/src/window.rs`,
+  `apps/y-plore/src/model/complete.rs`). No hand-built `HRESULT`.
 - **Locks**: a `Mutex` is never `.lock().unwrap()`. Either `if let Ok(…)` /
   `.map_or(…)` where a missed update is harmless (`listing/lister.rs`), or
   `.unwrap_or_else(|p| p.into_inner())` where the data stays usable
   (`folders.rs`).
 - **`#[implement]` objects must be `Send + Sync`** (`windows` 0.101). Hold
-  plain data: handles as `isize` (`y-coustic/src/audio/watch.rs`), shared
+  plain data: handles as `isize` (`apps/y-coustic/src/audio/watch.rs`), shared
   state as `Arc<Mutex<…>>` (`shell/fileops.rs`, `shell/dragdrop.rs`), never
   `Rc` / `RefCell`.
 - **`unsafe impl Send/Sync`** is the last resort, for a type that really stays
@@ -351,7 +351,7 @@ These are already stated in `CLAUDE.md` and the READMEs; they are repeated
 here so an analysis has them in one place.
 
 - **6.1** `unsafe` and Win32 plumbing live in `y-core` or in a crate's own thin
-  wrapper module (e.g. `y-snap/src/mouse.rs`). Application code is a plain
+  wrapper module (e.g. `apps/y-snap/src/mouse.rs`). Application code is a plain
   `match` on messages and typed actions.
 - **6.2** Low-level hook procedures (`WH_KEYBOARD_LL`, `WH_MOUSE_LL`) do not
   allocate, take a lock, create windows or do GDI work; their state is in a
@@ -377,7 +377,7 @@ analysis is read and accepted by the user before any cleaning starts.
 
 ### 7.1 Scope
 
-One analysis covers one crate, or one folder of a large crate (`y-plore/src/ui`).
+One analysis covers one crate, or one folder of a large crate (`apps/y-plore/src/ui`).
 Proposed order, from the most shared code to the apps: `core`, `ui-kit`,
 `y-snap`, `y-pop`, `y-coustic`, `y-plore`, then the config apps.
 
@@ -394,7 +394,7 @@ Three passes, from the outside in:
 3. **Across.** Compare with the other crates: the same problem solved twice
    (5.1, 5.2), the same concept named differently (4.1).
 
-The result is a file `<crate>/docs/code-review-YYYY-MM-DD.md`:
+The result is a working file `<crate>/docs/code-review-YYYY-MM-DD.md`. Once every finding is decided and done, the file is deleted (git keeps it); what is still open (a finding left for later, a live check) goes to the crate's `docs/todo/`:
 
 ```markdown
 # y-pop — code review, 2026-12-08
@@ -406,7 +406,7 @@ proposed order.
 ## Findings
 
 ### F1. search/state.rs mixes the query state and the result ranking (2.3, 2.4)
-- **Where**: y-pop/src/search/state.rs (1,474 lines of code, 2,131 of tests)
+- **Where**: apps/y-pop/src/search/state.rs (1,474 lines of code, 2,131 of tests)
 - **What**: …what is wrong, with line numbers…
 - **Proposal**: move ranking to search/rank.rs, tests to search/state/tests.rs
 - **Effort**: S / M / L   **Risk**: low / medium / high
@@ -485,18 +485,6 @@ When reading a file, during an analysis or a review of a change:
 - [ ] Anything unused? (5.5)
 - [ ] Do hook procedures stay free of allocation, locks and cross-process
       calls? (6.2, 6.3)
-
-## Where the code stands (2026-12-05)
-
-First measurements, before any analysis:
-
-- Largest files: `y-pop/src/search/state.rs` 3,605 lines (2,131 of them tests),
-  `y-coustic/src/config.rs` 2,572 (883), `y-pop/src/search_window.rs` 2,284.
-- `mod.rs` files holding most of their module's code: `y-plore/src/ui/sidebar`
-  (2,216), `tree` (1,756), `ui/frame` (1,567), `ui/ownlist` (1,459),
-  `ui/navbar` (1,314), `listing` (1,201).
-- About 110 functions over 100 lines (rough count).
-- One sibling test file: `y-pop-config/src/menu_tests.rs`.
 
 ## Decisions
 

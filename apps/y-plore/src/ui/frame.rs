@@ -12,7 +12,7 @@
 //! buttons over ours. The system menu (right-click on the caption, Alt+Space)
 //! is tracked by us, so it shows where we want it.
 //!
-//! The tabs (phase 2, `docs/design/phase-2-plan.md`): `+`, closing,
+//! The tabs (phase 2, `docs/design/tabs.md`): `+`, closing,
 //! scrolling, reordering by dragging, and dragging a tab out of the strip,
 //! into another window's strip or into a window of its own (`carry`). The
 //! empty part of the strip is caption: the window is dragged by it.

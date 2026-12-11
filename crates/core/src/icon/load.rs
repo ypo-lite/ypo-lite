@@ -6,7 +6,7 @@
 //!
 //! The first four read a place ([`super::locate`]) and extract it: no DLL, no
 //! slot of the system image list, no failure from several threads (spike S21
-//! of `y-plore/docs/spikes.md`). [`of_type_by_shell`] is the **costly** one,
+//! of `apps/y-plore/docs/spikes.md`). [`of_type_by_shell`] is the **costly** one,
 //! for the types that have no place.
 
 use std::sync::Mutex;

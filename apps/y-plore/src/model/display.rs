@@ -1,4 +1,4 @@
-//! How a tab shows its folder (`docs/design/display-plan.md`): the layout, the
+//! How a tab shows its folder (`docs/design/display-views.md`): the layout, the
 //! size of the pictures (each layout remembers its own) and the room between
 //! the items. One value per tab, kept with it (state file,
 //! a tab carried to another window), given to a tab opened from it; a new

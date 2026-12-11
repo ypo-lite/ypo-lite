@@ -1,4 +1,4 @@
-//! Draws git's symbols (`docs/design/git-plan.md`, G1 and G4): a state's
+//! Draws git's symbols (`docs/design/git.md`, G1 and G4): a state's
 //! picture, as the settings give it, and a cell of the status column: two
 //! places, staged then not staged, each empty or holding its state's symbol
 //! (its place says staged or not, the symbol what happened), or the same in

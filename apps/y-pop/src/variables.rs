@@ -1,5 +1,5 @@
 //! `%token%` expansion, and the string interner that backs the memory work
-//! described in `docs/y-pop-plan.md`.
+//! described in `docs/design/menu.md`.
 //!
 //! Two things live here because they run over the same data at the same
 //! point in the pipeline — once per string, while `y-pop.xml` is being
@@ -104,7 +104,7 @@ pub fn expand(text: &str, custom: &[Variable], builtins: &mut dyn Lookup) -> Str
 
 /// Interns strings so that two identical values share one allocation — the
 /// "exact-string interning" layer of the memory plan in
-/// `docs/y-pop-plan.md`; the deeper prefix-sharing layer is deliberately not
+/// `docs/design/menu.md`; the deeper prefix-sharing layer is deliberately not
 /// here, kept for if profiling a real config ever shows this isn't enough.
 ///
 /// Scoped to one config load: built fresh in [`crate::config::load_str`] and

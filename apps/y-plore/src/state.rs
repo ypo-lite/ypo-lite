@@ -1,4 +1,4 @@
-//! The app's own state (phase 4, `docs/design/phase-4-plan.md`, D7): what
+//! The app's own state (phase 4, `docs/design/sidebar-and-state.md`, D7): what
 //! the session holds, kept in `y-plore-state.txt` next to the `y-plore.xml`
 //! in use, so a portable copy keeps its state with it. Ours to write, not
 //! meant to be edited: plain lines, `key value`, a version in the first line.

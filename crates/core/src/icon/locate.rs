@@ -1,7 +1,7 @@
 //! Where an icon is, without loading it: a file and the index of the icon in
 //! it, which [`Icon::extract`](super::Icon::extract) turns into an icon at any
 //! size. Reading a place costs no DLL and takes no slot of the system image
-//! list (spikes S12 and S21 of `y-plore/docs/spikes.md`); the shell calls that
+//! list (spikes S12 and S21 of `apps/y-plore/docs/spikes.md`); the shell calls that
 //! *make* the icon (`SHGetFileInfoW(SHGFI_ICON)`, `SHGSI_ICON`) do both.
 //!
 //! None of these reads the file an icon is for: only the registry and the

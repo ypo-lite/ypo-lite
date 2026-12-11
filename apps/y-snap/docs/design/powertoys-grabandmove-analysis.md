@@ -340,7 +340,7 @@ every time.
   ```
 
   This is the production answer to a risk y-snap's own hotkey module
-  already documents in prose (`core/src/hotkey.rs`: *"a process without
+  already documents in prose (`crates/core/src/hotkey.rs`: *"a process without
   UIAccess cannot hook keystrokes destined for an elevated application"*)
   but has no runtime handling for. `WH_KEYBOARD_LL` reliably delivers a
   key-*down* that switches focus to an elevated window, but if the key is

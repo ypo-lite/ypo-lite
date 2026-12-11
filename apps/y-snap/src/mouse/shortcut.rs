@@ -1,5 +1,5 @@
 //! Mouse shortcuts: a modifier plus a mouse trigger fires one action, the way
-//! a hotkey does. See `docs/mouse-shortcuts-plan.md`.
+//! a hotkey does. See `docs/design/mouse-shortcuts.md`.
 //!
 //! A shortcut is one event, not a session like [`super::gesture`]: fire on
 //! the press, swallow the release. The decisions live here as a pure state

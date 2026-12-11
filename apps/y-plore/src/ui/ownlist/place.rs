@@ -1,4 +1,4 @@
-//! **One layout code for every layout** (`docs/design/display-plan.md`, step
+//! **One layout code for every layout** (`docs/design/display-views.md`, step
 //! 2), from spike S18's `place.rs`: where each line is, and what that gives
 //! (hit tests, what is on screen, scrolling, where the arrows go, what a
 //! rubber band covers). No window: unit tested.

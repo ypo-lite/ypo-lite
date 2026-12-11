@@ -1,6 +1,6 @@
 //! Y-Pop — application launcher, driven by hotkeys and popup menus.
 //!
-//! The Rust rewrite of PortAL. See `docs/y-pop-plan.md` for the design and
+//! The Rust rewrite of PortAL. See `docs/design/menu.md` for the design and
 //! its phased roadmap; this crate currently implements phase 1 of that
 //! roadmap only — the configuration data model and its XML parser, both
 //! pure Rust with no Win32 involved, so they build and test on any host.

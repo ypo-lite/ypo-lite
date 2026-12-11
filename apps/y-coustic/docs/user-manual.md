@@ -5,8 +5,8 @@ How to use y-coustic. Every setting is in the
 [development notes](development.md).
 
 > This manual covers what exists today: the master volume, the microphone,
-> hotkeys, the mouse, applications, the mixer and the HUD. See the
-> [implementation plan](design/implementation-plan.md).
+> hotkeys, the mouse, applications, the mixer and the HUD. What is not built is in
+> [`todo/`](todo/).
 
 ## Starting
 

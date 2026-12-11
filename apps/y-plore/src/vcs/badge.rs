@@ -1,4 +1,4 @@
-//! The badge on a row's icon (`docs/design/git-plan.md`, G1 to G3): its look,
+//! The badge on a row's icon (`docs/design/git.md`, G1 to G3): its look,
 //! its pixels, and its number among the image list's overlays. No window, no
 //! disk.
 

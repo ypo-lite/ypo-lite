@@ -23,8 +23,9 @@ as you typed them (`%win%\notepad.exe` stays that way).
 | --- | --- |
 | [User manual](docs/user-manual.md) | every page of the app, with screenshots |
 | [Configuration reference](../y-pop/docs/configuration.md) | every setting of `y-pop.xml` |
-| [`design/`](docs/design/) | specification, plan, UI checklist and mockup |
-| [UI toolkit](../ui-kit/docs/ui-toolkit.md) | the shared `ui-kit` the screens are built from |
+| [`design/`](docs/design/) | how it works, the specification and the mockup |
+| [`todo/`](docs/todo/) | what is left, the live checks |
+| [UI toolkit](../../crates/ui-kit/docs/ui-toolkit.md) | the shared `ui-kit` the screens are built from |
 
 ## Build
 
@@ -32,5 +33,5 @@ as you typed them (`%win%\notepad.exe` stays that way).
 cargo run -p y-pop-config
 ```
 
-Built on [`windows-reactor`](../docs/design/windows-reactor.md) and `ui-kit`, part of
-[Ypo-Lite](../README.md).
+Built on [`windows-reactor`](../../docs/design/windows-reactor.md) and `ui-kit`, part of
+[Ypo-Lite](../../README.md).

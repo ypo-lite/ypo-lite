@@ -10,7 +10,7 @@
 //! `y_core::menu::MenuDesign` (including [`Theme::Auto`] against the OS's
 //! live light/dark setting, and PortAL's own three built-in skin tables) is
 //! the `y-pop` binary's own concern, not this crate's — see
-//! `y-pop/src/skins.rs::resolve_design`, the sole place this module's types
+//! `apps/y-pop/src/skins.rs::resolve_design`, the sole place this module's types
 //! are consumed downstream of `crate::config::load`.
 
 use crate::config::Reader;
@@ -56,7 +56,7 @@ pub enum Theme {
 /// (per field, or the whole `border`/`background_gradient`) means "keep the
 /// theme's own value there" — a `<skin>` that sets only `hover-back-color`
 /// still gets every other slot from `theme`. Merged onto a resolved
-/// `y_core::menu::MenuDesign` in `y-pop/src/skins.rs`, the same split
+/// `y_core::menu::MenuDesign` in `apps/y-pop/src/skins.rs`, the same split
 /// [`Theme`] itself draws between "what the config says" and "what it's
 /// resolved to".
 #[derive(Clone, Copy, Default, Debug, PartialEq, Eq)]
@@ -108,7 +108,7 @@ pub struct ThemeOverrides {
 /// "config-level type, converted downstream" split every other `<skin>`
 /// setting here follows (`GradientDirection` next to `y_core::menu::
 /// GradientDirection`, `BorderOverride`/`GradientOverride` next to `y_core::
-/// menu::Border`/`Gradient`) — converted in `y-pop/src/skins.rs::
+/// menu::Border`/`Gradient`) — converted in `apps/y-pop/src/skins.rs::
 /// resolve_design`, the one place a `y-pop.xml` concept turns into a
 /// `y_core::menu` one.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -148,7 +148,7 @@ pub struct GradientOverride {
 /// same reasoning [`Theme`] itself is a config-level type distinct from
 /// anything `y_core::menu` defines: this module stays pure data, no Win32,
 /// and the conversion happens where every other config→`y_core::menu`
-/// conversion already does, `y-pop/src/skins.rs::resolve_design`.
+/// conversion already does, `apps/y-pop/src/skins.rs::resolve_design`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum GradientDirection {
     Horizontal,
@@ -159,7 +159,7 @@ impl ThemeOverrides {
     /// Whether any slot was actually set — a config that gives a `<skin>`
     /// attribute/child but leaves `theme` unset (or `"native"`) still wants
     /// a themed, owner-drawn popup to paint it onto; see
-    /// `y-pop/src/skins.rs::resolve_design`, the one place this is checked.
+    /// `apps/y-pop/src/skins.rs::resolve_design`, the one place this is checked.
     pub fn any_set(&self) -> bool {
         self.back.is_some()
             || self.text.is_some()
@@ -238,7 +238,7 @@ impl Reader<'_> {
     /// (or instead of) the built-in `theme=` choice. A dedicated element
     /// rather than a flat `*-color`/`border-*`/`background-gradient-*`
     /// attribute soup on `<y-pop>` itself (an earlier design this
-    /// superseded — see `docs/y-pop-plan.md`'s "Theme system v2" section):
+    /// superseded — see `docs/design/menu.md`'s "Themes and skins" section):
     /// every theme parameter reads in one place instead of scattered root
     /// attributes, the same "give a whole config domain its own element"
     /// convention `Reader::read_variables`'s `<variables>` already follows.

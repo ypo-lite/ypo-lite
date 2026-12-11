@@ -143,7 +143,7 @@ A modifier plus a mouse trigger fires one action, the way a hotkey does:
   belongs to the shell; clicking a tile works either way.
 
 Wheel up/down is not a trigger; it belongs with the switcher
-([`design/switcher-plan.md`](design/switcher-plan.md)). The settings app has a
+([`todo/switcher.md`](todo/switcher.md)). The settings app has a
 Mouse shortcuts page for all of this.
 
 ## `<minbutton>`

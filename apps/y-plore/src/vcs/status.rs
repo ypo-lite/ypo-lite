@@ -1,4 +1,4 @@
-//! What a repository's status says about each path (`docs/design/git-plan.md`,
+//! What a repository's status says about each path (`docs/design/git.md`,
 //! "The model"): the output of `git status --porcelain=v2 --branch -z` turned
 //! into a [`RepoStatus`] that answers, for a path, which states it has on the
 //! **staged** and on the **not staged** side. No window, no disk, no process.

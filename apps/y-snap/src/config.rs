@@ -226,7 +226,7 @@ impl From<Button> for MouseTrigger {
 }
 
 /// One `<shortcut>`: a modifier plus a mouse trigger fires one action, the
-/// way a hotkey does. Fires on the press; see `docs/mouse-shortcuts-plan.md`.
+/// way a hotkey does. Fires on the press; see `docs/design/mouse-shortcuts.md`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct MouseShortcut {
     pub trigger: MouseTrigger,

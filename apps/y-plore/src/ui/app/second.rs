@@ -1,4 +1,4 @@
-//! The second pane on screen (dual pane, `docs/design/dual-pane-plan.md`,
+//! The second pane on screen (dual pane, `docs/design/dual-pane-as-built.md`,
 //! step 3): the partner tab of the tab shown, in a list (or a start page) of
 //! its own beside the main one, the divider between them, and the commands
 //! that make and end pairs.

@@ -1,5 +1,5 @@
 //! y-plore, the light file explorer of the suite. Phase 1 (see
-//! `docs/design/phase-1-plan.md`): a window with its own frame (a title-bar
+//! `docs/design/skeleton.md`): a window with its own frame (a title-bar
 //! strip with the one tab and the caption buttons), the navigation bar (back,
 //! forward, up, the breadcrumb and the go-to box with completion), the
 //! virtual list of the folder, and our own status bar. `--stats` puts the

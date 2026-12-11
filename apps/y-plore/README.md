@@ -5,8 +5,8 @@ by side (`F7`/`F8` copy and move between them), a sidebar with your places and
 a folder tree, quick jump (`Ctrl+P`), the start page, and git in the file
 list. Unlike the other Ypo-Lite apps, it has no GUIPro ancestor.
 
-> **In development.** Built phase by phase; what exists and what is left is in
-> the [roadmap](docs/roadmap.md).
+> **In development.** How it works is in [`docs/design/`](docs/design/); what is left is in
+> [`docs/todo/`](docs/todo/).
 
 ## Settings
 
@@ -31,7 +31,7 @@ comments.
 | [User manual](docs/user-manual.md) | the settings, choosing the display, git |
 | [Configuration reference](docs/configuration.md) | every element of both files |
 | [Development notes](docs/development.md) | how the code is laid out |
-| [Design](docs/design/file-explorer.md) | the design of the whole app |
+| [Design](../../docs/design/file-explorer.md) | the design of the whole app |
 
 ## Building
 

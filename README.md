@@ -12,12 +12,12 @@ and nothing injected into your other programs.**
 
 |  |  |
 | --- | --- |
-| ![Y-Pop's popup menu](y-pop/docs/images/y-pop_menu_01.png) | ![Y-Pop's search window](y-pop/docs/images/y-pop_search_01.png) |
+| ![Y-Pop's popup menu](apps/y-pop/docs/images/y-pop_menu_01.png) | ![Y-Pop's search window](apps/y-pop/docs/images/y-pop_search_01.png) |
 | **Y-Pop**: light launcher with popup menus | **Y-Pop**: launch anything from tray menus, or by typing a few letters |
-| ![Y-Snap's action overlay](y-snap/docs/images/y-snap_overlay_01.png) | ![Y-Plore's window](y-plore/docs/images/y-plore_main.png) |
+| ![Y-Snap's action overlay](apps/y-snap/docs/images/y-snap_overlay_01.png) | ![Y-Plore's window](apps/y-plore/docs/images/y-plore_main.png) |
 | **Y-Snap**: move, resize, roll up, fade or pin the window under your pointer | **Y-Plore**: explore your files |
 
-<!-- Replace with a short GIF of Y-Snap once recorded, see docs/design/media-shots.md -->
+<!-- Replace with a short GIF of Y-Snap once recorded, see docs/todo/media-shots.md -->
 
 ## Why Ypo-Lite
 
@@ -62,21 +62,21 @@ leaves out on purpose.
 
 | Tool | What it does | Rewrite of | State |
 | --- | --- | --- | --- |
-| **[Y-Snap](y-snap/README.md)** | Window management by hotkey, mouse gesture and overlay: move and resize from anywhere inside a window, minimize, maximize, roll up, fade, strip the frame, hide behind a tray icon, pin to every virtual desktop or send to another one or to another monitor | HulK | Usable |
-| **[Y-Pop](y-pop/README.md)** | A tray icon whose menu launches your programs, and a search window that finds them as you type | PortAL | Usable |
-| **[Y-Plore](y-plore/README.md)** | A light file explorer: tabs, two panes side by side, a sidebar with your places and a folder tree, quick jump, and git status in the file list | *none* | In development |
-| **[Y-Coustic](y-coustic/README.md)** | Volume manager: steps or mutes the master volume, the microphone and any application from hotkeys, the mouse wheel and the tray icon, with a small on-screen bar | VulCan | Usable |
+| **[Y-Snap](apps/y-snap/README.md)** | Window management by hotkey, mouse gesture and overlay: move and resize from anywhere inside a window, minimize, maximize, roll up, fade, strip the frame, hide behind a tray icon, pin to every virtual desktop or send to another one or to another monitor | HulK | Usable |
+| **[Y-Pop](apps/y-pop/README.md)** | A tray icon whose menu launches your programs, and a search window that finds them as you type | PortAL | Usable |
+| **[Y-Plore](apps/y-plore/README.md)** | A light file explorer: tabs, two panes side by side, a sidebar with your places and a folder tree, quick jump, and git status in the file list | *none* | In development |
+| **[Y-Coustic](apps/y-coustic/README.md)** | Volume manager: steps or mutes the master volume, the microphone and any application from hotkeys, the mouse wheel and the tray icon, with a small on-screen bar | VulCan | Usable |
 
 Each tool is configured through one XML file (two for Y-Plore).
-[`y-snap-config`](y-snap-config/README.md),
-[`y-pop-config`](y-pop-config/README.md),
-[`y-coustic-config`](y-coustic-config/README.md) and
-[`y-plore-config`](y-plore-config/README.md) are the WinUI 3 settings apps that
+[`y-snap-config`](apps/y-snap-config/README.md),
+[`y-pop-config`](apps/y-pop-config/README.md),
+[`y-coustic-config`](apps/y-coustic-config/README.md) and
+[`y-plore-config`](apps/y-plore-config/README.md) are the WinUI 3 settings apps that
 edit those files, if you would rather not edit them by hand. Their manuals:
-[y-snap-config](y-snap-config/docs/user-manual.md),
-[y-pop-config](y-pop-config/docs/user-manual.md) and
-[y-coustic-config](y-coustic-config/docs/user-manual.md); Y-Plore has its own
-[user manual](y-plore/docs/user-manual.md).
+[y-snap-config](apps/y-snap-config/docs/user-manual.md),
+[y-pop-config](apps/y-pop-config/docs/user-manual.md) and
+[y-coustic-config](apps/y-coustic-config/docs/user-manual.md); Y-Plore has its own
+[user manual](apps/y-plore/docs/user-manual.md).
 
 ## Install
 
@@ -136,12 +136,15 @@ code, how to build and test, and what a pull request needs to be merged.
 
 | Path | Content |
 | --- | --- |
-| `y-snap`, `y-pop`, `y-coustic`, `y-plore` | the tools |
-| [`y-snap-config`](y-snap-config/README.md), [`y-pop-config`](y-pop-config/README.md), [`y-coustic-config`](y-coustic-config/README.md), [`y-plore-config`](y-plore-config/README.md) | their WinUI 3 settings apps ([manual](y-snap-config/docs/user-manual.md), [manual](y-pop-config/docs/user-manual.md), [manual](y-coustic-config/docs/user-manual.md)) |
-| `y-term` | placeholder for the next tool |
-| [`core`](core/README.md) | shared Win32 plumbing: tray icon, hotkeys, overlays, menus, configuration |
-| [`ui-kit`](ui-kit/README.md) | the WinUI toolkit shared by the settings apps ([guide](ui-kit/docs/ui-toolkit.md)) |
+| [`apps/`](apps) | the applications, one folder each |
+| `apps/y-snap`, `apps/y-pop`, `apps/y-coustic`, `apps/y-plore` | the tools |
+| [`y-snap-config`](apps/y-snap-config/README.md), [`y-pop-config`](apps/y-pop-config/README.md), [`y-coustic-config`](apps/y-coustic-config/README.md), [`y-plore-config`](apps/y-plore-config/README.md) | their WinUI 3 settings apps ([manual](apps/y-snap-config/docs/user-manual.md), [manual](apps/y-pop-config/docs/user-manual.md), [manual](apps/y-coustic-config/docs/user-manual.md)) |
+| `apps/y-term` | placeholder for the next tool |
+| [`crates/`](crates) | the libraries: what is not an application goes here |
+| [`crates/core`](crates/core/README.md) | shared Win32 plumbing: tray icon, hotkeys, overlays, menus, configuration |
+| [`crates/ui-kit`](crates/ui-kit/README.md) | the WinUI toolkit shared by the settings apps ([guide](crates/ui-kit/docs/ui-toolkit.md)) |
 | [`skeleton`](skeleton/README.md) | a self-contained reference application, with the Win32 rationale behind `core` |
+| [`docs/`](docs) | what spans the apps: [coding rules](docs/coding-rules.md), [design notes](docs/design) |
 
 If you want to write a Win32 tray utility in Rust yourself, `skeleton` and
 `core` are meant to be read: the rationale for each design choice is written

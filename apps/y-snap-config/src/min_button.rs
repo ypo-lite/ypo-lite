@@ -3,7 +3,7 @@
 //! popup, and what a plain right-click on the button does instead.
 //!
 //! Same shape as the Overlay screen — settings beside a live preview, as a
-//! [`Split`] — built entirely from the toolkit (`ui-kit/docs/ui-toolkit.md`).
+//! [`Split`] — built entirely from the toolkit (`crates/ui-kit/docs/ui-toolkit.md`).
 //! The tile list is its own rather than shared with Overlay's Tiles tab:
 //! a popup tile has no key, group or desktop, so the shared part would be
 //! little more than the toolkit's own `Table` + `editor` already are.
@@ -303,7 +303,7 @@ fn tile_editor(
 // Preview
 // ---------------------------------------------------------------------------
 
-/// The popup's own geometry (`y-snap/src/min_overlay.rs`): a grid of
+/// The popup's own geometry (`apps/y-snap/src/min_overlay.rs`): a grid of
 /// 72×40 tiles, an 18px glyph centred in each.
 const POPUP_TILE: (f64, f64) = (72.0, 40.0);
 const POPUP_GLYPH_SIZE: f64 = 18.0;

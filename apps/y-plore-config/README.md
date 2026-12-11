@@ -7,13 +7,7 @@ favourites, the looks of other folders, git trust). y-plore writes that file too
 so the folders screens change it at once. y-plore watches both files and applies
 a change by itself.
 
-**Being built:** the window, Save, Reload and Undo, watching both files, and the
-eight settings screens (General, Tabs, Sidebar and navigation, File list, Cut and
-copy, Icons and colours, Git, Keys) and the three folders screens (Favourites, Folder
-looks, Git trust, Missing folders) are in place, with problem markers
-(Phases 3 to 9 and 11 of the [plan](docs/design/plan.md)). What remains is the
-live pass with y-plore running beside it, and the optional real previews. The other screens come phase by phase;
-until then each one says what it will edit.
+**Built:** the window, Save, Reload and Undo, watching both files, the seven settings screens (General, Tabs, Sidebar and navigation, File list, Cut and copy, Icons and colours, Git, Keys) and the four folders screens (Favourites, Folder looks, Git trust, Missing folders), with problem markers. What remains is the live pass with y-plore running beside it ([live checks](docs/todo/live-checks.md)) and the optional real previews ([later](docs/todo/later.md)).
 
 ## Use it
 
@@ -36,9 +30,9 @@ app is open, it is read again, or, with changes pending, the app asks first.
 | [User manual](docs/user-manual.md) | every screen of the app |
 | [Configuration reference](../y-plore/docs/configuration.md) | every setting of both files |
 | [Development notes](docs/development.md) | how the app is built, and the limits found |
-| [`design/`](docs/design/plan.md) | the plan, with what was decided and why |
-| [UI checklist](docs/ui-checklist.md) | what to look at in a real window |
-| [UI toolkit](../ui-kit/docs/ui-toolkit.md) | the shared `ui-kit` the screens are built from |
+| [`design/`](docs/design/architecture.md) | how it is built, with what was decided and why |
+| [Live checks](docs/todo/live-checks.md) | what to look at in a real window |
+| [UI toolkit](../../crates/ui-kit/docs/ui-toolkit.md) | the shared `ui-kit` the screens are built from |
 
 ## Build
 
@@ -49,5 +43,5 @@ cargo run -p y-plore-config -- --config D:\cfg\y-plore.xml --screen favourites
 
 Needs the [Windows App Runtime](https://learn.microsoft.com/windows/apps/windows-app-sdk/downloads)
 2.4 or later; if it is missing, the app offers to open that page. Built on
-[`windows-reactor`](../docs/design/windows-reactor.md) and `ui-kit`, part of
-[Ypo-Lite](../README.md).
+[`windows-reactor`](../../docs/design/windows-reactor.md) and `ui-kit`, part of
+[Ypo-Lite](../../README.md).

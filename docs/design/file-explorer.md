@@ -4,18 +4,11 @@ A Ypo-Lite **file explorer**: tabs, a fast list, quick access to the folders
 you use, and nothing that runs unless you ask for it. Its name is
 **`y-plore`** (chosen 2026-11-18: "explore" in the suite's `y-` pun style).
 
-Status (2026-11-24): **the spikes are done, phase 1 is planned, the app is not
-built yet.** This document sets out the problem, the architecture, the
-UI-toolkit question (can tabs look good without WinUI? yes), the features
-planned for later (git, pins, favourites, WSL) and the spikes that settled the
-risky choices: see "Spike results" for what was decided and the numbers behind
-it, and [`y-plore/docs/design/phase-1-plan.md`](../../y-plore/docs/design/phase-1-plan.md)
-for what is built next. Numbers elsewhere in this document that are not in
-"Spike results" are still **targets or estimates, not facts**.
+Status: **the app is built** (it is `apps/y-plore`; the spikes are done). This document is the founding design: the problem, the architecture, the UI-toolkit question (can tabs look good without WinUI? yes), the features planned (git, pins, favourites, WSL) and the spikes that settled the risky choices (see "Spike results"). How the built app works is in [`apps/y-plore/docs/design/`](../../apps/y-plore/docs/design/); what is left is in [`apps/y-plore/docs/todo/`](../../apps/y-plore/docs/todo/). Numbers elsewhere in this document that are not in "Spike results" were targets or estimates, not facts.
 
 There is no GUIPro ancestor for this app, so the "reinterpret prior art" rule
 in `CLAUDE.md` does not apply. It does answer an open question in
-[`y-term-exploration.md`](../../y-term/docs/plans/y-term-exploration.md):
+[`exploration.md`](../../apps/y-term/docs/todo/exploration.md):
 *"How far should the file list go before it counts as a file manager, and
 does that belong in this app or in its own?"* Answer proposed here: its own
 app, with a shared listing/git layer that `y-term`'s `ls` view can reuse (see
@@ -132,7 +125,7 @@ file) and where Explorer spends its time (per-file handlers). The plan:
    / SHIL_EXTRALARGE)` to match the DPI.
    *(Since 2026-12-07 `y_core::icon` reads the place of a type's icon and
    extracts it instead, which loads no DLL and takes no slot; see
-   `docs/design/file-icons-core-plan.md`. This design's list still uses the
+   `crates/core/docs/icons.md`. This design's list still uses the
    system image list for the rows.)*
 2. **A per-extension cache** of that index, exactly the reasoning already
    documented in `y_core::icon::IconCache` (one shell lookup per extension,
@@ -503,7 +496,7 @@ pinned tabs are always restored.
 ## Git integration (later)
 
 Planned in
-[`y-plore/docs/design/git-plan.md`](../../y-plore/docs/design/git-plan.md)
+[`apps/y-plore/docs/design/git.md`](../../apps/y-plore/docs/design/git.md)
 (trust, indicators, panel; **read only** at first). **Decided 2026-11-28:**
 the git command line, as below, with libgit2 only as a later fallback when
 git is not found. WSL comes after that plan. New in it: git runs only in
@@ -511,7 +504,7 @@ trusted folders, since a status can run programs a repository's
 configuration names.
 
 Shared design with `y-term`'s context providers
-([`y-term-exploration.md`](../../y-term/docs/plans/y-term-exploration.md),
+([`exploration.md`](../../apps/y-term/docs/todo/exploration.md),
 "Context by folder, and git"):
 
 * On entering a folder, find the repository root on a worker (walk up looking
@@ -654,13 +647,13 @@ Each answers one question that changes a decision; throwaway UI only.
 
 S1–S3 decide the direction and should come first. They are built in the
 `y-plore` crate; how to run them, and the results, are in
-[`y-plore/docs/spikes.md`](../../y-plore/docs/spikes.md).
+[`apps/y-plore/docs/spikes.md`](../../apps/y-plore/docs/spikes.md).
 
 ### Spike results
 
 What each spike decided, with the evidence (measured on the development
 machine, Windows 11, NTFS SSD, warm cache; details and raw numbers in
-[`y-plore/docs/spikes.md`](../../y-plore/docs/spikes.md)). "Open" is what the
+[`apps/y-plore/docs/spikes.md`](../../apps/y-plore/docs/spikes.md)). "Open" is what the
 spike did not settle.
 
 | # | Decision | Evidence | Open |
@@ -687,7 +680,7 @@ type-ahead; a GDI renderer is enough for anti-aliased-looking tabs.
    folder, navigation (double-click, back/forward/up, breadcrumb, typed path),
    open with the default program. Per-extension icons. Measured against the
    targets. Planned in
-   [`y-plore/docs/design/phase-1-plan.md`](../../y-plore/docs/design/phase-1-plan.md).
+   [`apps/y-plore/docs/design/skeleton.md`](../../apps/y-plore/docs/design/skeleton.md).
 2. **Tabs for real**: several tabs and windows, drag between windows, pinned
    tabs, stale/dropped listings for background tabs, watcher on the visible
    tab.
@@ -696,7 +689,7 @@ type-ahead; a GDI renderer is enough for anti-aliased-looking tabs.
 4. **Sidebar and config**: favourites (`y-plore.xml`), session pins, recent
    folders, drives, known folders; quick jump; type-to-filter; session restore.
    Planned in
-   [`y-plore/docs/design/phase-4-plan.md`](../../y-plore/docs/design/phase-4-plan.md).
+   [`apps/y-plore/docs/design/sidebar-and-state.md`](../../apps/y-plore/docs/design/sidebar-and-state.md).
 5. **Shell menu on demand, properties, open with**; per-file icons for
    `.exe`/`.lnk`/`.ico`; hidden/system files toggle; columns and sort
    persistence.

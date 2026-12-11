@@ -1,6 +1,6 @@
 //! Key combinations as the window's shortcuts see them, and as the files
 //! write them: a favourite's `key` (`y-plore-folders.xml`) and the `keys` of
-//! `<keys>` (`y-plore.xml`, roadmap slice 17, `docs/design/keys-plan.md`).
+//! `<keys>` (`y-plore.xml`, roadmap slice 17, `docs/design/keys.md`).
 //! The names are `y_core::hotkey`'s (`Ctrl+Alt+F`, `F7`, `PageUp`, `Tab`),
 //! and `,` for the comma (`Ctrl+,`); the Windows key is not one a window can
 //! have.

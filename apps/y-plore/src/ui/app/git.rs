@@ -1,4 +1,4 @@
-//! Git in a window (`docs/design/git-plan.md`): the look at the folder shown
+//! Git in a window (`docs/design/git.md`): the look at the folder shown
 //! (on a worker), what the status bar says of it, `Ctrl+G`, the menu's
 //! entries and the trust dialog. What is decided is in `y_plore::vcs`
 //! (`session`, `ask`, `onscreen`); this asks and shows. Each pane looks for its

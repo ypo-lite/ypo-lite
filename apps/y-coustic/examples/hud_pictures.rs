@@ -4,7 +4,7 @@
 //! these are what y-coustic draws.
 //!
 //! ```text
-//! cargo run -p y-coustic --example hud_pictures            # writes to y-coustic/docs/images
+//! cargo run -p y-coustic --example hud_pictures            # writes to apps/y-coustic/docs/images
 //! cargo run -p y-coustic --example hud_pictures -- <folder>
 //! ```
 //!
@@ -90,7 +90,7 @@ fn write(folder: &std::path::Path, name: &str, rows: &[Vec<Rendered>], backgroun
 fn main() {
     let folder = std::env::args_os()
         .nth(1)
-        .map_or_else(|| PathBuf::from("y-coustic/docs/images"), PathBuf::from);
+        .map_or_else(|| PathBuf::from("apps/y-coustic/docs/images"), PathBuf::from);
     std::fs::create_dir_all(&folder).expect("the folder can be made");
     let plain = HudConfig::default();
 

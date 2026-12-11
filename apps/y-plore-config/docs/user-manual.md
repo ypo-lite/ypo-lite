@@ -2,8 +2,7 @@
 
 The settings app of y-plore. What each setting does is in y-plore's
 [configuration reference](../../y-plore/docs/configuration.md); this manual is
-about the app. The screens are being built (see the [plan](design/plan.md)):
-those not built yet say so.
+about the app. How it is built: [`design/architecture.md`](design/architecture.md).
 
 ## Opening it
 

@@ -2,9 +2,8 @@
 
 How y-coustic is built. To use it, see the [user manual](user-manual.md) and the
 [configuration reference](configuration.md). Building the workspace is on the
-[main page](../../README.md#build-from-source). What is built, and what comes
-next, is in the [implementation plan](design/implementation-plan.md); why, in the
-[design](design/y-coustic-plan.md).
+[main page](../../../README.md#build-from-source). Why it is shaped this way is in the
+[design](design/y-coustic.md); what is not built, and the live checks, in [`todo/`](todo/).
 
 ```sh
 cargo run -p y-coustic                       # debug run
@@ -44,7 +43,7 @@ cargo test -p y-coustic -- --ignored         # also the test that needs an outpu
 The binary is `main`, `audio`, `hud` and `mouse`. `model`, `controls`, `input` and `config` are the `y_coustic`
 library, free of Win32 windows, hooks and COM, so a settings app can link them
 and so they test without a desktop. The Win32 plumbing (message window, tray,
-hotkeys, overlay surface, XML) is in [`y-core`](../../core/README.md).
+hotkeys, overlay surface, XML) is in [`y-core`](../../../crates/core/README.md).
 
 ## How it works
 
@@ -105,7 +104,7 @@ list goes through `edit.rs` (`insert_*`, `remove_entry`, `move_entry_up/down`,
 `duplicate_entry`), which changes both; a short `Kept` reads as empty. Tests load
 the shipped `rsc/y-coustic.xml`, save it, load it again and compare values and
 comment count, and check that saving twice gives the same bytes. What the
-settings app adds on top is in `y-coustic-config/docs/design/plan.md`.
+settings app adds on top is in `apps/y-coustic-config/docs/design/architecture.md`.
 
 **The hook lookup.** `y_core::hotkey`'s hook state matches a press on the key
 **and** the held modifiers, and a release on the entries marked `pressed` for the

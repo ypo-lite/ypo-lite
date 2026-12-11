@@ -1,4 +1,4 @@
-//! How git's states look, as `<git>` says (`docs/design/git-plan.md`, G1, G3,
+//! How git's states look, as `<git>` says (`docs/design/git.md`, G1, G3,
 //! G4 and G6): each state's symbol and colour, which states show, which one
 //! wins where only one can, and the status column's words. No window, no disk.
 

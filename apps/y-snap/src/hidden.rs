@@ -27,7 +27,7 @@
 //! * **y-snap quits** → [`Hidden::restore_all`], from `on_destroy`;
 //! * **y-snap is killed** → nothing can be done from here. A cache file that
 //!   survives the crash is a planned, opt-in answer: see
-//!   `docs/iconize-traynize-plan.md`, "Crash recovery". The registry is built
+//!   `docs/todo/hidden-windows.md`, "Crash recovery". The registry is built
 //!   so it has exactly one place to hook into (`changed`).
 //!
 //! The timer runs only while something is hidden, so an idle y-snap does not

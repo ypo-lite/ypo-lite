@@ -1,5 +1,5 @@
 //! `y-plore.xml` written back from [`Settings`] and its [`Kept`] (Phase 1 of
-//! `y-plore-config/docs/design/plan.md`): for the settings app, never for
+//! `apps/y-plore-config/docs/design/architecture.md`): for the settings app, never for
 //! y-plore itself.
 //!
 //! **What is written.** Every section, in the shipped file's order. In a

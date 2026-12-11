@@ -11,7 +11,7 @@
 //! forward both messages to (see their own doc comments for the exact call
 //! shape, and [`paint`]'s own module doc for how the two nested rects it
 //! draws relate to [`MenuDesign`]'s fields). `y-pop`'s themed native backend
-//! (`docs/y-pop-plan.md`'s roadmap step 5) is the motivating, and so far
+//! (`docs/design/menu.md`'s roadmap step 5) is the motivating, and so far
 //! only, caller.
 //!
 //! Once `MFT_OWNERDRAW` is set on an item, two things Windows otherwise does
@@ -35,7 +35,7 @@
 //!   them) stay exactly as they were and detect the difference themselves:
 //!   check the item's own `fType` for `MFT_OWNERDRAW` and, if set, write the
 //!   bitmap into that item's already-boxed `ItemData` instead of
-//!   `hbmpItem`. Every existing call site (`y-pop/src/menu.rs`'s
+//!   `hbmpItem`. Every existing call site (`apps/y-pop/src/menu.rs`'s
 //!   `resolve_icon`/`attach_icon`) needed no change at all for this.
 //!
 //! `ItemData` is never freed by hand — [`PopupMenu::drop`] walks the whole
@@ -321,7 +321,7 @@ impl PopupMenu {
 
     /// [`PopupMenu::new`] or [`PopupMenu::themed`] depending on whether a
     /// palette is in play — the shape every submenu-constructing call site
-    /// in `y-pop/src/menu.rs` actually wants: build every level of the tree
+    /// in `apps/y-pop/src/menu.rs` actually wants: build every level of the tree
     /// the same way, themed or not, without an `if` at each one.
     pub fn new_maybe_themed(design: Option<MenuDesign>) -> Result<Self> {
         match design {

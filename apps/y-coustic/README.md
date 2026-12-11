@@ -6,9 +6,8 @@ application's volume from the hotkeys, the mouse wheel and the tray icon you
 choose, and shows where the level went on a small bar, the HUD, on the screen
 you are looking at.
 
-It is the rewrite of *VulCan*. The [design](docs/design/y-coustic-plan.md) says
-why, the [implementation plan](docs/design/implementation-plan.md) says what is
-built.
+It is the rewrite of *VulCan*. The [design](docs/design/y-coustic.md) says
+why; what is not built yet is in [`docs/todo/`](docs/todo/).
 
 ![The HUD after a change](docs/images/y-coustic_hud_01.png)
 
@@ -82,7 +81,6 @@ keeps your comments and saves nothing that y-coustic cannot read.
 - [Configuration reference](docs/configuration.md)
 - [Development notes](docs/development.md)
 - [Pictures still to take](docs/screenshots.md)
-- [Design](docs/design/y-coustic-plan.md) and
-  [implementation plan](docs/design/implementation-plan.md)
+- [Design](docs/design/y-coustic.md) and [what is left](docs/todo/)
 
-Building the workspace is on the [main page](../README.md#build-from-source).
+Building the workspace is on the [main page](../../README.md#build-from-source).

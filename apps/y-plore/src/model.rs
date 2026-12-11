@@ -1,5 +1,5 @@
 //! The state of one tab, with no window handles (phase 1, see
-//! `docs/design/phase-1-plan.md`): where it is, the back and forward history,
+//! `docs/design/skeleton.md`): where it is, the back and forward history,
 //! how it is sorted. Everything the navigation commands decide is here, so it
 //! is tested without a window.
 //!

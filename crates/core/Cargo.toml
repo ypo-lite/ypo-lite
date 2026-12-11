@@ -14,7 +14,7 @@ default = ["win"]
 win = ["dep:windows", "dep:windows-core"]
 # The build-script helper (`y_core::build`), used from `build.rs`.
 # Kept behind its own feature so a build dependency does not drag the
-# `windows` crate into the host build: see `core/src/build.rs`.
+# `windows` crate into the host build: see `crates/core/src/build.rs`.
 build = ["dep:embed-resource"]
 # `overlay::ColorFont`/`Canvas::draw_text_color` through DirectWrite, so emoji
 # keep their colours. Off: the same API falls back to GDI (monochrome emoji)

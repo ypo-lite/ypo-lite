@@ -9,7 +9,7 @@ start one program, and a search window that finds them as you type.
 | ![](docs/images/y-pop_menu_01.png) | ![](docs/images/y-pop_search_01.png) |
 | Popup menu mode | Search mode |
 
-<!-- Add once recorded, see docs/design/media-shots.md:
+<!-- Add once recorded, see docs/todo/media-shots.md:
 ![Searching, then going inside a group](docs/images/y-pop_search_02.gif)
 -->
 
@@ -101,7 +101,7 @@ running, so a half-typed edit never takes your hotkeys away.
 ## Get it
 
 y-pop runs on Windows 10 and 11 (x64). The
-[main page](../README.md#install) has the installer and the portable zip. The
+[main page](../../README.md#install) has the installer and the portable zip. The
 default configuration has a menu on `Win+Y`; add a `<search>` line like the one
 above to get the search window.
 
@@ -115,4 +115,4 @@ above to get the search window.
 | [Development](docs/development.md) | how the code is organised, and the design notes |
 
 y-pop is the Rust rewrite of [PortAL](http://glatigny.github.io/guipro/), part of
-[Ypo-Lite](../README.md). It does not read `portal.xml` files: the schema is new.
+[Ypo-Lite](../../README.md). It does not read `portal.xml` files: the schema is new.

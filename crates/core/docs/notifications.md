@@ -1,11 +1,8 @@
-# Notifications in `y-core` — spec
+# Notifications in `y-core`
 
-Status: **implemented in `core/src/tray.rs`** (deviations from the proposal
-below are listed under "As built"). Agreed direction: route **A** — keep
-`NIF_INFO` balloons (which Windows 10/11 already shows as toasts and files in
-the notification center) and make them richer and actionable. No WinRT
-`ToastNotificationManager`: it needs an AUMID plus a Start-menu shortcut for an
-unpackaged app and pulls WinRT into the binary, against "low memory, fast".
+Route **A**: `NIF_INFO` balloons (which Windows 10/11 already shows as toasts and files in the notification center), made richer and actionable, in `crates/core/src/tray.rs`. No WinRT `ToastNotificationManager`: it needs an AUMID plus a Start-menu shortcut for an unpackaged app and pulls WinRT into the binary, against "low memory, fast".
+
+What it gives: a notification can carry a custom icon, respect quiet time and be silent; the app learns when it was clicked, shown or closed; callers no longer pass positional `(title, message, level)`; callbacks say which icon they come from (an app may own several, see `apps/y-snap/docs/design/hidden-windows.md`).
 
 ## As built
 
@@ -23,25 +20,7 @@ unpackaged app and pulls WinRT into the binary, against "low memory, fast".
 * Tests: `tray::tests` (decode, icon id) and `resources::ellipsis_tests`.
 * Only call site: `y-snap`'s `notify` helper.
 
-## Today (before the change)
-
-`TrayIcon::notify(title, message, Notify)` in `core/src/tray.rs`: one-shot
-`NIF_INFO` on the single icon, four stock icons, and no feedback.
-`TrayEvent::decode` folds `NIN_BALLOON*` into `TrayEvent::Other`, so an app
-cannot tell that a balloon was clicked. It also returns no icon id, which
-becomes a problem as soon as an app owns more than one icon (see
-`y-snap/docs/iconize-traynize-plan.md`).
-
-## Goals
-
-1. A notification can carry **a custom icon**, can **respect quiet time**,
-   and can **be silent**.
-2. The app learns when a notification was **clicked** (and, optionally, shown /
-   timed out), and can attach an action to it.
-3. Callers stop passing positional `(title, message, level)`.
-4. Callbacks identify **which icon** they come from.
-
-## API proposal
+## The API
 
 ```rust
 pub struct Notification<'a> {
@@ -65,9 +44,7 @@ impl TrayIcon {
   UTF-16 units is about five short lines.
 * `Notify::User(HICON)` sets `NIIF_USER` and `hBalloonIcon`; the handle is
   borrowed (the shell copies it), like the tray icon's own.
-* The old `notify(title, message, level)` is removed, not kept as a shim: it has
-  few call sites (y-snap `main.rs`, `y-pop`, skeleton) and the workspace is
-  ours.
+* The old `notify(title, message, level)` was removed, not kept as a shim.
 
 ### Events
 
@@ -101,16 +78,4 @@ live per icon at a time, so one remembered value is enough.
 
 ## `skeleton`
 
-`skeleton/` mirrors `tray.rs` and must keep building standalone. Port the
-`Notification` type there too, or leave `skeleton` on the old API and say so in
-its README — **decision for implementation time**, but it must not be left
-silently diverged.
-
-## Work list
-
-1. `core/src/tray.rs`: `Notification`, `Notify::User`, new `TrayEvent`
-   variants, icon id in `decode`.
-2. Update call sites (`y-snap`, `y-pop`, `y-term`, `y-coustic`, `skeleton`).
-3. Unit tests for `decode` (pure function — no Win32 needed) and for the
-   truncation helper.
-4. `core/README.md`: replace the balloon paragraph.
+`skeleton/` mirrors `tray.rs` and must keep building standalone. It has no `notify` at all, so it lags rather than diverges: port the builder there if it ever grows one.

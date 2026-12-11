@@ -1,4 +1,4 @@
-//! What the sidebar lists (phase 4, `docs/design/phase-4-plan.md`, D2): the
+//! What the sidebar lists (phase 4, `docs/design/sidebar-and-state.md`, D2): the
 //! sections and their places, in order: *Favourites* (from `y-plore.xml`,
 //! with their keys), *This PC* (home, Desktop,
 //! Documents, Downloads, then the drives) and *WSL* (the distributions).
