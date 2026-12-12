@@ -83,9 +83,9 @@ checksum = "735eaa21a6a5ffb2e84362faaeb90c05ba8e19797ca30428478cb6ea3a4921bc"
 
 [[package]]
 name = "indexmap"
-version = "2.14.2"
+version = "2.15.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "cc4e190f5d26ca7051642629da2c52fc03bde85a03197c99408dcd291734c855"
+checksum = "79f7d9f3c5adb32b20c91a75e49ba642d67cf8a0c3df7432e685f2bfefa14b78"
 dependencies = [
  "equivalent",
  "hashbrown",
@@ -286,7 +286,7 @@ checksum = "009dbb7700f11c55ef83aebbe4c0e9cf1f1ac0844bd8d6f00dc38f302026e13a"
 
 [[package]]
 name = "ui-kit"
-version = "0.6.0"
+version = "0.6.0-rc1"
 dependencies = [
  "windows",
  "windows-reactor",
@@ -512,14 +512,14 @@ dependencies = [
 
 [[package]]
 name = "y-build"
-version = "0.6.0"
+version = "0.6.0-rc1"
 dependencies = [
  "embed-resource",
 ]
 
 [[package]]
 name = "y-core"
-version = "0.6.0"
+version = "0.6.0-rc1"
 dependencies = [
  "windows",
  "windows-core",
@@ -527,7 +527,7 @@ dependencies = [
 
 [[package]]
 name = "y-coustic"
-version = "0.6.0"
+version = "0.6.0-rc1"
 dependencies = [
  "windows",
  "windows-core",
@@ -537,7 +537,7 @@ dependencies = [
 
 [[package]]
 name = "y-coustic-config"
-version = "0.6.0"
+version = "0.6.0-rc1"
 dependencies = [
  "ui-kit",
  "windows",
@@ -549,7 +549,7 @@ dependencies = [
 
 [[package]]
 name = "y-plore"
-version = "0.6.0"
+version = "0.6.0-rc1"
 dependencies = [
  "git2",
  "windows",
@@ -560,7 +560,7 @@ dependencies = [
 
 [[package]]
 name = "y-plore-config"
-version = "0.6.0"
+version = "0.6.0-rc1"
 dependencies = [
  "ui-kit",
  "windows",
@@ -572,7 +572,7 @@ dependencies = [
 
 [[package]]
 name = "y-pop"
-version = "0.6.0"
+version = "0.6.0-rc1"
 dependencies = [
  "windows",
  "y-build",
@@ -581,7 +581,7 @@ dependencies = [
 
 [[package]]
 name = "y-pop-config"
-version = "0.6.0"
+version = "0.6.0-rc1"
 dependencies = [
  "ui-kit",
  "windows",
@@ -593,7 +593,7 @@ dependencies = [
 
 [[package]]
 name = "y-snap"
-version = "0.6.0"
+version = "0.6.0-rc1"
 dependencies = [
  "windows",
  "y-build",
@@ -602,7 +602,7 @@ dependencies = [
 
 [[package]]
 name = "y-snap-config"
-version = "0.6.0"
+version = "0.6.0-rc1"
 dependencies = [
  "ui-kit",
  "windows",
@@ -614,7 +614,7 @@ dependencies = [
 
 [[package]]
 name = "y-term"
-version = "0.6.0"
+version = "0.6.0-rc1"
 dependencies = [
  "windows",
  "y-core",
