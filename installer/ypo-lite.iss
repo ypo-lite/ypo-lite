@@ -69,10 +69,10 @@ Source: "{#Target}\y-plore-config.exe"; DestDir: "{app}"; Components: ploreconfi
 Source: "..\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 ; Y-Snap does nothing without a configuration, and Y-Pop has an empty menu.
 ; An existing file is the user's own: never replace it, never remove it.
-Source: "..\y-snap\rsc\y-snap.xml"; DestDir: "{userappdata}\Ypo-Lite"; Components: snap; Flags: onlyifdoesntexist uninsneveruninstall
-Source: "..\y-pop\rsc\y-pop.xml"; DestDir: "{userappdata}\Ypo-Lite"; Components: pop; Flags: onlyifdoesntexist uninsneveruninstall
-Source: "..\y-coustic\rsc\y-coustic.xml"; DestDir: "{userappdata}\Ypo-Lite"; Components: coustic; Flags: onlyifdoesntexist uninsneveruninstall
-Source: "..\y-plore\rsc\y-plore.xml"; DestDir: "{userappdata}\Ypo-Lite"; Components: plore; Flags: onlyifdoesntexist uninsneveruninstall
+Source: "..\apps\y-snap\rsc\y-snap.xml"; DestDir: "{userappdata}\Ypo-Lite"; Components: snap; Flags: onlyifdoesntexist uninsneveruninstall
+Source: "..\apps\y-pop\rsc\y-pop.xml"; DestDir: "{userappdata}\Ypo-Lite"; Components: pop; Flags: onlyifdoesntexist uninsneveruninstall
+Source: "..\apps\y-coustic\rsc\y-coustic.xml"; DestDir: "{userappdata}\Ypo-Lite"; Components: coustic; Flags: onlyifdoesntexist uninsneveruninstall
+Source: "..\apps\y-plore\rsc\y-plore.xml"; DestDir: "{userappdata}\Ypo-Lite"; Components: plore; Flags: onlyifdoesntexist uninsneveruninstall
 
 [Icons]
 Name: "{group}\Y-Snap"; Filename: "{app}\y-snap.exe"; Components: snap

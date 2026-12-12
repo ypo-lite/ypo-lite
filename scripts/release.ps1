@@ -106,7 +106,7 @@ Write-Host '== packing the portable zip'
 $setup = "dist\ypo-lite-setup-$version.exe"
 $zip = "dist\ypo-lite-$version-x64.zip"
 $contents = @($apps | ForEach-Object { "target\release\$_.exe" }) +
-    'y-snap\rsc\y-snap.xml', 'y-pop\rsc\y-pop.xml', 'y-coustic\rsc\y-coustic.xml', 'y-plore\rsc\y-plore.xml', 'LICENSE'
+    'apps\y-snap\rsc\y-snap.xml', 'apps\y-pop\rsc\y-pop.xml', 'apps\y-coustic\rsc\y-coustic.xml', 'apps\y-plore\rsc\y-plore.xml', 'LICENSE'
 Compress-Archive -Path $contents -DestinationPath $zip -Force
 
 Write-Host '== checksums'
