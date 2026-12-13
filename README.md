@@ -41,6 +41,17 @@ Ypo-Lite is the Rust rewrite of the [GUIPro](http://glatigny.github.io/guipro/)
 utilities (PortAL, HulK, VulCan, ...), keeping what made them useful and
 leaving out the DLL plugins and the legacy.
 
+### Our choices
+
+- **Frugal first.** Every resource counts, memory most of all. A resident tool with
+  no window open should stay under 4 MB of private memory.
+- **One tool, one job.** A feature has to be worth its cost for those who never use it.
+- **Native, not dogmatic.** Rust, Win32 and GDI for the tools; WinUI for the settings
+  apps, which you open only when you need them.
+- **Private.** No telemetry and no automatic updates.
+
+The reasons behind these choices are in our [manifesto](MANIFESTO.md).
+
 ### Memory
 
 What Windows reports for the four apps once they are running and idle, next to
