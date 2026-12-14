@@ -15,7 +15,7 @@ use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
 use windows::Win32::UI::WindowsAndMessaging::IsIconic;
 use y_core::window::{self, client_size, post_box, take_box};
 use y_plore::folders;
-use y_plore::model::tabs::ViewMemory;
+use y_plore::model::history::ViewMemory;
 use y_plore::msgs::{
     WM_FAVOURITE_DONE, WM_GIT_ANSWER, WM_GIT_CHANGED, WM_GIT_LOCATED, WM_GIT_LOOKED,
     WM_GIT_PROPOSAL, WM_GIT_READING,
@@ -31,10 +31,10 @@ use y_plore::vcs::refresh;
 use y_plore::vcs::session::{self, Looked, Request, Seen, Toggle, Turns};
 
 use crate::ui::contextmenu::GitMenu;
-use crate::ui::gitdialog::{self, Answer};
 use crate::ui::gitpanel::{self, GitPanel};
 use crate::ui::toplevel;
 use crate::ui::view::Event as ViewEvent;
+use y_explorer::vcs::trustdialog::{self, Answer};
 
 use super::pane::Side;
 use super::side::command_menu;
@@ -636,7 +636,7 @@ impl App {
         window::defer(move || {
             let hwnd = HWND(window as _);
             let chosen = Chosen {
-                answer: gitdialog::ask(hwnd, &question),
+                answer: trustdialog::ask(hwnd, &question, "y-plore — Git", true),
                 parent: question.parent.clone(),
                 proposal,
             };

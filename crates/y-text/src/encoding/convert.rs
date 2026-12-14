@@ -4,7 +4,6 @@
 
 use std::io::{self, Write};
 
-
 use windows::Win32::Globalization::{
     CP_ACP, CPINFO, GetCPInfo, IsDBCSLeadByteEx, MULTI_BYTE_TO_WIDE_CHAR_FLAGS,
     MultiByteToWideChar, WC_NO_BEST_FIT_CHARS, WideCharToMultiByte,
@@ -49,7 +48,14 @@ fn utf16_to_ansi(units: &[u16]) -> io::Result<Vec<u8>> {
     let mut replaced = BOOL(0);
     // SAFETY: the slices and the out pointer are valid for the calls.
     let needed = unsafe {
-        WideCharToMultiByte(CP_ACP, WC_NO_BEST_FIT_CHARS, units, None, PCSTR::null(), Some(&mut replaced))
+        WideCharToMultiByte(
+            CP_ACP,
+            WC_NO_BEST_FIT_CHARS,
+            units,
+            None,
+            PCSTR::null(),
+            Some(&mut replaced),
+        )
     };
     if needed <= 0 || replaced.as_bool() {
         return Err(refused());
@@ -122,7 +128,11 @@ impl Decoder {
             Encoding::Ansi => {
                 let mut data = std::mem::take(&mut self.carry);
                 data.extend_from_slice(input);
-                let whole = if self.double_byte { self.complete_len(&data) } else { data.len() };
+                let whole = if self.double_byte {
+                    self.complete_len(&data)
+                } else {
+                    data.len()
+                };
                 let text = String::from_utf16_lossy(&ansi_to_utf16(&data[..whole])?);
                 self.carry = data[whole..].to_vec();
                 self.breaks(text.as_bytes(), out);
@@ -204,7 +214,12 @@ impl<W: Write> Encoder<W> {
     /// # Errors
     ///
     /// The mark cannot be written.
-    pub fn new(mut inner: W, encoding: Encoding, bom: bool, breaks: Option<LineEnding>) -> io::Result<Self> {
+    pub fn new(
+        mut inner: W,
+        encoding: Encoding,
+        bom: bool,
+        breaks: Option<LineEnding>,
+    ) -> io::Result<Self> {
         if bom {
             inner.write_all(match encoding {
                 Encoding::Utf8 => &[0xEF, 0xBB, 0xBF],
@@ -213,7 +228,13 @@ impl<W: Write> Encoder<W> {
                 Encoding::Ansi => &[],
             })?;
         }
-        Ok(Self { inner, encoding, breaks, carry: Vec::new(), pending_cr: false })
+        Ok(Self {
+            inner,
+            encoding,
+            breaks,
+            carry: Vec::new(),
+            pending_cr: false,
+        })
     }
 
     /// The end of the text. Gives the writer back.
@@ -245,9 +266,14 @@ impl<W: Write> Encoder<W> {
             Ok(_) => data.len(),
             // A character cut by the end of the block waits for the next.
             Err(e) if e.error_len().is_none() => e.valid_up_to(),
-            Err(_) => return Err(invalid("text that is not valid UTF-8, which this encoding needs")),
+            Err(_) => {
+                return Err(invalid(
+                    "text that is not valid UTF-8, which this encoding needs",
+                ));
+            }
         };
-        let text = std::str::from_utf8(&data[..whole]).map_err(|_| invalid("text that is not UTF-8"))?;
+        let text =
+            std::str::from_utf8(&data[..whole]).map_err(|_| invalid("text that is not UTF-8"))?;
         let units: Vec<u16> = text.encode_utf16().collect();
         let written = match self.encoding {
             Encoding::Utf16Le => units.iter().flat_map(|u| u.to_le_bytes()).collect(),

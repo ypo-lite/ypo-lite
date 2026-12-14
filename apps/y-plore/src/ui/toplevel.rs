@@ -24,7 +24,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 use windows::core::Result;
 use y_core::window::{self, WindowSpec, post_box};
 use y_plore::look::{Look, Looks};
-use y_plore::model::tabs::{Second, TabSet};
+use y_plore::model::history::{Second, TabSet};
 use y_plore::msgs::{WM_GIT_CHOICES, WM_RECENT};
 use y_plore::settings::{Favourite, Loaded};
 use y_plore::state::store::Writer;

@@ -39,7 +39,7 @@ Nothing to change here.
 | What | Where |
 | --- | --- |
 | The pure tree (no window, no disk, unit tested) | `src/tree.rs` (`Tree`, `Node`) |
-| Painting, clicks, keys, the listing worker | `src/ui/sidebar.rs` (`Sidebar::tree`, `list_folder`, `tree_listed`) |
+| Painting, clicks, keys, the listing worker | `crates/y-explorer/src/sidebar.rs` (`Sidebar::tree`, `list_folder`, `tree_listed`), shared with y-code |
 | The roots (Home, drives, WSL) | `tree_roots()` from the places worker's `SHARED` |
 
 * **One `Tree` per window** (`Sidebar::tree`), not per tab, not per process.

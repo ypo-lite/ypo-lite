@@ -66,7 +66,8 @@ impl Syntax {
         }
         self.line_comments.iter().any(|token| {
             let token = token.as_bytes();
-            let starts = rest.len() >= token.len() && rest[..token.len()].eq_ignore_ascii_case(token);
+            let starts =
+                rest.len() >= token.len() && rest[..token.len()].eq_ignore_ascii_case(token);
             // `REM` is a word: `remove` is not a comment.
             let whole = !token[0].is_ascii_alphabetic()
                 || rest.get(token.len()).is_none_or(u8::is_ascii_whitespace);
@@ -109,12 +110,72 @@ const NONE: Syntax = Syntax {
 
 /// One list for the C family and the like.
 const C_WORDS: &[&str] = &[
-    "as", "async", "await", "break", "const", "continue", "crate", "dyn", "else", "enum", "extern",
-    "false", "fn", "for", "if", "impl", "in", "let", "loop", "match", "mod", "move", "mut", "pub",
-    "ref", "return", "self", "Self", "static", "struct", "super", "trait", "true", "type", "unsafe",
-    "use", "where", "while", "class", "def", "import", "from", "function", "func", "var", "val",
-    "null", "int", "char", "void", "switch", "case", "default", "do", "new", "this", "try", "catch",
-    "throw", "public", "private", "protected", "namespace", "using", "package", "interface",
+    "as",
+    "async",
+    "await",
+    "break",
+    "const",
+    "continue",
+    "crate",
+    "dyn",
+    "else",
+    "enum",
+    "extern",
+    "false",
+    "fn",
+    "for",
+    "if",
+    "impl",
+    "in",
+    "let",
+    "loop",
+    "match",
+    "mod",
+    "move",
+    "mut",
+    "pub",
+    "ref",
+    "return",
+    "self",
+    "Self",
+    "static",
+    "struct",
+    "super",
+    "trait",
+    "true",
+    "type",
+    "unsafe",
+    "use",
+    "where",
+    "while",
+    "class",
+    "def",
+    "import",
+    "from",
+    "function",
+    "func",
+    "var",
+    "val",
+    "null",
+    "int",
+    "char",
+    "void",
+    "switch",
+    "case",
+    "default",
+    "do",
+    "new",
+    "this",
+    "try",
+    "catch",
+    "throw",
+    "public",
+    "private",
+    "protected",
+    "namespace",
+    "using",
+    "package",
+    "interface",
 ];
 
 const C_LIKE: Syntax = Syntax {
@@ -124,9 +185,18 @@ const C_LIKE: Syntax = Syntax {
     keywords: C_WORDS,
     ..NONE
 };
-const C: Syntax = Syntax { directives: true, ..C_LIKE };
-const NESTING: Syntax = Syntax { nests: true, ..C_LIKE };
-const RUST: Syntax = Syntax { multiline: b"\"", ..NESTING };
+const C: Syntax = Syntax {
+    directives: true,
+    ..C_LIKE
+};
+const NESTING: Syntax = Syntax {
+    nests: true,
+    ..C_LIKE
+};
+const RUST: Syntax = Syntax {
+    multiline: b"\"",
+    ..NESTING
+};
 const SCRIPT: Syntax = Syntax {
     quotes: b"\"'`",
     multiline: b"`",
@@ -167,8 +237,8 @@ const SHELL: Syntax = Syntax {
     raw_single: true,
     keywords: &[
         "if", "then", "elif", "else", "fi", "for", "while", "until", "do", "done", "case", "esac",
-        "in", "function", "return", "local", "export", "readonly", "set", "unset", "shift",
-        "exit", "echo", "cd", "source",
+        "in", "function", "return", "local", "export", "readonly", "set", "unset", "shift", "exit",
+        "echo", "cd", "source",
     ],
     ..NONE
 };
@@ -199,9 +269,33 @@ const BATCH: Syntax = Syntax {
     escape: None,
     any_case: true,
     keywords: &[
-        "call", "cd", "copy", "defined", "del", "do", "echo", "else", "endlocal", "errorlevel",
-        "exist", "exit", "for", "goto", "if", "in", "mkdir", "move", "not", "pause", "popd",
-        "pushd", "set", "setlocal", "shift", "start", "type",
+        "call",
+        "cd",
+        "copy",
+        "defined",
+        "del",
+        "do",
+        "echo",
+        "else",
+        "endlocal",
+        "errorlevel",
+        "exist",
+        "exit",
+        "for",
+        "goto",
+        "if",
+        "in",
+        "mkdir",
+        "move",
+        "not",
+        "pause",
+        "popd",
+        "pushd",
+        "set",
+        "setlocal",
+        "shift",
+        "start",
+        "type",
     ],
     ..NONE
 };
@@ -214,13 +308,75 @@ const SQL: Syntax = Syntax {
     escape: None,
     any_case: true,
     keywords: &[
-        "add", "all", "alter", "and", "as", "asc", "begin", "between", "by", "case", "check",
-        "column", "commit", "constraint", "create", "database", "default", "delete", "desc",
-        "distinct", "drop", "else", "end", "exists", "foreign", "from", "full", "group", "having",
-        "in", "index", "inner", "insert", "into", "is", "join", "key", "left", "like", "limit",
-        "not", "null", "on", "or", "order", "outer", "primary", "procedure", "references",
-        "right", "rollback", "select", "set", "table", "then", "top", "union", "unique", "update",
-        "values", "view", "when", "where", "with", "int", "integer", "varchar", "text", "date",
+        "add",
+        "all",
+        "alter",
+        "and",
+        "as",
+        "asc",
+        "begin",
+        "between",
+        "by",
+        "case",
+        "check",
+        "column",
+        "commit",
+        "constraint",
+        "create",
+        "database",
+        "default",
+        "delete",
+        "desc",
+        "distinct",
+        "drop",
+        "else",
+        "end",
+        "exists",
+        "foreign",
+        "from",
+        "full",
+        "group",
+        "having",
+        "in",
+        "index",
+        "inner",
+        "insert",
+        "into",
+        "is",
+        "join",
+        "key",
+        "left",
+        "like",
+        "limit",
+        "not",
+        "null",
+        "on",
+        "or",
+        "order",
+        "outer",
+        "primary",
+        "procedure",
+        "references",
+        "right",
+        "rollback",
+        "select",
+        "set",
+        "table",
+        "then",
+        "top",
+        "union",
+        "unique",
+        "update",
+        "values",
+        "view",
+        "when",
+        "where",
+        "with",
+        "int",
+        "integer",
+        "varchar",
+        "text",
+        "date",
     ],
     ..NONE
 };
@@ -293,7 +449,10 @@ const BY_EXTENSION: &[(&[&str], Syntax)] = &[
     (&["py"], PYTHON),
     (&["toml"], TOML),
     (
-        &["xml", "xaml", "svg", "csproj", "vcxproj", "props", "targets", "manifest", "config", "resx", "html", "htm"],
+        &[
+            "xml", "xaml", "svg", "csproj", "vcxproj", "props", "targets", "manifest", "config",
+            "resx", "html", "htm",
+        ],
         MARKUP,
     ),
     (&["css"], CSS),
@@ -337,7 +496,9 @@ pub(super) fn fenced(name: &str) -> Option<u8> {
 }
 
 pub(super) fn at(language: u8) -> Option<&'static Syntax> {
-    BY_EXTENSION.get(usize::from(language)).map(|(_, syntax)| syntax)
+    BY_EXTENSION
+        .get(usize::from(language))
+        .map(|(_, syntax)| syntax)
 }
 
 /// The syntax of the code a fence calls `name` (`rust`, `rs`, `c++`).

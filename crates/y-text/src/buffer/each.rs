@@ -20,7 +20,10 @@ impl Buffer {
         (caret_undo, caret_redo): (u64, u64),
         join: bool,
     ) {
-        if edits.iter().all(|(from, to, with)| from == to && with.is_empty()) {
+        if edits
+            .iter()
+            .all(|(from, to, with)| from == to && with.is_empty())
+        {
             return;
         }
         let (Some(&(first_at, _, _)), Some(&(_, last_at, _))) = (edits.first(), edits.last())
@@ -141,7 +144,8 @@ impl Buffer {
             if last.start + last.len != self.added.len() as u64 {
                 let from = last.start as usize;
                 last.start = self.added.len() as u64;
-                self.added.extend_from_within(from..from + last.len as usize);
+                self.added
+                    .extend_from_within(from..from + last.len as usize);
             }
             self.added.extend_from_slice(text);
             last.len += n;
@@ -169,14 +173,30 @@ mod tests {
         let mut buffer = Buffer::empty();
         buffer.insert(0, b"ab\ncd\n");
         buffer.break_typing();
-        buffer.replace_each(&[(0, 0, b"x".to_vec()), (3, 3, b"x".to_vec())], (0, 1), false);
+        buffer.replace_each(
+            &[(0, 0, b"x".to_vec()), (3, 3, b"x".to_vec())],
+            (0, 1),
+            false,
+        );
         assert_eq!(text(&mut buffer), "xab\nxcd\n");
         let steps = buffer.undo.len();
-        buffer.replace_each(&[(1, 1, b"y".to_vec()), (5, 5, b"y".to_vec())], (1, 2), true);
+        buffer.replace_each(
+            &[(1, 1, b"y".to_vec()), (5, 5, b"y".to_vec())],
+            (1, 2),
+            true,
+        );
         buffer.replace_each(&[(1, 2, Vec::new()), (6, 7, Vec::new())], (2, 1), true);
-        buffer.replace_each(&[(1, 1, b"z".to_vec()), (5, 5, b"z".to_vec())], (1, 2), true);
+        buffer.replace_each(
+            &[(1, 1, b"z".to_vec()), (5, 5, b"z".to_vec())],
+            (1, 2),
+            true,
+        );
         assert_eq!(text(&mut buffer), "xzab\nxzcd\n");
-        assert_eq!((buffer.len(), buffer.undo.len()), (10, steps), "the history did not grow");
+        assert_eq!(
+            (buffer.len(), buffer.undo.len()),
+            (10, steps),
+            "the history did not grow"
+        );
         assert_eq!(buffer.undo(), Some(0), "the caret of before the run");
         assert_eq!(text(&mut buffer), "ab\ncd\n");
         assert_eq!(buffer.redo(), Some(2));
@@ -188,7 +208,11 @@ mod tests {
         let mut buffer = Buffer::empty();
         buffer.insert(0, b"one\ntwo\n");
         let lines = buffer.line_delta();
-        buffer.replace_each(&[(0, 4, b"1 ".to_vec()), (4, 7, b"2\n".to_vec())], (0, 0), false);
+        buffer.replace_each(
+            &[(0, 4, b"1 ".to_vec()), (4, 7, b"2\n".to_vec())],
+            (0, 0),
+            false,
+        );
         assert_eq!(text(&mut buffer), "1 2\n\n");
         assert_eq!(buffer.line_delta(), lines);
         buffer.undo();

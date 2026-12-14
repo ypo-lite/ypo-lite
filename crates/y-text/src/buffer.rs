@@ -202,7 +202,8 @@ impl Buffer {
                 && let Some(piece) = new.last()
                 && piece.origin == Origin::File
             {
-                self.counted.insert((piece.start, piece.len), m.breaks_before);
+                self.counted
+                    .insert((piece.start, piece.len), m.breaks_before);
             }
             if added.len > 0 {
                 new.push(added);

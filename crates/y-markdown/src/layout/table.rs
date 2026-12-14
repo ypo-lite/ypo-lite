@@ -21,7 +21,12 @@ pub(super) struct TableState {
 
 impl TableState {
     pub fn new(aligns: Vec<HAlign>) -> Self {
-        Self { aligns, rows: Vec::new(), row: Vec::new(), head_rows: 0 }
+        Self {
+            aligns,
+            rows: Vec::new(),
+            row: Vec::new(),
+            head_rows: 0,
+        }
     }
 
     pub fn push_cell(&mut self, cell: Vec<Tok>) {
@@ -54,13 +59,14 @@ impl Builder<'_> {
                     continue;
                 }
                 Tok::Break => continue,
-                Tok::Picture(picture) => self
-                    .pictures
-                    .picture_size(&picture.src)
-                    .map_or(120.0 * self.s, |(w, h)| {
-                        let room = (f32::INFINITY, self.tallest);
-                        scaled(picture, (w as f32, h as f32), self.s, room).0
-                    }),
+                Tok::Picture(picture) => {
+                    self.pictures
+                        .picture_size(&picture.src)
+                        .map_or(120.0 * self.s, |(w, h)| {
+                            let room = (f32::INFINITY, self.tallest);
+                            scaled(picture, (w as f32, h as f32), self.s, room).0
+                        })
+                }
                 Tok::Word(word) => {
                     let code = word.style.code > 0 || word.style.key > 0;
                     if code {
@@ -167,7 +173,13 @@ impl Builder<'_> {
         let cell = |c: usize| cells.get(c).unwrap_or(&empty);
         let mut row_h = frames.first().map_or(0.0, |f| (f.size * 1.5).round());
         for (c, frame) in frames.iter().enumerate() {
-            row_h = row_h.max(self.lay(cell(c), Frame { emit: false, ..*frame }));
+            row_h = row_h.max(self.lay(
+                cell(c),
+                Frame {
+                    emit: false,
+                    ..*frame
+                },
+            ));
         }
         row_h += 2.0 * PAD_Y * self.s;
         if tinted {
@@ -188,6 +200,14 @@ fn column_widths(natural: &[f32], narrow: &[f32], avail: f32) -> Vec<f32> {
         return natural.to_vec();
     }
     let give: f32 = natural.iter().zip(narrow).map(|(n, m)| n - m).sum();
-    let factor = if give > 0.0 { ((total - avail) / give).min(1.0) } else { 0.0 };
-    natural.iter().zip(narrow).map(|(n, m)| n - factor * (n - m)).collect()
+    let factor = if give > 0.0 {
+        ((total - avail) / give).min(1.0)
+    } else {
+        0.0
+    };
+    natural
+        .iter()
+        .zip(narrow)
+        .map(|(n, m)| n - factor * (n - m))
+        .collect()
 }

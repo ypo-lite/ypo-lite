@@ -1,7 +1,7 @@
 use super::*;
 use crate::listing::SortKey;
 use crate::model::Tab;
-use crate::model::tabs::ViewMemory;
+use crate::model::history::ViewMemory;
 use crate::tree::Branch;
 
 pub(crate) fn entry(path: &str, pinned: bool) -> Entry {
@@ -60,7 +60,7 @@ fn sample() -> State {
         },
         pinned: false,
         second: None,
-        split: crate::model::tabs::DEFAULT_SPLIT,
+        split: crate::model::history::DEFAULT_SPLIT,
         second_off: false,
     };
     let mut maximized = window(vec![entry(r"D:\", true), rich], 1);
@@ -361,7 +361,7 @@ fn a_session_not_restored_whole_becomes_the_latest_previous_one() {
 
 #[test]
 fn pairs_go_through_the_state_file_and_pinned_keeps_a_pinned_owners() {
-    use crate::model::tabs::{Second, TabSet};
+    use crate::model::history::{Second, TabSet};
     // a (pinned) holds b; c (pinned) shows d (not pinned); e shows f.
     let mut tabs = TabSet::new(Tab::new(r"C:\a"));
     for path in [r"C:\b", r"C:\c", r"C:\d", r"C:\e", r"C:\f"] {

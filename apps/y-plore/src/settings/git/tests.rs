@@ -1,5 +1,6 @@
 use super::*;
 use crate::settings::Settings;
+use crate::vcs::trust::{Allowed, Entry};
 
 fn load(text: &str) -> (GitSettings, Vec<String>) {
     let loaded = Settings::parse(text);

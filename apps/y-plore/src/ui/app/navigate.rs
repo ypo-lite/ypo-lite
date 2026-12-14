@@ -139,7 +139,7 @@ impl App {
             if !start.is_shown() {
                 start.reset();
             }
-            start.set_groups(sidebar::start_page());
+            start.set_groups(crate::ui::startpage::current_groups());
             start.show(true);
             if list_had_focus {
                 window::focus(start.hwnd());

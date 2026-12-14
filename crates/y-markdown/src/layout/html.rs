@@ -22,7 +22,10 @@ pub(super) struct Element {
 
 impl Element {
     fn attribute(&self, name: &str) -> Option<&str> {
-        self.attributes.iter().find(|(n, _)| n == name).map(|(_, v)| v.as_str())
+        self.attributes
+            .iter()
+            .find(|(n, _)| n == name)
+            .map(|(_, v)| v.as_str())
     }
 }
 
@@ -64,7 +67,9 @@ pub(super) fn parts(html: &str) -> Vec<Part<'_>> {
 fn element(rest: &str) -> Option<(Element, usize)> {
     let closing = rest.starts_with("</");
     let mut at = if closing { 2 } else { 1 };
-    let name_len = rest[at..].find(|c: char| !c.is_ascii_alphanumeric()).unwrap_or(rest.len() - at);
+    let name_len = rest[at..]
+        .find(|c: char| !c.is_ascii_alphanumeric())
+        .unwrap_or(rest.len() - at);
     if name_len == 0 || !rest[at..].starts_with(|c: char| c.is_ascii_alphabetic()) {
         return None;
     }
@@ -76,7 +81,10 @@ fn element(rest: &str) -> Option<(Element, usize)> {
     at += name_len;
     loop {
         let tail = &rest[at..];
-        let skipped = tail.len() - tail.trim_start_matches(|c: char| c.is_whitespace() || c == '/').len();
+        let skipped = tail.len()
+            - tail
+                .trim_start_matches(|c: char| c.is_whitespace() || c == '/')
+                .len();
         at += skipped;
         let tail = &rest[at..];
         if tail.starts_with('>') {
@@ -180,7 +188,8 @@ impl Builder<'_> {
                     let from = start as usize + at;
                     // Inside a block the lines may be indented or quoted, and
                     // the offsets drift: words then map as a whole.
-                    let range = from.min(self.source.len())..(from + text.len()).min(self.source.len());
+                    let range =
+                        from.min(self.source.len())..(from + text.len()).min(self.source.len());
                     let range = if self.source.is_char_boundary(range.start)
                         && self.source.is_char_boundary(range.end)
                     {
@@ -208,7 +217,10 @@ impl Builder<'_> {
             "sup" => self.style.script = if open { Script::Sup } else { Script::None },
             "sub" => self.style.script = if open { Script::Sub } else { Script::None },
             "a" => {
-                self.link = element.attribute("href").filter(|_| open).map(|h| self.add_link(h));
+                self.link = element
+                    .attribute("href")
+                    .filter(|_| open)
+                    .map(|h| self.add_link(h));
             }
             "img" if open => self.html_picture(element),
             "summary" => {
@@ -265,7 +277,11 @@ impl Builder<'_> {
             return;
         };
         let number = |name| {
-            let value = element.attribute(name)?.trim_end_matches("px").parse::<f32>().ok()?;
+            let value = element
+                .attribute(name)?
+                .trim_end_matches("px")
+                .parse::<f32>()
+                .ok()?;
             (value.is_finite() && value > 0.0).then_some(value)
         };
         let mut picture = Picture::new(src);
@@ -278,5 +294,9 @@ impl Builder<'_> {
 
 fn count(style: &mut Style, open: bool, field: impl FnOnce(&mut Style) -> &mut u8) {
     let value = field(style);
-    *value = if open { value.saturating_add(1) } else { value.saturating_sub(1) };
+    *value = if open {
+        value.saturating_add(1)
+    } else {
+        value.saturating_sub(1)
+    };
 }

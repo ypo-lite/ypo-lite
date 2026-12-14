@@ -43,7 +43,10 @@ impl Stamp {
     pub fn parts(self) -> (u64, Option<u64>) {
         let since = |t: SystemTime| t.duration_since(SystemTime::UNIX_EPOCH).ok();
         let time = self.modified.and_then(since);
-        (self.len, time.and_then(|t| u64::try_from(t.as_nanos()).ok()))
+        (
+            self.len,
+            time.and_then(|t| u64::try_from(t.as_nanos()).ok()),
+        )
     }
 
     /// What [`Stamp::parts`] gave.
@@ -101,7 +104,12 @@ fn write_temp(plan: &SavePlan, temp: &Path) -> io::Result<()> {
         _ => None,
     };
     let file = File::create(temp)?;
-    let mut out = Encoder::new(file, plan.format.encoding, plan.format.bom, plan.format.line_ending)?;
+    let mut out = Encoder::new(
+        file,
+        plan.format.encoding,
+        plan.format.bom,
+        plan.format.line_ending,
+    )?;
     let mut block = vec![0u8; BLOCK];
     for piece in &plan.pieces {
         match piece.origin {

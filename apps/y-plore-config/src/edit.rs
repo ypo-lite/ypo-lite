@@ -22,8 +22,8 @@ use y_plore::settings::favourites::Keys;
 use y_plore::settings::git::GitView;
 use y_plore::settings::marks::{Bar, MarkColor, MarkIcon, MarkStyle};
 use y_plore::settings::{
-    CloseButton, InstanceOpen, Narrow, NewTab, PINNED_PIXELS, PINNED_SHARE, PinnedMark,
-    PinnedShow, PinnedWidth, Restore, Settings,
+    CloseButton, InstanceOpen, Narrow, NewTab, PINNED_PIXELS, PINNED_SHARE, PinnedMark, PinnedShow,
+    PinnedWidth, Restore, Settings,
 };
 use y_plore::shortcuts::Shortcut;
 use y_plore::tree::Reveal;

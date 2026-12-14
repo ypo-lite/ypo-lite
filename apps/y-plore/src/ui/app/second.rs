@@ -18,12 +18,11 @@ use std::time::Instant;
 use windows::Win32::Foundation::{HWND, RECT};
 use windows::Win32::UI::Input::KeyboardAndMouse::GetDoubleClickTime;
 use windows::Win32::UI::WindowsAndMessaging::{SW_HIDE, SW_SHOWNA};
-use y_plore::model::tabs::{DEFAULT_SPLIT, Entry, Second, ViewMemory};
+use y_plore::model::history::{DEFAULT_SPLIT, Entry, Second, ViewMemory};
 use y_plore::model::{Tab, is_start};
 
 use y_plore::shell::fileops::Job;
 
-use crate::ui::sidebar;
 use crate::ui::startpage::StartPage;
 use crate::ui::tabmenu::{PairMenu, TabCommand};
 use crate::ui::view::View;
@@ -365,7 +364,7 @@ impl App {
                 if !start.is_shown() {
                     start.reset();
                 }
-                start.set_groups(sidebar::start_page());
+                start.set_groups(crate::ui::startpage::current_groups());
                 start.show(true);
             }
             if let Some(view) = &pane.view {

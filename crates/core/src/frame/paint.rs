@@ -2,8 +2,8 @@
 //! icons and titles), the scroll arrows, the tools and the caption buttons,
 //! through a [`StripPainter`].
 
-use crate::resources::{IconSize, load_app_icon};
 use super::*;
+use crate::resources::{IconSize, load_app_icon};
 
 /// Segoe's "three lines": the app's button without an icon.
 const MENU_GLYPH: &str = "\u{E700}";
@@ -255,14 +255,17 @@ impl<'a> StripPainter<'a> {
         } else if label.modified {
             // No close button: the dot sits on the icon's corner.
             let scale = self.scale();
-            let at = (tab.x + tab.w / 2.0 + 7.0 * scale, tab.y + tab.h / 2.0 - 7.0 * scale);
+            let at = (
+                tab.x + tab.w / 2.0 + 7.0 * scale,
+                tab.y + tab.h / 2.0 - 7.0 * scale,
+            );
             self.dot(at, 3.0 * scale, tab_text);
         }
     }
 
     /// A pinned tab with no room for its name.
     fn icon_only(&self, label: &TabLabel) -> bool {
-        label.pinned && self.pinned_style.show == PinnedShow::Icon
+        label.pinned && !label.full && self.pinned_style.show == PinnedShow::Icon
     }
 
     /// The border round the top edge that tells a pinned tab from the others:
@@ -270,7 +273,7 @@ impl<'a> StripPainter<'a> {
     /// not the active one (as the pair's line at the bottom). `shape` is the
     /// tab as its background draws it.
     fn pinned_border(&mut self, label: &TabLabel, shape: Rect, radius: f32) {
-        if !label.pinned || !self.pinned_style.mark.has_line() {
+        if !label.pinned || label.full || !self.pinned_style.mark.has_line() {
             return;
         }
         let color = if self.window_active {
@@ -444,7 +447,7 @@ impl<'a> StripPainter<'a> {
         let glyph_box = self.glyph_box(tab, shift);
         let hovered = self.hovered_tab == Some(index);
         let mark = EndMark {
-            pinned: label.pinned,
+            pinned: label.pinned && !label.full,
             pin_mark: self.pinned_style.mark.has_pin(),
             modified: label.modified,
             close_shown: match self.close_button {
@@ -586,7 +589,9 @@ impl<'a> StripPainter<'a> {
             self.p.fill(layout.menu, 0.0, colors.hover);
         }
         match load_app_icon(IconSize::Small) {
-            Ok(icon) => self.p.icon(layout.menu, icon, (16.0 * scale).round() as i32),
+            Ok(icon) => self
+                .p
+                .icon(layout.menu, icon, (16.0 * scale).round() as i32),
             Err(_) => self.p.text(
                 layout.menu,
                 MENU_GLYPH,
@@ -689,9 +694,15 @@ mod end_mark_tests {
             ..EndMark::default()
         };
         assert_eq!(unsaved.mark(), Mark::Dot);
-        let hovered = EndMark { hovered: true, ..unsaved };
+        let hovered = EndMark {
+            hovered: true,
+            ..unsaved
+        };
         assert_eq!(hovered.mark(), Mark::Cross);
-        let saved = EndMark { modified: false, ..unsaved };
+        let saved = EndMark {
+            modified: false,
+            ..unsaved
+        };
         assert_eq!(saved.mark(), Mark::Cross);
     }
 
@@ -705,8 +716,22 @@ mod end_mark_tests {
             ..EndMark::default()
         };
         assert_eq!(pinned.mark(), Mark::Pin);
-        assert_eq!(EndMark { modified: true, ..pinned }.mark(), Mark::Dot);
-        assert_eq!(EndMark { pin_mark: false, ..pinned }.mark(), Mark::None);
+        assert_eq!(
+            EndMark {
+                modified: true,
+                ..pinned
+            }
+            .mark(),
+            Mark::Dot
+        );
+        assert_eq!(
+            EndMark {
+                pin_mark: false,
+                ..pinned
+            }
+            .mark(),
+            Mark::None
+        );
     }
 }
 

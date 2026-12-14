@@ -3,8 +3,8 @@
 //! the surface is GDI (`GdiSurface`) or DirectWrite (`dw::Dw`).
 
 use windows::Win32::Graphics::Gdi::{HDC, IntersectClipRect, RestoreDC, SaveDC};
-use y_text::TextSource;
 use y_core::paint::{Align, Font, Gdi, Rect, Rgba};
+use y_text::TextSource;
 
 use crate::doc::Doc;
 use crate::dw::Dw;
@@ -170,7 +170,16 @@ impl Surface for AutoSurface {
         if !self.pending.is_empty() {
             let (w, _, h) = self.band;
             let dc = self.gdi.0.dc();
-            self.dw.begin(dc, Band { left: 0, top: 0, w, h }, Rgba(0, 0, 0, 0));
+            self.dw.begin(
+                dc,
+                Band {
+                    left: 0,
+                    top: 0,
+                    w,
+                    h,
+                },
+                Rgba(0, 0, 0, 0),
+            );
             for p in self.pending.drain(..) {
                 self.dw.text(p.rect, &p.text, p.font, p.size, p.color);
             }
@@ -192,7 +201,11 @@ impl Surface for AutoSurface {
     }
 
     fn name(&self) -> String {
-        let state = if self.dw.is_live() { "live" } else { "not loaded" };
+        let state = if self.dw.is_live() {
+            "live"
+        } else {
+            "not loaded"
+        };
         format!("auto (GDI, DirectWrite for emoji: {state})")
     }
 }
@@ -245,7 +258,12 @@ pub fn paint(
     place: Place,
     scale: f32,
 ) {
-    let Place { x: left_edge, y: top_edge, w, h } = place;
+    let Place {
+        x: left_edge,
+        y: top_edge,
+        w,
+        h,
+    } = place;
     let (left, column_w) = column(w, scale);
     let view_h = h as f32;
     doc.set_width(column_w, scale);
@@ -253,15 +271,19 @@ pub fn paint(
     doc.settle(surface, source, view_h);
     let shown = doc.visible(surface, source, view_h);
     let (total, at) = doc.extent();
-    let thumb = thumb_size(total, view_h, scale)
-        .map(|size| (at / (total - view_h).max(1.0), size));
+    let thumb = thumb_size(total, view_h, scale).map(|size| (at / (total - view_h).max(1.0), size));
     let theme = *doc.theme();
 
     // Painted in bands a few lines high, so no buffer grows with the window.
     let band_h = (BAND * scale).round() as i32;
     for band_top in (0..h).step_by(band_h as usize) {
         // The last band stops at the bottom of the place.
-        let band = Band { left: left_edge, top: top_edge + band_top, w, h: band_h.min(h - band_top) };
+        let band = Band {
+            left: left_edge,
+            top: top_edge + band_top,
+            w,
+            h: band_h.min(h - band_top),
+        };
         surface.begin(hdc, band, theme.bg);
         let (top, bottom) = (band_top as f32, (band_top + band.h) as f32);
         let mut late = Vec::new();
@@ -270,7 +292,12 @@ pub fn paint(
             let Some(layout) = doc.layout_of(i) else {
                 continue;
             };
-            let painter = BandPainter { left, dy: seg_y - top, theme: &theme, selected };
+            let painter = BandPainter {
+                left,
+                dy: seg_y - top,
+                theme: &theme,
+                selected,
+            };
             // The band in this segment's own coordinates.
             let pictures = painter.items(surface, layout, top - seg_y, bottom - seg_y);
             for (src, x, y, w, h) in pictures {
@@ -302,7 +329,15 @@ fn draw_late(hdc: HDC, doc: &mut Doc, band: Band, late: &[PictureAt]) {
     // SAFETY: the caller's paint DC, its clip restored below.
     let saved = unsafe { SaveDC(hdc) };
     // SAFETY: the same DC.
-    unsafe { IntersectClipRect(hdc, band.left, band.top, band.left + band.w, band.top + band.h) };
+    unsafe {
+        IntersectClipRect(
+            hdc,
+            band.left,
+            band.top,
+            band.left + band.w,
+            band.top + band.h,
+        )
+    };
     for (src, x, y, w, h) in late {
         doc.pictures.draw(hdc, src, (*x, *y, *w, *h));
     }
@@ -326,7 +361,13 @@ type PictureAt = (String, i32, i32, i32, i32);
 impl BandPainter<'_> {
     /// Draws what of `layout` lies between `from` and `to`; the pictures are
     /// returned, for they need the document's store.
-    fn items(&self, surface: &mut dyn Surface, layout: &Layout, from: f32, to: f32) -> Vec<PictureAt> {
+    fn items(
+        &self,
+        surface: &mut dyn Surface,
+        layout: &Layout,
+        from: f32,
+        to: f32,
+    ) -> Vec<PictureAt> {
         let mut pictures = Vec::new();
         let first = layout.blocks.partition_point(|b| b.bottom < from);
         for block in &layout.blocks[first..] {
@@ -339,11 +380,20 @@ impl BandPainter<'_> {
                 }
                 match item {
                     Item::Text(run) => self.run(surface, run),
-                    Item::Fill { x, y, w, h, radius, color } => {
+                    Item::Fill {
+                        x,
+                        y,
+                        w,
+                        h,
+                        radius,
+                        color,
+                    } => {
                         let rect = Rect::new(self.left + x, y + self.dy, *w, *h);
                         surface.fill(rect, *radius, *color);
                     }
-                    Item::Picture { x, y, w, h, src, .. } => pictures.push((
+                    Item::Picture {
+                        x, y, w, h, src, ..
+                    } => pictures.push((
                         src.clone(),
                         (self.left + x).round() as i32,
                         (y + self.dy).round() as i32,

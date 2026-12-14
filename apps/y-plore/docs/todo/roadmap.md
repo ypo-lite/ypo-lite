@@ -35,7 +35,7 @@ The first version is simple (the places and recent folders as tiles, drives with
 
 ## Other
 
-- **`y-code`**: a second app for git and development, one repository in each tab, sharing y-plore's UI; the git developer, fetch, pull, stash and commit rows move there ([plan](../../../y-code/docs/todo/plan.md)).
+- **`y-code`**: a small IDE for git projects, grown out of `y-dit`, using y-plore's git and file libraries; the git developer, fetch, pull, stash and commit rows move there ([plan](../../../y-code/docs/todo/plan.md)).
 - **Git**: developer tools (differences, stage and unstage, restore, log, help to commit; maybe under a feature flag), last-commit columns, network drives, a tip with a folder's counts, a cap on kept paths, and the notices of `libgit2` and its libraries before a release with the feature.
 - **Filter**: more glob syntax; globs in quick jump.
 - **Spikes** S16 (larger pictures) and S17 (thumbnails): designed, not written ([`display-later.md`](display-later.md)); S15's live run is left.

@@ -1,9 +1,9 @@
 //! Looking for text in a text of any size: a window at a time, never whole.
 //!
-//! A [`Query`] is plain text (no regular expressions yet), with or without
-//! the case and whole words. The matches of a range are those found from its
-//! start, one after the other, without overlapping: what "3 of 12" counts and
-//! what *Replace all* replaces.
+//! A [`Query`] is plain text or (feature `regex`) a regular expression, with
+//! or without the case and whole words. The matches of a range are those found
+//! from its start, one after the other, without overlapping: what "3 of 12"
+//! counts and what *Replace all* replaces.
 //!
 //! Every search may take long on a big text: it is meant for a worker, and
 //! stops when `cancel` is set (it then answers `None`).
@@ -13,21 +13,59 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use crate::text::TextSource;
 
+#[cfg(feature = "regex")]
+mod regex;
+#[cfg(feature = "regex")]
+pub use self::regex::escape;
+
 /// The bytes looked through at a time.
 const CHUNK: u64 = 256 * 1024;
 /// The bytes around a window that tell whether a match is a whole word.
 const CONTEXT: u64 = 4;
+/// A match of a regular expression longer than this is not one.
+pub const REGEX_MATCH_MAX: u64 = 64 * 1024;
+/// *Replace all* does not write more than this.
+const REPLACED_MAX: usize = 64 << 20;
 
 /// What is looked for.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug)]
 pub struct Query {
-    /// The text, in lower case if the case does not matter.
-    needle: String,
-    chars: Vec<char>,
+    /// As it was typed.
+    source: String,
     match_case: bool,
     whole_word: bool,
-    /// The bytes a match can start with.
-    leads: [u8; 2],
+    matcher: Matcher,
+}
+
+impl PartialEq for Query {
+    fn eq(&self, other: &Self) -> bool {
+        (
+            &self.source,
+            self.match_case,
+            self.whole_word,
+            self.is_regex(),
+        ) == (
+            &other.source,
+            other.match_case,
+            other.whole_word,
+            other.is_regex(),
+        )
+    }
+}
+
+impl Eq for Query {}
+
+#[derive(Clone, Debug)]
+enum Matcher {
+    Plain {
+        /// The text, in lower case if the case does not matter.
+        needle: String,
+        chars: Vec<char>,
+        /// The bytes a match can start with.
+        leads: [u8; 2],
+    },
+    #[cfg(feature = "regex")]
+    Regex(::regex::bytes::Regex),
 }
 
 fn fold(c: char) -> char {
@@ -87,27 +125,75 @@ impl Query {
             first.to_uppercase().next().unwrap_or(first)
         };
         Some(Self {
-            chars: needle.chars().collect(),
-            leads: [lead_byte(first), lead_byte(upper)],
-            needle,
+            source: text.to_string(),
             match_case,
             whole_word,
+            matcher: Matcher::Plain {
+                chars: needle.chars().collect(),
+                leads: [lead_byte(first), lead_byte(upper)],
+                needle,
+            },
         })
+    }
+
+    /// Whether it is a regular expression: its matches may hold line breaks,
+    /// be empty, and each have its own replacement.
+    pub fn is_regex(&self) -> bool {
+        !matches!(self.matcher, Matcher::Plain { .. })
     }
 
     /// The most bytes a match can take.
     fn span(&self) -> u64 {
-        self.chars.len() as u64 * 4
+        match &self.matcher {
+            Matcher::Plain { chars, .. } => chars.len() as u64 * 4,
+            #[cfg(feature = "regex")]
+            Matcher::Regex(_) => REGEX_MATCH_MAX,
+        }
     }
 
-    /// Where the match that starts at `at` ends.
-    fn match_at(&self, bytes: &[u8], at: usize) -> Option<usize> {
+    /// The first match that starts in `[from, to)` of `bytes`. What is before
+    /// `from` is still read, for what the match must follow.
+    fn next_in(&self, bytes: &[u8], from: usize, to: usize) -> Option<(usize, usize)> {
+        match &self.matcher {
+            Matcher::Plain {
+                needle,
+                chars,
+                leads,
+            } => {
+                let mut at = from;
+                let to = to.min(bytes.len());
+                while at < to {
+                    at += bytes[at..to]
+                        .iter()
+                        .position(|&b| b == leads[0] || b == leads[1])?;
+                    if let Some(end) = self.plain_at(needle, chars, bytes, at) {
+                        return Some((at, end));
+                    }
+                    at += 1;
+                }
+                None
+            }
+            #[cfg(feature = "regex")]
+            Matcher::Regex(regex) => {
+                if from > bytes.len() {
+                    return None;
+                }
+                let found = regex.find_at(bytes, from)?;
+                (found.start() < to).then_some((found.start(), found.end()))
+            }
+        }
+    }
+
+    /// Where the plain match that starts at `at` ends.
+    fn plain_at(&self, needle: &str, chars: &[char], bytes: &[u8], at: usize) -> Option<usize> {
         let end = if self.match_case {
-            let needle = self.needle.as_bytes();
-            bytes[at..].starts_with(needle).then_some(at + needle.len())?
+            let needle = needle.as_bytes();
+            bytes[at..]
+                .starts_with(needle)
+                .then_some(at + needle.len())?
         } else {
             let mut end = at;
-            for &wanted in &self.chars {
+            for &wanted in chars {
                 let (c, len) = char_at(bytes, end)?;
                 if fold(c) != wanted {
                     return None;
@@ -120,46 +206,67 @@ impl Query {
         whole.then_some(end)
     }
 
-    /// The first match that starts in `[from, to)` of `bytes`.
-    fn next_in(&self, bytes: &[u8], from: usize, to: usize) -> Option<(usize, usize)> {
-        let mut at = from;
-        let to = to.min(bytes.len());
-        while at < to {
-            at += bytes[at..to]
-                .iter()
-                .position(|&b| b == self.leads[0] || b == self.leads[1])?;
-            if let Some(end) = self.match_at(bytes, at) {
-                return Some((at, end));
-            }
-            at += 1;
-        }
-        None
-    }
-
-    /// The matches of `bytes` (a line shown), one after the other.
+    /// The matches of `bytes` (a line shown), one after the other; the empty
+    /// ones have nothing to mark.
     pub fn matches_in(&self, bytes: &[u8]) -> Vec<(usize, usize)> {
         let mut found = Vec::new();
         let mut from = 0;
         while let Some((start, end)) = self.next_in(bytes, from, bytes.len()) {
-            found.push((start, end));
-            from = end;
+            if end > start {
+                found.push((start, end));
+            }
+            from = end.max(start + 1);
         }
         found
+    }
+
+    /// What goes in place of the match at `at` of `bytes`: `with` as it is,
+    /// or for a regular expression with its groups and `newline` for `\n`.
+    #[cfg_attr(not(feature = "regex"), allow(unused_variables))]
+    fn replacement(&self, bytes: &[u8], at: usize, (with, newline): (&str, &str)) -> Vec<u8> {
+        match &self.matcher {
+            Matcher::Plain { .. } => with.as_bytes().to_vec(),
+            #[cfg(feature = "regex")]
+            Matcher::Regex(regex) => match regex.captures_at(bytes, at) {
+                Some(found) => self::regex::expand(with, newline, &found),
+                None => Vec::new(),
+            },
+        }
+    }
+
+    /// The replacement of the match `[start, end)` of `text`; `None` if it is
+    /// not there any more.
+    pub fn replacement_for<S: TextSource + ?Sized>(
+        &self,
+        text: &mut S,
+        (start, end): (u64, u64),
+        with: (&str, &str),
+    ) -> Option<Vec<u8>> {
+        let base = start.saturating_sub(CONTEXT);
+        let bytes = text.read(base, (start - base + self.span() + CONTEXT) as usize);
+        let at = (start - base) as usize;
+        let (found, after) = self.next_in(&bytes, at, at + 1)?;
+        (found == at && base + after as u64 == end).then(|| self.replacement(&bytes, at, with))
     }
 }
 
 /// Hands `found` the matches that start in `[from, stop)` and end by `hi`,
-/// until it breaks. `None` if cancelled.
+/// with the bytes read and where in them each starts, until it breaks. An
+/// empty match at the very end of the text is one of a `stop` there. `None` if
+/// cancelled.
 fn walk<S: TextSource + ?Sized>(
     text: &mut S,
     query: &Query,
     (from, stop, hi): (u64, u64, u64),
     cancel: &AtomicBool,
-    mut found: impl FnMut(u64, u64) -> ControlFlow<()>,
+    mut found: impl FnMut(u64, u64, &[u8], usize) -> ControlFlow<()>,
 ) -> Option<()> {
-    let hi = hi.min(text.len());
+    let len = text.len();
+    let hi = hi.min(len);
     let stop = stop.min(hi);
     let (mut at, mut next) = (from, from);
+    // Where the match before ended: an empty one there is not another.
+    let mut last_end = None;
     while at < stop {
         if cancel.load(Ordering::Relaxed) {
             return None;
@@ -172,15 +279,27 @@ fn walk<S: TextSource + ?Sized>(
             break;
         }
         let mut here = (next.max(at) - base) as usize;
-        let limit = (end - base) as usize;
+        let limit = (end - base) as usize + usize::from(end == len);
         while let Some((start, after)) = query.next_in(&bytes, here, limit) {
-            here = start + 1;
-            if base + after as u64 > hi {
+            let (first, last) = (base + start as u64, base + after as u64);
+            let empty = start == after;
+            here = after.max(start + 1);
+            if empty && last_end == Some(first) {
                 continue;
             }
-            here = after;
-            next = base + after as u64;
-            if found(base + start as u64, next).is_break() {
+            // Out of the range, or too long to be one.
+            if last > hi || last - first > query.span() {
+                if query.is_regex() {
+                    // Passed over whole: its tail is not a match either.
+                    next = last;
+                } else {
+                    here = start + 1;
+                }
+                continue;
+            }
+            next = last + u64::from(empty);
+            last_end = Some(last);
+            if found(first, last, &bytes, start).is_break() {
                 return Some(());
             }
         }
@@ -201,7 +320,7 @@ pub fn find_next<S: TextSource + ?Sized>(
     let from = from.clamp(lo, hi);
     for start in [from, lo] {
         let mut first = None;
-        walk(text, query, (start, hi, hi), cancel, |a, b| {
+        walk(text, query, (start, hi, hi), cancel, |a, b, _, _| {
             first = Some((a, b));
             ControlFlow::Break(())
         })?;
@@ -222,13 +341,19 @@ pub fn find_previous<S: TextSource + ?Sized>(
     cancel: &AtomicBool,
 ) -> Option<Option<(u64, u64)>> {
     let hi = hi.min(text.len());
-    for top in [before.clamp(lo, hi), hi] {
+    // A regular expression is read from a little before: a match that starts
+    // there must not leave its tail to be found.
+    let lookback = if query.is_regex() { query.span() } else { 0 };
+    for (top, again) in [(before.clamp(lo, hi), false), (hi, true)] {
         let mut stop = top;
         while stop > lo {
             let from = stop.saturating_sub(CHUNK).max(lo);
             let mut last = None;
-            walk(text, query, (from, stop, hi), cancel, |a, b| {
-                last = Some((a, b));
+            let range = (from.saturating_sub(lookback).max(lo), stop, hi);
+            walk(text, query, range, cancel, |a, b, _, _| {
+                if a >= from && (a < stop || again) {
+                    last = Some((a, b));
+                }
                 ControlFlow::Continue(())
             })?;
             if last.is_some() {
@@ -249,7 +374,7 @@ pub fn count<S: TextSource + ?Sized>(
     cancel: &AtomicBool,
 ) -> Option<(u64, u64)> {
     let (mut before, mut total) = (0, 0);
-    walk(text, query, (lo, hi, hi), cancel, |start, _| {
+    walk(text, query, (lo, hi, hi), cancel, |start, _, _, _| {
         total += 1;
         before += u64::from(start < at);
         ControlFlow::Continue(())
@@ -296,7 +421,7 @@ pub fn all<S: TextSource + ?Sized>(
     cancel: &AtomicBool,
 ) -> Option<Option<Vec<Match>>> {
     let mut found = Vec::new();
-    walk(text, query, (lo, hi, hi), cancel, |start, end| {
+    walk(text, query, (lo, hi, hi), cancel, |start, end, _, _| {
         found.push(Match {
             start,
             end,
@@ -315,6 +440,39 @@ pub fn all<S: TextSource + ?Sized>(
         found[i].breaks_before = breaks(text, found[i - 1].end, found[i].start, cancel)?;
     }
     Some(Some(found))
+}
+
+/// Every match of `[lo, hi)` with what goes in its place (`with` and the
+/// text's line break): what [`crate::buffer::Buffer::replace_each`] takes. The
+/// inner `None`: more than `limit` of them, or too much to write.
+#[allow(clippy::type_complexity)]
+pub fn replacements<S: TextSource + ?Sized>(
+    text: &mut S,
+    query: &Query,
+    (lo, hi): (u64, u64),
+    with: (&str, &str),
+    limit: usize,
+    cancel: &AtomicBool,
+) -> Option<Option<Vec<(u64, u64, Vec<u8>)>>> {
+    let mut found = Vec::new();
+    let (mut written, mut over) = (0, false);
+    walk(
+        text,
+        query,
+        (lo, hi, hi),
+        cancel,
+        |start, end, bytes, at| {
+            let new = query.replacement(bytes, at, with);
+            written += new.len();
+            over = found.len() >= limit || written > REPLACED_MAX;
+            if over {
+                return ControlFlow::Break(());
+            }
+            found.push((start, end, new));
+            ControlFlow::Continue(())
+        },
+    )?;
+    Some((!over).then_some(found))
 }
 
 /// The start of line `number` (from 1); of the last line if there are fewer.

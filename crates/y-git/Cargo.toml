@@ -1,0 +1,19 @@
+[package]
+name = "y-git"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "git for the suite: where it may run, running it, and reading a repository"
+
+[features]
+# The libgit2 fallback: a git status without git installed
+# (apps/y-plore/docs/design/git.md, G14). Left out unless asked for: it doubles
+# the program's size.
+libgit2 = ["dep:git2"]
+# The temporary repositories of the tests, for another crate's tests.
+testing = []
+
+[dependencies]
+y-core.workspace = true
+windows.workspace = true
+git2 = { version = "0.21.0", default-features = false, optional = true }

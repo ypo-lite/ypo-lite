@@ -10,6 +10,7 @@ drawn from the ones that exist, in the order they were made:
 | `y-pop-config` | `y-pop.xml` | `apps/y-pop-config/docs/design/architecture.md` | comments kept, `xml::Writer`, the ipc reload, the WinUI traps |
 | `y-coustic-config` | `y-coustic.xml` | `apps/y-coustic-config/docs/design/architecture.md` | the cleanest precedent: the phase order below, `edit.rs`, a preview drawn by the app's own painter |
 | `y-plore-config` | `y-plore.xml`, `y-plore-folders.xml` | `apps/y-plore-config/docs/design/architecture.md` | two files (settings saved, folders written live), problem markers, a Missing folders check |
+| `y-dit-config` | `y-dit.xml`, `themes\*.xml` | `apps/y-dit-config/docs/design/architecture.md` | files added, renamed and deleted at Save; the preview by the application's painter |
 
 **Copy `y-coustic-config`, not `y-snap-config`.** Read this page, then
 [`crates/ui-kit/docs/ui-toolkit.md`](../../crates/ui-kit/docs/ui-toolkit.md) (the screen rules

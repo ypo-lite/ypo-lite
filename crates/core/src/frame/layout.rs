@@ -99,6 +99,8 @@ pub struct Opts {
     pub menu_button: bool,
     /// How pinned tabs look, which decides their width.
     pub pinned: PinnedStyle,
+    /// The first pinned tab is as wide as an unpinned one.
+    pub full_first: bool,
 }
 
 impl Default for Opts {
@@ -109,6 +111,7 @@ impl Default for Opts {
             quick_jump: true,
             menu_button: false,
             pinned: PinnedStyle::default(),
+            full_first: false,
         }
     }
 }
@@ -207,7 +210,12 @@ impl Layout {
         let strip_h = s(STRIP_H);
         let button_w = s(46.0);
         let buttons = caption_buttons(width, button_w, strip_h);
-        let menu = Rect::new(0.0, 0.0, if opts.menu_button { s(MENU_W) } else { 0.0 }, strip_h);
+        let menu = Rect::new(
+            0.0,
+            0.0,
+            if opts.menu_button { s(MENU_W) } else { 0.0 },
+            strip_h,
+        );
         let left = menu.w + s(8.0);
         let top = s(6.0);
         let tab_h = strip_h - top;
@@ -234,7 +242,11 @@ impl Layout {
         // What each pinned tab has whatever the others' width is.
         let fixed_part = |wide: bool| {
             let extra = if named {
-                let pin = if opts.pinned.mark.has_pin() { PIN_MARK_W } else { 0.0 };
+                let pin = if opts.pinned.mark.has_pin() {
+                    PIN_MARK_W
+                } else {
+                    0.0
+                };
                 pin + if wide { PIN_NAME_WIDE } else { 0.0 }
             } else if wide {
                 PIN_ICON_WIDE
@@ -243,7 +255,12 @@ impl Layout {
             };
             base + s(extra)
         };
-        let fixed_parts: f32 = pins[..pinned].iter().map(|&wide| fixed_part(wide)).sum();
+        // The pinned tabs that are narrow: all but a full first one.
+        let full = usize::from(opts.full_first && pinned > 0);
+        let fixed_parts: f32 = pins[full..pinned]
+            .iter()
+            .map(|&wide| fixed_part(wide))
+            .sum();
         // Between the two groups only: none with one of them alone.
         let gap = if opts.pinned.divider && pinned > 0 && normal > 0 {
             s(DIVIDER_W)
@@ -251,16 +268,24 @@ impl Layout {
             0.0
         };
         // How many widths of a tab the room left is divided into.
-        let shares = normal as f32 + share * pinned as f32;
+        let shares = (normal + full) as f32 + share * (pinned - full) as f32;
         let each = match opts.fixed_w {
             Some(fixed) => fixed,
             None if shares == 0.0 => 0.0,
-            None => ((room - fixed_parts - gap - s(GRAB)).max(0.0) / shares).clamp(s(TAB_MIN), s(TAB_MAX)),
+            None => ((room - fixed_parts - gap - s(GRAB)).max(0.0) / shares)
+                .clamp(s(TAB_MIN), s(TAB_MAX)),
         };
         let pin_ws: Vec<f32> = pins[..pinned]
             .iter()
-            // Never narrower than its icon.
-            .map(|&wide| (share * each + fixed_part(wide)).max(s(PIN_ICON_W)))
+            .enumerate()
+            .map(|(i, &wide)| {
+                if i < full {
+                    each
+                } else {
+                    // Never narrower than its icon.
+                    (share * each + fixed_part(wide)).max(s(PIN_ICON_W))
+                }
+            })
             .collect();
         let pins_w: f32 = pin_ws.iter().sum();
         let content = pins_w + gap + each * normal as f32;

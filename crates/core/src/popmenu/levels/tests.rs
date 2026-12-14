@@ -72,7 +72,10 @@ fn a_sub_menu_opens_beside_its_row_after_the_delay() {
     assert_eq!(menu.levels.len(), 2);
     let (parent, child) = (&menu.levels[0], &menu.levels[1]);
     assert_eq!(child.origin.x, parent.origin.x + parent.size.0 - 4);
-    assert_eq!(child.origin.y + 4, parent.origin.y + parent.cells[1].rect.top);
+    assert_eq!(
+        child.origin.y + 4,
+        parent.origin.y + parent.cells[1].rect.top
+    );
 }
 
 #[test]

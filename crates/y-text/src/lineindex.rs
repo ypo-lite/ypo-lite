@@ -99,7 +99,11 @@ impl LineIndex {
             scan(path, &self.progress, &self.cancel);
             return;
         }
-        let (shared, stop, path) = (self.progress.clone(), self.cancel.clone(), path.to_path_buf());
+        let (shared, stop, path) = (
+            self.progress.clone(),
+            self.cancel.clone(),
+            path.to_path_buf(),
+        );
         let spawned = std::thread::Builder::new()
             .name("y-dit line index".into())
             .spawn(move || scan(&path, &shared, &stop));
@@ -112,7 +116,9 @@ impl LineIndex {
     /// what it had counted is still plain, usable numbers: the view keeps
     /// showing them, it does not panic with it.
     fn progress(&self) -> std::sync::MutexGuard<'_, Progress> {
-        self.progress.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+        self.progress
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
     /// What the worker has found so far.

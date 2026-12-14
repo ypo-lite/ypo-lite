@@ -56,7 +56,7 @@ use y_plore::controls::text::local_minutes as list_local_minutes;
 use y_plore::listing::lister::WM_LISTED;
 use y_plore::look::Look;
 use y_plore::model::Tab;
-use y_plore::model::tabs::{self as tabs_model, TabSet};
+use y_plore::model::history::{self as tabs_model, TabSet};
 use y_plore::msgs::{
     WM_DRAGDONE, WM_FAVOURITE_DONE, WM_FILEOP, WM_GIT_ANSWER, WM_GIT_CHANGED, WM_GIT_CHOICES,
     WM_GIT_LOCATED, WM_GIT_LOOKED, WM_GIT_PANEL, WM_GIT_PROPOSAL, WM_GIT_READING, WM_INSTANCE_OPEN,
@@ -974,7 +974,7 @@ impl WindowHandler for App {
             WM_RECENT => {
                 for pane in std::iter::once(&self.main).chain(&self.second) {
                     if let Some(start) = pane.shown_start() {
-                        start.set_groups(sidebar::start_page());
+                        start.set_groups(crate::ui::startpage::current_groups());
                     }
                 }
                 Some(LRESULT(0))

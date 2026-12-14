@@ -214,7 +214,11 @@ mod tests {
     #[test]
     fn edits_at_many_places_and_repeated_lines_move_the_marks_apart() {
         let mut buffer = marked("^aa\nbb\n^cc\n");
-        buffer.replace_each(&[(3, 3, b"!".to_vec()), (6, 6, b"!".to_vec())], (0, 0), false);
+        buffer.replace_each(
+            &[(3, 3, b"!".to_vec()), (6, 6, b"!".to_vec())],
+            (0, 0),
+            false,
+        );
         assert_eq!(shown(&mut buffer), "^aa\n!bb\n!^cc\n");
         buffer.undo();
         assert_eq!(shown(&mut buffer), "^aa\nbb\n^cc\n");

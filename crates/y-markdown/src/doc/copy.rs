@@ -38,9 +38,8 @@ impl Doc {
     pub(crate) fn selected_in(&self, i: usize) -> Option<Range<u32>> {
         let (from, to) = self.selection?;
         let seg = &self.segs[i];
-        (from < seg.end && to > seg.start).then(|| {
-            (from.max(seg.start) - seg.start) as u32..(to.min(seg.end) - seg.start) as u32
-        })
+        (from < seg.end && to > seg.start)
+            .then(|| (from.max(seg.start) - seg.start) as u32..(to.min(seg.end) - seg.start) as u32)
     }
 
     /// The selected text as the page shows it: no marks, list numbers or
@@ -90,13 +89,20 @@ impl Doc {
         }
         let back = from.min(MARKS_BACK);
         let before = source.read(from - back, back as usize);
-        let line = before.iter().rposition(|&b| b == b'\n').map_or(0, |i| i + 1);
+        let line = before
+            .iter()
+            .rposition(|&b| b == b'\n')
+            .map_or(0, |i| i + 1);
         let whole_line = line > 0 || back == from;
         let marks = std::str::from_utf8(&before[line..]).ok();
         if whole_line && marks.is_some_and(select::is_block_marks) {
             from -= (before.len() - line) as u64;
         }
         let bytes = source.read(from, (to - from) as usize);
-        Some(String::from_utf8_lossy(&bytes).trim_end_matches(['\n', '\r']).to_string())
+        Some(
+            String::from_utf8_lossy(&bytes)
+                .trim_end_matches(['\n', '\r'])
+                .to_string(),
+        )
     }
 }

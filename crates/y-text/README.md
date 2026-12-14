@@ -24,8 +24,8 @@ worker.
 
 **Out:**
 
-* windows, painting, colours, fonts and input (`y-editor`, `y-markdown`);
-* caret, selection, scrolling and clipboard (`y-editor`);
+* windows, painting, colours, fonts and input (`y-textedit`, `y-markdown`);
+* caret, selection, scrolling and clipboard (`y-textedit`);
 * what a text *means*: Markdown, git, projects;
 * watching files, dialogs, settings, "save before closing?" (the application).
 
@@ -33,11 +33,11 @@ worker.
 
 | Crate | Depends on | Used by |
 | --- | --- | --- |
-| `y-text` | `windows` (file sharing, the system's code pages) | `y-editor`, `y-markdown` |
-| `y-editor` | `y-text`, `y-core`, `windows` | `y-dit`, later `y-code` |
+| `y-text` | `windows` (file sharing, the system's code pages) | `y-textedit`, `y-markdown` |
+| `y-textedit` | `y-text`, `y-core`, `windows` | `y-dit`, later `y-code` |
 | `y-markdown` | `y-text`, `y-core`, `windows`, `pulldown-cmark` | `y-dit` |
 
-`y-text` depends on no other crate of the workspace, and `y-editor` and
+`y-text` depends on no other crate of the workspace, and `y-textedit` and
 `y-markdown` do not know each other.
 
 ## Modules
@@ -106,7 +106,7 @@ reads (the scratch copy when the file was converted): give *that* one to
 | --- | --- |
 | Regular expressions in `search` | later |
 | Encoding conversion on a worker, with a "converting" state | later |
-| Cluster widths (`y-editor/src/width.rs`) move here | when a second crate needs them |
+| Cluster widths (`y-textedit/src/document/width.rs`) move here | when a second crate needs them |
 | Lexer state checkpoints, more languages | if far-away comments prove a problem |
 | `syntect` in place of the lexer | only if the lexer proves too crude (D5) |
 

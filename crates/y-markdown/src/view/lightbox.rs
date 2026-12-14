@@ -5,11 +5,11 @@
 //! While it is open the view takes the mouse, the wheel and the keys for it.
 //! The picture is decoded for it alone and given back when it closes.
 
+use windows::Win32::Foundation::{COLORREF, RECT};
 use windows::Win32::Graphics::Gdi::{
     AC_SRC_OVER, AlphaBlend, BLENDFUNCTION, CreateCompatibleDC, CreateSolidBrush, DeleteDC,
     DeleteObject, FillRect, HDC, IntersectClipRect, RestoreDC, SaveDC, SelectObject,
 };
-use windows::Win32::Foundation::{COLORREF, RECT};
 use y_core::paint::{Font, colorref};
 
 use super::tip::{self, Boxed};
@@ -50,7 +50,10 @@ struct Grab {
 fn shown_size(natural: (u32, u32), area: Place, scale: f32, actual: bool) -> ((i32, i32), bool) {
     let (nw, nh) = (natural.0.max(1) as f32, natural.1.max(1) as f32);
     let margin = 2.0 * MARGIN * scale;
-    let (room_w, room_h) = ((area.w as f32 - margin).max(1.0), (area.h as f32 - margin).max(1.0));
+    let (room_w, room_h) = (
+        (area.w as f32 - margin).max(1.0),
+        (area.h as f32 - margin).max(1.0),
+    );
     // Never larger than the page would show it.
     let fit = scale.min(room_w / nw).min(room_h / nh);
     let zoomable = fit < 1.0;
@@ -74,7 +77,12 @@ impl Lightbox {
     fn rect(&self, scale: f32) -> Place {
         let ((w, h), _) = shown_size(self.natural, self.area, scale, self.actual);
         let a = self.area;
-        Place { x: edge(a.x, a.w, w, self.pan.0), y: edge(a.y, a.h, h, self.pan.1), w, h }
+        Place {
+            x: edge(a.x, a.w, w, self.pan.0),
+            y: edge(a.y, a.h, h, self.pan.1),
+            w,
+            h,
+        }
     }
 
     fn zoomable(&self, scale: f32) -> bool {
@@ -86,7 +94,10 @@ impl Lightbox {
         self.pan = pan;
         let shown = self.rect(scale);
         let a = self.area;
-        self.pan = (shown.x - (a.x + (a.w - shown.w) / 2), shown.y - (a.y + (a.h - shown.h) / 2));
+        self.pan = (
+            shown.x - (a.x + (a.w - shown.w) / 2),
+            shown.y - (a.y + (a.h - shown.h) / 2),
+        );
     }
 
     /// Between fitted and actual size, the point (`x`, `y`) of the picture
@@ -100,7 +111,10 @@ impl Lightbox {
         let a = self.area;
         let left = x - (fx * w as f32) as i32;
         let top = y - (fy * h as f32) as i32;
-        self.pan_to((left - (a.x + (a.w - w) / 2), top - (a.y + (a.h - h) / 2)), scale);
+        self.pan_to(
+            (left - (a.x + (a.w - w) / 2), top - (a.y + (a.h - h) / 2)),
+            scale,
+        );
     }
 }
 
@@ -159,7 +173,11 @@ impl View {
         };
         lightbox.area = area;
         let shown = lightbox.rect(scale);
-        if lightbox.held.as_ref().is_none_or(|h| h.asked() != (shown.w, shown.h)) {
+        if lightbox
+            .held
+            .as_ref()
+            .is_none_or(|h| h.asked() != (shown.w, shown.h))
+        {
             lightbox.held = self.doc.pictures.load(&lightbox.src, (shown.w, shown.h));
         }
         // SAFETY: the DC is the caller's; what is saved is restored below.
@@ -184,7 +202,11 @@ impl View {
 
     pub(super) fn grab_picture(&mut self, x: i32, y: i32) {
         if let Some(l) = self.lightbox.as_mut() {
-            l.grab = Some(Grab { at: (x, y), pan: l.pan, moved: false });
+            l.grab = Some(Grab {
+                at: (x, y),
+                pan: l.pan,
+                moved: false,
+            });
         }
     }
 
@@ -315,7 +337,9 @@ fn dim(hdc: HDC, area: Place) {
         let pixel = windows::Win32::Graphics::Gdi::CreateCompatibleBitmap(hdc, 1, 1);
         let old = SelectObject(dc, pixel.into());
         fill(dc, Place::whole(1, 1), COLORREF(0));
-        let _ = AlphaBlend(hdc, area.x, area.y, area.w, area.h, dc, 0, 0, 1, 1, blending);
+        let _ = AlphaBlend(
+            hdc, area.x, area.y, area.w, area.h, dc, 0, 0, 1, 1, blending,
+        );
         SelectObject(dc, old);
         let _ = DeleteObject(pixel.into());
         let _ = DeleteDC(dc);
@@ -326,12 +350,23 @@ fn dim(hdc: HDC, area: Place) {
 mod tests {
     use super::*;
 
-    const AREA: Place = Place { x: 0, y: 40, w: 864, h: 664 };
+    const AREA: Place = Place {
+        x: 0,
+        y: 40,
+        w: 864,
+        h: 664,
+    };
 
     #[test]
     fn a_large_picture_is_fitted_then_shown_at_its_pixels() {
-        assert_eq!(shown_size((1600, 800), AREA, 1.0, false), ((800, 400), true));
-        assert_eq!(shown_size((1600, 800), AREA, 1.0, true), ((1600, 800), true));
+        assert_eq!(
+            shown_size((1600, 800), AREA, 1.0, false),
+            ((800, 400), true)
+        );
+        assert_eq!(
+            shown_size((1600, 800), AREA, 1.0, true),
+            ((1600, 800), true)
+        );
     }
 
     #[test]

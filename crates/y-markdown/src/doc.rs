@@ -215,8 +215,7 @@ impl Doc {
 
     fn estimate(&self, i: usize, ratio: f32) -> f32 {
         let seg = &self.segs[i];
-        seg.height
-            .unwrap_or((seg.end - seg.start) as f32 * ratio)
+        seg.height.unwrap_or((seg.end - seg.start) as f32 * ratio)
     }
 
     /// The height of the whole document (estimated) and the view's top in it.
@@ -262,12 +261,7 @@ impl Doc {
         self.cache.push((i, layout));
     }
 
-    fn height(
-        &mut self,
-        measure: &mut dyn Measure,
-        source: &mut dyn TextSource,
-        i: usize,
-    ) -> f32 {
+    fn height(&mut self, measure: &mut dyn Measure, source: &mut dyn TextSource, i: usize) -> f32 {
         self.ensure(measure, source, i);
         self.segs[i].height.unwrap_or(1.0)
     }
@@ -280,12 +274,7 @@ impl Doc {
 
     /// Brings the anchor into range: inside its segment, and not so far down
     /// that the end of the document leaves the view.
-    pub fn settle(
-        &mut self,
-        measure: &mut dyn Measure,
-        source: &mut dyn TextSource,
-        view_h: f32,
-    ) {
+    pub fn settle(&mut self, measure: &mut dyn Measure, source: &mut dyn TextSource, view_h: f32) {
         let last = self.segs.len() - 1;
         if self.seg >= last {
             self.seg = last;

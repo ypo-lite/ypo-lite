@@ -92,9 +92,17 @@ pub fn open_as(path: &Path, chosen: Option<Encoding>) -> io::Result<Opened> {
     let head = read_at(&file, 0, HEAD.min(size as usize))?;
     let binary = looks_binary(&head, size);
     if binary && chosen.is_none() {
-        let format = Format { line_ending: LineEnding::Lf, ..Format::NEW };
+        let format = Format {
+            line_ending: LineEnding::Lf,
+            ..Format::NEW
+        };
         let buffer = Buffer::open_skipping(path, 0, None)?;
-        return Ok(Opened { buffer, format, content: path.to_path_buf(), binary });
+        return Ok(Opened {
+            buffer,
+            format,
+            content: path.to_path_buf(),
+            binary,
+        });
     }
     let (encoding, bom) = match chosen {
         Some(encoding) => (encoding, has_mark(&head, encoding)),
@@ -104,18 +112,41 @@ pub fn open_as(path: &Path, chosen: Option<Encoding>) -> io::Result<Opened> {
 
     let mut text = Vec::new();
     Decoder::new(encoding, false).push(&head[(skip as usize).min(head.len())..], &mut text)?;
-    let (line_ending, mixed) = detect_line_ending(&text).unwrap_or((Format::NEW.line_ending, false));
-    let format = Format { encoding, bom, line_ending, mixed };
+    let (line_ending, mixed) =
+        detect_line_ending(&text).unwrap_or((Format::NEW.line_ending, false));
+    let format = Format {
+        encoding,
+        bom,
+        line_ending,
+        mixed,
+    };
 
     if encoding == Encoding::Utf8 && line_ending != LineEnding::Cr {
         let buffer = Buffer::open_skipping(path, skip, None)?;
-        return Ok(Opened { buffer, format, content: path.to_path_buf(), binary });
+        return Ok(Opened {
+            buffer,
+            format,
+            content: path.to_path_buf(),
+            binary,
+        });
     }
     let scratch = Scratch::new();
-    convert(&file, skip, size, encoding, line_ending == LineEnding::Cr, scratch.path())?;
+    convert(
+        &file,
+        skip,
+        size,
+        encoding,
+        line_ending == LineEnding::Cr,
+        scratch.path(),
+    )?;
     let content = scratch.path().to_path_buf();
     let buffer = Buffer::open_skipping(&content, 0, Some(scratch))?;
-    Ok(Opened { buffer, format, content, binary })
+    Ok(Opened {
+        buffer,
+        format,
+        content,
+        binary,
+    })
 }
 
 /// Whether `head` starts with the byte-order mark of `encoding`.
@@ -130,7 +161,14 @@ fn has_mark(head: &[u8], encoding: Encoding) -> bool {
 
 /// Writes the text of `file` (from `skip`) in UTF-8 to `to`, a block at a
 /// time.
-fn convert(file: &File, skip: u64, size: u64, encoding: Encoding, cr_to_lf: bool, to: &Path) -> io::Result<()> {
+fn convert(
+    file: &File,
+    skip: u64,
+    size: u64,
+    encoding: Encoding,
+    cr_to_lf: bool,
+    to: &Path,
+) -> io::Result<()> {
     let mut out = BufWriter::with_capacity(BLOCK, File::create(to)?);
     let mut decoder = Decoder::new(encoding, cr_to_lf);
     let mut converted = Vec::with_capacity(BLOCK + BLOCK / 2);

@@ -74,7 +74,9 @@ fn a_match_across_two_windows_is_found_once() {
 fn all_matches_come_with_the_breaks_between_them() {
     let mut buffer = text("a\n\na\na");
     let range = whole(&buffer);
-    let found = all(&mut buffer, &query("a"), range, 10, &go()).unwrap().unwrap();
+    let found = all(&mut buffer, &query("a"), range, 10, &go())
+        .unwrap()
+        .unwrap();
     let breaks: Vec<u64> = found.iter().map(|m| m.breaks_before).collect();
     assert_eq!(breaks, [0, 2, 1]);
     assert_eq!(all(&mut buffer, &query("a"), range, 2, &go()), Some(None));

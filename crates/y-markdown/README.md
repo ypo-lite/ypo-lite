@@ -7,7 +7,7 @@ DirectWrite or both. No web engine and no HTML renderer.
 
 It is designed for **two hosts**: the preview beside an editor (`y-dit`,
 built), and a **viewer on its own** (`y-md`, not built) that reads a file
-without any editor. What the crate does must work with `y-editor` absent.
+without any editor. What the crate does must work with `y-textedit` absent.
 
 Measured (spike S4, before the GitHub look): a 10 MB file cost 2.5 MB of
 private memory in GDI. **Not measured since.**
@@ -32,7 +32,7 @@ private memory in GDI. **Not measured since.**
 
 **Out:**
 
-* editing, and Markdown editing helpers (`y-editor` or the application);
+* editing, and Markdown editing helpers (`y-textedit` or the application);
 * the window, the clipboard, timers, mouse capture, opening a link: the
   host's;
 * running scripts, fetching anything from the network.
@@ -92,7 +92,7 @@ view). The host decides what to open, and **must not** hand any address to the
 system as it is: `y-dit` allows `http`, `https`, `mailto`, and local Markdown
 files (`local_path`).
 
-Hosts: [`y-dit`](../../apps/y-dit/src/preview.rs), behind its `preview`
+Hosts: [`y-editor`](../y-editor/src/preview.rs), behind its `preview`
 feature, and the `md-view` example.
 
 ## Copying

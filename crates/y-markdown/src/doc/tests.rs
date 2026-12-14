@@ -65,7 +65,9 @@ fn a_line_longer_than_the_scan_keeps_is_still_one_segment() {
 }
 
 fn paragraphs(n: usize) -> String {
-    (0..n).map(|i| format!("paragraph number {i} of the text\n\n")).collect()
+    (0..n)
+        .map(|i| format!("paragraph number {i} of the text\n\n"))
+        .collect()
 }
 
 #[test]
@@ -122,7 +124,10 @@ fn seeking_a_byte_puts_the_view_in_the_segment_that_holds_it() {
     let target = buffer.len() / 2;
     doc.seek_byte(&mut Fixed, &mut buffer, target, 400.0);
     let at = doc.top_byte();
-    assert!(at <= target && target - at < 2 * TARGET, "{at} for {target}");
+    assert!(
+        at <= target && target - at < 2 * TARGET,
+        "{at} for {target}"
+    );
     doc.seek_byte(&mut Fixed, &mut buffer, 0, 400.0);
     assert_eq!(doc.anchor(), (0, 0.0));
 }

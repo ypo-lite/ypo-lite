@@ -168,7 +168,13 @@ fn dib_v5(w: u32, h: u32, pixels: &[u8]) -> Option<Vec<u8>> {
     let row = row_length(w, h, pixels)?;
     let mut out = header(HEADER, w, h);
     // Where red, green, blue and alpha are in a pixel, then "sRGB".
-    for field in [0x00FF_0000u32, 0x0000_FF00, 0x0000_00FF, 0xFF00_0000, 0x7352_4742] {
+    for field in [
+        0x00FF_0000u32,
+        0x0000_FF00,
+        0x0000_00FF,
+        0xFF00_0000,
+        0x7352_4742,
+    ] {
         out.extend(field.to_le_bytes());
     }
     // The end points and gammas sRGB does not use; then the intent, "images".

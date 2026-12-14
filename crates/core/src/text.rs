@@ -13,6 +13,17 @@ pub fn wide(text: &str) -> Vec<u16> {
     text.encode_utf16().chain(Some(0)).collect()
 }
 
+/// `folder` and the name of an entry in it: the path of that entry, one `\`
+/// between them (`C:\` has its own already).
+pub fn join_path(folder: &str, name: &str) -> String {
+    let mut path = folder.to_string();
+    if !path.ends_with('\\') {
+        path.push('\\');
+    }
+    path.push_str(name);
+    path
+}
+
 /// Replaces `%NAME%` with the environment variable, leaving an unset one as
 /// written: a path with a stray `%` in it is better shown back intact than
 /// silently emptied.

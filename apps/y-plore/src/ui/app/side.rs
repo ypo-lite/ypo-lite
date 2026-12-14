@@ -12,7 +12,7 @@ use y_core::window::{self, post_box};
 use y_plore::controls::text::wide;
 use y_plore::folders;
 use y_plore::look::Look;
-use y_plore::model::tabs::TabSet;
+use y_plore::model::history::TabSet;
 use y_plore::msgs::{WM_FAVOURITE_DONE, WM_SIDEBAR_COMMAND};
 use y_plore::settings::favourites;
 
@@ -172,6 +172,8 @@ impl App {
     pub(super) fn on_side_event(&mut self, hwnd: HWND, event: SideEvent) {
         match event {
             SideEvent::Open(path) => self.navigate(hwnd, &path),
+            // y-plore's tree shows no files.
+            SideEvent::OpenFile(_) | SideEvent::PreviewFile(_) => {}
             SideEvent::OpenInTab(path) => self.open_in_tab(hwnd, &path, false),
             SideEvent::Menu(path, at) => self.sidebar_menu(hwnd, path, at),
             SideEvent::ToList => self.focus_list(),

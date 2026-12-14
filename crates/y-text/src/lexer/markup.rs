@@ -35,7 +35,10 @@ pub(super) fn lex_line(mut state: State, line: &str, out: &mut Vec<Span>) -> Sta
             _ if bytes[at] == b'<' => {
                 // The mark, and what follows it as a name.
                 at += 1;
-                while bytes.get(at).is_some_and(|b| matches!(b, b'/' | b'?' | b'!')) {
+                while bytes
+                    .get(at)
+                    .is_some_and(|b| matches!(b, b'/' | b'?' | b'!'))
+                {
                     at += 1;
                 }
                 let named = at;
@@ -46,7 +49,11 @@ pub(super) fn lex_line(mut state: State, line: &str, out: &mut Vec<Span>) -> Sta
                     at += 1;
                 }
                 if at > named {
-                    out.push(Span { start: named, end: at, kind: Kind::Keyword });
+                    out.push(Span {
+                        start: named,
+                        end: at,
+                        kind: Kind::Keyword,
+                    });
                     (None, State::Tag)
                 } else {
                     (None, State::Normal)
@@ -58,7 +65,11 @@ pub(super) fn lex_line(mut state: State, line: &str, out: &mut Vec<Span>) -> Sta
             }
         };
         if let Some(kind) = kind {
-            out.push(Span { start, end: at, kind });
+            out.push(Span {
+                start,
+                end: at,
+                kind,
+            });
         }
         state = next;
     }

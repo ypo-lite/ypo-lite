@@ -27,6 +27,7 @@ pub mod link;
 pub mod load;
 pub mod locate;
 pub mod package;
+pub mod system;
 
 pub use cache::{IconCache, StockIcon, count_in_file};
 

@@ -10,7 +10,9 @@ use crate::layout::{Item, Layout, Span, TextRun};
 
 /// The end of a piece of `run` in its text.
 fn piece_end(run: &TextRun, index: usize) -> usize {
-    run.map.get(index + 1).map_or(run.text.len(), |p| p.at as usize)
+    run.map
+        .get(index + 1)
+        .map_or(run.text.len(), |p| p.at as usize)
 }
 
 /// The bytes of `run`'s text that the source range `selected` (in the run's
@@ -46,7 +48,10 @@ pub(crate) fn source_at(run: &TextRun, index: usize) -> u32 {
     let Some(first) = run.map.first() else {
         return 0;
     };
-    let i = run.map.partition_point(|p| p.at as usize <= index).saturating_sub(1);
+    let i = run
+        .map
+        .partition_point(|p| p.at as usize <= index)
+        .saturating_sub(1);
     let piece = run.map.get(i).unwrap_or(first);
     let inside = index.saturating_sub(piece.at as usize);
     let len = piece_end(run, i) - piece.at as usize;
@@ -112,11 +117,15 @@ pub(crate) fn is_block_marks(prefix: &str) -> bool {
         } else if let Some(after) = rest.strip_prefix('#') {
             Some(after.trim_start_matches('#'))
         } else if digits > 0 {
-            rest[digits..].strip_prefix(['.', ')']).filter(|a| a.starts_with(' '))
+            rest[digits..]
+                .strip_prefix(['.', ')'])
+                .filter(|a| a.starts_with(' '))
         } else if let Some(after) = rest.strip_prefix(['-', '*', '+']) {
             after.starts_with(' ').then_some(after)
         } else {
-            ["[ ]", "[x]", "[X]"].iter().find_map(|b| rest.strip_prefix(b))
+            ["[ ]", "[x]", "[X]"]
+                .iter()
+                .find_map(|b| rest.strip_prefix(b))
         };
         match after {
             Some(after) => rest = after,

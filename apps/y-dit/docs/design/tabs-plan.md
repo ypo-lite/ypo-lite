@@ -1,7 +1,7 @@
 # y-dit tabs: menu, icons, unsaved mark
 
 Written 2026-12-13. Steps 1 to 4 built the same day, live checks pending (end
-of this file). Step 5 not started.
+of this file). Step 5 built 2026-12-14.
 
 ## Decided (user, 2026-12-13)
 
@@ -142,10 +142,24 @@ the look.
    (`StripEvent::DropOut`, ignored today) would use the same way.
 
 Each step updates the README, the user manual and the configuration reference
-where they exist for y-dit. (None exists yet: the shipped `y-dit.xml` says what
-can be set.)
+(written 2026-12-14) and the shipped `y-dit.xml`.
 
-"Move to new window" is not in the menu until step 5.
+**Step 5 built 2026-12-14** (live check pending), the user's answers that day:
+unsaved text is **carried over** (undo history is not; the other window keeps no
+session); a tab can be **dragged out** too, to a new window or onto another
+window's strip.
+
+The tab is written to a folder of `y-dit-move` beside the settings, as a session
+writes one, with its backup (`transfer.rs`, `app/moving.rs`). A new window is
+started with `--take <folder> x y width height` and removes the folder once it
+has a window; only then does the tab leave here (5 s at most, else it stays). A
+window dropped on is told by `WM_COPYDATA` and answers whether it took it. A
+file with unsaved changes is not moved where it is already open.
+
+**Live checks:** the menu row on a saved file, a modified one, an untitled one,
+a pinned one; drag out to the desktop and onto a second window (the marker);
+the only tab dragged out and onto another window; close the second window with
+unsaved text.
 
 ## Live checks (steps 1 to 4)
 

@@ -1,5 +1,11 @@
 # y-plore: the skeleton
 
+**Where the code is (since 2026-12-15).** The file list and what it stands on
+are the crate `crates/y-explorer`, shared with y-code. A file these documents
+name `src/ui/view…`, `src/ui/ownlist…`, `src/listing…`, `src/model…`,
+`src/tree…`, `src/places…` or `src/look…` is there, under `src/` without
+`ui/`.
+
 How the first version of the window is built: one window with our own frame and tab strip,
 the virtual list of one folder, navigation, opening, icons per extension, a status bar,
 dark and light, per-monitor DPI, slow and failing locations. The reasons behind the

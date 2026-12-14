@@ -29,7 +29,9 @@ pub(super) fn tallest(view: f32, scale: f32) -> f32 {
     if view <= 0.0 {
         return MAX_PICTURE_H;
     }
-    (view - PICTURE_ROOM * scale).max(PICTURE_LEAST * scale).min(MAX_PICTURE_H)
+    (view - PICTURE_ROOM * scale)
+        .max(PICTURE_LEAST * scale)
+        .min(MAX_PICTURE_H)
 }
 
 /// How a word looks. The counts follow nesting.
@@ -82,7 +84,13 @@ pub(super) struct Picture {
 
 impl Picture {
     pub fn new(src: &str) -> Self {
-        Self { src: src.to_string(), alt: String::new(), width: None, height: None, link: None }
+        Self {
+            src: src.to_string(),
+            alt: String::new(),
+            width: None,
+            height: None,
+            link: None,
+        }
     }
 }
 
@@ -160,8 +168,12 @@ fn boxed(style: Style) -> bool {
 pub(super) fn bare_url(word: &str) -> Option<Range<usize>> {
     let start = word.len() - word.trim_start_matches(['(', '[', '<', '"']).len();
     let rest = &word[start..];
-    let prefix = ["https://", "http://", "www."].iter().find(|p| rest.starts_with(**p))?;
-    let end = rest.trim_end_matches(['.', ',', ';', ':', '!', '?', ')', ']', '>', '"', '\'']).len();
+    let prefix = ["https://", "http://", "www."]
+        .iter()
+        .find(|p| rest.starts_with(**p))?;
+    let end = rest
+        .trim_end_matches(['.', ',', ';', ':', '!', '?', ')', ']', '>', '"', '\''])
+        .len();
     (end > prefix.len()).then_some(start..start + end)
 }
 
@@ -206,7 +218,13 @@ impl Builder<'_> {
             .then(|| bare_url(text))
             .flatten();
         let Some(url) = url else {
-            self.tok(Tok::Word(Word { text: text.to_string(), src, len, style, link: self.link }));
+            self.tok(Tok::Word(Word {
+                text: text.to_string(),
+                src,
+                len,
+                style,
+                link: self.link,
+            }));
             return;
         };
         let target = &text[url.clone()];
@@ -216,7 +234,11 @@ impl Builder<'_> {
             target.to_string()
         };
         let link = Some(self.add_link(&target));
-        for (part, link) in [(0..url.start, None), (url.clone(), link), (url.end..text.len(), None)] {
+        for (part, link) in [
+            (0..url.start, None),
+            (url.clone(), link),
+            (url.end..text.len(), None),
+        ] {
             if !part.is_empty() {
                 self.tok(Tok::Word(Word {
                     text: text[part.clone()].to_string(),
@@ -238,7 +260,10 @@ impl Builder<'_> {
     /// indent (a heading when inside one), then moves down by `gap`.
     pub(super) fn flush(&mut self, gap: f32) {
         let toks = std::mem::take(&mut self.toks);
-        if !toks.iter().any(|t| matches!(t, Tok::Word(_) | Tok::Picture(_))) {
+        if !toks
+            .iter()
+            .any(|t| matches!(t, Tok::Word(_) | Tok::Picture(_)))
+        {
             return;
         }
         let (size, bold) = match self.heading {
@@ -256,7 +281,11 @@ impl Builder<'_> {
             avail: self.width - x,
             size,
             bold,
-            color: if muted { self.theme.muted } else { self.theme.text },
+            color: if muted {
+                self.theme.muted
+            } else {
+                self.theme.text
+            },
             align: self.aligns.last().copied().unwrap_or_default(),
             emit: true,
         };
@@ -301,7 +330,11 @@ impl Builder<'_> {
         self.emit_run(line, frame);
         if frame.emit && frame.align != HAlign::Left {
             let room = (frame.avail - line.x).max(0.0);
-            let dx = if frame.align == HAlign::Center { room / 2.0 } else { room };
+            let dx = if frame.align == HAlign::Center {
+                room / 2.0
+            } else {
+                room
+            };
             for item in &mut self.items[line.first..] {
                 item.shift(dx.round());
             }
@@ -317,12 +350,21 @@ impl Builder<'_> {
         let mut w = self.measure.text_width(&word.text, font, size);
         let special = self.measure.wants_color(&word.text);
         let spaced = line.space && line.used;
-        let joins = line.run.as_ref().is_some_and(|r| {
-            r.style == style && r.special == special && r.link == word.link
-        });
-        let pad = if boxed(style) && !joins { 2.0 * CODE_PAD * self.s } else { 0.0 };
+        let joins = line
+            .run
+            .as_ref()
+            .is_some_and(|r| r.style == style && r.special == special && r.link == word.link);
+        let pad = if boxed(style) && !joins {
+            2.0 * CODE_PAD * self.s
+        } else {
+            0.0
+        };
         // A space inside a run is as wide as the run's font makes it.
-        let (space_font, space_size) = if joins { (font, size) } else { (Font::Ui, frame.size) };
+        let (space_font, space_size) = if joins {
+            (font, size)
+        } else {
+            (Font::Ui, frame.size)
+        };
         let mut gap = if spaced {
             self.measure.text_width(" ", space_font, space_size)
         } else {
@@ -344,7 +386,11 @@ impl Builder<'_> {
                     });
                     run.text.push(' ');
                 }
-                run.map.push(Piece { at: run.text.len() as u32, src: word.src, len: word.len });
+                run.map.push(Piece {
+                    at: run.text.len() as u32,
+                    src: word.src,
+                    len: word.len,
+                });
                 run.text.push_str(&word.text);
                 run.w += gap + w;
                 line.x += gap + w;
@@ -359,7 +405,11 @@ impl Builder<'_> {
                     x: line.x + gap,
                     w,
                     text: word.text.clone(),
-                    map: vec![Piece { at: 0, src: word.src, len: word.len }],
+                    map: vec![Piece {
+                        at: 0,
+                        src: word.src,
+                        len: word.len,
+                    }],
                     style,
                     link: word.link,
                     special,
@@ -382,7 +432,11 @@ impl Builder<'_> {
         let text_h = (frame.size * LINE_HEIGHT).round();
         // Lines holding a picture are higher: text sits at their bottom.
         let y = line.y + line.h - text_h;
-        let color = if run.link.is_some() { self.theme.link } else { frame.color };
+        let color = if run.link.is_some() {
+            self.theme.link
+        } else {
+            frame.color
+        };
         let middle = y + text_h / 2.0;
         let mut inset = 0.0;
         if boxed(run.style) {
@@ -428,13 +482,7 @@ impl Builder<'_> {
 
     /// A picture at its own size, never wider than the column; one that
     /// cannot be shown is a frame with its alt text.
-    fn place_picture(
-        &mut self,
-        line: &mut Line,
-        picture: &Picture,
-        frame: Frame,
-        text_h: f32,
-    ) {
+    fn place_picture(&mut self, line: &mut Line, picture: &Picture, frame: Frame, text_h: f32) {
         let known = self.pictures.picture_size(&picture.src);
         let s = self.s;
         let (w, h) = match known {
@@ -443,7 +491,9 @@ impl Builder<'_> {
                 scaled(picture, (nw as f32, nh as f32), s, room)
             }
             None => {
-                let alt = self.measure.text_width(&picture.alt, Font::Ui, frame.size * 0.85);
+                let alt = self
+                    .measure
+                    .text_width(&picture.alt, Font::Ui, frame.size * 0.85);
                 let w = alt + (3.0 * PLACEHOLDER_PAD + 16.0) * s;
                 (w.min(frame.avail), text_h + PLACEHOLDER_PAD * s)
             }
@@ -482,10 +532,20 @@ impl Builder<'_> {
         let (s, edge, bg) = (self.s, self.theme.border, self.theme.block_bg);
         self.fill(x, y, w, h, 6.0 * s, edge);
         self.fill(x + 1.0, y + 1.0, w - 2.0, h - 2.0, 5.0 * s, bg);
-        let color = if picture.link.is_some() { self.theme.link } else { self.theme.muted };
+        let color = if picture.link.is_some() {
+            self.theme.link
+        } else {
+            self.theme.muted
+        };
         let glyph_w = 16.0 * s;
         let parts = [
-            (x + PLACEHOLDER_PAD * s, glyph_w, PICTURE_GLYPH, Font::Icon, size),
+            (
+                x + PLACEHOLDER_PAD * s,
+                glyph_w,
+                PICTURE_GLYPH,
+                Font::Icon,
+                size,
+            ),
             (
                 x + 2.0 * PLACEHOLDER_PAD * s + glyph_w,
                 w - 3.0 * PLACEHOLDER_PAD * s - glyph_w,

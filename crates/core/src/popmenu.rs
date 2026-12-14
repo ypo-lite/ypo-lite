@@ -176,11 +176,23 @@ impl Popup {
         unsafe {
             let hdc = BeginPaint(hwnd, &mut paint);
             MENU.with(|menu| {
-                let Ok(mut menu) = menu.try_borrow_mut() else { return };
+                let Ok(mut menu) = menu.try_borrow_mut() else {
+                    return;
+                };
                 let Some(state) = menu.as_mut() else { return };
-                let Some(level) = state.stack.levels.get(self.depth) else { return };
-                draw::draw(hdc, &mut state.painter, level, state.stack.dpi(), state.dark);
-                state.first_paint.get_or_insert_with(|| state.started.elapsed());
+                let Some(level) = state.stack.levels.get(self.depth) else {
+                    return;
+                };
+                draw::draw(
+                    hdc,
+                    &mut state.painter,
+                    level,
+                    state.stack.dpi(),
+                    state.dark,
+                );
+                state
+                    .first_paint
+                    .get_or_insert_with(|| state.started.elapsed());
             });
             let _ = EndPaint(hwnd, &paint);
         }
@@ -218,7 +230,10 @@ pub fn track(
     let popup = open(owner, 0, position, size)?;
     crate::window::capture_mouse(popup);
     crate::window::set_timer(popup, TIMER, 20);
-    let mut surfaces = vec![Surface { hwnd: popup, serial: 0 }];
+    let mut surfaces = vec![Surface {
+        hwnd: popup,
+        serial: 0,
+    }];
     controller.opened();
     let (close, replay) = run(owner, &mut surfaces, controller);
 
@@ -299,7 +314,9 @@ fn run(
         match message.message {
             WM_TIMER if message.hwnd == popup => {
                 controller.tick(opened.elapsed());
-                act(owner, surfaces, controller, |stack| stack.tick(Instant::now()));
+                act(owner, surfaces, controller, |stack| {
+                    stack.tick(Instant::now())
+                });
                 // SAFETY: plain queries.
                 let foreground = unsafe { GetForegroundWindow() };
                 if foreground != unsafe { GetAncestor(owner, GA_ROOT) }
@@ -379,7 +396,11 @@ fn act<T>(
         let before = (stack.shown(), stack.hovered_id());
         let result = f(stack);
         let hovered = stack.hovered_id();
-        (result, stack.shown() != before.0, (hovered != before.1).then_some(hovered))
+        (
+            result,
+            stack.shown() != before.0,
+            (hovered != before.1).then_some(hovered),
+        )
     })?;
     if changed {
         sync(owner, surfaces);
@@ -397,7 +418,11 @@ fn act<T>(
 /// One popup for each open level.
 fn sync(owner: HWND, surfaces: &mut Vec<Surface>) {
     let wanted: Vec<(u32, POINT, (i32, i32))> = with_stack(|stack| {
-        stack.levels.iter().map(|l| (l.serial, l.origin, l.size)).collect()
+        stack
+            .levels
+            .iter()
+            .map(|l| (l.serial, l.origin, l.size))
+            .collect()
     })
     .unwrap_or_default();
     let kept = surfaces
@@ -411,7 +436,9 @@ fn sync(owner: HWND, surfaces: &mut Vec<Surface>) {
     }
     for (depth, &(serial, position, size)) in wanted.iter().enumerate().skip(kept) {
         // A sub-menu whose window cannot be made is not shown; the menu goes on.
-        let Ok(hwnd) = open(owner, depth, position, size) else { break };
+        let Ok(hwnd) = open(owner, depth, position, size) else {
+            break;
+        };
         surfaces.push(Surface { hwnd, serial });
     }
 }

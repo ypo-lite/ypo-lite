@@ -654,6 +654,7 @@ memory and several windows share it.
 | Internal clipboard: how does text from another program get in? | Configurable; the panel previews the system clipboard beside the list (E) |
 | Do sessions keep unsaved text? | Yes (F) |
 | Regular expressions in find? | Later: plain text, case and whole word first; the search is written so they can be added (D) |
+| Regular expressions, built? | **Yes, 2026-12-14**, the user's choices: the Rust `regex` crate (feature `regex`, +902 KB of exe: 1,379,840 to 2,281,984 bytes); a match can span lines, up to 64 KB (`y-text/src/search/regex.rs`; `.*` button on the card; live check pending) |
 | One window or several? | Configurable, a new tab by default (B) |
 | Auto-indent: Enter or Shift+Enter? | Enter indents, Shift+Enter is a plain break; configurable (H) |
 | Column mode or multiple cursors first? | Column mode first (K) |

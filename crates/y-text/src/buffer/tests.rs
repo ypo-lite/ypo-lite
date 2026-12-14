@@ -285,6 +285,8 @@ fn replacing_all_is_one_step_of_undo() {
     assert_eq!(buffer.read(0, 100), b"one two\none two\none");
     buffer.redo();
     assert_eq!(buffer.len(), 25);
-    let found = all(&mut buffer, &query, (0, 25), 10, &stop).unwrap().unwrap();
+    let found = all(&mut buffer, &query, (0, 25), 10, &stop)
+        .unwrap()
+        .unwrap();
     assert!(found.is_empty());
 }

@@ -261,13 +261,11 @@ impl Stack {
             k if k == VK_UP.0 => self.step(false, hot),
             k if k == VK_HOME.0 => self.step(true, None),
             k if k == VK_END.0 => self.step(false, None),
-            k if k == VK_LEFT.0 => {
-                match step_horizontal(&self.levels[active].cells, hot, false) {
-                    Some(next) => self.levels[active].hot = Some(next),
-                    None if active > 0 => self.close_from(active),
-                    None => {}
-                }
-            }
+            k if k == VK_LEFT.0 => match step_horizontal(&self.levels[active].cells, hot, false) {
+                Some(next) => self.levels[active].hot = Some(next),
+                None if active > 0 => self.close_from(active),
+                None => {}
+            },
             k if k == VK_RIGHT.0 => {
                 if let Some(next) = step_horizontal(&self.levels[active].cells, hot, true) {
                     self.levels[active].hot = Some(next);
@@ -297,7 +295,10 @@ impl Stack {
 
     fn chevron(&self, depth: usize, cell: Option<usize>) -> bool {
         cell.is_some_and(|i| {
-            matches!(self.levels[depth].cells[i].kind, Kind::Entry { chevron: true, .. })
+            matches!(
+                self.levels[depth].cells[i].kind,
+                Kind::Entry { chevron: true, .. }
+            )
         })
     }
 
@@ -381,7 +382,9 @@ pub(super) fn layout(items: &[Item], dpi: u32) -> (Vec<Cell>, (i32, i32)) {
                         right: left + each,
                         bottom: y + height,
                     };
-                    let kind = Kind::Button { glyph: button.glyph };
+                    let kind = Kind::Button {
+                        glyph: button.glyph,
+                    };
                     cells.push(Cell::new(rect, row, kind).chosen_by(button.id, button.enabled));
                 }
                 y += height;
@@ -394,7 +397,9 @@ pub(super) fn layout(items: &[Item], dpi: u32) -> (Vec<Cell>, (i32, i32)) {
                     glyph: entry.glyph,
                     chevron: entry.chevron,
                 };
-                cells.push(Cell::new(row_of(y, height), row, kind).chosen_by(entry.id, entry.enabled));
+                cells.push(
+                    Cell::new(row_of(y, height), row, kind).chosen_by(entry.id, entry.enabled),
+                );
                 y += height;
             }
             Item::Submenu(submenu) => {

@@ -11,6 +11,7 @@
 use std::collections::HashMap;
 use std::ffi::c_void;
 
+use crate::gdi::{MemoryDc, Owned};
 use windows::Win32::Foundation::{COLORREF, RECT, SIZE};
 use windows::Win32::Graphics::Gdi::{
     BI_RGB, BITMAPINFO, BITMAPINFOHEADER, BitBlt, CLEARTYPE_QUALITY, CreateCompatibleDC,
@@ -18,12 +19,10 @@ use windows::Win32::Graphics::Gdi::{
     DT_LEFT, DT_NOPREFIX, DT_RIGHT, DT_SINGLELINE, DT_VCENTER, DeleteDC, DeleteObject, DrawTextW,
     FONT_CHARSET, FONT_CLIP_PRECISION, FONT_OUTPUT_PRECISION, FillRect, GdiFlush,
     GetTextExtentPoint32W, HBITMAP, HDC, HFONT, HGDIOBJ, SRCCOPY, SelectObject, SetBkMode,
-    SetTextCharacterExtra,
-    SetTextColor, TRANSPARENT,
+    SetTextCharacterExtra, SetTextColor, TRANSPARENT,
 };
 use windows::Win32::UI::WindowsAndMessaging::{DI_NORMAL, DrawIconEx, HICON};
 use windows::core::PCWSTR;
-use crate::gdi::{MemoryDc, Owned};
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct Rgba(pub u8, pub u8, pub u8, pub u8);
@@ -87,7 +86,10 @@ pub enum Font {
     UiItalic,
     UiBoldItalic,
     /// [`Font::Mono`] in another weight (100 to 900), or slanted.
-    MonoStyled { weight: u16, italic: bool },
+    MonoStyled {
+        weight: u16,
+        italic: bool,
+    },
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -363,7 +365,10 @@ impl Gdi {
         );
         let (w, h) = self.size;
         let (l, r) = (shape.x as i32, (shape.x + shape.w) as i32);
-        let (t, b) = (shape.y as i32, (shape.y + radius.max(thickness).ceil()) as i32);
+        let (t, b) = (
+            shape.y as i32,
+            (shape.y + radius.max(thickness).ceil()) as i32,
+        );
         // GDI may still be drawing into the buffer.
         // SAFETY: no arguments.
         let _ = unsafe { GdiFlush() };
@@ -373,8 +378,8 @@ impl Gdi {
         for y in t.max(0)..b.min(h) {
             for x in l.max(0)..r.min(w) {
                 let (px, py) = (x as f32 + 0.5, y as f32 + 0.5);
-                let ring = coverage(shape, radius, px, py)
-                    - coverage(hole, radius - thickness, px, py);
+                let ring =
+                    coverage(shape, radius, px, py) - coverage(hole, radius - thickness, px, py);
                 if ring > 0.0 {
                     let i = (y * w + x) as usize;
                     pixels[i] = mixed(pixels[i], color, ring * alpha);
@@ -708,7 +713,11 @@ mod tests {
         for y in [-30.0, 21.0, 40.0] {
             let outside = frame_with(Rect::new(5.0, y, 14.0, 14.0), 3.0);
             for row_y in 0..20 {
-                assert_eq!(row(&outside, row_y), row(&blank, row_y), "y {y} row {row_y}");
+                assert_eq!(
+                    row(&outside, row_y),
+                    row(&blank, row_y),
+                    "y {y} row {row_y}"
+                );
             }
         }
     }

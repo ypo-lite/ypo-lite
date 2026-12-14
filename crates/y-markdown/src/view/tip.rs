@@ -52,8 +52,16 @@ impl View {
     /// changed, and the view is to be painted again.
     pub fn hover(&mut self, ctx: &mut Ctx, x: i32, y: i32) -> bool {
         let covered = self.dragging() || self.lightbox.is_some();
-        let url = if covered { None } else { self.link_at(ctx, x, y) };
-        let shown = self.tip.as_ref().filter(|t| self.still_holds(t)).map(|t| &t.url);
+        let url = if covered {
+            None
+        } else {
+            self.link_at(ctx, x, y)
+        };
+        let shown = self
+            .tip
+            .as_ref()
+            .filter(|t| self.still_holds(t))
+            .map(|t| &t.url);
         if shown == url.as_ref() {
             return false;
         }
@@ -82,7 +90,10 @@ impl View {
         if self.tip.as_ref().is_some_and(|t| !self.still_holds(t)) {
             self.tip = None;
         }
-        let boxed = self.tip.as_ref().map(|tip| self.boxed(&mut *ctx.surface, tip));
+        let boxed = self
+            .tip
+            .as_ref()
+            .map(|tip| self.boxed(&mut *ctx.surface, tip));
         // SAFETY: the DC is the caller's; what is saved is restored below.
         let saved = boxed.as_ref().map(|b| unsafe {
             let saved = SaveDC(hdc);
@@ -107,7 +118,9 @@ impl View {
         let size = SIZE * self.scale;
         let padding = (PADDING * self.scale).round();
         let p = self.place;
-        let widest = (WIDEST * self.scale).min(p.w as f32 - 2.0 * padding).max(size * 4.0);
+        let widest = (WIDEST * self.scale)
+            .min(p.w as f32 - 2.0 * padding)
+            .max(size * 4.0);
         let text = shortened(&tip.url, widest - 2.0 * padding, |s| {
             surface.text_width(s, Font::Ui, size)
         });
@@ -115,7 +128,11 @@ impl View {
         let w = (width + 2.0 * padding).ceil() as i32 + 2;
         let h = (size * 1.4 + padding).ceil() as i32;
         let below = tip.at.1 + (DROP * self.scale) as i32;
-        let top = if below + h <= p.y + p.h { below } else { tip.at.1 - h - padding as i32 };
+        let top = if below + h <= p.y + p.h {
+            below
+        } else {
+            tip.at.1 - h - padding as i32
+        };
         Boxed {
             band: Band {
                 left: tip.at.0.min(p.x + p.w - w).max(p.x),
@@ -187,12 +204,19 @@ mod tests {
 
     #[test]
     fn a_short_address_is_shown_whole() {
-        assert_eq!(shortened("https://a.example", 40.0, count), "https://a.example");
+        assert_eq!(
+            shortened("https://a.example", 40.0, count),
+            "https://a.example"
+        );
     }
 
     #[test]
     fn a_long_address_keeps_its_start_and_end() {
-        let short = shortened("https://example.com/a/very/long/path/page.html", 20.0, count);
+        let short = shortened(
+            "https://example.com/a/very/long/path/page.html",
+            20.0,
+            count,
+        );
         assert_eq!(count(&short), 20.0);
         assert!(short.starts_with("https://exam"));
         assert!(short.ends_with(".html"));

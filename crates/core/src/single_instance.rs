@@ -6,18 +6,16 @@
 //! when the last handle closes, so dropping it early lets a second instance
 //! through.
 
-use windows::Win32::Foundation::{
-    CloseHandle, ERROR_ALREADY_EXISTS, HANDLE, HWND, LPARAM, WPARAM,
-};
+use windows::Win32::Foundation::{CloseHandle, ERROR_ALREADY_EXISTS, HANDLE, HWND, LPARAM, WPARAM};
 use windows::Win32::System::DataExchange::COPYDATASTRUCT;
 use windows::Win32::System::Threading::{
     CreateMutexW, OpenMutexW, OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION,
     QueryFullProcessImageNameW, SYNCHRONIZATION_SYNCHRONIZE,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    AllowSetForegroundWindow, FindWindowExW, FindWindowW, GetWindowThreadProcessId, HWND_BROADCAST,
-    IsIconic, PostMessageW, SMTO_ABORTIFHUNG, SW_RESTORE, SendMessageTimeoutW, SetForegroundWindow,
-    ShowWindow, WM_COPYDATA,
+    AllowSetForegroundWindow, FindWindowExW, FindWindowW, GetPropW, GetWindowThreadProcessId,
+    HWND_BROADCAST, IsIconic, PostMessageW, SMTO_ABORTIFHUNG, SW_RESTORE, SendMessageTimeoutW,
+    SetForegroundWindow, ShowWindow, WM_COPYDATA,
 };
 use windows::core::{Error, HSTRING, PCWSTR, PWSTR, Result};
 
@@ -134,6 +132,15 @@ pub fn broadcast_message(name: &str) -> u32 {
     }
 }
 
+/// Whether a top-level window of class `class` exists in this session, of any
+/// program: for a settings app asking about an application that may have
+/// several windows and no one mutex.
+pub fn window_exists(class: &str) -> bool {
+    let class = HSTRING::from(class);
+    // SAFETY: a plain search among the top-level windows.
+    unsafe { FindWindowW(PCWSTR(class.as_ptr()), PCWSTR::null()) }.is_ok()
+}
+
 /// A window of class `class` of a running copy of this same executable (a
 /// portable copy and an installed one, or a debug and a release build, stay
 /// apart).
@@ -149,6 +156,33 @@ pub fn window_of_this_program(class: &str) -> Option<HWND> {
         let pid = process_of(hwnd);
         if pid != me && image_of(pid).is_some_and(|image| image.eq_ignore_ascii_case(&ours)) {
             return Some(hwnd);
+        }
+        after = Some(hwnd);
+    }
+}
+
+/// Brings to the front the window of class `class` that [`crate::window::mark`]
+/// marked `mark`. Whether there is one.
+pub fn show_marked_window(class: &str, mark: &str) -> bool {
+    let class = HSTRING::from(class);
+    let mark = HSTRING::from(mark);
+    let mut after: Option<HWND> = None;
+    loop {
+        // SAFETY: a plain search among the top-level windows.
+        let found = unsafe { FindWindowExW(None, after, PCWSTR(class.as_ptr()), PCWSTR::null()) };
+        let Ok(hwnd) = found else {
+            return false;
+        };
+        // SAFETY: a plain query; the name is NUL-terminated.
+        if !unsafe { GetPropW(hwnd, PCWSTR(mark.as_ptr())) }.is_invalid() {
+            // SAFETY: we were just started by the user, so may give the front.
+            unsafe {
+                if IsIconic(hwnd).as_bool() {
+                    let _ = ShowWindow(hwnd, SW_RESTORE);
+                }
+                let _ = SetForegroundWindow(hwnd);
+            }
+            return true;
         }
         after = Some(hwnd);
     }

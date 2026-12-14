@@ -7,6 +7,10 @@ Branch `dev/y-dit`. The name `y-dit` is the user's; whether it is taken
 elsewhere was not checked. See [Where we are](#where-we-are-2026-12-12) for
 what is built, what the user still has to check, and what is next.
 
+**Renamed 2026-12-14:** the crate this plan calls `y-editor` is now
+`y-textedit`; the name `y-editor` goes to the editor application, to be moved
+out of `y-dit` (`apps/y-code/docs/todo/editor-split-plan.md`).
+
 Each decision says **decided** (by the user) or **proposed** (waiting). The
 memory numbers are in `spikes.md` (the user ran them); the editor built since
 has **not been measured again** (see the live checks).

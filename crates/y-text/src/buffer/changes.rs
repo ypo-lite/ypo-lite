@@ -26,7 +26,12 @@ impl Changes {
 
     pub fn write(&self, out: &mut Vec<u8>) {
         out.extend_from_slice(MAGIC);
-        for number in [self.skip, self.line_delta as u64, self.pieces.len() as u64, self.added.len() as u64] {
+        for number in [
+            self.skip,
+            self.line_delta as u64,
+            self.pieces.len() as u64,
+            self.added.len() as u64,
+        ] {
             out.extend_from_slice(&number.to_le_bytes());
         }
         for piece in &self.pieces {
@@ -56,7 +61,11 @@ impl Changes {
         }
         let mut pieces = Vec::with_capacity(count);
         for at in (start..added_at).step_by(PIECE) {
-            let origin = if bytes[at] == 1 { Origin::Added } else { Origin::File };
+            let origin = if bytes[at] == 1 {
+                Origin::Added
+            } else {
+                Origin::File
+            };
             let (start, len) = (number(at + 1)?, number(at + 9)?);
             if origin == Origin::Added && start.checked_add(len)? > typed as u64 {
                 return None;
@@ -150,7 +159,8 @@ mod tests {
     use super::*;
 
     fn file(name: &str, text: &[u8]) -> std::path::PathBuf {
-        let path = std::env::temp_dir().join(format!("y-text-changes-{}-{name}", std::process::id()));
+        let path =
+            std::env::temp_dir().join(format!("y-text-changes-{}-{name}", std::process::id()));
         std::fs::write(&path, text).unwrap();
         path
     }
@@ -188,7 +198,10 @@ mod tests {
 
         std::fs::write(&path, b"one\n").unwrap();
         let mut shorter = Buffer::open(&path).unwrap();
-        assert!(!shorter.apply_changes(&read), "the file has not those bytes");
+        assert!(
+            !shorter.apply_changes(&read),
+            "the file has not those bytes"
+        );
         assert_eq!(text(&mut shorter), b"one\n");
         std::fs::remove_file(path).ok();
     }

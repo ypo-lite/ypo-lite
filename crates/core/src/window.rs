@@ -459,6 +459,22 @@ pub fn text(hwnd: HWND) -> String {
     }
 }
 
+/// Marks `hwnd`, a window of this process, so that another process can find it
+/// ([`crate::single_instance::show_marked_window`]). The mark goes with the
+/// window.
+pub fn mark(hwnd: HWND, name: &str) {
+    let name = HSTRING::from(name);
+    // SAFETY: our own window, a NUL-terminated name; the value is a plain
+    // number, never read as a handle.
+    let _ = unsafe {
+        windows::Win32::UI::WindowsAndMessaging::SetPropW(
+            hwnd,
+            PCWSTR(name.as_ptr()),
+            Some(windows::Win32::Foundation::HANDLE(1 as _)),
+        )
+    };
+}
+
 /// Sets the text of `hwnd`, a window of this process (an edit box, a title).
 /// Nothing to act on when it fails (the window is gone).
 pub fn set_text(hwnd: HWND, text: &str) {
@@ -590,9 +606,18 @@ pub fn set_caret_position(hwnd: HWND, x: i32, y: i32, height: i32) {
         let point = POINT { x, y };
         let _ = ImmSetCompositionWindow(
             context,
-            &COMPOSITIONFORM { dwStyle: CFS_POINT, ptCurrentPos: point, rcArea: RECT::default() },
+            &COMPOSITIONFORM {
+                dwStyle: CFS_POINT,
+                ptCurrentPos: point,
+                rcArea: RECT::default(),
+            },
         );
-        let below = RECT { left: x, top: y, right: x + 1, bottom: y + height };
+        let below = RECT {
+            left: x,
+            top: y,
+            right: x + 1,
+            bottom: y + height,
+        };
         let _ = ImmSetCandidateWindow(
             context,
             &CANDIDATEFORM {

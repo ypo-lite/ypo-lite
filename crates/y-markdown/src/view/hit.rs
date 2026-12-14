@@ -30,7 +30,9 @@ fn link_at(layout: &Layout, x: f32, y: f32) -> Option<&String> {
     let inside = |ix: f32, iy: f32, w: f32, h: f32| x >= ix && x < ix + w && y >= iy && y < iy + h;
     let link = layout.items.iter().find_map(|item| match item {
         Item::Text(run) if inside(run.x, run.y, run.w, run.h) => run.link,
-        Item::Picture { x, y, w, h, link, .. } if inside(*x, *y, *w, *h) => *link,
+        Item::Picture {
+            x, y, w, h, link, ..
+        } if inside(*x, *y, *w, *h) => *link,
         _ => None,
     })?;
     layout.links.get(link)
@@ -44,7 +46,11 @@ fn index_at(surface: &mut dyn Surface, run: &TextRun, x: f32) -> usize {
         let end = at + c.len_utf8();
         let width = surface.text_width(&run.text[..end], run.font, run.size);
         if width >= x {
-            return if x - before.1 < width - x { before.0 } else { end };
+            return if x - before.1 < width - x {
+                before.0
+            } else {
+                end
+            };
         }
         before = (end, width);
     }
@@ -58,7 +64,9 @@ fn word_at(run: &TextRun, index: usize) -> Range<usize> {
     let start = run.text[..index].rfind(|c| !part(c)).map_or(0, |i| {
         i + run.text[i..].chars().next().map_or(1, char::len_utf8)
     });
-    let end = run.text[index..].find(|c| !part(c)).map_or(run.text.len(), |i| index + i);
+    let end = run.text[index..]
+        .find(|c| !part(c))
+        .map_or(run.text.len(), |i| index + i);
     start..end.max(start)
 }
 
@@ -75,14 +83,21 @@ impl View {
         let shown = self.doc.visible(&mut *ctx.surface, ctx.source, view_h);
         shown.iter().find_map(|&(i, seg_y)| {
             let at = y - seg_y;
-            self.doc.layout_of(i)?.items.iter().find_map(|item| match item {
-                Item::Picture { x: px, y: py, w, h, src, .. }
-                    if x >= *px && x < px + w && at >= *py && at < py + h =>
-                {
-                    Some(src.clone())
-                }
-                _ => None,
-            })
+            self.doc
+                .layout_of(i)?
+                .items
+                .iter()
+                .find_map(|item| match item {
+                    Item::Picture {
+                        x: px,
+                        y: py,
+                        w,
+                        h,
+                        src,
+                        ..
+                    } if x >= *px && x < px + w && at >= *py && at < py + h => Some(src.clone()),
+                    _ => None,
+                })
         })
     }
 
@@ -124,7 +139,10 @@ impl View {
         let byte = |index: usize| start + u64::from(select::source_at(run, index));
         // A double click is on a character, not between two: look at the one
         // under the point.
-        let word = word_at(run, index_at(&mut *ctx.surface, run, x - run.x - run.size * 0.25));
+        let word = word_at(
+            run,
+            index_at(&mut *ctx.surface, run, x - run.x - run.size * 0.25),
+        );
         Some(Hit {
             byte: byte(index),
             word: byte(word.start)..byte(word.end),

@@ -6,15 +6,19 @@ license.workspace = true
 
 [dependencies]
 y-core.workspace = true
+y-explorer.workspace = true
+y-git.workspace = true
 windows.workspace = true
 windows-core.workspace = true
-git2 = { version = "0.21.0", default-features = false, optional = true }
 
 [features]
 # The libgit2 fallback: a git status without git installed
 # (docs/design/git.md, G14). Left out unless asked for: it doubles the
 # program's size. Build with `--features libgit2`.
-libgit2 = ["dep:git2"]
+libgit2 = ["y-git/libgit2"]
+
+[dev-dependencies]
+y-git = { workspace = true, features = ["testing"] }
 
 [build-dependencies]
 y-build.workspace = true

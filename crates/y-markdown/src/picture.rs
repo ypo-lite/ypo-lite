@@ -45,7 +45,12 @@ pub fn local_path(base: &Path, src: &str) -> Option<PathBuf> {
     let relative = Path::new(&src);
     relative
         .components()
-        .all(|c| matches!(c, Component::Normal(_) | Component::ParentDir | Component::CurDir))
+        .all(|c| {
+            matches!(
+                c,
+                Component::Normal(_) | Component::ParentDir | Component::CurDir
+            )
+        })
         .then(|| base.join(relative))
 }
 
@@ -125,7 +130,8 @@ impl Store {
 
     /// Gives back the pictures that were not drawn since the last call.
     pub fn drop_unused(&mut self) {
-        self.decoded.retain(|_, decoded| decoded.as_ref().is_none_or(|d| d.used));
+        self.decoded
+            .retain(|_, decoded| decoded.as_ref().is_none_or(|d| d.used));
         for decoded in self.decoded.values_mut().flatten() {
             decoded.used = false;
         }
@@ -214,7 +220,12 @@ fn decode(path: &Path, w: i32, h: i32) -> Result<Decoded> {
         )?;
         converter.CopyPixels(std::ptr::null(), stride, &mut pixels)?;
     }
-    Ok(Decoded { w, h, pixels, used: false })
+    Ok(Decoded {
+        w,
+        h,
+        pixels,
+        used: false,
+    })
 }
 
 fn blend(hdc: HDC, picture: &Decoded, x: i32, y: i32) {
@@ -267,7 +278,13 @@ impl Held {
             }
             let old = SelectObject(dc, bitmap.into());
             let size = (picture.w, picture.h);
-            Some(Held { dc, bitmap, old, size, asked: size })
+            Some(Held {
+                dc,
+                bitmap,
+                old,
+                size,
+                asked: size,
+            })
         }
     }
 
@@ -316,8 +333,14 @@ mod tests {
     fn only_relative_local_files_are_pictures() {
         let base = Path::new(r"C:\docs");
         assert_eq!(local_path(base, "a.png"), Some(base.join("a.png")));
-        assert_eq!(local_path(base, "img/my%20shot.png?raw=true"), Some(base.join(r"img\my shot.png")));
-        assert_eq!(local_path(base, "../logo.png"), Some(base.join(r"..\logo.png")));
+        assert_eq!(
+            local_path(base, "img/my%20shot.png?raw=true"),
+            Some(base.join(r"img\my shot.png"))
+        );
+        assert_eq!(
+            local_path(base, "../logo.png"),
+            Some(base.join(r"..\logo.png"))
+        );
         for src in [
             "https://example.com/a.png",
             "data:image/png;base64,AAAA",

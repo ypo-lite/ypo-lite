@@ -20,16 +20,16 @@ use std::path::{Path, PathBuf};
 
 use windows::Win32::Foundation::{ERROR_CANCELLED, HWND};
 use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, CoCreateInstance, CoTaskMemFree};
+use windows::Win32::System::LibraryLoader::{GetProcAddress, LoadLibraryW};
+use windows::Win32::UI::Controls::{
+    TASKDIALOG_BUTTON, TASKDIALOGCONFIG, TASKDIALOGCONFIG_0, TD_WARNING_ICON, TDCBF_CANCEL_BUTTON,
+    TDF_ALLOW_DIALOG_CANCELLATION, TDF_POSITION_RELATIVE_TO_WINDOW,
+};
 use windows::Win32::UI::Shell::Common::COMDLG_FILTERSPEC;
 use windows::Win32::UI::Shell::{
     FOS_ALLOWMULTISELECT, FOS_FILEMUSTEXIST, FOS_FORCEFILESYSTEM, FOS_PATHMUSTEXIST,
     FOS_PICKFOLDERS, FileOpenDialog, FileSaveDialog, IFileOpenDialog, IFileSaveDialog, IShellItem,
     SHCreateItemFromParsingName, SIGDN_FILESYSPATH,
-};
-use windows::Win32::System::LibraryLoader::{GetProcAddress, LoadLibraryW};
-use windows::Win32::UI::Controls::{
-    TASKDIALOG_BUTTON, TASKDIALOGCONFIG, TASKDIALOGCONFIG_0, TD_WARNING_ICON, TDCBF_CANCEL_BUTTON,
-    TDF_ALLOW_DIALOG_CANCELLATION, TDF_POSITION_RELATIVE_TO_WINDOW,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     IDCANCEL, IDNO, IDYES, MB_DEFBUTTON2, MB_ICONWARNING, MB_YESNO, MB_YESNOCANCEL, MessageBoxW,
@@ -98,7 +98,14 @@ pub fn ask_save(owner: HWND, question: &str, title: &str) -> SaveChoice {
         };
         let mut button = 0;
         // SAFETY: every pointer of the configuration lives until it returns.
-        let shown = unsafe { dialog(&config, &mut button, std::ptr::null_mut(), std::ptr::null_mut()) };
+        let shown = unsafe {
+            dialog(
+                &config,
+                &mut button,
+                std::ptr::null_mut(),
+                std::ptr::null_mut(),
+            )
+        };
         shown.is_ok().then_some(match button {
             SAVE => SaveChoice::Save,
             DISCARD => SaveChoice::Discard,
@@ -108,7 +115,12 @@ pub fn ask_save(owner: HWND, question: &str, title: &str) -> SaveChoice {
     answer.unwrap_or_else(|| {
         // SAFETY: the strings outlive the call.
         let box_answer = unsafe {
-            MessageBoxW(Some(owner), &question, &title, MB_YESNOCANCEL | MB_ICONWARNING)
+            MessageBoxW(
+                Some(owner),
+                &question,
+                &title,
+                MB_YESNOCANCEL | MB_ICONWARNING,
+            )
         };
         match box_answer {
             IDYES => SaveChoice::Save,

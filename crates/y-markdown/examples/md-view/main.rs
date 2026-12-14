@@ -23,9 +23,9 @@ use windows::Win32::UI::Controls::WM_MOUSELEAVE;
 use windows::Win32::UI::Input::KeyboardAndMouse::{VK_CONTROL, VK_SHIFT};
 use windows::Win32::UI::WindowsAndMessaging::{
     CW_USEDEFAULT, DispatchMessageW, GetMessageW, MSG, PostQuitMessage, SW_SHOW, TranslateMessage,
-    WINDOW_EX_STYLE, WM_DESTROY, WM_ERASEBKGND, WM_KEYDOWN, WM_LBUTTONDOWN, WM_LBUTTONUP,
-    WM_CAPTURECHANGED, WM_MOUSEMOVE, WM_RBUTTONUP, WM_MOUSEWHEEL, WM_PAINT, WM_SIZE, WM_TIMER, WS_CLIPCHILDREN,
-    WS_OVERLAPPEDWINDOW,
+    WINDOW_EX_STYLE, WM_CAPTURECHANGED, WM_DESTROY, WM_ERASEBKGND, WM_KEYDOWN, WM_LBUTTONDOWN,
+    WM_LBUTTONUP, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_PAINT, WM_RBUTTONUP, WM_SIZE, WM_TIMER,
+    WS_CLIPCHILDREN, WS_OVERLAPPEDWINDOW,
 };
 use y_core::paint::Gdi;
 use y_core::window::{self, WindowHandler, WindowSpec, client_size, hiword, lparam_point};
@@ -59,7 +59,10 @@ struct App {
 macro_rules! with_view {
     ($app:ident, |$view:ident, $ctx:ident| $body:expr) => {
         if let (Some($view), Some(source)) = ($app.view.as_mut(), $app.source.as_mut()) {
-            let $ctx = &mut Ctx { surface: &mut *$app.surface, source };
+            let $ctx = &mut Ctx {
+                surface: &mut *$app.surface,
+                source,
+            };
             $body;
         }
     };
@@ -68,7 +71,11 @@ macro_rules! with_view {
 impl App {
     fn new() -> Self {
         let args: Vec<String> = std::env::args().skip(1).collect();
-        let path = args.iter().find(|a| !a.starts_with("--")).cloned().unwrap_or_default();
+        let path = args
+            .iter()
+            .find(|a| !a.starts_with("--"))
+            .cloned()
+            .unwrap_or_default();
         let has = |flag: &str| args.iter().any(|a| a == flag);
         let surface: Box<dyn Surface> = if has("--renderer=gdi") {
             Box::new(GdiSurface(Gdi::new()))
@@ -84,7 +91,8 @@ impl App {
         let view = source.as_mut().map(|s| {
             let mut view = View::new(s);
             let file = std::path::absolute(&path).ok();
-            view.doc_mut().set_base(file.and_then(|f| f.parent().map(Into::into)));
+            view.doc_mut()
+                .set_base(file.and_then(|f| f.parent().map(Into::into)));
             if has("--dark") {
                 view.doc_mut().set_theme(Theme::dark());
             }
@@ -134,7 +142,11 @@ impl App {
                 doc.items_held(),
                 doc.layout_ms,
                 self.surface.name(),
-                if dw::d2d_mapped() { "mapped" } else { "not mapped" },
+                if dw::d2d_mapped() {
+                    "mapped"
+                } else {
+                    "not mapped"
+                },
                 private_mb()
             ),
             None => "md-view: give a Markdown file".to_string(),

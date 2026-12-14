@@ -10,8 +10,8 @@ mod markdown;
 mod markup;
 mod syntax;
 
-pub use syntax::{Syntax, handles, syntax_named, syntax_of};
 use syntax::Shape;
+pub use syntax::{Syntax, handles, syntax_named, syntax_of};
 
 /// What a line leaves open for the next: the lexer's state between lines.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
@@ -151,7 +151,11 @@ struct Lexer<'a> {
 impl Lexer<'_> {
     fn push(&mut self, start: usize, kind: Kind) {
         if self.at > start {
-            self.out.push(Span { start, end: self.at, kind });
+            self.out.push(Span {
+                start,
+                end: self.at,
+                kind,
+            });
         }
     }
 
@@ -188,7 +192,11 @@ impl Lexer<'_> {
             }
         }
         self.push(start, Kind::Comment);
-        if depth == 0 { State::Normal } else { State::Block(depth) }
+        if depth == 0 {
+            State::Normal
+        } else {
+            State::Block(depth)
+        }
     }
 
     /// Inside a string of `quote` opened at `start`.
@@ -208,7 +216,11 @@ impl Lexer<'_> {
         self.at = self.at.min(self.bytes.len());
         self.push(start, Kind::Str);
         let goes_on = !closed && (self.syntax.multiline.contains(&quote));
-        if goes_on { State::Str(quote) } else { State::Normal }
+        if goes_on {
+            State::Str(quote)
+        } else {
+            State::Normal
+        }
     }
 
     fn triple(&mut self, start: usize, quote: u8) -> State {
@@ -228,7 +240,11 @@ impl Lexer<'_> {
     /// What only the start of a line can be: a section, a key, a directive,
     /// a comment that is one only there.
     fn head(&mut self) {
-        let indent = self.bytes.iter().take_while(|b| b.is_ascii_whitespace()).count();
+        let indent = self
+            .bytes
+            .iter()
+            .take_while(|b| b.is_ascii_whitespace())
+            .count();
         self.at = indent;
         let rest = &self.bytes[indent..];
         if self.syntax.comment_here(rest, true) {
@@ -240,7 +256,11 @@ impl Lexer<'_> {
             self.push(indent, Kind::Keyword);
         } else if self.syntax.directives && rest.first() == Some(&b'#') {
             self.at += 1;
-            while self.bytes.get(self.at).is_some_and(|&b| is_word(b) || b == b' ') {
+            while self
+                .bytes
+                .get(self.at)
+                .is_some_and(|&b| is_word(b) || b == b' ')
+            {
                 let space = self.bytes[self.at] == b' ';
                 if space && self.at > indent + 1 {
                     break;
@@ -278,7 +298,9 @@ impl Lexer<'_> {
     fn step(&mut self) -> State {
         let (start, b) = (self.at, self.bytes[self.at]);
         if self.syntax.comment_here(&self.bytes[start..], false)
-            && (!self.syntax.comment_needs_blank || start == 0 || self.bytes[start - 1].is_ascii_whitespace())
+            && (!self.syntax.comment_needs_blank
+                || start == 0
+                || self.bytes[start - 1].is_ascii_whitespace())
         {
             self.at = self.bytes.len();
             self.push(start, Kind::Comment);
@@ -287,7 +309,10 @@ impl Lexer<'_> {
         {
             self.at += open.len();
             return self.block(start, 1);
-        } else if self.syntax.triples && matches!(b, b'"' | b'\'') && self.bytes[start..].starts_with(&[b; 3]) {
+        } else if self.syntax.triples
+            && matches!(b, b'"' | b'\'')
+            && self.bytes[start..].starts_with(&[b; 3])
+        {
             self.at += 3;
             return self.triple(start, b);
         } else if self.syntax.quotes.contains(&b) && self.may_quote() {
@@ -296,7 +321,11 @@ impl Lexer<'_> {
         } else if b == b'\'' && self.syntax.characters {
             self.character();
         } else if b.is_ascii_digit() {
-            while self.bytes.get(self.at).is_some_and(|&b| is_word(b) || b == b'.') {
+            while self
+                .bytes
+                .get(self.at)
+                .is_some_and(|&b| is_word(b) || b == b'.')
+            {
                 self.at += 1;
             }
             self.push(start, Kind::Number);
@@ -323,7 +352,10 @@ impl Lexer<'_> {
     /// lifetime or a quote: left alone.
     fn character(&mut self) {
         let start = self.at;
-        let close = self.bytes[start + 1..].iter().take(6).position(|&b| b == b'\'');
+        let close = self.bytes[start + 1..]
+            .iter()
+            .take(6)
+            .position(|&b| b == b'\'');
         let escaped = self.bytes.get(start + 1) == Some(&b'\\');
         match close {
             Some(n) if escaped || n <= 4 => {
@@ -339,7 +371,11 @@ impl Lexer<'_> {
         let start = self.at;
         let css = self.syntax.shape == Shape::Css;
         self.at += 1;
-        while self.bytes.get(self.at).is_some_and(|&b| is_word(b) || b == b'-') {
+        while self
+            .bytes
+            .get(self.at)
+            .is_some_and(|&b| is_word(b) || b == b'-')
+        {
             // A dash is part of a word only where names have them.
             if self.bytes[self.at] == b'-' && !self.syntax.dashed_words {
                 break;

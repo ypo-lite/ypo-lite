@@ -366,7 +366,9 @@ impl<'a> Builder<'a> {
             }
             Tag::Table(columns) => {
                 self.flush(0.0);
-                self.table = Some(TableState::new(columns.iter().map(|&a| align_of(a)).collect()));
+                self.table = Some(TableState::new(
+                    columns.iter().map(|&a| align_of(a)).collect(),
+                ));
             }
             Tag::TableCell => self.cell = Some(Vec::new()),
             Tag::HtmlBlock => {
@@ -382,7 +384,11 @@ impl<'a> Builder<'a> {
         let gap = GAP * self.s;
         match tag {
             TagEnd::Paragraph => {
-                let tight = if self.lists.is_empty() { gap } else { 0.25 * gap };
+                let tight = if self.lists.is_empty() {
+                    gap
+                } else {
+                    0.25 * gap
+                };
                 self.flush(tight);
                 self.mark_if_top();
             }
@@ -399,7 +405,9 @@ impl<'a> Builder<'a> {
                 self.marker = None;
                 self.join = Join::Line;
             }
-            TagEnd::Emphasis => self.end_span(|style| style.italic = style.italic.saturating_sub(1)),
+            TagEnd::Emphasis => {
+                self.end_span(|style| style.italic = style.italic.saturating_sub(1))
+            }
             TagEnd::Strong => self.end_span(|style| style.bold = style.bold.saturating_sub(1)),
             TagEnd::Strikethrough => {
                 self.end_span(|style| style.strike = style.strike.saturating_sub(1));
@@ -467,7 +475,10 @@ impl<'a> Builder<'a> {
             None => range.clone(),
         };
         self.open_span(range);
-        let style = Style { code: self.style.code + 1, ..self.style };
+        let style = Style {
+            code: self.style.code + 1,
+            ..self.style
+        };
         self.touch(inner.start as u32..inner.end as u32);
         self.tok(Tok::Word(Word {
             text: text.to_string(),
@@ -480,7 +491,10 @@ impl<'a> Builder<'a> {
     }
 
     fn footnote_reference(&mut self, name: &str, range: Range<usize>) {
-        let style = Style { script: inline::Script::Sup, ..self.style };
+        let style = Style {
+            script: inline::Script::Sup,
+            ..self.style
+        };
         let link = self.add_link(&format!("#fn-{name}"));
         self.tok(Tok::Word(Word {
             text: format!("[{name}]"),
@@ -494,7 +508,10 @@ impl<'a> Builder<'a> {
     // --- Elements whose marks a copy needs -----------------------------------
 
     fn open_span(&mut self, range: Range<usize>) {
-        self.open.push(Open { outer: range.start as u32..range.end as u32, inner: None });
+        self.open.push(Open {
+            outer: range.start as u32..range.end as u32,
+            inner: None,
+        });
     }
 
     /// What shows of every open element now reaches `range`.
@@ -511,7 +528,11 @@ impl<'a> Builder<'a> {
     }
 
     fn close_span(&mut self) {
-        if let Some(Open { outer, inner: Some(inner) }) = self.open.pop() {
+        if let Some(Open {
+            outer,
+            inner: Some(inner),
+        }) = self.open.pop()
+        {
             self.spans.push(Span { outer, inner });
         }
     }
@@ -542,7 +563,14 @@ impl<'a> Builder<'a> {
     }
 
     fn fill(&mut self, x: f32, y: f32, w: f32, h: f32, radius: f32, color: Rgba) {
-        self.items.push(Item::Fill { x, y, w, h, radius, color });
+        self.items.push(Item::Fill {
+            x,
+            y,
+            w,
+            h,
+            radius,
+            color,
+        });
     }
 
     /// A line across the column from the indent, `h` high, at the current `y`.
@@ -573,7 +601,12 @@ impl<'a> Builder<'a> {
                 Item::Fill { y, .. } | Item::Picture { y, .. } => *y,
             })
             .fold(self.mark_y, f32::min);
-        self.blocks.push(Block { top, bottom, first: self.mark_first, end: self.items.len() });
+        self.blocks.push(Block {
+            top,
+            bottom,
+            first: self.mark_first,
+            end: self.items.len(),
+        });
         self.mark_y = self.y;
         self.mark_first = self.items.len();
     }

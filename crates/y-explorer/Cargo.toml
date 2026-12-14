@@ -1,0 +1,11 @@
+[package]
+name = "y-explorer"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+y-core.workspace = true
+y-git.workspace = true
+windows.workspace = true
+windows-core.workspace = true

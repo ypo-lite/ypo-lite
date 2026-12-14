@@ -65,9 +65,7 @@ pub mod tip;
 
 use drag::Drag;
 pub use drag::dragging;
-pub use pinned::{
-    PINNED_PIXELS, PINNED_SHARE, PinnedMark, PinnedShow, PinnedStyle, PinnedWidth,
-};
+pub use pinned::{PINNED_PIXELS, PINNED_SHARE, PinnedMark, PinnedShow, PinnedStyle, PinnedWidth};
 
 /// What makes the frame one app's and not another's: the strip is shared by
 /// several apps, and two of them must not take each other's dragged tabs,
@@ -211,6 +209,9 @@ pub struct TabLabel {
     pub path: String,
     /// Pinned: first, narrower, no close button (see [`PinnedStyle`]).
     pub pinned: bool,
+    /// A pinned tab drawn as the others are, as wide and with its name: only
+    /// the first can be.
+    pub full: bool,
     /// Not saved: a dot where the close button is (the button comes back
     /// under the pointer), or on a pinned tab's icon.
     pub modified: bool,
@@ -395,6 +396,7 @@ impl Frame {
                 quick_jump: identity().quick_jump,
                 menu_button: identity().menu_button,
                 pinned: self.pinned_style,
+                full_first: self.labels.first().is_some_and(|l| l.pinned && l.full),
             },
         )
     }

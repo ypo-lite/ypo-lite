@@ -62,7 +62,10 @@ impl Builder<'_> {
         let color = self.theme.alert[index];
         let (x, size) = (self.indent(), BODY * self.s);
         let height = (size * 1.5).round();
-        let parts = [(x, glyph, Font::Icon, 18.0), (x + 24.0 * self.s, title, Font::UiBold, 200.0)];
+        let parts = [
+            (x, glyph, Font::Icon, 18.0),
+            (x + 24.0 * self.s, title, Font::UiBold, 200.0),
+        ];
         for (x, text, font, w) in parts {
             self.items.push(Item::Text(TextRun {
                 x,
@@ -90,7 +93,14 @@ impl Builder<'_> {
         // The last paragraph's gap is not part of the bar.
         let bottom = (self.y - GAP * self.s).max(quote.top);
         let color = quote.color.unwrap_or(self.theme.border);
-        self.fill(x - 20.0 * self.s, quote.top, 4.0 * self.s, bottom - quote.top, 0.0, color);
+        self.fill(
+            x - 20.0 * self.s,
+            quote.top,
+            4.0 * self.s,
+            bottom - quote.top,
+            0.0,
+            color,
+        );
         self.join = Join::Paragraph;
         self.mark_if_top();
     }
@@ -162,7 +172,10 @@ impl Builder<'_> {
         let s = self.s;
         let line_h = (size * 1.5).round();
         let side = (size * 0.85).round();
-        let (x, y) = (x - 8.0 * s - side, self.y + ((line_h - side) / 2.0).round() + 1.0);
+        let (x, y) = (
+            x - 8.0 * s - side,
+            self.y + ((line_h - side) / 2.0).round() + 1.0,
+        );
         if done {
             let (link, bg) = (self.theme.link, self.theme.bg);
             self.fill(x, y, side, side, 3.0 * s, link);
@@ -173,7 +186,14 @@ impl Builder<'_> {
             let (edge_color, bg) = (self.theme.muted, self.theme.bg);
             self.fill(x, y, side, side, 3.0 * s, edge_color);
             let edge = (1.3 * s).round().max(1.0);
-            self.fill(x + edge, y + edge, side - 2.0 * edge, side - 2.0 * edge, 2.0 * s, bg);
+            self.fill(
+                x + edge,
+                y + edge,
+                side - 2.0 * edge,
+                side - 2.0 * edge,
+                2.0 * s,
+                bg,
+            );
         }
     }
 
@@ -183,7 +203,14 @@ impl Builder<'_> {
         for i in 0..=steps {
             let t = i as f32 / steps as f32;
             let (x, y) = (a.0 + (b.0 - a.0) * t, a.1 + (b.1 - a.1) * t);
-            self.fill(x - thick / 2.0, y - thick / 2.0, thick, thick, thick / 2.0, color);
+            self.fill(
+                x - thick / 2.0,
+                y - thick / 2.0,
+                thick,
+                thick,
+                thick / 2.0,
+                color,
+            );
         }
     }
 
@@ -214,7 +241,10 @@ impl Builder<'_> {
             CodeBlockKind::Indented => String::new(),
         };
         self.open_span(range);
-        self.code = Some(Code { language, parts: Vec::new() });
+        self.code = Some(Code {
+            language,
+            parts: Vec::new(),
+        });
     }
 
     /// The code block that just ended: a tinted box, coloured by the line
@@ -241,7 +271,10 @@ impl Builder<'_> {
         self.fill(x, self.y, w, 0.0, 6.0 * s, self.theme.block_bg);
         let syntax = lexer::syntax_named(&code.language);
         let mut state = State::Normal;
-        let mut row = Row { y: self.y + pad, join: Join::Paragraph };
+        let mut row = Row {
+            y: self.y + pad,
+            join: Join::Paragraph,
+        };
         for (line, src) in lines(&code.parts) {
             let mut spans = Vec::new();
             if let Some(syntax) = syntax {
@@ -296,13 +329,25 @@ impl Builder<'_> {
                 let (shown, map) = expand(text, src + from as u32);
                 let cells = shown.chars().count() as f32;
                 let x = grid.x + piece.col as f32 * grid.char_w;
-                self.code_run(grid, row, (x, cells * grid.char_w + 2.0), (shown, map), color);
+                self.code_run(
+                    grid,
+                    row,
+                    (x, cells * grid.char_w + 2.0),
+                    (shown, map),
+                    color,
+                );
             }
         }
         if line.is_empty() {
             // An empty run, so that a copy keeps the empty line.
             let map = vec![Piece { at: 0, src, len: 1 }];
-            self.code_run(grid, row, (grid.x, 0.0), (String::new(), map), self.theme.text);
+            self.code_run(
+                grid,
+                row,
+                (grid.x, 0.0),
+                (String::new(), map),
+                self.theme.text,
+            );
         }
         row.y += grid.line_h;
         row.join = Join::Line;
@@ -385,13 +430,21 @@ fn wrap(text: &str, col: &mut usize, columns: usize) -> Vec<Wrapped> {
         let cells = if c == '\t' { TAB.len() } else { 1 };
         if *col + cells > columns && *col > 0 {
             if at > start {
-                out.push(Wrapped { range: start..at, col: start_col, wrapped });
+                out.push(Wrapped {
+                    range: start..at,
+                    col: start_col,
+                    wrapped,
+                });
             }
             (start, start_col, wrapped, *col) = (at, 0, true, 0);
         }
         *col += cells;
     }
-    out.push(Wrapped { range: start..text.len(), col: start_col, wrapped });
+    out.push(Wrapped {
+        range: start..text.len(),
+        col: start_col,
+        wrapped,
+    });
     out
 }
 
@@ -402,11 +455,19 @@ fn expand(text: &str, src: u32) -> (String, Vec<Piece>) {
     let mut at = 0;
     for (i, part) in text.split('\t').enumerate() {
         if i > 0 {
-            map.push(Piece { at: shown.len() as u32, src: src + at - 1, len: 1 });
+            map.push(Piece {
+                at: shown.len() as u32,
+                src: src + at - 1,
+                len: 1,
+            });
             shown.push_str(TAB);
         }
         if !part.is_empty() {
-            map.push(Piece { at: shown.len() as u32, src: src + at, len: part.len() as u32 });
+            map.push(Piece {
+                at: shown.len() as u32,
+                src: src + at,
+                len: part.len() as u32,
+            });
             shown.push_str(part);
         }
         at += part.len() as u32 + 1;

@@ -13,7 +13,9 @@ pub(super) fn lex_line(state: State, line: &str, out: &mut Vec<Span>) -> State {
     match state {
         State::Fence(fence) => {
             let marks = run(rest, fence.mark);
-            if marks >= usize::from(fence.length) && rest[marks..].iter().all(u8::is_ascii_whitespace) {
+            if marks >= usize::from(fence.length)
+                && rest[marks..].iter().all(u8::is_ascii_whitespace)
+            {
                 push(out, 0, bytes.len(), Kind::Code);
                 return State::Normal;
             }
@@ -84,7 +86,10 @@ fn marks(bytes: &[u8], mut at: usize, out: &mut Vec<Span>) -> usize {
         push(out, at, at + 1, Kind::Number);
         at = spaces(at + 1);
     }
-    let digits = bytes[at..].iter().take_while(|b| b.is_ascii_digit()).count();
+    let digits = bytes[at..]
+        .iter()
+        .take_while(|b| b.is_ascii_digit())
+        .count();
     let end = match bytes.get(at + digits) {
         Some(b'-' | b'*' | b'+') if digits == 0 => at + 1,
         Some(b'.' | b')') if digits > 0 => at + digits + 1,
@@ -157,7 +162,9 @@ fn inline(bytes: &[u8], mut at: usize, mut comment: bool, out: &mut Vec<Span>) -
                 }
             }
             b'[' => at = link(bytes, at, out),
-            b'<' if bytes[at + 1..].starts_with(b"http") || bytes[at + 1..].starts_with(b"mailto:") => {
+            b'<' if bytes[at + 1..].starts_with(b"http")
+                || bytes[at + 1..].starts_with(b"mailto:") =>
+            {
                 at = find(bytes, at, b">").map_or(bytes.len(), |n| n + 1);
                 push(out, start, at, Kind::Link);
             }
@@ -217,7 +224,8 @@ fn emphasise(all: &[Emphasised], out: &mut Vec<Span>) {
             continue;
         }
         let around = all.iter().filter(|e| e.start <= start && end <= e.end);
-        let (strong, italic) = around.fold((false, false), |(s, i), e| (s || e.strong, i || e.italic));
+        let (strong, italic) =
+            around.fold((false, false), |(s, i), e| (s || e.strong, i || e.italic));
         let kind = match (strong, italic) {
             (true, true) => Kind::StrongEmphasis,
             (true, false) => Kind::Strong,

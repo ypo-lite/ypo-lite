@@ -170,9 +170,9 @@ pub mod open_windows;
 pub mod overlay;
 #[cfg(feature = "win")]
 pub mod paint;
+pub mod png;
 #[cfg(feature = "win")]
 pub mod popmenu;
-pub mod png;
 #[cfg(feature = "win")]
 pub mod prelude;
 #[cfg(feature = "win")]

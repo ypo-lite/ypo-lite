@@ -47,6 +47,11 @@ impl App {
             }
             Err(_) => return LRESULT(-1),
         }
+        sidebar::answers(sidebar::Answers {
+            windows: toplevel::windows,
+            shelf: toplevel::shelf,
+            look_for: toplevel::look_for,
+        });
         self.sidebar = Some(Sidebar::new(
             hwnd,
             self.pane,
@@ -152,7 +157,7 @@ impl App {
             }
             for pane in std::iter::once(&self.main).chain(&self.second) {
                 if let Some(start) = pane.shown_start() {
-                    start.set_groups(sidebar::start_page());
+                    start.set_groups(crate::ui::startpage::current_groups());
                 }
             }
             // What a folder is comes with the places: the tabs too.

@@ -1,10 +1,10 @@
 [workspace]
 resolver = "3"
 members = [
-    "crates/core", "crates/ui-kit", "crates/build",
+    "crates/core", "crates/ui-kit", "crates/build", "crates/y-git", "crates/y-explorer",
     "apps/y-coustic", "apps/y-coustic-config", "apps/y-pop", "apps/y-pop-config",
     "apps/y-snap", "apps/y-snap-config", "apps/y-term", "apps/y-plore", "apps/y-plore-config",
-    "apps/y-dit"
+    "apps/y-dit", "apps/y-dit-config"
 ]
 # The skeleton is a self-contained reference copy, not a workspace member:
 # it must keep building on its own when copied out of the repository.
@@ -16,17 +16,25 @@ edition = "2024"
 license = "GPL-3.0-or-later"
 
 [workspace.dependencies]
+regex = { version = "1.10", default-features = false, features = [
+    "std", "perf", "unicode-bool", "unicode-case", "unicode-gencat", "unicode-perl", "unicode-script",
+] }
 y-core = { path = "crates/core" }
+y-git = { path = "crates/y-git" }
+y-explorer = { path = "crates/y-explorer" }
 y-build = { path = "crates/build" }
 ui-kit = { path = "crates/ui-kit" }
 y-text = { path = "crates/y-text" }
 y-markdown = { path = "crates/y-markdown" }
-y-editor = { path = "crates/y-editor" }
+y-textedit = { path = "crates/y-textedit" }
+# Without its features: each application says which it has.
+y-editor = { path = "crates/y-editor", default-features = false }
 
 y-snap = { path = "apps/y-snap" }
 y-pop = { path = "apps/y-pop" }
 y-plore = { path = "apps/y-plore" }
 y-coustic = { path = "apps/y-coustic" }
+y-dit = { path = "apps/y-dit" }
 
 embed-resource = "3.0.11"
 

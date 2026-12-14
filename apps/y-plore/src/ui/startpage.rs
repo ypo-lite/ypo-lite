@@ -84,6 +84,13 @@ struct Page {
 
 type Core = Rc<RefCell<Option<Page>>>;
 
+/// What the start page shows now: the sections as the sidebar has them, with
+/// the drives' space, then the recent folders. Nothing is read here.
+pub fn current_groups() -> Vec<Group> {
+    let recent = crate::ui::toplevel::recent();
+    sidebar::with_places(|sections, drives| y_plore::startpage::groups(sections, drives, &recent))
+}
+
 /// The start page of one window.
 pub struct StartPage {
     core: Core,

@@ -1,4 +1,4 @@
-//! The preview as a control, as `y_editor::Editor` is for the editor: a host
+//! The preview as a control, as `y_textedit::TextEdit` is for the editor: a host
 //! gives it a place in its window, the mouse and the keys; it paints, scrolls,
 //! selects, shows where a link goes and says which link was clicked.
 //!
@@ -127,7 +127,8 @@ impl View {
 
     /// Puts the line that shows source byte `byte` at the top.
     pub fn seek_byte(&mut self, ctx: &mut Ctx, byte: u64) {
-        self.doc.seek_byte(&mut *ctx.surface, ctx.source, byte, self.place.h as f32);
+        self.doc
+            .seek_byte(&mut *ctx.surface, ctx.source, byte, self.place.h as f32);
     }
 
     /// Whether (`x`, `y`) of the window is in the view.
@@ -168,7 +169,10 @@ impl View {
         if self.link_at(ctx, x, y).is_none()
             && let Some(src) = self.picture_at(ctx, x, y)
         {
-            self.press = Some(Press { target: Target::Picture(src), at: (x, y) });
+            self.press = Some(Press {
+                target: Target::Picture(src),
+                at: (x, y),
+            });
             self.drag = Drag::Picture;
             return;
         }
@@ -195,7 +199,10 @@ impl View {
             _ => hit.byte,
         };
         self.doc.select(from, hit.byte);
-        self.press = hit.link.map(|link| Press { target: Target::Link(link), at: (x, y) });
+        self.press = hit.link.map(|link| Press {
+            target: Target::Link(link),
+            at: (x, y),
+        });
         self.drag = Drag::Text(from);
     }
 
@@ -209,18 +216,22 @@ impl View {
             Drag::None => {}
             Drag::Picture => {
                 let slop = (CLICK_SLOP * self.scale) as i32;
-                if self.press.as_ref().is_some_and(|p| {
-                    (x - p.at.0).abs() > slop || (y - p.at.1).abs() > slop
-                }) {
+                if self
+                    .press
+                    .as_ref()
+                    .is_some_and(|p| (x - p.at.0).abs() > slop || (y - p.at.1).abs() > slop)
+                {
                     self.press = None;
                 }
             }
             Drag::Thumb => self.drag_thumb(ctx, y),
             Drag::Text(from) => {
                 let slop = (CLICK_SLOP * self.scale) as i32;
-                if self.press.as_ref().is_some_and(|p| {
-                    (x - p.at.0).abs() <= slop && (y - p.at.1).abs() <= slop
-                }) {
+                if self
+                    .press
+                    .as_ref()
+                    .is_some_and(|p| (x - p.at.0).abs() <= slop && (y - p.at.1).abs() <= slop)
+                {
                     return;
                 }
                 self.press = None;
@@ -283,7 +294,8 @@ impl View {
     /// Scrolls by `dy` pixels; says whether the view moved.
     pub fn scroll_by(&mut self, ctx: &mut Ctx, dy: f32) -> bool {
         let before = self.doc.anchor();
-        self.doc.scroll_by(&mut *ctx.surface, ctx.source, dy, self.place.h as f32);
+        self.doc
+            .scroll_by(&mut *ctx.surface, ctx.source, dy, self.place.h as f32);
         self.doc.anchor() != before
     }
 
@@ -345,7 +357,8 @@ impl View {
         let (total, _) = self.doc.extent();
         if let Some(size) = render::thumb_size(total, view_h, self.scale) {
             let fraction = ((y - self.place.y) as f32 - size / 2.0) / (view_h - size).max(1.0);
-            self.doc.seek(&mut *ctx.surface, ctx.source, fraction, view_h);
+            self.doc
+                .seek(&mut *ctx.surface, ctx.source, fraction, view_h);
         }
     }
 }

@@ -225,30 +225,7 @@ pub fn to_xml(folders: &Folders) -> String {
     }
     if !folders.trust.0.is_empty() {
         out.blank_line();
-        out.open("git-trust");
-        let yes = |on: bool| if on { "yes" } else { "no" };
-        for entry in &folders.trust.0 {
-            out.open("folder");
-            out.attr("path", &entry.path);
-            if let Some(trust) = entry.trust {
-                out.attr("trust", yes(trust));
-            }
-            if entry.subfolders {
-                out.attr("subfolders", "yes");
-            }
-            if let Some(show) = entry.show {
-                out.attr("show", yes(show));
-            }
-            for allowed in &entry.allow {
-                out.open("allow");
-                out.attr("in", &allowed.file);
-                out.attr("key", &allowed.key);
-                out.attr("value", &allowed.value);
-                out.close();
-            }
-            out.close();
-        }
-        out.close();
+        y_git::trustfile::write_trust(&mut out, &folders.trust);
     }
     out.close();
     out.finish()

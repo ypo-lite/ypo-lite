@@ -35,7 +35,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 use windows::core::Result;
 use y_plore::folders;
 use y_plore::model::Tab;
-use y_plore::model::tabs::TabSet;
+use y_plore::model::history::TabSet;
 use y_plore::settings::{Loaded, Settings};
 use y_plore::state::{self, store};
 

@@ -663,6 +663,11 @@ View, panel (UI thread)          vcs/ (library; no window handles)
 
 ## Built
 
+**Where the code is (since 2026-12-15).** What runs and reads git is the crate
+`crates/y-git`, shared with y-code: the `vcs/…` files named below are its
+`src/…`, but for `marks.rs`, `badge.rs` and `style.rs`, which stay in
+`apps/y-plore/src/vcs`.
+
 **Slice 1** (2026-11-28), unit tests and tests running the installed git on
 small repositories in the temporary folder (they say so and pass without
 git):

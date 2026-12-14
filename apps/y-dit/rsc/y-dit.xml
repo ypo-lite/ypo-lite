@@ -128,6 +128,7 @@
          reload        F5
          close-tab     Ctrl+W
          reopen-tab    Ctrl+Shift+T
+         move-to-window  (no key, also in the tab's menu)
          close-others, close-right, close-all, pin-tab, copy-path,
          copy-name, show-in-explorer  (no key)
          next-tab      Ctrl+Tab
@@ -142,14 +143,22 @@
         bookmark-previous  Shift+F2
         bookmark-list, bookmark-clear  (no key)
         session-save, session-load, session-rename, session-delete  (no key)
-         preview       Ctrl+P
-         zoom-in       Ctrl+Plus, Ctrl+NumAdd (and Ctrl+wheel)
+         preview       Ctrl+Shift+M
+         preview-only  (no key)
+         next-view     Ctrl+Shift+H
+         hex-view, binary-view, plain-view  (no key)
+         clipboard-panel  Ctrl+Shift+V
+         paste-system  Ctrl+Alt+V
+         recent-files  Ctrl+R
+         clear-recent  (no key)
+         zoom-in      Ctrl+Plus, Ctrl+NumAdd (and Ctrl+wheel)
          zoom-out      Ctrl+Minus, Ctrl+NumSub
          zoom-reset    Ctrl+0, Ctrl+Numpad0
          line-numbers  (no key)
          word-wrap     Alt+Z
          special-characters  (no key)
-         settings      Ctrl+,
+         settings      Ctrl+, (y-dit-config; this file if it is not there)
+         settings-file  (no key): this file
          menu          F10
          (no key, also in the status bar and the palette)
            reopen-utf-8, -utf-16-le, -utf-16-be, -ansi

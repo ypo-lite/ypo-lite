@@ -10,8 +10,9 @@
 //! result back ([`WM_NAV_RESULT`]).
 //!
 //! Files: `paint.rs` (the parts' places and painting), `mouse.rs`, `gobox.rs`
-//! (the go-to box), `jump.rs` (quick jump's popup), `crumbs.rs`,
-//! `shortcut.rs`, `worker.rs`.
+//! (the go-to box), `jump.rs` (quick jump's popup), `shortcut.rs`,
+//! `worker.rs`. The breadcrumb's layout and the painting of the parts are
+//! `y_explorer::pathbar`, shared with y-code.
 
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows::Win32::Graphics::Gdi::{
@@ -33,6 +34,7 @@ use windows::core::{PCWSTR, Result, w};
 use y_core::menu::PopupMenu;
 use y_core::window::track_mouse_leave;
 
+use y_explorer::pathbar::{Hit, Sizes, crumb_parts, field, paint_buttons, paint_crumbs};
 use y_plore::controls::dark::UxDark;
 use y_plore::controls::text::{message_font, wide};
 use y_plore::model::complete::{self, Folder};
@@ -42,9 +44,8 @@ use y_plore::quickjump::{Hit as JumpHit, Item as JumpItem, Jump, QuickJump, Sour
 
 use crate::ui::frame::Palette;
 use crate::ui::popup::{Colors, Popup, Row, VISIBLE};
-use y_plore::controls::paint::{Align, Font, Gdi, Rect, Rgba, colorref};
+use y_plore::controls::paint::{Align, Font, Gdi, Rect, colorref};
 
-mod crumbs;
 mod gobox;
 mod jump;
 mod mouse;
@@ -58,7 +59,6 @@ pub use shortcut::{
     shortcut_for, with_key,
 };
 
-use crumbs::{Hit, crumb_parts};
 use worker::Job;
 
 pub use y_plore::msgs::{

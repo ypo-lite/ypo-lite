@@ -101,6 +101,7 @@ Look again once the hex view is in.
 Hex editing (overwrite first, size unchanged), searching for hex bytes, a hex
 view asked for on a text file.
 
-## Docs to update when built
+## Docs
 
-README, user manual and configuration reference of `y-dit`.
+In the README, user manual and configuration reference of `y-dit` (written
+2026-12-14).

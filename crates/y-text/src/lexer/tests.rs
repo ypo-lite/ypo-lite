@@ -3,7 +3,13 @@ use super::*;
 fn lex_as<'a>(extension: &str, state: State, line: &'a str) -> (Vec<(&'a str, Kind)>, State) {
     let mut spans = Vec::new();
     let end = lex_line(syntax_of(extension).unwrap(), state, line, &mut spans);
-    (spans.iter().map(|s| (&line[s.start..s.end], s.kind)).collect(), end)
+    (
+        spans
+            .iter()
+            .map(|s| (&line[s.start..s.end], s.kind))
+            .collect(),
+        end,
+    )
 }
 
 fn lex(state: State, line: &str) -> (Vec<(&str, Kind)>, State) {
@@ -17,7 +23,11 @@ fn keywords_numbers_strings_and_comments() {
     let (spans, end) = lex(State::Normal, r#"let x = 42; // answer "no""#);
     assert_eq!(
         spans,
-        vec![("let", Keyword), ("42", Number), (r#"// answer "no""#, Comment)]
+        vec![
+            ("let", Keyword),
+            ("42", Number),
+            (r#"// answer "no""#, Comment)
+        ]
     );
     assert_eq!(end, State::Normal);
 }
@@ -54,15 +64,27 @@ fn characters_and_lifetimes() {
     let (spans, _) = lex(State::Normal, r"fn f<'a>(c: char) { 'x'; '\n'; }");
     let strings: Vec<_> = spans.iter().filter(|(_, k)| *k == Str).collect();
     assert_eq!(strings, vec![&("'x'", Str), &(r"'\n'", Str)]);
-    assert_eq!(lex_as("js", State::Normal, "'a long one'").0, vec![("'a long one'", Str)]);
+    assert_eq!(
+        lex_as("js", State::Normal, "'a long one'").0,
+        vec![("'a long one'", Str)]
+    );
 }
 
 #[test]
 fn a_hash_is_a_comment_only_where_the_language_says() {
-    assert_eq!(lex_as("py", State::Normal, "# note").0, vec![("# note", Comment)]);
+    assert_eq!(
+        lex_as("py", State::Normal, "# note").0,
+        vec![("# note", Comment)]
+    );
     assert_eq!(lex(State::Normal, "#[derive(Debug)]").0, vec![]);
-    assert_eq!(lex_as("c", State::Normal, "#include <x.h>").0, vec![("#include", Keyword)]);
-    assert_eq!(lex_as("sh", State::Normal, "echo $# # n").0, vec![("echo", Keyword), ("# n", Comment)]);
+    assert_eq!(
+        lex_as("c", State::Normal, "#include <x.h>").0,
+        vec![("#include", Keyword)]
+    );
+    assert_eq!(
+        lex_as("sh", State::Normal, "echo $# # n").0,
+        vec![("echo", Keyword), ("# n", Comment)]
+    );
     assert_eq!(lex_as("py", State::Normal, "a // 2").0, vec![("2", Number)]);
 }
 
@@ -71,7 +93,10 @@ fn three_quotes_hold_lines() {
     let (spans, end) = lex_as("py", State::Normal, r#"x = """a "b""#);
     assert_eq!(spans, vec![(r#""""a "b""#, Str)]);
     let (spans, end) = lex_as("py", end, r#"c""" or"#);
-    assert_eq!((spans, end), (vec![(r#"c""""#, Str), ("or", Keyword)], State::Normal));
+    assert_eq!(
+        (spans, end),
+        (vec![(r#"c""""#, Str), ("or", Keyword)], State::Normal)
+    );
 }
 
 #[test]
@@ -79,10 +104,18 @@ fn tags_values_and_comments_of_markup() {
     let (spans, end) = lex_as("xml", State::Normal, r#"<a href="x">it's</a> <!-- c"#);
     assert_eq!(
         spans,
-        vec![("a", Keyword), (r#""x""#, Str), ("a", Keyword), ("<!-- c", Comment)]
+        vec![
+            ("a", Keyword),
+            (r#""x""#, Str),
+            ("a", Keyword),
+            ("<!-- c", Comment)
+        ]
     );
     let (spans, end) = lex_as("xml", end, "d --><key");
-    assert_eq!((spans, end), (vec![("d -->", Comment), ("key", Keyword)], State::Tag));
+    assert_eq!(
+        (spans, end),
+        (vec![("d -->", Comment), ("key", Keyword)], State::Tag)
+    );
     let (spans, end) = lex_as("html", end, r#" name="y"/>"#);
     assert_eq!((spans, end), (vec![(r#""y""#, Str)], State::Normal));
 }
@@ -94,7 +127,10 @@ fn keys_and_sections() {
         vec![("name", Keyword), ("# no", Comment)]
     );
     assert_eq!(lex_as("yml", State::Normal, "http://x").0, vec![]);
-    assert_eq!(lex_as("ini", State::Normal, "[main]").0, vec![("[main]", Keyword)]);
+    assert_eq!(
+        lex_as("ini", State::Normal, "[main]").0,
+        vec![("[main]", Keyword)]
+    );
     assert_eq!(
         lex_as("ini", State::Normal, "path=C:\\a;b").0,
         vec![("path", Keyword)],
@@ -112,11 +148,19 @@ fn the_scripts_of_windows_and_sql() {
         lex_as("ps1", State::Normal, r#"If ($p -eq "C:\") <# a #>"#).0,
         vec![("If", Keyword), (r#""C:\""#, Str), ("<# a #>", Comment)]
     );
-    assert_eq!(lex_as("bat", State::Normal, "  rem note").0, vec![("rem note", Comment)]);
+    assert_eq!(
+        lex_as("bat", State::Normal, "  rem note").0,
+        vec![("rem note", Comment)]
+    );
     assert_eq!(lex_as("bat", State::Normal, "remove x").0, vec![]);
     assert_eq!(
         lex_as("sql", State::Normal, "SELECT 'it''s' -- n").0,
-        vec![("SELECT", Keyword), ("'it'", Str), ("'s'", Str), ("-- n", Comment)]
+        vec![
+            ("SELECT", Keyword),
+            ("'it'", Str),
+            ("'s'", Str),
+            ("-- n", Comment)
+        ]
     );
 }
 
@@ -126,15 +170,34 @@ fn markdown_colours_its_marks_and_leaves_the_text() {
     assert_eq!(md("## A *title*"), vec![("## A *title*", Heading)]);
     assert_eq!(
         md("- [x] see [it](u) and `a*b`"),
-        vec![("-", Number), ("[x]", Number), ("[it]", Link), ("(u)", Str), ("`a*b`", Code)]
+        vec![
+            ("-", Number),
+            ("[x]", Number),
+            ("[it]", Link),
+            ("(u)", Str),
+            ("`a*b`", Code)
+        ]
     );
     assert_eq!(
         md("> **bold** a * b snake_case"),
-        vec![(">", Number), ("**", Number), ("bold", Strong), ("**", Number)]
+        vec![
+            (">", Number),
+            ("**", Number),
+            ("bold", Strong),
+            ("**", Number)
+        ]
     );
     assert_eq!(
         md("*a `c` **b***x"),
-        vec![("*", Number), ("a ", Emphasis), ("`c`", Code), (" ", Emphasis), ("**", Number), ("b", StrongEmphasis), ("***", Number)]
+        vec![
+            ("*", Number),
+            ("a ", Emphasis),
+            ("`c`", Code),
+            (" ", Emphasis),
+            ("**", Number),
+            ("b", StrongEmphasis),
+            ("***", Number)
+        ]
     );
     assert_eq!(md("a **open"), vec![("**", Number)], "never closed: plain");
     assert_eq!(md(r"it's 12 \* fn"), vec![]);
@@ -147,14 +210,25 @@ fn a_fence_and_a_comment_go_over_lines() {
     assert_eq!(spans, vec![("``` text", Code)]);
     let (spans, end) = lex_as("md", end, "# not a title");
     assert!(matches!(end, State::Fence(_)));
-    assert_eq!(spans, vec![("# not a title", Code)], "no language: one colour");
+    assert_eq!(
+        spans,
+        vec![("# not a title", Code)],
+        "no language: one colour"
+    );
     assert_eq!(lex_as("md", end, "```").1, State::Normal);
     // The code of a language it knows, and what it leaves open.
     let (_, end) = lex_as("md", State::Normal, "~~~~ rust");
     let (spans, end) = lex_as("md", end, "let x = 1; /* a");
-    assert_eq!(spans, vec![("let", Keyword), ("1", Number), ("/* a", Comment)]);
+    assert_eq!(
+        spans,
+        vec![("let", Keyword), ("1", Number), ("/* a", Comment)]
+    );
     let (spans, end) = lex_as("md", end, "~~~ */ fn");
-    assert_eq!(spans, vec![("~~~ */", Comment), ("fn", Keyword)], "too short to close");
+    assert_eq!(
+        spans,
+        vec![("~~~ */", Comment), ("fn", Keyword)],
+        "too short to close"
+    );
     assert_eq!(lex_as("md", end, "~~~~").1, State::Normal);
     let (_, end) = lex_as("md", State::Normal, "a <!-- b");
     assert_eq!(lex_as("md", end, "c --> d").0, vec![("c -->", Comment)]);

@@ -69,7 +69,11 @@ pub fn hand_over(folder: Option<&str>) -> bool {
 pub unsafe fn received(lparam: LPARAM) -> Option<Option<String>> {
     // SAFETY: as the caller says.
     let bytes = unsafe { single_instance::received_data(lparam, OPEN_MAGIC) }?;
-    Some(String::from_utf8(bytes).ok().filter(|folder| !folder.is_empty()))
+    Some(
+        String::from_utf8(bytes)
+            .ok()
+            .filter(|folder| !folder.is_empty()),
+    )
 }
 
 #[cfg(test)]

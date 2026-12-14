@@ -5,7 +5,7 @@
 //! argument `click`, a picture there is shown enlarged.
 
 use windows::Win32::Graphics::Gdi::{
-    BITMAPINFO, BITMAPINFOHEADER, BI_RGB, CreateCompatibleDC, CreateDIBSection, DIB_RGB_COLORS,
+    BI_RGB, BITMAPINFO, BITMAPINFOHEADER, CreateCompatibleDC, CreateDIBSection, DIB_RGB_COLORS,
     SelectObject,
 };
 use windows::Win32::System::ProcessStatus::{GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS};
@@ -21,7 +21,10 @@ fn memory() -> (f64, f64) {
     let size = size_of::<PROCESS_MEMORY_COUNTERS>() as u32;
     // SAFETY: a valid out pointer and the size of its type.
     unsafe { GetProcessMemoryInfo(GetCurrentProcess(), &mut c, size) }.ok();
-    (c.PagefileUsage as f64 / 1_048_576.0, c.PeakPagefileUsage as f64 / 1_048_576.0)
+    (
+        c.PagefileUsage as f64 / 1_048_576.0,
+        c.PeakPagefileUsage as f64 / 1_048_576.0,
+    )
 }
 
 fn crc32(data: &[u8]) -> u32 {
@@ -29,7 +32,11 @@ fn crc32(data: &[u8]) -> u32 {
     for &b in data {
         crc ^= u32::from(b);
         for _ in 0..8 {
-            crc = if crc & 1 != 0 { (crc >> 1) ^ 0xEDB8_8320 } else { crc >> 1 };
+            crc = if crc & 1 != 0 {
+                (crc >> 1) ^ 0xEDB8_8320
+            } else {
+                crc >> 1
+            };
         }
     }
     !crc
@@ -78,11 +85,18 @@ fn png(width: u32, height: u32, rgb: &[u8]) -> Vec<u8> {
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     let (Some(file), Some(out)) = (args.get(1), args.get(2)) else {
-        eprintln!("usage: md-shot <file.md> <out.png> [scroll-px] [width] [height] [scale] [gdi|dw|auto] [light|dark] [from:to] [x,y]");
+        eprintln!(
+            "usage: md-shot <file.md> <out.png> [scroll-px] [width] [height] [scale] [gdi|dw|auto] [light|dark] [from:to] [x,y]"
+        );
         return;
     };
     let num = |i: usize, default: f32| args.get(i).and_then(|a| a.parse().ok()).unwrap_or(default);
-    let (scroll, w, h, scale) = (num(3, 0.0), num(4, 928.0) as i32, num(5, 470.0) as i32, num(6, 1.0));
+    let (scroll, w, h, scale) = (
+        num(3, 0.0),
+        num(4, 928.0) as i32,
+        num(5, 470.0) as i32,
+        num(6, 1.0),
+    );
 
     let mut source = Source::open(std::path::Path::new(file)).expect("open");
     let mut view = View::new(&mut source);
@@ -117,15 +131,18 @@ fn main() {
     // SAFETY: a memory DC with a DIB section of w × h pixels selected into it.
     let (dc, pixels) = unsafe {
         let dc = CreateCompatibleDC(None);
-        let bitmap = CreateDIBSection(Some(dc), &info, DIB_RGB_COLORS, &mut bits, None, 0)
-            .expect("dib");
+        let bitmap =
+            CreateDIBSection(Some(dc), &info, DIB_RGB_COLORS, &mut bits, None, 0).expect("dib");
         SelectObject(dc, bitmap.into());
         (dc, bits as *const u32)
     };
     let before = memory().0;
     let place = Place::whole(w, h);
     view.set_place(place, scale);
-    let ctx = &mut Ctx { surface: &mut *surface, source: &mut source };
+    let ctx = &mut Ctx {
+        surface: &mut *surface,
+        source: &mut source,
+    };
     view.scroll_by(ctx, scroll);
     if let Some((x, y)) = args.get(10).and_then(|a| a.split_once(','))
         && let (Ok(x), Ok(y)) = (x.parse(), y.parse())
@@ -147,7 +164,11 @@ fn main() {
     println!(
         "{name}: private {before:.1} MB before, {after:.1} after painting (peak {peak:.1}), \
          {released:.1} after letting go; d2d1 {}",
-        if dw::d2d_mapped() { "still mapped" } else { "not mapped" }
+        if dw::d2d_mapped() {
+            "still mapped"
+        } else {
+            "not mapped"
+        }
     );
     // SAFETY: GDI is done drawing into the section.
     let pixels = unsafe {

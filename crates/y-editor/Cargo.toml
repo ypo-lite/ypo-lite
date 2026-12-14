@@ -3,15 +3,22 @@ name = "y-editor"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "The text editor as a control any app can host: view, caret, edits, painting, keys and mouse"
+description = "The editor application: its window, tabs, commands and settings, which y-dit is and others add to"
 
 [features]
-# Lines marked to come back to.
-bookmarks = ["y-text/marks"]
+default = ["preview", "bookmarks", "hex", "regex"]
+# The Markdown preview beside the editor (y-markdown).
+preview = ["dep:y-markdown"]
+# Lines marked to come back to, kept per file.
+bookmarks = ["y-textedit/bookmarks"]
 # Binary files shown as bytes, 16 a row.
-hex = []
+hex = ["y-textedit/hex"]
+# Regular expressions in find and replace.
+regex = ["y-text/regex"]
 
 [dependencies]
 y-core.workspace = true
+y-textedit.workspace = true
 y-text.workspace = true
+y-markdown = { workspace = true, optional = true }
 windows.workspace = true

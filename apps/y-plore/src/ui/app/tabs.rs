@@ -6,8 +6,8 @@ use windows::Win32::Foundation::{HWND, LPARAM, POINT, WPARAM};
 use windows::Win32::UI::WindowsAndMessaging::{IsIconic, SW_RESTORE, WM_CLOSE};
 use y_core::window;
 use y_plore::model::Tab;
+use y_plore::model::history::{Closed, Entry, TabSet, display_titles};
 use y_plore::model::is_start;
-use y_plore::model::tabs::{Closed, Entry, TabSet, display_titles};
 use y_plore::msgs::{WM_TAB_COMMAND, WM_TAB_PICKED};
 use y_plore::settings::{Loaded, NewTab};
 use y_plore::state::{WindowState, history};
@@ -61,6 +61,7 @@ impl App {
                 icon_key: icon_key(&path),
                 path,
                 pinned: entry.pinned,
+                full: false,
                 modified: false,
                 second: self.tabs.partner(index).map(|partner| {
                     let path = partner.tab.location().to_string();

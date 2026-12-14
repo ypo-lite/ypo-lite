@@ -24,7 +24,9 @@ fn temp_file(name: &str, content: &[u8]) -> std::path::PathBuf {
 
 #[test]
 fn a_file_and_a_buffer_over_it_read_the_same_text() {
-    let content: Vec<u8> = (0..200_000u32).flat_map(|i| format!("line {i}\n").into_bytes()).collect();
+    let content: Vec<u8> = (0..200_000u32)
+        .flat_map(|i| format!("line {i}\n").into_bytes())
+        .collect();
     let path = temp_file("same.txt", &content);
     let mut source = Source::open(&path).unwrap();
     let mut buffer = Buffer::open(&path).unwrap();

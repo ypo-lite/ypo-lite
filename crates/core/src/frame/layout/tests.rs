@@ -262,7 +262,10 @@ fn pinned_tabs_showing_their_icon_are_small_first_and_have_no_close_button() {
     assert_eq!(layout.tabs[0].w, PIN_ICON_W);
     assert_eq!(layout.tabs[1].x, layout.tabs[0].x + PIN_ICON_W);
     assert_eq!(layout.tabs[2].x, layout.tabs[1].x + PIN_ICON_W + DIVIDER_W);
-    assert!(layout.tabs[2].w > PIN_ICON_W, "the others share what is left");
+    assert!(
+        layout.tabs[2].w > PIN_ICON_W,
+        "the others share what is left"
+    );
     assert_eq!(layout.closes[0].w, 0.0);
     // A click on a pinned tab hits the tab, wherever it is on it.
     let right = layout.tabs[0].x + layout.tabs[0].w - 3.0;
@@ -276,7 +279,10 @@ fn pinned_tabs_showing_their_icon_are_small_first_and_have_no_close_button() {
 fn a_pinned_tab_with_a_second_pane_is_a_little_wider() {
     let layout = Layout::with_pins(1000.0, 1.0, 3, &[true, false], icons_only());
     assert_eq!(layout.tabs[0].w, PIN_ICON_W + PIN_ICON_WIDE);
-    assert_eq!(layout.tabs[1].x, layout.tabs[0].x + PIN_ICON_W + PIN_ICON_WIDE);
+    assert_eq!(
+        layout.tabs[1].x,
+        layout.tabs[0].x + PIN_ICON_W + PIN_ICON_WIDE
+    );
     assert_eq!(layout.tabs[2].x, layout.tabs[1].x + PIN_ICON_W + DIVIDER_W);
 }
 
@@ -339,7 +345,10 @@ fn a_dragged_tab_stays_in_its_group() {
 
 #[test]
 fn the_app_button_takes_the_left_end_and_the_tabs_start_after_it() {
-    let opts = Opts { menu_button: true, ..Opts::default() };
+    let opts = Opts {
+        menu_button: true,
+        ..Opts::default()
+    };
     let with = Layout::new(1000.0, 1.0, 2, opts);
     let without = Layout::new(1000.0, 1.0, 2, Opts::default());
     assert_eq!(with.hit(10.0, 10.0), Hit::Menu);
@@ -421,11 +430,32 @@ fn a_pinned_width_is_a_share_of_a_tab_or_its_own() {
     assert_eq!(pinned, other / 2.0);
     // Pixels stay, however many tabs there are.
     for count in [1, 3, 20] {
-        assert_eq!(wide(PinnedWidth::Pixels(130), PinnedShow::Name, count).0, 130.0);
+        assert_eq!(
+            wide(PinnedWidth::Pixels(130), PinnedShow::Name, count).0,
+            130.0
+        );
     }
     assert_eq!(wide(PinnedWidth::Pixels(60), PinnedShow::Icon, 3).0, 60.0);
     // An icon alone has no share of a tab to take.
-    assert_eq!(wide(PinnedWidth::Share(50), PinnedShow::Icon, 3).0, PIN_ICON_W);
+    assert_eq!(
+        wide(PinnedWidth::Share(50), PinnedShow::Icon, 3).0,
+        PIN_ICON_W
+    );
     // Never narrower than the icon.
-    assert_eq!(wide(PinnedWidth::Share(30), PinnedShow::Name, 20).0, PIN_ICON_W);
+    assert_eq!(
+        wide(PinnedWidth::Share(30), PinnedShow::Name, 20).0,
+        PIN_ICON_W
+    );
+}
+
+#[test]
+fn a_full_first_pinned_tab_is_as_wide_as_the_others_and_has_no_close_button() {
+    let opts = Opts {
+        full_first: true,
+        ..Opts::default()
+    };
+    let layout = Layout::with_pins(1200.0, 1.0, 3, &[false, false], opts);
+    assert_eq!(layout.tabs[0].w, layout.tabs[2].w);
+    assert!(layout.tabs[1].w < layout.tabs[2].w);
+    assert_eq!(layout.closes[0].w, 0.0);
 }

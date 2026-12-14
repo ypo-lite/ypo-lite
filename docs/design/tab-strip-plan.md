@@ -1,8 +1,8 @@
 # Sharing y-plore's frame and tab strip — plan (draft)
 
 Status: **draft** (2026-12-10). Nothing moved yet. Wanted by `y-dit`
-([plan](../../y-dit/docs/design/plan.md), D6) and later `y-code`
-([plan](../../y-code/docs/design/plan.md), its steps 1 to 4 overlap with this).
+([plan](../../apps/y-dit/docs/design/plan.md), D6) and later `y-code`
+([plan](../../apps/y-code/docs/todo/plan.md), its steps 1 to 4 overlap with this).
 Decided (user): extract the strip now; **put it in `core`** (user's idea,
 2026-12-10).
 
