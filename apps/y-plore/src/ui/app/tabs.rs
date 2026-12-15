@@ -211,13 +211,12 @@ impl App {
         let display = self.tabs.active().display();
         let folders_first = self.tabs.active().folders_first();
         for folder in folders.iter().rev() {
-            self.tabs
-                .open(
-                    Tab::new(folder)
-                        .with_display(display)
-                        .with_folders_first(folders_first),
-                    false,
-                );
+            self.tabs.open(
+                Tab::new(folder)
+                    .with_display(display)
+                    .with_folders_first(folders_first),
+                false,
+            );
         }
         if foreground {
             self.switch_to_tab(hwnd, first);

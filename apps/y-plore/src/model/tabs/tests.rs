@@ -415,7 +415,10 @@ fn a_carried_tab_keeps_its_history_sort_selection_and_pin() {
     assert_eq!(first.tab.display(), normal);
     assert_eq!(carried[1].tab.display(), Display::default());
     assert!(!first.tab.folders_first(), "mixed is carried");
-    assert!(carried[1].tab.folders_first(), "folders first is not written, and is the default");
+    assert!(
+        carried[1].tab.folders_first(),
+        "folders first is not written, and is the default"
+    );
     assert_eq!(first.memory.selected, ["one.txt", "two words"]);
     assert_eq!(first.memory.top, Some(12));
     assert_eq!(carried[1].memory.top, None, "never scrolled: none carried");

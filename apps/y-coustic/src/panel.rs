@@ -75,7 +75,8 @@ mod forward;
 pub mod layout;
 
 use self::forward::Forwarder;
-use layout::{Layout, Metrics, Part, ScrollHit};
+use layout::{Layout, Metrics, Part};
+use y_core::scrollbar::TrackHit;
 
 const CLASS: &str = "YpoLite.YCoustic.Panel";
 
@@ -513,12 +514,9 @@ impl Open {
         // The scrollbar first: its gutter lies beside the rows.
         if let Some(part) = layout.scrollbar_hit(x, y) {
             match part {
-                ScrollHit::Thumb => {
-                    let grab = layout.thumb().map_or(0, |(top, _)| y - top);
-                    self.drag = Some(Drag::Thumb(grab));
-                }
-                ScrollHit::Above => self.scroll_to(layout.paged(-1)),
-                ScrollHit::Below => self.scroll_to(layout.paged(1)),
+                TrackHit::Thumb(grab) => self.drag = Some(Drag::Thumb(grab as i32)),
+                TrackHit::Before => self.scroll_to(layout.paged(-1)),
+                TrackHit::After => self.scroll_to(layout.paged(1)),
             }
             return;
         }

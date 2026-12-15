@@ -1,6 +1,7 @@
 //! Tests of `layout`.
 
 use super::*;
+use y_core::scrollbar::TrackHit;
 
 fn metrics() -> Metrics {
     Metrics {
@@ -171,11 +172,11 @@ fn the_scrollbar_is_hit_in_the_gutter_only() {
     let gutter = 400 - 8 - 12;
     assert_eq!(
         l.scrollbar_hit(gutter + 5, thumb_top + 2),
-        Some(ScrollHit::Thumb)
+        Some(TrackHit::Thumb(2.0))
     );
     assert_eq!(
         l.scrollbar_hit(399, thumb_bottom + 5),
-        Some(ScrollHit::Below),
+        Some(TrackHit::After),
         "out to the window's edge"
     );
     assert!(l.scrollbar_hit(gutter - 1, thumb_top + 2).is_none());
@@ -185,7 +186,7 @@ fn the_scrollbar_is_hit_in_the_gutter_only() {
     let (top, _) = scrolled.thumb().unwrap();
     assert_eq!(
         scrolled.scrollbar_hit(gutter + 5, top - 3),
-        Some(ScrollHit::Above)
+        Some(TrackHit::Before)
     );
     assert!(layout(5, 5, 0).scrollbar_hit(395, 50).is_none());
 }

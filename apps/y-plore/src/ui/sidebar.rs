@@ -50,14 +50,14 @@ use y_plore::tree::{
 use crate::ui::frame::Palette;
 use crate::ui::looks;
 use crate::ui::toplevel;
-use layout::{EDGE_W, Geometry, Hit, ROW_H, width_dip, width_px};
+use layout::{BAR_W, EDGE_W, Geometry, Hit, ROW_H, width_dip, width_px};
 use y_plore::controls::paint::{Align, Font, Gdi, Rect, fill_dc};
 
 pub use y_plore::msgs::{WM_PLACES, WM_TREE_LISTED};
 
 use folders::{FOLDERS, Verify};
 pub use folders::{TreeListed, tree_cache_text, trim_tree_cache};
-use input::Press;
+use input::{BarPress, Press};
 use rows::{Row, SHELF, Screen};
 use shared::{SHARED, row_icon};
 pub use shared::{
@@ -138,6 +138,8 @@ pub struct Sidebar {
     shelf_drop: bool,
     /// A press on a shelf row (see [`Press`]).
     press: Option<Press>,
+    /// The scroll bar is pressed (see [`BarPress`]).
+    bar: Option<BarPress>,
     /// The folder the tab shows: its row is selected.
     current: String,
     typed: String,
@@ -222,6 +224,7 @@ impl Sidebar {
             drop_row: None,
             shelf_drop: false,
             press: None,
+            bar: None,
             current: String::new(),
             typed: String::new(),
             typed_at: None,

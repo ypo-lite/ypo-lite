@@ -5,6 +5,7 @@ use std::ops::Range;
 
 use windows::Win32::Foundation::RECT;
 
+use y_core::scrollbar::Scroll;
 use y_core::{
     Result,
     icon::IconCache,
@@ -864,19 +865,22 @@ pub(super) fn scrollbar(
     color: Color,
     scale: f32,
 ) {
-    if total == 0 {
-        return;
-    }
     let width = ((SCROLLBAR_WIDTH as f32 * scale).round() as i32).max(2);
-    let track = list.height();
-    let top = list.top + (track as usize * visible.start / total) as i32;
-    let height = ((track as usize * visible.len() / total) as i32).max(width * 4);
+    let scroll = Scroll {
+        total,
+        visible: visible.len(),
+        first: visible.start,
+    };
+    let Some(thumb) = scroll.thumb(list.height() as f32, (width * 4) as f32) else {
+        return;
+    };
+    let top = list.top + thumb.start as i32;
     canvas.fill_rect(
         RECT {
             left: list.right - width - 2,
             top,
             right: list.right - 2,
-            bottom: (top + height).min(list.bottom),
+            bottom: top + thumb.length as i32,
         },
         color,
     );

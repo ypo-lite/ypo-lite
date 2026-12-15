@@ -88,9 +88,10 @@ fn write(folder: &std::path::Path, name: &str, rows: &[Vec<Rendered>], backgroun
 }
 
 fn main() {
-    let folder = std::env::args_os()
-        .nth(1)
-        .map_or_else(|| PathBuf::from("apps/y-coustic/docs/images"), PathBuf::from);
+    let folder = std::env::args_os().nth(1).map_or_else(
+        || PathBuf::from("apps/y-coustic/docs/images"),
+        PathBuf::from,
+    );
     std::fs::create_dir_all(&folder).expect("the folder can be made");
     let plain = HudConfig::default();
 

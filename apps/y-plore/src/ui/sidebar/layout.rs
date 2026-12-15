@@ -1,6 +1,6 @@
 //! The sidebar's geometry, pure (tested): its width within limits, the rows
 //! (headings and places, all the same height), the edge dragged to resize
-//! it, hit-testing and scrolling. Sidebar-local pixels: (0, 0) is its
+//! it, the scroll bar, hit-testing and scrolling. Sidebar-local pixels: (0, 0) is its
 //! top-left corner.
 //!
 //! Every row has the same height so that one back buffer, a row high, is
@@ -8,10 +8,17 @@
 //! dozen kilobytes per window, not a buffer as tall as itself. Scrolling
 //! goes by whole rows for the same reason: a row is never cut at the top.
 
+use y_core::scrollbar::{Scroll, Thumb, TrackHit};
+
 /// A row's height, in device-independent pixels.
 pub const ROW_H: f32 = 28.0;
 /// The width of the edge that resizes the sidebar.
 pub const EDGE_W: f32 = 5.0;
+/// The scroll bar's width, left of that edge (there only when the rows do
+/// not fit).
+pub const BAR_W: f32 = 8.0;
+/// The least height of its thumb, so that it can be caught.
+const MIN_THUMB: f32 = 24.0;
 /// The sidebar's width limits, and the least the list keeps.
 pub const MIN_W: f32 = 140.0;
 pub const MAX_W: f32 = 480.0;
@@ -46,6 +53,8 @@ pub struct Geometry {
 pub enum Hit {
     None,
     Row(usize),
+    /// The scroll bar (thumb or track).
+    Bar,
     /// The right edge: drag to resize.
     Edge,
 }
@@ -73,6 +82,9 @@ impl Geometry {
         if x >= self.width - EDGE_W * self.scale {
             return Hit::Edge;
         }
+        if self.scroll().scrollable() && x >= self.bar_left() {
+            return Hit::Bar;
+        }
         let index = self.first + (y / self.row_h()) as usize;
         if index < self.rows && self.row_top(index).is_some() {
             Hit::Row(index)
@@ -81,9 +93,49 @@ impl Geometry {
         }
     }
 
+    /// The rows as the scroll bar sees them.
+    pub fn scroll(&self) -> Scroll {
+        Scroll {
+            total: self.rows,
+            visible: self.visible(),
+            first: self.first,
+        }
+    }
+
+    /// The width the rows leave to the scroll bar and the edge (0: no bar,
+    /// the rows go under the edge).
+    pub fn lane(&self) -> f32 {
+        if self.scroll().scrollable() {
+            ((BAR_W + EDGE_W) * self.scale).round()
+        } else {
+            0.0
+        }
+    }
+
+    /// The scroll bar's left side.
+    pub fn bar_left(&self) -> f32 {
+        self.width - self.lane()
+    }
+
+    /// The thumb, if there is a scroll bar.
+    pub fn thumb(&self) -> Option<Thumb> {
+        self.scroll().thumb(self.height, MIN_THUMB * self.scale)
+    }
+
+    /// What the scroll bar has at height `y`.
+    pub fn bar_hit(&self, y: f32) -> Option<TrackHit> {
+        self.scroll().hit(y, self.height, MIN_THUMB * self.scale)
+    }
+
+    /// The first row shown with the thumb dragged to `top`.
+    pub fn first_at(&self, top: f32) -> usize {
+        self.scroll()
+            .first_at(top, self.height, MIN_THUMB * self.scale)
+    }
+
     /// The first row shown, kept so the rows fill the height when they can.
     pub fn clamp_first(&self, first: usize) -> usize {
-        first.min(self.rows.saturating_sub(self.visible()))
+        first.min(self.scroll().max_first())
     }
 
     /// The first row shown so that row `index` is.
@@ -163,5 +215,17 @@ mod tests {
         assert_eq!(g.first_showing(2), 2);
         assert_eq!(g.first_showing(20), 11);
         assert_eq!(g.first_showing(8), 4, "already shown");
+    }
+
+    #[test]
+    fn a_scroll_bar_is_there_only_when_the_rows_do_not_fit() {
+        let fits = geometry(10, 0);
+        assert_eq!(fits.thumb(), None);
+        assert_eq!(fits.hit(210.0, 30.0), Hit::Row(1));
+
+        let g = geometry(20, 0);
+        assert_eq!(g.hit(206.0, 30.0), Hit::Row(1));
+        assert_eq!(g.hit(210.0, 30.0), Hit::Bar);
+        assert_eq!(g.hit(217.0, 30.0), Hit::Edge);
     }
 }

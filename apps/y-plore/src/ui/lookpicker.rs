@@ -19,6 +19,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
     WM_MOUSEWHEEL, WM_PAINT, WS_BORDER, WS_EX_TOOLWINDOW, WS_POPUP,
 };
 use y_core::monitor::Monitor;
+use y_core::scrollbar::Scroll;
 use y_core::window::{
     self, WindowHandler, WindowSpec, hiword, loword, lparam_point, post_box, track_mouse_leave,
 };
@@ -436,16 +437,20 @@ impl CellPainter<'_> {
     /// A thin bar at the right when there are more icons than fit.
     fn scroll_bar(&mut self) {
         let grid = self.grid;
-        if grid.max_top() == 0 {
-            return;
-        }
         let track = grid.shown_rows() as f32 * CELL;
-        let rows = grid.icon_rows() as f32;
+        let scroll = Scroll {
+            total: grid.icon_rows(),
+            visible: grid.shown_rows(),
+            first: grid.top,
+        };
+        let Some(thumb) = scroll.thumb(track, 0.0) else {
+            return;
+        };
         let bar = self.to_px((
             WIDTH - PAD / 2.0 - 1.5,
-            TITLE_H + track * grid.top as f32 / rows,
+            TITLE_H + thumb.start,
             3.0,
-            track * grid.shown_rows() as f32 / rows,
+            thumb.length,
         ));
         let round = self.s(1.5);
         self.p.fill(bar, round, self.colors.border);

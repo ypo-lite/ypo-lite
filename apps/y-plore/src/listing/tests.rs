@@ -262,16 +262,33 @@ fn folders_come_first_unless_they_are_sorted_among_the_files() {
     const DIRECTORY: u32 = 0x10;
     let name = |s: &str| s.encode_utf16().collect::<Vec<_>>();
     let mut listing = Listing::default();
-    for (text, attributes) in [("b.txt", 0), ("a", DIRECTORY), ("c", DIRECTORY), ("a.txt", 0)] {
+    for (text, attributes) in [
+        ("b.txt", 0),
+        ("a", DIRECTORY),
+        ("c", DIRECTORY),
+        ("a.txt", 0),
+    ] {
         listing.push(&name(text), attributes, 0, 0);
     }
     listing.sort(SortKey::Name, false, Collation::Fast);
-    assert_eq!(names_of(&listing), ["a", "c", "a.txt", "b.txt"], "the default");
+    assert_eq!(
+        names_of(&listing),
+        ["a", "c", "a.txt", "b.txt"],
+        "the default"
+    );
     listing.sort(SortKey::Name, true, Collation::Fast);
-    assert_eq!(names_of(&listing), ["c", "a", "b.txt", "a.txt"], "folders stay first");
+    assert_eq!(
+        names_of(&listing),
+        ["c", "a", "b.txt", "a.txt"],
+        "folders stay first"
+    );
     listing.set_folders_first(false);
     listing.sort(SortKey::Name, false, Collation::Fast);
-    assert_eq!(names_of(&listing), ["a", "a.txt", "b.txt", "c"], "among the files");
+    assert_eq!(
+        names_of(&listing),
+        ["a", "a.txt", "b.txt", "c"],
+        "among the files"
+    );
     listing.set_folders_first(true);
     listing.sort(SortKey::Name, false, Collation::Fast);
     assert_eq!(names_of(&listing), ["a", "c", "a.txt", "b.txt"]);

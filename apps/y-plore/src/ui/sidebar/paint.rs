@@ -1,9 +1,10 @@
 //! Painting the sidebar: the header with the two views, then a row at a
-//! time through the one-row back buffer ([`RowPainter`]), then the drop hint
-//! and the empty room below.
+//! time through the one-row back buffer ([`RowPainter`]), then the drop hint,
+//! the empty room below and the scroll bar (flat fills, no buffer).
 
 use super::rows::NodeRow;
 use super::*;
+use y_plore::controls::paint::Rgba;
 
 impl Sidebar {
     /// Paints it at its place on `hdc`, a row at a time.
@@ -11,7 +12,10 @@ impl Sidebar {
         if !self.is_visible() || self.width <= 0 {
             return;
         }
-        let row_h = self.geometry().row_h();
+        let geometry = self.geometry();
+        let row_h = geometry.row_h();
+        // The rows stop short of the scroll bar.
+        let lane = geometry.lane() as i32;
         // Built if they must be, then borrowed by field (the painter is
         // borrowed mutably beside it).
         drop(self.screen());
@@ -23,7 +27,8 @@ impl Sidebar {
                 p: &mut self.painter,
                 colors: self.colors,
                 scale: self.scale,
-                width: self.width,
+                width: self.width - lane,
+                edge: lane == 0,
                 row_h,
                 current: &self.current,
             };
@@ -48,8 +53,42 @@ impl Sidebar {
         // Below the rows: the body, and the edge.
         let end = self.top + self.height;
         let right = self.left + self.width;
-        fill_dc(hdc, self.left, bottom, right - 1, end, self.colors.body);
-        fill_dc(hdc, right - 1, bottom, right, end, self.colors.border);
+        if lane == 0 {
+            fill_dc(hdc, self.left, bottom, right - 1, end, self.colors.body);
+            fill_dc(hdc, right - 1, bottom, right, end, self.colors.border);
+        } else {
+            fill_dc(hdc, self.left, bottom, right - lane, end, self.colors.body);
+            self.paint_bar(hdc, geometry);
+        }
+    }
+
+    /// The scroll bar and the edge right of the rows. Each pixel is filled
+    /// once, so it does not flicker.
+    fn paint_bar(&self, hdc: HDC, geometry: Geometry) {
+        let Some(bar) = geometry.thumb() else {
+            return;
+        };
+        let s = |v: f32| (v * self.scale).round() as i32;
+        let body = self.colors.body;
+        let lit = self.hover == Hit::Bar || matches!(self.bar, Some(BarPress::Thumb(_)));
+        let thumb = Rgba::rgb(match (self.colors.dark, lit) {
+            (true, false) => 0x5A5A5A,
+            (true, true) => 0x8A8A8A,
+            (false, false) => 0xC4C4C4,
+            (false, true) => 0x909090,
+        });
+        let right = self.left + self.width;
+        let lane = self.left + geometry.bar_left() as i32;
+        let (from, to) = (lane + s(1.0), lane + s(BAR_W - 1.0));
+        let start = self.top + bar.start as i32;
+        let stop = start + bar.length as i32;
+        let end = self.top + self.height;
+        fill_dc(hdc, lane, self.top, from, end, body);
+        fill_dc(hdc, from, self.top, to, start, body);
+        fill_dc(hdc, from, start, to, stop, thumb);
+        fill_dc(hdc, from, stop, to, end, body);
+        fill_dc(hdc, to, self.top, right - 1, end, body);
+        fill_dc(hdc, right - 1, self.top, right, end, self.colors.border);
     }
 
     /// The header: the two views' names, the shown one underlined.
@@ -156,6 +195,8 @@ struct RowPainter<'a> {
     colors: Palette,
     scale: f32,
     width: i32,
+    /// The rows reach the sidebar's right side: they draw its edge line.
+    edge: bool,
     row_h: f32,
     /// The folder the tab shows: its row is selected.
     current: &'a str,
@@ -198,8 +239,10 @@ impl RowPainter<'_> {
             let radius = self.s(1.0);
             self.p.fill(line, radius, colors.accent);
         }
-        let edge = Rect::new(self.width as f32 - 1.0, 0.0, 1.0, row_h);
-        self.p.fill(edge, 0.0, colors.border);
+        if self.edge {
+            let edge = Rect::new(self.width as f32 - 1.0, 0.0, 1.0, row_h);
+            self.p.fill(edge, 0.0, colors.border);
+        }
         self.p.end_at(hdc, left, y);
     }
 

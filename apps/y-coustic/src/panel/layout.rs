@@ -7,6 +7,7 @@
 //! beyond that the list scrolls and `scroll` is the first row shown.
 
 use windows::Win32::Foundation::RECT;
+use y_core::scrollbar::{Scroll, TrackHit};
 
 /// The sizes of one panel, in physical pixels.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -46,17 +47,6 @@ pub enum Part {
 pub struct Hit {
     pub row: usize,
     pub part: Part,
-}
-
-/// What a point on the scrollbar is on.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ScrollHit {
-    /// The thumb: dragging it scrolls.
-    Thumb,
-    /// The track above the thumb: a page up.
-    Above,
-    /// The track below the thumb: a page down.
-    Below,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -101,9 +91,18 @@ impl Layout {
         self.content_right()
     }
 
-    /// How far the list can scroll.
-    fn max_scroll(&self) -> usize {
-        self.count.saturating_sub(self.max_rows)
+    /// The list as the scrollbar sees it.
+    fn scrolling(&self) -> Scroll {
+        Scroll {
+            total: self.count,
+            visible: self.max_rows,
+            first: self.scroll,
+        }
+    }
+
+    /// The shortest the thumb gets: a handle.
+    fn min_thumb(&self) -> f32 {
+        (self.metrics.scrollbar * 2) as f32
     }
 
     /// The track of the scrollbar, as a rectangle, while the list scrolls: as
@@ -125,18 +124,15 @@ impl Layout {
     /// (never shorter than a handle), as far down as the list is scrolled.
     pub fn thumb(&self) -> Option<(i32, i32)> {
         let track = self.track_rect()?;
-        let height = track.bottom - track.top;
-        let length = (height * self.max_rows as i32 / self.count as i32)
-            .max(self.metrics.scrollbar * 2)
-            .min(height);
-        let travel = height - length;
-        let top = track.top + travel * self.scroll as i32 / self.max_scroll().max(1) as i32;
-        Some((top, top + length))
+        let height = (track.bottom - track.top) as f32;
+        let thumb = self.scrolling().thumb(height, self.min_thumb())?;
+        let top = track.top + thumb.start as i32;
+        Some((top, top + thumb.length as i32))
     }
 
     /// What is at (`x`, `y`) of the scrollbar, `None` away from it. The whole
     /// gutter counts, out to the window's edge: a thin target is hard to hit.
-    pub fn scrollbar_hit(&self, x: i32, y: i32) -> Option<ScrollHit> {
+    pub fn scrollbar_hit(&self, x: i32, y: i32) -> Option<TrackHit> {
         let track = self.track_rect()?;
         if x < self.gutter_left() || x >= self.metrics.width {
             return None;
@@ -144,41 +140,34 @@ impl Layout {
         if !(track.top..track.bottom).contains(&y) {
             return None;
         }
-        let (top, bottom) = self.thumb()?;
-        Some(if y < top {
-            ScrollHit::Above
-        } else if y >= bottom {
-            ScrollHit::Below
-        } else {
-            ScrollHit::Thumb
-        })
+        self.scrolling().hit(
+            (y - track.top) as f32,
+            (track.bottom - track.top) as f32,
+            self.min_thumb(),
+        )
     }
 
     /// The scroll position of a thumb dragged to `y`, which it was taken
     /// `grab` pixels below its top.
     pub fn scroll_for_thumb(&self, y: i32, grab: i32) -> usize {
-        let (Some(track), Some((top, bottom))) = (self.track_rect(), self.thumb()) else {
+        let Some(track) = self.track_rect() else {
             return 0;
         };
-        let travel = (track.bottom - track.top) - (bottom - top);
-        if travel <= 0 {
-            return 0;
-        }
-        let ratio = ((y - grab - track.top) as f32 / travel as f32).clamp(0.0, 1.0);
-        (ratio * self.max_scroll() as f32).round() as usize
+        self.scrolling().first_at(
+            (y - grab - track.top) as f32,
+            (track.bottom - track.top) as f32,
+            self.min_thumb(),
+        )
     }
 
-    /// `scroll` kept within what the list can scroll.    pub fn paged_to(&self, scroll: usize) -> usize {        scroll.min(self.max_scroll())    }
     /// `scroll` kept within what the list can scroll.
     pub fn paged_to(&self, scroll: usize) -> usize {
-        scroll.min(self.max_scroll())
+        scroll.min(self.scrolling().max_first())
     }
 
     /// The scroll position a page up or down gives.
     pub fn paged(&self, direction: isize) -> usize {
-        self.scroll
-            .saturating_add_signed(direction * self.max_rows as isize)
-            .min(self.max_scroll())
+        self.scrolling().stepped(direction * self.max_rows as isize)
     }
 
     /// How many rows are shown.

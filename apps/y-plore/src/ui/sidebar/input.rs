@@ -1,8 +1,9 @@
 //! What the user does to the sidebar: the mouse (hover, resize, clicks,
-//! the shelf's reorder, the wheel), files held over it, the keyboard
+//! the shelf's reorder, the scroll bar, the wheel), files held over it, the keyboard
 //! (moves, folds, type-ahead).
 
 use super::*;
+use y_core::scrollbar::TrackHit;
 
 /// Keys typed within this time make one type-ahead prefix.
 pub(super) const TYPE_AHEAD: Duration = Duration::from_millis(1000);
@@ -19,6 +20,15 @@ pub(super) struct Press {
     pub(super) over: usize,
 }
 
+/// The scroll bar is held.
+#[derive(Clone, Copy, Debug)]
+pub(super) enum BarPress {
+    /// By the thumb: the offset of the pointer from its top.
+    Thumb(f32),
+    /// On the track: a page was scrolled, nothing follows.
+    Track,
+}
+
 impl Sidebar {
     // --- Mouse ------------------------------------------------------------------
 
@@ -33,6 +43,13 @@ impl Sidebar {
             }
             return true;
         }
+        if let Some(bar) = self.bar {
+            if let BarPress::Thumb(offset) = bar {
+                let top = (y - self.top) as f32 - offset;
+                self.scroll_to(self.geometry().first_at(top));
+            }
+            return false;
+        }
         if self.press.is_some() {
             self.drag_row(y);
             return false;
@@ -42,6 +59,10 @@ impl Sidebar {
             let before = std::mem::replace(&mut self.hover, hit);
             self.invalidate_hit(before);
             self.invalidate_hit(hit);
+            // The thumb lights up under the pointer.
+            if before == Hit::Bar || hit == Hit::Bar {
+                self.invalidate();
+            }
         }
         false
     }
@@ -103,16 +124,54 @@ impl Sidebar {
         if self.hover != Hit::None {
             let before = std::mem::replace(&mut self.hover, Hit::None);
             self.invalidate_hit(before);
+            if before == Hit::Bar {
+                self.invalidate();
+            }
         }
+    }
+
+    /// Whether the pointer is held by something that is not a row: the
+    /// sidebar does not take the keyboard for it.
+    pub fn takes_no_focus(&self) -> bool {
+        self.resizing.is_some() || self.bar.is_some()
+    }
+
+    /// Scrolls so that row `first` is the first shown, as far as it can.
+    fn scroll_to(&mut self, first: usize) {
+        let first = self.geometry().clamp_first(first);
+        if first != self.first {
+            self.first = first;
+            self.follow = false;
+            self.invalidate();
+        }
+    }
+
+    /// A press on the scroll bar at client `y`: the thumb is held, the track
+    /// scrolls a page towards the pointer.
+    fn press_bar(&mut self, y: i32) {
+        let geometry = self.geometry();
+        let Some(hit) = geometry.bar_hit((y - self.top) as f32) else {
+            return;
+        };
+        let page = geometry.visible().max(2) as isize - 1;
+        self.bar = Some(match hit {
+            TrackHit::Before => {
+                self.scroll_to(geometry.scroll().stepped(-page));
+                BarPress::Track
+            }
+            TrackHit::After => {
+                self.scroll_to(geometry.scroll().stepped(page));
+                BarPress::Track
+            }
+            TrackHit::Thumb(offset) => BarPress::Thumb(offset),
+        });
+        y_core::window::capture_mouse(self.parent);
+        self.invalidate();
     }
 
     /// Over the edge that resizes it: the cursor shows so.
     pub fn on_edge(&self, x: i32, y: i32) -> bool {
         self.resizing.is_some() || self.hit(x, y) == Hit::Edge
-    }
-
-    pub fn is_resizing(&self) -> bool {
-        self.resizing.is_some()
     }
 
     /// A press at (`x`, `y`). True if it was the sidebar's: the edge starts
@@ -122,6 +181,10 @@ impl Sidebar {
             Hit::Edge => {
                 self.resizing = Some(self.left + self.width - x);
                 y_core::window::capture_mouse(self.parent);
+                true
+            }
+            Hit::Bar => {
+                self.press_bar(y);
                 true
             }
             Hit::Row(index) => {
@@ -157,6 +220,11 @@ impl Sidebar {
             y_core::window::release_capture();
             return Some(Event::Resized);
         }
+        if self.bar.take().is_some() {
+            y_core::window::release_capture();
+            self.invalidate();
+            return None;
+        }
         if let Some(press) = self.press.take() {
             y_core::window::release_capture();
             if press.dragging {
@@ -183,8 +251,11 @@ impl Sidebar {
     }
 
     /// The capture was lost (Esc, another window): a resize ends there, a
-    /// reorder is given up.
+    /// reorder is given up, the scroll bar is let go.
     pub fn capture_lost(&mut self) -> Option<Event> {
+        if self.bar.take().is_some() {
+            self.invalidate();
+        }
         if self.press.take().is_some_and(|p| p.dragging) {
             self.invalidate();
         }
@@ -222,14 +293,7 @@ impl Sidebar {
             return false;
         }
         let rows = (i32::from(delta) / 40).clamp(-12, 12);
-        let geometry = self.geometry();
-        let first = (self.first as i32 - rows).max(0) as usize;
-        let first = geometry.clamp_first(first);
-        if first != self.first {
-            self.first = first;
-            self.follow = false;
-            self.invalidate();
-        }
+        self.scroll_to((self.first as i32 - rows).max(0) as usize);
         true
     }
 
@@ -318,7 +382,7 @@ impl Sidebar {
                     .min(geometry.visible());
                 self.height as f32 - shown as f32 * geometry.row_h() >= geometry.row_h()
             }
-            Hit::Edge => false,
+            Hit::Bar | Hit::Edge => false,
         }
     }
 

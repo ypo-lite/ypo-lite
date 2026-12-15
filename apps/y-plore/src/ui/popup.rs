@@ -17,6 +17,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
     WM_PAINT, WS_BORDER, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_POPUP,
 };
 use windows::core::Result;
+use y_core::scrollbar::Scroll;
 use y_core::window::{self, WindowHandler, WindowSpec, hiword, lparam_point, track_mouse_leave};
 
 use y_plore::look::{ListIcons, Look};
@@ -225,13 +226,20 @@ impl Handler {
             paint_row(p, &rows, index, slot, w as f32);
         }
         // A thin scroll indicator when there is more than fits.
-        if rows.rows.len() > VISIBLE {
-            let area = h as f32 - rows.header_h() - rows.s(4.0);
-            let thumb = (area * VISIBLE as f32 / rows.rows.len() as f32).max(rows.s(16.0));
-            let top = rows.header_h()
-                + (area - thumb) * rows.top as f32 / (rows.rows.len() - VISIBLE) as f32;
+        let area = h as f32 - rows.header_h() - rows.s(4.0);
+        let scroll = Scroll {
+            total: rows.rows.len(),
+            visible: VISIBLE,
+            first: rows.top,
+        };
+        if let Some(thumb) = scroll.thumb(area, rows.s(16.0)) {
             p.fill(
-                Rect::new(w as f32 - rows.s(5.0), top, rows.s(3.0), thumb),
+                Rect::new(
+                    w as f32 - rows.s(5.0),
+                    rows.header_h() + thumb.start,
+                    rows.s(3.0),
+                    thumb.length,
+                ),
                 rows.s(1.5),
                 colors.dim,
             );

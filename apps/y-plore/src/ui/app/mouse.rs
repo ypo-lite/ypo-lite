@@ -101,7 +101,7 @@ impl App {
             return true;
         }
         if self.sidebar.as_mut().is_some_and(|s| s.button_down(x, y)) {
-            if !self.sidebar.as_ref().is_some_and(Sidebar::is_resizing) {
+            if !self.sidebar.as_ref().is_some_and(Sidebar::takes_no_focus) {
                 self.focus_sidebar(hwnd);
             }
             return true;
@@ -133,8 +133,13 @@ impl App {
         if self.divider_up(hwnd) {
             return;
         }
+        // A release of the sidebar's edge or scroll bar is nobody else's.
+        let held = self.sidebar.as_ref().is_some_and(Sidebar::takes_no_focus);
         if let Some(event) = self.sidebar.as_mut().and_then(|s| s.button_up(x, y)) {
             self.on_side_event(hwnd, event);
+            return;
+        }
+        if held {
             return;
         }
         self.frame.button_up(hwnd, x, y);

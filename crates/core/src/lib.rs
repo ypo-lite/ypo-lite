@@ -69,6 +69,7 @@
 //! | [`monitor`] | monitor geometry, work areas, per-monitor DPI |
 //! | [`virtual_desktop`] | switch, create, move a window to, and pin to all virtual desktops |
 //! | [`theme`] | whether Windows is asking for a dark palette |
+//! | [`scrollbar`] | the arithmetic of a scroll bar an application draws itself |
 //!
 //! **Showing things**
 //!
@@ -111,8 +112,8 @@
 //! * `color-text` — colour emoji in overlays, through DirectWrite (see
 //!   [`overlay`]).
 //!
-//! [`log`], [`matcher`], [`png`], [`text`] and [`xml`] are plain Rust and are
-//! built without `win` too.
+//! [`log`], [`matcher`], [`png`], [`scrollbar`], [`text`] and [`xml`] are plain
+//! Rust and are built without `win` too.
 
 #![cfg_attr(docsrs, feature(doc_cfg))]
 
@@ -191,6 +192,7 @@ pub mod window;
 // Pure Rust, no Win32: useful to a build script and to a test on any host.
 pub mod log;
 pub mod matcher;
+pub mod scrollbar;
 pub mod text;
 pub mod xml;
 
