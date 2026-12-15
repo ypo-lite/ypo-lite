@@ -71,6 +71,7 @@ view menu:
 | Size | How large the pictures are: details 16 to 48, list 16 to 32, content 32 to 64, grid 48 to 256. Also `Ctrl` + the wheel, or `Ctrl` `+` and `Ctrl` `-`, in the list or in the menu. The wheel never changes the layout |
 | Spacing | *Compact*: the rows as tight as they have always been. *Normal*: more room between them |
 | Sort by | The same as a click on a column's header; the arrow at the end turns the order over |
+| Folders first | Checked (the default): the folders are listed before the files, each sorted by the key chosen. Unchecked: folders and files are sorted together. Each tab keeps its own, across restarts; a new tab starts as `folders-first` of `<list>` says |
 | Show hidden files | The same as `Ctrl+H` |
 | Show git here | The same as `Ctrl+G`: git shown or hidden in this repository, an untrusted one asked about first. Only in a repository, with git on in `y-plore.xml` |
 

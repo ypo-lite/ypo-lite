@@ -64,6 +64,7 @@ pub(super) fn attributes(section: &str) -> &'static [&'static str] {
             "layout",
             "size",
             "spacing",
+            "folders-first",
         ],
         "git" => GIT_ATTRS,
         "second-pane" => &["enabled", "narrow"],
@@ -249,6 +250,7 @@ fn values(s: &Settings, name: &str) -> Vec<(&'static str, String)> {
             out.push(("layout", display.layout.word().to_string()));
             out.push(("size", display.size().to_string()));
             out.push(("spacing", display.spacing.word().to_string()));
+            out.push(("folders-first", yes(s.folders_first)));
         }
         "git" => git_values(s, &mut out),
         _ => {}

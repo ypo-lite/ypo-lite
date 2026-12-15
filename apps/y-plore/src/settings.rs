@@ -219,6 +219,9 @@ pub struct Settings {
     /// `<list layout spacing>`: how a new tab shows its folder. A tab opened
     /// from another shows it as that one does.
     pub new_tab_display: Display,
+    /// `<list folders-first>`: a new tab lists the folders before the files.
+    /// On by default.
+    pub folders_first: bool,
     /// `<git>`: whether git is on, and where it may run.
     pub git: GitSettings,
     /// `<marks>`: how the list marks the files cut or copied.
@@ -260,6 +263,7 @@ impl Default for Settings {
             catalog: Catalog::default(),
             list: ListStyle::default(),
             new_tab_display: Display::default(),
+            folders_first: true,
             git: GitSettings::default(),
             marks: MarkStyles::default(),
             second_pane_enabled: false,

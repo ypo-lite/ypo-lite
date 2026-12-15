@@ -275,6 +275,9 @@ pub struct Listing {
     pub order: Vec<u32>,
     /// Hidden and system entries are kept but not shown (not in `order`).
     hide_hidden: bool,
+    /// Folders are sorted among the files instead of before them. Off (folders
+    /// first) by default.
+    mixed: bool,
     /// The type-to-filter text (D9), folded: only the names that contain it
     /// are in `order`. Empty: no filter.
     filter: Vec<u16>,
@@ -354,6 +357,12 @@ impl Listing {
     /// [`sort`](Self::sort) on, and from what is pushed or appended now.
     pub fn set_hide_hidden(&mut self, hide: bool) {
         self.hide_hidden = hide;
+    }
+
+    /// Lists the folders before the files (the default), or among them, from
+    /// the next [`sort`](Self::sort) on.
+    pub fn set_folders_first(&mut self, first: bool) {
+        self.mixed = !first;
     }
 
     fn shown(&self, entry: &Entry) -> bool {
@@ -540,12 +549,14 @@ impl Listing {
             .collect();
     }
 
-    /// Folders first, then by `key`, names in natural order (`file2` before
+    /// Folders first (unless [`set_folders_first`](Self::set_folders_first)
+    /// turned it off), then by `key`, names in natural order (`file2` before
     /// `file10`, case-insensitive) as `collation` defines it. The order is
     /// rebuilt from all the entries, so a changed hidden-files setting takes
     /// effect here.
     pub fn sort(&mut self, key: SortKey, descending: bool, collation: Collation) {
         let hide = self.hide_hidden;
+        let mixed = self.mixed;
         let all = &self.entries;
         self.order.clear();
         self.order
@@ -571,7 +582,7 @@ impl Listing {
         self.order.sort_by(|&a, &b| {
             let (ea, eb) = (&entries[a as usize], &entries[b as usize]);
             let folders = eb.is_dir().cmp(&ea.is_dir());
-            if folders != Ordering::Equal {
+            if !mixed && folders != Ordering::Equal {
                 return folders;
             }
             let ordering = match key {

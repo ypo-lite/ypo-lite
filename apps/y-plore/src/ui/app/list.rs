@@ -75,9 +75,11 @@ impl App {
         // The second pane reads its folder now too, if it waits for a row of
         // it (else its watcher will).
         if second_waits && self.divider.is_some() {
-            let sort = self.tab_of(Side::Second).map(Tab::sort);
-            if let (Some(view), Some(sort)) = (self.view_of_mut(Side::Second), sort) {
+            let sort = self.tab_of(Side::Second).map(|tab| (tab.sort(), tab.folders_first()));
+            if let (Some(view), Some((sort, folders_first))) = (self.view_of_mut(Side::Second), sort)
+            {
                 let dir = view.dir().to_string();
+                view.set_folders_first(folders_first);
                 view.show(&dir, sort);
             }
         }

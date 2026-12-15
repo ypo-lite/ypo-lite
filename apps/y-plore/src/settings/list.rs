@@ -53,6 +53,14 @@ pub(super) fn read_list(list: Element<'_>, loaded: &mut Loaded) {
                     line,
                 ),
             },
+            "folders-first" => match list.attr_bool(name) {
+                Some(on) => loaded.settings.folders_first = on,
+                None => warn(
+                    loaded,
+                    format!("\"{value}\" is not yes or no for folders-first"),
+                    line,
+                ),
+            },
             "size" => size = Some(value),
             "spacing" => match Spacing::parse(value) {
                 Some(spacing) => loaded.settings.new_tab_display.spacing = spacing,
@@ -244,6 +252,17 @@ mod tests {
         let loaded = Settings::parse(r#"<y-plore><list icons="big" size="2"/></y-plore>"#);
         assert_eq!(loaded.settings.list.icons, ListIcons::Windows);
         assert_eq!(loaded.warnings.len(), 2, "{:?}", loaded.warnings);
+    }
+
+    #[test]
+    fn a_new_tab_lists_the_folders_first_unless_said_otherwise() {
+        assert!(Settings::default().folders_first);
+        let loaded = Settings::parse(r#"<y-plore><list folders-first="no"/></y-plore>"#);
+        assert!(loaded.warnings.is_empty(), "{:?}", loaded.warnings);
+        assert!(!loaded.settings.folders_first);
+        let loaded = Settings::parse(r#"<y-plore><list folders-first="maybe"/></y-plore>"#);
+        assert!(loaded.settings.folders_first, "kept");
+        assert_eq!(loaded.warnings.len(), 1, "{:?}", loaded.warnings);
     }
 
     #[test]

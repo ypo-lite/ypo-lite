@@ -21,6 +21,7 @@ impl App {
         let Some(view) = &mut self.main.view else {
             return;
         };
+        view.set_folders_first(self.tabs.active().folders_first());
         view.show(self.tabs.active().location(), self.tabs.active().sort());
         // The same folder read again keeps its watcher.
         let location = self.tabs.active().location().to_string();

@@ -171,6 +171,18 @@ pub fn file_list_view(
                 choice(context, SPACING, display.spacing, Edit::Spacing),
                 viewport,
             ),
+        )
+        .child(
+            "folders-first",
+            switch_setting(
+                "Folders first",
+                "The folders are listed before the files, each sorted the same way. Off, folders and \
+                 files are sorted together.",
+                settings.folders_first,
+                viewport,
+                context,
+                Edit::FoldersFirst,
+            ),
         );
     let new_tab = Stack::vertical(space::S)
         .child(

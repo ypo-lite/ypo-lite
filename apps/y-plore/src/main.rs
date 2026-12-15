@@ -109,7 +109,9 @@ fn open_windows(stats: Option<Stats>) -> Result<()> {
         }
     }
     if !opened {
-        let first = Tab::new(&start_folder(given)).with_display(settings.new_tab_display);
+        let first = Tab::new(&start_folder(given))
+            .with_display(settings.new_tab_display)
+            .with_folders_first(settings.folders_first);
         let tabs = TabSet::new(first);
         toplevel::open(tabs, None, stats, next_loaded(), Default::default())?;
     }

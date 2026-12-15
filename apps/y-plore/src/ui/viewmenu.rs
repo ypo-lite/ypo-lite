@@ -51,6 +51,8 @@ pub struct Shown {
     pub display: Display,
     pub sort: (SortKey, bool),
     pub hidden_shown: bool,
+    /// The folders are listed before the files.
+    pub folders_first: bool,
     /// Whether git is shown in this repository (what `Ctrl+G` switches);
     /// `None` where it switches nothing (git is off, not a repository).
     pub git_shown: Option<bool>,
@@ -68,6 +70,8 @@ enum Item {
     Sort(SortKey),
     /// The sort's direction, turned over.
     Direction,
+    /// The folders listed before the files, or among them.
+    FoldersFirst,
     Hidden,
     /// Git shown in this repository: `Ctrl+G`.
     Git,
@@ -157,7 +161,8 @@ const DIRECTION_W: f32 = 30.0;
 /// offers the same choices, whatever is chosen.
 struct Grid {
     items: Vec<(Item, (f32, f32, f32, f32))>,
-    /// The tops of the rows: the layouts, size, spacing, sort, hidden files.
+    /// The tops of the rows: the layouts, size, spacing, sort, hidden files
+    /// (the check rows under the sort are not labelled).
     rows: [f32; 5],
     size: (f32, f32),
 }
@@ -211,6 +216,8 @@ impl Grid {
             ),
         ));
         y += ROW_H + GAP;
+        items.push((Item::FoldersFirst, (PAD, y, WIDTH - 2.0 * PAD, ROW_H)));
+        y += ROW_H;
         let hidden_top = y;
         items.push((Item::Hidden, (PAD, y, WIDTH - 2.0 * PAD, ROW_H)));
         y += ROW_H;
@@ -306,6 +313,7 @@ impl Shown {
             Item::Sort(key) if key != self.sort.0 => self.sort = (key, natural_descending(key)),
             Item::Sort(_) => {}
             Item::Direction => self.sort.1 = !self.sort.1,
+            Item::FoldersFirst => self.folders_first = !self.folders_first,
             Item::Hidden => self.hidden_shown = !self.hidden_shown,
             Item::Git => self.git_shown = self.git_shown.map(|shown| !shown),
         }
@@ -321,6 +329,7 @@ impl Shown {
             Item::Spacing(spacing) => self.display.spacing == spacing,
             Item::Sort(key) => self.sort.0 == key,
             Item::Direction => false,
+            Item::FoldersFirst => self.folders_first,
             Item::Hidden => self.hidden_shown,
             Item::Git => self.git_shown == Some(true),
         }
@@ -329,7 +338,7 @@ impl Shown {
 
 /// A check box, drawn by its own mark rather than as chosen.
 fn is_check(item: Item) -> bool {
-    matches!(item, Item::Hidden | Item::Git)
+    matches!(item, Item::FoldersFirst | Item::Hidden | Item::Git)
 }
 
 // --- The window --------------------------------------------------------------------
@@ -653,7 +662,7 @@ impl ItemPainter<'_> {
                 self.p
                     .text(area, arrow, Font::Icon, size, text, Align::Center);
             }
-            Item::Hidden | Item::Git => self.check_row(item, area),
+            Item::FoldersFirst | Item::Hidden | Item::Git => self.check_row(item, area),
         }
     }
 
@@ -671,6 +680,8 @@ impl ItemPainter<'_> {
         let (on, label, keys) = if item == Item::Git {
             let key = crate::ui::navbar::key_text(crate::ui::navbar::Shortcut::Git);
             (shown.git_shown == Some(true), "Show git here", key)
+        } else if item == Item::FoldersFirst {
+            (shown.folders_first, "Folders first", String::new())
         } else {
             // A key of the list's own, not in `<keys>`.
             (
@@ -792,6 +803,7 @@ mod tests {
             display: Display::default(),
             sort: (SortKey::Name, false),
             hidden_shown: false,
+            folders_first: true,
             git_shown: None,
             git,
         }
@@ -894,7 +906,8 @@ mod tests {
         );
         assert_eq!(grid.step(compact, VK_LEFT.0), compact, "first on its line");
         let name = Item::Sort(SortKey::Name);
-        assert_eq!(grid.step(name, VK_DOWN.0), Item::Hidden);
+        assert_eq!(grid.step(name, VK_DOWN.0), Item::FoldersFirst);
+        assert_eq!(grid.step(Item::FoldersFirst, VK_DOWN.0), Item::Hidden);
         assert_eq!(
             grid.step(Item::Hidden, VK_DOWN.0),
             Item::Hidden,
@@ -926,6 +939,7 @@ mod tests {
         let normal = start.chosen(Item::Spacing(Spacing::Normal));
         assert_eq!(normal.display.spacing, Spacing::Normal);
         assert!(start.chosen(Item::Hidden).hidden_shown);
+        assert!(!start.chosen(Item::FoldersFirst).folders_first);
         let in_repository = Shown {
             git_shown: Some(false),
             ..start

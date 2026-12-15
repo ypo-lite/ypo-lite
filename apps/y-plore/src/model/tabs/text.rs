@@ -96,6 +96,10 @@ fn write_lines(out: &mut String, entry: &Entry, inside: bool, partner_place: Opt
         sort_name(key),
         if descending { "desc" } else { "asc" }
     ));
+    // Only when it is not the default, so that older files read the same.
+    if !tab.folders_first() {
+        out.push_str("folders mixed\n");
+    }
     out.push_str(&format!("display {}\n", tab.display().words()));
     for name in &entry.memory.selected {
         out.push_str(&format!("selected {name}\n"));
@@ -138,6 +142,8 @@ pub struct EntryReader {
     back: Vec<String>,
     forward: Vec<String>,
     sort: Option<(SortKey, bool)>,
+    /// `folders mixed`: not listed before the files.
+    mixed: bool,
     display: Display,
     memory: ViewMemory,
     tree: TabTree,
@@ -165,6 +171,7 @@ impl EntryReader {
                     self.sort = Some((key, order == "desc"));
                 }
             }
+            "folders" => self.mixed = value == "mixed",
             "display" => self.display = Display::from_words(value),
             "selected" => self.memory.selected.push(value.to_string()),
             "top" => self.memory.top = value.parse().ok(),
@@ -193,7 +200,8 @@ impl EntryReader {
                         read.forward,
                         read.sort.unwrap_or((SortKey::Name, false)),
                     )
-                    .with_display(read.display),
+                    .with_display(read.display)
+                    .with_folders_first(!read.mixed),
                     memory: read.memory,
                     tree: read.tree,
                     pinned: read.pinned,

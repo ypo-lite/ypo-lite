@@ -136,6 +136,8 @@ pub struct Tab {
     back: Vec<String>,
     forward: Vec<String>,
     sort: (SortKey, bool),
+    /// Folders are listed before the files (the default), or among them.
+    folders_first: bool,
     display: Display,
 }
 
@@ -146,6 +148,7 @@ impl Tab {
             back: Vec::new(),
             forward: Vec::new(),
             sort: (SortKey::Name, false),
+            folders_first: true,
             display: Display::default(),
         }
     }
@@ -163,6 +166,7 @@ impl Tab {
             back,
             forward,
             sort,
+            folders_first: true,
             display: Display::default(),
         }
     }
@@ -259,6 +263,21 @@ impl Tab {
     /// The sort as chosen in the view menu: the key and the direction at once.
     pub fn set_sort(&mut self, key: SortKey, descending: bool) {
         self.sort = (key, descending);
+    }
+
+    pub fn folders_first(&self) -> bool {
+        self.folders_first
+    }
+
+    /// The same tab, with its folders listed first or among the files: what a
+    /// tab carried, restored or opened starts with.
+    pub fn with_folders_first(mut self, first: bool) -> Self {
+        self.folders_first = first;
+        self
+    }
+
+    pub fn set_folders_first(&mut self, first: bool) {
+        self.folders_first = first;
     }
 
     pub fn display(&self) -> Display {

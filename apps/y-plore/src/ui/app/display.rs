@@ -84,6 +84,7 @@ impl App {
             display: tab.display(),
             sort: tab.sort(),
             hidden_shown: !view.hides_hidden(),
+            folders_first: tab.folders_first(),
             git_shown: self.git_switch(self.focus_side()),
             git: view.can_sort_by_git(),
         })
@@ -136,6 +137,15 @@ impl App {
             tab.set_sort(key, descending);
             if let Some(view) = self.view_of_mut(side) {
                 view.set_sort(chosen.sort);
+            }
+            self.session_changed(hwnd);
+        }
+        if chosen.folders_first != before.folders_first
+            && let Some(tab) = self.tab_of_mut(side)
+        {
+            tab.set_folders_first(chosen.folders_first);
+            if let Some(view) = self.view_of_mut(side) {
+                view.set_folders_first(chosen.folders_first);
             }
             self.session_changed(hwnd);
         }

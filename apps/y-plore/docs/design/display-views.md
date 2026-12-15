@@ -67,6 +67,7 @@ thing):
  │  Sort by   Name · Type · Modified · Size  ↓│
  │  Group by  None …                (later)  │
  │  ────────────────────────────────────────  │
+ │  ☑ Folders first                           │
  │  ☐ Show hidden files            Ctrl+H     │
  └──────────────────────────────────────────┘
 ```

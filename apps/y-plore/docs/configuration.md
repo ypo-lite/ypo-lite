@@ -122,8 +122,9 @@ The start page's tab, with `new-tab="start"`.
 | `layout` | how a **new** tab shows its folder: `details`, `list`, `content` or `grid` | `details` |
 | `size` | the pictures' size at 100 %, for that layout: details 16, 20, 24, 32, 48; list 16, 20, 24, 32; content 32, 48, 64; grid 48, 64, 96, 128, 256 | `16` |
 | `spacing` | `compact` or `normal` (more room between rows) | `compact` |
+| `folders-first` | `yes`: the folders are listed before the files, each sorted the same way; `no`: folders and files are sorted together | `yes` |
 
-`layout`, `size` and `spacing` are only what a new tab starts with: each tab
+`layout`, `size`, `spacing` and `folders-first` are only what a new tab starts with: each tab
 is then changed with the View button of the status bar (`Alt+V`), and keeps
 its own across restarts.
 

@@ -340,6 +340,7 @@ impl App {
         };
         let location = partner.tab.location().to_string();
         let (sort, display) = (partner.tab.sort(), partner.tab.display());
+        let folders_first = partner.tab.folders_first();
         let memory = partner.memory.clone();
         if self.second.is_none() && !self.make_second(hwnd) {
             return;
@@ -376,6 +377,7 @@ impl App {
             }
             if let Some(view) = &mut pane.view {
                 view.set_display(display);
+                view.set_folders_first(folders_first);
                 if restore {
                     view.restore(&memory, false);
                 }

@@ -7,9 +7,9 @@ use crate::vcs::style::{StateStyle, Symbol};
 
 const FILE: &str = r#"<y-plore>
   <icons>
-    <!-- first -->
+    <!-- note-one -->
     <icon name="star" glyph="E734" mine="1"/>
-    <!-- second -->
+    <!-- note-two -->
     <icon name="heart" glyph="E006"/>
     <icon name="home" glyph="E80F"/>
   </icons>
@@ -40,7 +40,7 @@ fn a_comment_moves_with_its_entry() {
     assert_eq!(draft.move_entry(List::Icons, 0, true), Some(1));
     assert_eq!(names(&draft), ["heart", "star", "home"]);
     let xml = draft.to_xml();
-    let (second, first) = (xml.find("second").unwrap(), xml.find("first").unwrap());
+    let (second, first) = (xml.find("note-two").unwrap(), xml.find("note-one").unwrap());
     assert!(
         second < xml.find("\"heart\"").unwrap() && first > second,
         "{xml}"
@@ -56,8 +56,8 @@ fn a_removed_entry_takes_its_comments() {
     assert!(draft.remove_entry(List::Icons, 0));
     assert!(!draft.remove_entry(List::Icons, 9));
     let xml = draft.to_xml();
-    assert!(!xml.contains("first") && !xml.contains("mine"), "{xml}");
-    assert!(xml.contains("second"));
+    assert!(!xml.contains("note-one") && !xml.contains("mine"), "{xml}");
+    assert!(xml.contains("note-two"));
 }
 
 #[test]
@@ -67,7 +67,7 @@ fn a_copy_gets_a_free_name_and_no_comments() {
     assert_eq!(draft.duplicate_entry(List::Icons, 0), Some(1));
     assert_eq!(names(&draft), ["star", "star 3", "star 2", "heart", "home"]);
     let xml = draft.to_xml();
-    assert_eq!(xml.matches("first").count(), 1, "{xml}");
+    assert_eq!(xml.matches("note-one").count(), 1, "{xml}");
     assert_eq!(
         xml.matches("mine=\"1\"").count(),
         3,

@@ -132,7 +132,9 @@ impl App {
     /// spacing>`): not opened from the list, so it takes nothing of the tab
     /// shown.
     pub(super) fn fresh_tab(&self, location: &str) -> Tab {
-        Tab::new(location).with_display(self.settings.new_tab_display)
+        Tab::new(location)
+            .with_display(self.settings.new_tab_display)
+            .with_folders_first(self.settings.folders_first)
     }
 
     /// Where a new tab opens, as the settings say.
@@ -207,9 +209,15 @@ impl App {
         let first = self.tabs.active_index() + 1;
         // Opened from the list: shown as it is.
         let display = self.tabs.active().display();
+        let folders_first = self.tabs.active().folders_first();
         for folder in folders.iter().rev() {
             self.tabs
-                .open(Tab::new(folder).with_display(display), false);
+                .open(
+                    Tab::new(folder)
+                        .with_display(display)
+                        .with_folders_first(folders_first),
+                    false,
+                );
         }
         if foreground {
             self.switch_to_tab(hwnd, first);

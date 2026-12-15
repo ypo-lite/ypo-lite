@@ -242,6 +242,8 @@ pub enum Edit {
     Layout(Layout),
     Size(i32),
     Spacing(Spacing),
+    /// `<list folders-first>`: a new tab lists the folders before the files.
+    FoldersFirst(bool),
     /// `<second-pane enabled>`.
     SecondPaneEnabled(bool),
     /// `<keys>`: `action` gets `new`, in place of `old` or besides its keys;
@@ -789,6 +791,7 @@ fn apply_to(settings: &mut Settings, edit: Edit) -> bool {
         Edit::ListIcons(icons) => set(&mut settings.list.icons, icons),
         Edit::FolderColor(color) => set(&mut settings.list.folder, Look { icon: None, color }),
         Edit::ProgramIcons(on) => set(&mut settings.list.program_icons, on),
+        Edit::FoldersFirst(on) => set(&mut settings.folders_first, on),
         Edit::Layout(layout) => {
             let display = settings.new_tab_display.with_layout(layout);
             set(&mut settings.new_tab_display, display)
@@ -1018,6 +1021,7 @@ mod tests {
             Edit::Layout(Layout::Grid),
             Edit::Size(128),
             Edit::Spacing(Spacing::Normal),
+            Edit::FoldersFirst(false),
             Edit::SecondPaneEnabled(true),
             Edit::SetKey {
                 action: Shortcut::CopyToOther,

@@ -162,6 +162,8 @@ pub struct View {
     deleted_icons: IconIndex,
     dpi: u32,
     hide_hidden: bool,
+    /// The folders are listed before the files: the tab's wish.
+    folders_first: bool,
     /// The type-to-filter text (D9) the list shows, and the one a tab being
     /// shown asks for (`restore`), taken by the next `show`.
     filter: String,
@@ -248,6 +250,7 @@ impl View {
             deleted_icons: IconIndex::new(false),
             dpi,
             hide_hidden,
+            folders_first: true,
             filter: String::new(),
             pending_filter: None,
             state: State::Done,
@@ -346,6 +349,7 @@ impl View {
             rows.local = local;
             rows.listing = Listing::default();
             rows.listing.set_hide_hidden(self.hide_hidden);
+            rows.listing.set_folders_first(self.folders_first);
             rows.listing.set_filter(&filter);
         }
         let pixels = self.model.borrow().pixels;
@@ -499,6 +503,19 @@ impl View {
         self.keeping_items(|view| {
             let hide = view.hide_hidden;
             view.model.borrow_mut().listing.set_hide_hidden(hide);
+            view.sort_rows();
+        });
+    }
+
+    /// Lists the folders before the files, or among them (the tab's choice),
+    /// without reading again.
+    pub fn set_folders_first(&mut self, first: bool) {
+        if self.folders_first == first {
+            return;
+        }
+        self.folders_first = first;
+        self.keeping_items(|view| {
+            view.model.borrow_mut().listing.set_folders_first(first);
             view.sort_rows();
         });
     }

@@ -401,6 +401,7 @@ fn a_carried_tab_keeps_its_history_sort_selection_and_pin() {
     tabs.memory_mut(0).unwrap().top = Some(12);
     tabs.pin(0);
     tabs.open(Tab::new(r"\\srv\share\dir"), false);
+    tabs.active_mut().set_folders_first(false);
     let text = encode(-1200, tabs.entries());
     let (x, carried) = decode(&text).unwrap();
     assert_eq!(x, -1200);
@@ -413,6 +414,8 @@ fn a_carried_tab_keeps_its_history_sort_selection_and_pin() {
     assert_eq!(first.tab.sort(), (SortKey::Size, true));
     assert_eq!(first.tab.display(), normal);
     assert_eq!(carried[1].tab.display(), Display::default());
+    assert!(!first.tab.folders_first(), "mixed is carried");
+    assert!(carried[1].tab.folders_first(), "folders first is not written, and is the default");
     assert_eq!(first.memory.selected, ["one.txt", "two words"]);
     assert_eq!(first.memory.top, Some(12));
     assert_eq!(carried[1].memory.top, None, "never scrolled: none carried");

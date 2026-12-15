@@ -23,6 +23,7 @@
 //! tab
 //! back C:\Users\me
 //! sort modified desc
+//! folders mixed
 //! selected notes.md
 //! top 12
 //! open C:\<TAB>C:\Dev\ypo-lite
