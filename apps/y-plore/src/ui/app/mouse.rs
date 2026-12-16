@@ -3,6 +3,7 @@
 //! back and forward.
 
 use super::*;
+use y_plore::model::START;
 
 impl App {
     /// `WM_APPCOMMAND`: the mouse's back and forward buttons (and a keyboard's
@@ -53,7 +54,9 @@ impl App {
         if let Some(tip) = &mut self.tip {
             let (area, tab, text) = match (button, self.frame.hovered_tab()) {
                 (Some((area, text)), _) => (area, Some(VIEW_BUTTON), text),
-                (None, Some((tab, path))) => (self.frame.tabs_area(hwnd), Some(tab), path),
+                (None, Some((tab, tip))) => {
+                    (self.frame.tabs_area(hwnd), Some(tab), named_start(&tip))
+                }
                 (None, None) => (self.frame.tabs_area(hwnd), None, String::new()),
             };
             tip.set_area(area);
@@ -224,4 +227,16 @@ impl App {
         }
         true
     }
+}
+
+/// A tab's tooltip with the start page called by its name, not its location,
+/// and said once.
+fn named_start(tip: &str) -> String {
+    if !tip.contains(START) {
+        return tip.to_string();
+    }
+    let tip = tip.replace(START, &toplevel::start_title());
+    let mut lines: Vec<&str> = tip.lines().collect();
+    lines.dedup();
+    lines.join("\n")
 }

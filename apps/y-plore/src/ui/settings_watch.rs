@@ -13,10 +13,9 @@
 //! first favourite) is looked for again every few seconds.
 
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicIsize, Ordering};
 use std::time::Duration;
 
-use windows::Win32::Foundation::{HWND, WAIT_OBJECT_0, WPARAM};
+use windows::Win32::Foundation::{WAIT_OBJECT_0, WPARAM};
 use windows::Win32::Storage::FileSystem::{
     FILE_NOTIFY_CHANGE_FILE_NAME, FILE_NOTIFY_CHANGE_LAST_WRITE, FindCloseChangeNotification,
     FindFirstChangeNotificationW, FindNextChangeNotification,
@@ -25,6 +24,9 @@ use windows::Win32::System::Threading::{INFINITE, WaitForSingleObject};
 use windows::core::PCWSTR;
 use y_core::window::post_box;
 
+pub use y_explorer::process_window::{receiver, set_receiver};
+use y_plore::places::Listed;
+use y_plore::settings::favourites::{self, Favourite};
 use y_plore::settings::{Loaded, Settings};
 use y_plore::worker;
 
@@ -38,17 +40,17 @@ const SETTLE: Duration = Duration::from_millis(200);
 /// How often a folder that does not exist yet is looked for.
 const LOOK_AGAIN: Duration = Duration::from_secs(5);
 
-static RECEIVER: AtomicIsize = AtomicIsize::new(0);
-
-/// The window that gets what the thread reads (the most recently active).
-pub fn set_receiver(hwnd: HWND) {
-    RECEIVER.store(hwnd.0 as isize, Ordering::Release);
-}
-
-/// The window of [`set_receiver`] (null before the first one): where other
-/// threads post what is for the whole process.
-pub fn receiver() -> HWND {
-    HWND(RECEIVER.load(Ordering::Acquire) as _)
+/// The favourites as the sidebar lists them, their keys from their order.
+fn listed(favourites: &[Favourite]) -> Vec<Listed> {
+    favourites
+        .iter()
+        .zip(favourites::keys(favourites))
+        .map(|(f, key)| Listed {
+            name: f.name.clone(),
+            path: f.path.clone(),
+            key: key.map(|k| k.label()).unwrap_or_default(),
+        })
+        .collect()
 }
 
 /// What the settings set for the whole process rather than one window: the
@@ -56,7 +58,8 @@ pub fn receiver() -> HWND {
 /// keeps. What is wrong with the keys joins the warnings.
 pub fn apply_process_wide(loaded: &mut Loaded) {
     crate::ui::toplevel::set_keep_trees(loaded.settings.session_tree);
-    sidebar::set_favourites(&loaded.settings.favourites);
+    sidebar::set_favourites(listed(&loaded.settings.favourites));
+    sidebar::set_arrangement(loaded.settings.places);
     crate::ui::toplevel::set_favourite_looks(&loaded.settings.favourites);
     crate::ui::toplevel::set_folder_looks(&loaded.settings.looks);
     // `<recent keep>` now, not only at the next start: 0 forgets them at once.
@@ -173,7 +176,7 @@ fn check(files: &Files, last: &mut Bytes) {
     // delivered after that, the settings are dropped.
     let mut loaded = loaded;
     for _ in 0..10 {
-        let window = HWND(RECEIVER.load(Ordering::Acquire) as _);
+        let window = receiver();
         if !window.is_invalid() {
             match post_box(window, WM_SETTINGS_READ, WPARAM(0), loaded) {
                 Ok(()) => return,

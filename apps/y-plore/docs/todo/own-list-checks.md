@@ -85,7 +85,7 @@ Run it from `target\release`. **Folders:**
 | # | Check | Today's | Ours | Notes |
 | --- | --- | --- | --- | --- |
 | 4.1 | Press on one of several selected files and release: only it stays | | | |
-| 4.2 | Drag several selected files to Explorer, another y-plore window, a tab of the same window: the right files arrive; `Shift` moves, `Ctrl` copies | | | |
+| 4.2 | Drag several selected files to Explorer, another Y-Plore window, a tab of the same window: the right files arrive; `Shift` moves, `Ctrl` copies | | | |
 | 4.3 | Drag files in from Explorer into the list | | | |
 | 4.4 | Rectangle: from under the rows, from the right of the columns; with `Ctrl` it adds | | | |
 | 4.5 | Rectangle past the top and the bottom: the list scrolls, faster the further | | | |
@@ -156,7 +156,7 @@ Phase 3's file operations are lines 2.x and 3.x above; the rest:
 | 9.3 | Session: close and restart: windows, tabs, **selection and scroll** | | | |
 | 9.4 | Hidden files: `Ctrl+H` with files selected, with a filter, after a refresh | | | |
 | 9.5 | The watcher: the folder read again quietly (selection and place kept), waiting while a name is edited | | | |
-| 9.6 | Git, while y-plore is open: your own git commands never fail on the index lock | | | |
+| 9.6 | Git, while Y-Plore is open: your own git commands never fail on the index lock | | | |
 | 9.7 | Git off, a wrong `program`, git not installed: the list works, no column | | | |
 
 ## 10. Memory (`--stats`)

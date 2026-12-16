@@ -8,7 +8,7 @@ the keyboard or from one popup, with no need to aim for a title bar.
 ![Moving and resizing with Alt](docs/images/y-snap_drag_01.gif)
 -->
 
-PowerToys' "Grab and Move" does a part of this. y-snap is the rest: minimize,
+PowerToys' "Grab and Move" does a part of this. Y-Snap is the rest: minimize,
 maximize, close, roll up, fade, strip the frame, hide from the taskbar, hide
 behind a tray icon, pin to every virtual desktop or send to another one, on
 whichever window the pointer happens to be over.
@@ -55,7 +55,7 @@ dark and automatic themes.
 ## The minimize button does more
 
 Rest the pointer on any window's minimize button and a small popup of tiles
-appears under it. Right-click the button and the window goes straight to y-snap's
+appears under it. Right-click the button and the window goes straight to Y-Snap's
 tray menu. No hotkey to remember.
 
 <!-- Add once recorded:
@@ -65,8 +65,8 @@ tray menu. No hotkey to remember.
 ## Put windows away
 
 Clear the taskbar without closing anything. `iconize` turns a window into an icon
-of its own in the notification area, `traynize` lists it in y-snap's tray menu.
-It comes back exactly as it was, and quitting y-snap brings everything back.
+of its own in the notification area, `traynize` lists it in Y-Snap's tray menu.
+It comes back exactly as it was, and quitting Y-Snap brings everything back.
 
 ## Virtual desktops, one key away
 
@@ -102,31 +102,31 @@ full-screen video, and nothing runs until you set it up.
 
 ## Set it up your way
 
-Use **y-snap-config**, the settings app, and y-snap applies what you save at once.
+Use **Y-Snap-config**, the settings app, and Y-Snap applies what you save at once.
 Or edit `y-snap.xml`, where a key reads the way you press it:
 
 ```xml
 <hotkey key="Win+Alt+T" action="always-on-top" target="pointed"/>
 ```
 
-![y-snap-config](../y-snap-config/docs/images/y-snap-cfg_04_overlay_01.png)
+![Y-Snap-config](../y-snap-config/docs/images/y-snap-cfg_04_overlay_01.png)
 
-An unknown action or a bad key combination costs you that one setting: y-snap warns
+An unknown action or a bad key combination costs you that one setting: Y-Snap warns
 about it and loads the rest.
 
 ## Get it
 
-y-snap runs on Windows 10 and 11 (x64). The
+Y-Snap runs on Windows 10 and 11 (x64). The
 [main page](../../README.md#install) has the installer and the portable zip.
 
 ## Documentation
 
 | | |
 | --- | --- |
-| [User manual](docs/user-manual.md) | how to use y-snap: the defaults, common changes, troubleshooting |
+| [User manual](docs/user-manual.md) | how to use Y-Snap: the defaults, common changes, troubleshooting |
 | [Configuration reference](docs/configuration.md) | every setting of `y-snap.xml` |
-| [Settings app](../y-snap-config/docs/user-manual.md) | using y-snap-config: every page, with screenshots |
+| [Settings app](../y-snap-config/docs/user-manual.md) | using Y-Snap-config: every page, with screenshots |
 | [Development](docs/development.md) | how the code is organised; [design notes](docs/design/) and [what is left to build](docs/todo/) |
 
-y-snap is the Rust rewrite of [HulK](http://glatigny.github.io/guipro/), part of
+Y-Snap is the Rust rewrite of [HulK](http://glatigny.github.io/guipro/), part of
 [Ypo-Lite](../../README.md).

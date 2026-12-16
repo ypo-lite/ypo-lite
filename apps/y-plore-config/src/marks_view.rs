@@ -28,7 +28,7 @@ const BARS: [(Bar, &str); 4] = [
 const ICONS: [(MarkIcon, &str); 3] = [
     (MarkIcon::Normal, "Normal"),
     (MarkIcon::Faded, "Faded"),
-    (MarkIcon::Own, "y-plore's fading"),
+    (MarkIcon::Own, "Y-Plore's fading"),
 ];
 
 /// The preview row's height, about a file list row's.
@@ -308,7 +308,7 @@ fn preview(style: &MarkStyle, settings: &Settings, dark: bool) -> View {
         .child(
             "about",
             text::caption(
-                "A preview, close to what y-plore draws: the real one is in the file list.",
+                "A preview, close to what Y-Plore draws: the real one is in the file list.",
             ),
         )
         .into()

@@ -57,6 +57,7 @@
 //! | ------ | --- |
 //! | [`hotkey`] | system-wide hotkeys, with a low-level-hook override |
 //! | [`keyboard`] | cancelling the Start menu a lone Win tap would open; repairing key state a hook missed |
+//! | [`keys`] | a window\'s shortcuts: key combinations, how files write them, the table of an app\'s keys |
 //! | [`modifier_guard`] | keeps an Alt/Win-modified mouse gesture from opening the Start or window menu on release |
 //!
 //! **Windows on screen**
@@ -81,7 +82,9 @@
 //! | [`color`] | the one colour type, for overlays and menus |
 //! | [`font`] | a GDI font to draw and measure with; which characters a font has |
 //! | [`icon`] | an icon and its pixels; which icon a file, folder or app gets, cached |
+//! | [`frame`] | the window's own title bar: caption buttons, system menu, tabs (reorder, drag between windows), carried by `FrameIdentity` per app |
 //! | [`gdi`] | GDI resources that free themselves: memory DC, selection, DIB section |
+//! | [`paint`] | the GDI painter of the parts an app draws itself (back buffer, rounded fills, ClearType text, icons); `Rgba`, `Rect` |
 //! | [`png`] | a minimal PNG writer |
 //!
 //! **The shell and the system**
@@ -136,6 +139,8 @@ pub mod file_info;
 #[cfg(feature = "win")]
 pub mod font;
 #[cfg(feature = "win")]
+pub mod frame;
+#[cfg(feature = "win")]
 pub mod gdi;
 #[cfg(feature = "win")]
 pub mod hook;
@@ -147,6 +152,8 @@ pub mod icon;
 pub mod ids;
 #[cfg(feature = "win")]
 pub mod keyboard;
+#[cfg(feature = "win")]
+pub mod keys;
 #[cfg(feature = "win")]
 pub mod known_folders;
 #[cfg(feature = "win")]
@@ -161,7 +168,11 @@ pub mod monitor;
 pub mod open_windows;
 #[cfg(feature = "win")]
 pub mod overlay;
+#[cfg(feature = "win")]
+pub mod paint;
 pub mod png;
+#[cfg(feature = "win")]
+pub mod popmenu;
 #[cfg(feature = "win")]
 pub mod prelude;
 #[cfg(feature = "win")]
@@ -178,6 +189,7 @@ pub mod shell;
 pub mod single_instance;
 #[cfg(feature = "win")]
 pub mod startup;
+pub mod symbols;
 #[cfg(feature = "win")]
 pub mod target;
 #[cfg(feature = "win")]

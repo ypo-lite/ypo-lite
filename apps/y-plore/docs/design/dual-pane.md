@@ -146,8 +146,8 @@ An action of the shortcut table with no default key.
   says which pane has the focus. Two alike icons still show as two.
 * Proposed: the two halves of the title share the room equally; a half that
   needs less gives the rest to the other.
-* A **pinned** owner (icon only): the two overlapped icons, the pinned tab
-  slightly wider (to check: about 8 px at 100 %).
+* A **pinned** owner: the two overlapped icons and, like any title, *A | B*,
+  in a pinned tab a little wider. With `<tabs pinned="icon">`, the icons only.
 
 ### The pair's colour (user; colours DP5)
 
@@ -195,7 +195,7 @@ An action of the shortcut table with no default key.
   minimum). Nothing is hidden without a way back: the **navbar gets a
   *Second pane* button**, next to the *Sidebar* button, shown while the tab
   has a pair; it shows and hides the second pane by hand too, as the sidebar
-  button does. The rule *y-plore never changes how a folder is displayed by
+  button does. The rule *Y-Plore never changes how a folder is displayed by
   itself* is about the list's display, not this.
 * The **git panel** (`Ctrl+Shift+G`) stays at the far right, right of the
   second pane. It follows the **main pane** (see [what acts on which

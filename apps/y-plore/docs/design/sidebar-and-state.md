@@ -1,4 +1,4 @@
-# y-plore: the sidebar, the session and the settings file
+# Y-Plore: the sidebar, the session and the settings file
 
 How the sidebar, favourites, the shelf, recent folders, quick jump, type-to-filter, session
 restore, the start page, the folder tree and `y-plore.xml` work. The decisions below were
@@ -14,7 +14,7 @@ in [`../todo/`](../todo/). The syntax of the settings is in the
 * One process, several windows (`ui/toplevel.rs`); a tab travels as text
   (`model::tabs::encode`: location, history, sort, selection, scroll, pin), which the
   session file reuses as it is.
-* The matcher of quick jump is `y_core::matcher`, shared with y-pop's search.
+* The matcher of quick jump is `y_core::matcher`, shared with Y-Pop's search.
 
 ## Decisions
 
@@ -66,7 +66,7 @@ choose another one.
 (of every window), favourites, the shelf, recent folders, drives, and the closed
 tabs and previous sessions of D10, each row tagged with where it comes
 from. Enter goes there (an open tab is switched to, in its window),
-`Alt+Enter` opens in a new tab. The matcher **moves from y-pop to `y-core`**
+`Alt+Enter` opens in a new tab. The matcher **moves from Y-Pop to `y-core`**
 (two apps use it now), rather than being copied.
 
 The strip's one tool button today has a magnifier and lists the tabs. With
@@ -271,13 +271,13 @@ an old file still loads).
    is on no monitor now keeps its size and is placed by the system; the
    windows are restored most recently active last, so it is on top.
    Added after (user, 2026-11-25): closing windows one by one keeps only
-   the last, so **Exit** (`Ctrl+Shift+Q`, and *Exit y-plore* in the system
+   the last, so **Exit** (`Ctrl+Shift+Q`, and *Exit Y-Plore* in the system
    menu) closes every window and keeps them all, as a browser's Quit; and
    `WM_ENDSESSION` (shut down, restart, log off) writes the state at once
    instead of after the 1.5 s delay. Live checks for these: two windows,
    `Ctrl+Shift+Q`, restart (both back, same order on top); the same from
    the system menu (right-click on the strip, `Alt+Space`); two windows
-   open, log off and on, then start y-plore (both back).
+   open, log off and on, then start Y-Plore (both back).
 2. **Previous sessions and recently closed** (D7, D10): the last 5 sessions
    and this session's closed windows kept in the state file; the tab-list
    button becomes a chevron and its menu gets *Recently closed* and
@@ -321,9 +321,9 @@ an old file still loads).
      UIPI blocks the message), the second start runs on its own.
    * Known gap: two starts at the very same moment both find no running
      process and both run (no named mutex); harmless.
-   * A folder start while y-plore runs no longer starts a new session, so
+   * A folder start while Y-Plore runs no longer starts a new session, so
      with `restore="yes"` previous sessions come from a folder start with
-     no y-plore running, or a change of `restore`.
+     no Y-Plore running, or a change of `restore`.
 4. **Recent folders** (D6): the list, kept in the state file (used by quick
    jump in slice 9).  `state/recent.rs`, `recent` lines at the
    top of the state file, `<recent keep>` in `settings.rs`, kept by
@@ -396,14 +396,14 @@ an old file still loads).
    background), the tab menu and the sidebar's menu. Decided while
    building:
    * `Ctrl+D` (user) adds the current folder or removes it. (Explorer
-     uses `Ctrl+D` for Delete; y-plore follows the browsers.)
+     uses `Ctrl+D` for Delete; Y-Plore follows the browsers.)
    * **The whole file reloads live**, not only the favourites: every
      window takes the new settings; what is wrong is said by the most
      recently active window. A file that cannot be parsed changes nothing
      and is said; the app never edits it.
    * Keys: a favourite's own `key`, else `Alt+1…9` for the first nine in
      order (a digit taken by a favourite's own key is skipped); computed,
-     never written in the file. A key that is one of y-plore's own, or
+     never written in the file. A key that is one of Y-Plore's own, or
      another favourite's, is not used, with a warning. The Windows key is
      refused. The key shows dimmed at the right of the row.
    * Added: the folder's name is the default name, so no `name` is
@@ -432,7 +432,7 @@ an old file still loads).
    * **One shelf for the whole process** (user): every window shows and
      changes the same list (`sidebar::shelf_changed` repaints them all).
    * `Ctrl+S` (user) puts the current folder on the shelf or takes it off,
-     as `Ctrl+D` does for favourites. It is among y-plore's own keys, so a
+     as `Ctrl+D` does for favourites. It is among Y-Plore's own keys, so a
      favourite's `key="Ctrl+S"` is refused with the usual warning.
    * **The shelf belongs to the session**: it is a field of `Session`, so it
      comes back with `restore="yes"` and `"pinned"` (D2: "the pinned tabs
@@ -502,10 +502,10 @@ an old file still loads).
      time); the watcher then brings it back to every window.
    * An icon from a file is **not drawn yet** (the folder glyph shows
      instead, as the plan says a file that cannot be read does).
-9. **Quick jump** (D4): the matcher moved from y-pop to `y-core`, `Ctrl+P`
+9. **Quick jump** (D4): the matcher moved from Y-Pop to `y-core`, `Ctrl+P`
    and the magnifier button, the box, its sources.
    **Built** (user's choices, 2026-11-26: the go-to box reused, one row per
-   folder, settings now): `crates/core/src/matcher.rs` (moved from y-pop, which
+   folder, settings now): `crates/core/src/matcher.rs` (moved from Y-Pop, which
    re-exports it from `search/matcher.rs`; its 12 tests moved too),
    `src/quickjump/` (the items, the ranking, the tags, `Sources` and
    `QuickJump`; tested), `<quick-jump>` in `settings.rs`, the jump mode of

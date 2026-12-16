@@ -140,7 +140,7 @@ fn unknown_names(unknown: &[(String, Vec<String>)], what: &str) -> Option<View> 
         .map(|(name, uses)| format!("⚠ \"{name}\": {}", uses.join(", ")))
         .collect();
     Some(note(format!(
-        "Used, but no {what} has that name: y-plore draws these without one. Give an entry the name, or choose \
+        "Used, but no {what} has that name: Y-Plore draws these without one. Give an entry the name, or choose \
          another where it is used.\n{}",
         lines.join("\n")
     )))
@@ -316,7 +316,7 @@ fn icons(
                     index: *at,
                 };
                 if path.trim().is_empty() {
-                    problems.push("⚠ No file yet: y-plore leaves this icon out.".to_owned());
+                    problems.push("⚠ No file yet: Y-Plore leaves this icon out.".to_owned());
                 } else if with.pictures.icons.is_missing(&file_icon) {
                     problems.push(format!(
                         "⚠ No icon could be read from {} (icon {at}).",

@@ -1,0 +1,18 @@
+[package]
+name = "y-text"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Text of any size without loading it: windowed file reads, a piece table, a line index, a line lexer"
+
+[features]
+# Marks that stay on their bytes through edits, undo and redo.
+marks = []
+# Regular expressions in a search.
+regex = ["dep:regex"]
+
+# The parts of the editor that have no window: std, and the system's
+# code pages for ANSI files.
+[dependencies]
+regex = { workspace = true, optional = true }
+windows.workspace = true

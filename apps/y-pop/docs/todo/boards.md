@@ -117,7 +117,7 @@ button whose job is an option:
 
 | `zero=` | 0 does | Notes |
 |---|---|---|
-| `actions` *(proposed default)* | Arms an action: the next digit opens an **action ring** for that slot instead of launching it. `0 5` acts on the current group itself. | Action ring, 4 slots: `8` Run as administrator, `6` Open containing folder, `2` Copy path, `4` Edit in y-pop-config; `5` launches normally. For a group: `8` Open as list, `6` Edit. Right-click on a slice opens the same ring, so the mouse has it too. |
+| `actions` *(proposed default)* | Arms an action: the next digit opens an **action ring** for that slot instead of launching it. `0 5` acts on the current group itself. | Action ring, 4 slots: `8` Run as administrator, `6` Open containing folder, `2` Copy path, `4` Edit in Y-Pop-config; `5` launches normally. For a group: `8` Open as list, `6` Edit. Right-click on a slice opens the same ring, so the mouse has it too. |
 | `search` | Opens the search layer scoped to this ring. | Same as `/`. |
 
 (Revision 2 had a third value, `page`. It was removed: on a ring without a
@@ -136,7 +136,7 @@ the numpad, and a tap works identically with the digit row.
 | `Enter` | Picks the highlighted slot (arrows highlight); with nothing highlighted, same as 5. |
 | `+` / `-` | Next / previous page, if the ring has pages. |
 | `/` | Search layer, scoped to this ring. |
-| `*` | Unassigned. A candidate for "toggle labels" or "reveal this ring in y-pop-config". |
+| `*` | Unassigned. A candidate for "toggle labels" or "reveal this ring in Y-Pop-config". |
 
 #### Opening it from the numpad
 

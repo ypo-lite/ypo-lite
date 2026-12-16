@@ -39,7 +39,7 @@ layouts.
   writing the raw values, plus a **Test area** showing live detection (kind,
   reversals, speed against the thresholds) so the sliders can be tuned the way the
   probe's log was.
-* **A warning in the settings screen** for two clashing triggers (y-snap already
+* **A warning in the settings screen** for two clashing triggers (Y-Snap already
   reports it on load).
 * **Detect the Windows pointer-location overlap** (`SPI_GETMOUSESONAR`) and warn in
   the screen; today it is only documented.

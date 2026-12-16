@@ -96,7 +96,7 @@ pub fn key_problem(
     let label = labels(keys).join("+");
     if table.find(keys).is_some() {
         return Some(format!(
-            "⚠ {label} is one of y-plore's own keys: it would not be used"
+            "⚠ {label} is one of Y-Plore's own keys: it would not be used"
         ));
     }
     let (effective, _) = favourite_keys(favourites, table);
@@ -110,7 +110,7 @@ pub fn key_problem(
     let function_key = (0x70..=0x87).contains(&keys.key);
     if !keys.ctrl && !keys.alt && !function_key {
         return Some(format!(
-            "⚠ Without Ctrl or Alt, {label} is taken from typing everywhere in y-plore"
+            "⚠ Without Ctrl or Alt, {label} is taken from typing everywhere in Y-Plore"
         ));
     }
     None

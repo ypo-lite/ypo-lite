@@ -3,6 +3,7 @@
 //! frame.
 
 use super::*;
+use y_plore::model::is_start;
 
 impl NavBar {
     pub(super) fn buttons(&self) -> Vec<(Hit, Rect)> {
@@ -14,10 +15,22 @@ impl NavBar {
             hits.push(Hit::SecondPane);
         }
         hits.extend([Hit::Back, Hit::Forward, Hit::Up]);
-        hits.into_iter()
+        let mut buttons: Vec<(Hit, Rect)> = hits
+            .into_iter()
             .enumerate()
             .map(|(i, hit)| (hit, at(i)))
-            .collect()
+            .collect();
+        // Apart, at the right end: they are not about the folder shown.
+        let right = self.width as f32 - self.s(6.0) - size;
+        let more = right - self.s(34.0);
+        buttons.push((Hit::More, Rect::new(more, y, size, size)));
+        buttons.push((Hit::Settings, Rect::new(right, y, size, size)));
+        buttons
+    }
+
+    /// The room the two buttons take at the right end, with their gap.
+    fn end_width(&self) -> f32 {
+        self.s(6.0 + 32.0 + 2.0 + 32.0 + 6.0)
     }
 
     /// The address box: everything right of the buttons.
@@ -31,6 +44,7 @@ impl NavBar {
         } else {
             0.0
         };
+        let taken = taken + self.end_width() - self.s(8.0);
         Rect::new(
             x,
             self.s(5.0),
@@ -42,7 +56,7 @@ impl NavBar {
     /// How wide the filter box is: none when the bar is too narrow for it
     /// and the address.
     pub(super) fn filter_width(&self) -> f32 {
-        if self.width as f32 >= self.s(560.0) {
+        if self.width as f32 >= self.s(640.0) {
             self.s(190.0)
         } else {
             0.0
@@ -54,7 +68,12 @@ impl NavBar {
     pub(super) fn filter_box(&self) -> Rect {
         let crumbs = self.crumb_box();
         let w = self.filter_width();
-        Rect::new(self.width as f32 - self.s(8.0) - w, crumbs.y, w, crumbs.h)
+        Rect::new(
+            self.width as f32 - self.end_width() - w,
+            crumbs.y,
+            w,
+            crumbs.h,
+        )
     }
 
     pub(super) fn crumbs(&mut self) -> Vec<(Hit, Rect)> {
@@ -135,6 +154,26 @@ impl NavBar {
                 Align::Center,
             );
         }
+        // The start page has no path to cut into crumbs: its name.
+        if !editing && is_start(&self.location) {
+            p.text(
+                Rect::new(boxed.x + s6, boxed.y, s20, boxed.h),
+                "\u{E80F}",
+                Font::Icon,
+                sizes.icon,
+                colors.dim,
+                Align::Center,
+            );
+            let at = boxed.x + s6 + s20 + s5;
+            p.text(
+                Rect::new(at, boxed.y, boxed.x + boxed.w - at, boxed.h),
+                "Start page",
+                Font::Ui,
+                sizes.ui,
+                colors.text,
+                Align::Left,
+            );
+        }
         if !editing {
             paint_crumbs(p, &crumbs, &labels, hovered, &colors, &sizes);
         }
@@ -148,101 +187,6 @@ impl NavBar {
             Hit::Forward => self.can_forward,
             Hit::Up => self.can_up,
             _ => true,
-        }
-    }
-}
-
-/// The sizes the bar is painted with, scaled.
-struct Sizes {
-    /// A lit button's or crumb's corners.
-    radius: f32,
-    ui: f32,
-    icon: f32,
-    chevron: f32,
-}
-
-/// The buttons at the bar's left, `states` saying which are enabled.
-fn paint_buttons(
-    p: &mut Gdi,
-    buttons: &[(Hit, Rect)],
-    states: &[bool],
-    hovered: Hit,
-    colors: &Palette,
-    sizes: &Sizes,
-) {
-    let disabled = colors.text.with_alpha(90);
-    for ((hit, rect), on) in buttons.iter().zip(states) {
-        if *hit == hovered && *on {
-            p.fill(*rect, sizes.radius, colors.hover);
-        }
-        let glyph = match hit {
-            Hit::Sidebar => "\u{E8A0}",
-            Hit::SecondPane => "\u{E8A1}",
-            Hit::Back => "\u{E72B}",
-            Hit::Forward => "\u{E72A}",
-            _ => "\u{E74A}",
-        };
-        p.text(
-            *rect,
-            glyph,
-            Font::Icon,
-            sizes.icon,
-            if *on { colors.text } else { disabled },
-            Align::Center,
-        );
-    }
-}
-
-/// A text field's look: its border `edge`, `fill` inside.
-fn field(p: &mut Gdi, rect: Rect, radius: f32, edge: Rgba, fill: Rgba) {
-    p.fill(rect, radius, edge);
-    p.fill(
-        Rect::new(rect.x + 1.0, rect.y + 1.0, rect.w - 2.0, rect.h - 2.0),
-        radius - 1.0,
-        fill,
-    );
-}
-
-/// The breadcrumb: the overflow mark, the folders' names and the chevrons
-/// between them.
-fn paint_crumbs(
-    p: &mut Gdi,
-    crumbs: &[(Hit, Rect)],
-    labels: &[String],
-    hovered: Hit,
-    colors: &Palette,
-    sizes: &Sizes,
-) {
-    for (hit, rect) in crumbs {
-        if *hit == hovered {
-            p.fill(*rect, sizes.radius, colors.hover);
-        }
-        match hit {
-            Hit::Overflow => p.text(
-                *rect,
-                "\u{00AB}",
-                Font::Ui,
-                sizes.ui,
-                colors.text,
-                Align::Center,
-            ),
-            Hit::Segment(i) => p.text(
-                *rect,
-                &labels[*i],
-                Font::Ui,
-                sizes.ui,
-                colors.text,
-                Align::Center,
-            ),
-            Hit::Chevron(_) => p.text(
-                *rect,
-                "\u{E76C}",
-                Font::Icon,
-                sizes.chevron,
-                colors.text,
-                Align::Center,
-            ),
-            _ => {}
         }
     }
 }

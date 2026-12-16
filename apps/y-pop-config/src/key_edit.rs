@@ -213,7 +213,7 @@ pub fn hotkey_warning(settings: &Settings, text: &str, own: KeyTarget) -> Option
         }
     }
     let reserved = keycheck::reserved_for(&KeyCombo::parse(&canonical)?)?;
-    Some(format!("Reserved for {reserved}: y-pop may not get it."))
+    Some(format!("Reserved for {reserved}: Y-Pop may not get it."))
 }
 
 /// Who already has this shortcut, among the others of the search.

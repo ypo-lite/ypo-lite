@@ -1,4 +1,4 @@
-# y-pop-config: how it works
+# Y-Pop-config: how it works
 
 A WinUI 3 settings app for `y-pop.xml`, built like `y-snap-config` (`windows-reactor`
 plus the shared [`ui-kit`](../../../../crates/ui-kit/docs/ui-toolkit.md)); every config app follows
@@ -31,7 +31,7 @@ constantly, so the arena's "build once, never mutate" design does not apply eith
   back (still warned). An element the reader rejects (an unknown element, an `<app>`
   with no target) becomes a **disabled-item comment** holding its original XML, listed
   in the warnings banner. `Settings::load_from` takes its warnings from the real
-  reader (`config::load_str` on the same text), so they are exactly y-pop's.
+  reader (`config::load_str` on the same text), so they are exactly Y-Pop's.
 - **Writing** (`Settings::to_xml`, on `y_core::xml::Writer`): attributes in a fixed
   canonical order per element, defaults omitted, tri-states written only when set,
   `--` in a comment written `- -`, multi-line comments re-indented. Idempotent: saving
@@ -41,21 +41,21 @@ constantly, so the arena's "build once, never mutate" design does not apply eith
   `to_xml` → `config::load_str` with no warnings and the same raw values and comments.
 - `builtins`, the `DEFAULT`/`FLAT`/`DARK` palettes and `launch` live in the library, so
   the app resolves built-ins on this PC, previews the real skins and runs "Run now"
-  exactly as y-pop launches.
+  exactly as Y-Pop launches.
 - **Variables**: renaming rewrites every `%old%` in items and later variables
   (`rename_variable` refuses an empty, `%`-containing or duplicate name and says why);
   deleting a used one says where; order matters (a variable only sees those above it).
   `Settings::tokenize` rewrites a target into variables (longest folder, own variable
   over a built-in, folder boundary, case-insensitive) for "Could be written … · Use it".
 
-## Talking to y-pop
+## Talking to Y-Pop
 
 `y_pop::ipc` mirrors `y_snap::ipc`: class, config exe, instance and title names, a
 registered reload message, `request_reload`, `is_running`. Save writes the file, then
-requests a reload; y-pop builds the new tree and swaps it only if it loads (hotkeys and
+requests a reload; Y-Pop builds the new tree and swaps it only if it loads (hotkeys and
 tray icons are rebuilt after; a popup open at the time defers it), so a broken file
-keeps the old configuration. Status: "Saved and applied" or "Saved — y-pop isn't
-running". Going the other way, y-pop starts the app with `--select <path>` (the
+keeps the old configuration. Status: "Saved and applied" or "Saved — Y-Pop isn't
+running". Going the other way, Y-Pop starts the app with `--select <path>` (the
 positions among siblings, `2/0/5`; `s/<n>/…` for a search-only item; `search` for the
 page) or `--new-app` (`--name --target --args --icon --dir`); a running app is handed
 the request through `y-pop-config.request` next to `y-pop.xml`, polled twice a second.
@@ -115,7 +115,7 @@ one render later (`notes_ready`) or WinUI keeps only its first line.
   problem line). Keys are never typed. A combination used twice is flagged ("Also used
   by X"), over items **and** the search hotkey, plus `keycheck::reserved_for` ("Windows
   keeps this for Search"): a warning, not a refusal. Action shortcuts are validated by
-  y-pop's own `Chord::parse`.
+  Y-Pop's own `Chord::parse`.
 - **Icons**: `y_core::png::encode_rgba` (a PNG written by hand, stored deflate, no WIC)
   and `Icon::to_png` feed `Image::source_data`; `app_icons.rs` loads each `IconSpec`
   (file+index, folder, stock, Store app) once on the thread pool and answers with
@@ -133,7 +133,7 @@ one render later (`notes_ready`) or WinUI keeps only its first line.
   with **Start menu…**, **Store apps…** and **Running apps…** sources (searchable,
   ticked, "already in this menu"; scanned on the thread pool, the Start menu once per
   session, the running list each time).
-- **Skin**: eight theme cards (Native, Default, Flat, Dark, Auto and y-pop's own
+- **Skin**: eight theme cards (Native, Default, Flat, Dark, Auto and Y-Pop's own
   Graphite, Midnight, Sand), each a picture drawn by the real painter
   (`y_core::menu::preview::render_menu` builds the `MEASUREITEMSTRUCT`/
   `DRAWITEMSTRUCT` Windows would send over a 32-bit DIB and calls
@@ -148,7 +148,7 @@ one render later (`notes_ready`) or WinUI keeps only its first line.
   The search window has its own look (`y_pop::search::preview`, drawn on the window's
   own layout): five colours and Border only.
 - **Search** (`search_view.rs`, `search_edit.rs`, `search_only/`): everything in
-  `<search>` editable. The page follows what y-pop does, not the XML:
+  `<search>` editable. The page follows what Y-Pop does, not the XML:
   Opening (hotkey with keycaps, Override only when there is a key, Open collapsed) ·
   Empty box (Recent as a switch and count — off removes `<recent>`, disabled with the
   reason while history is off — and the **Browse list** of Tray menus and search-only
@@ -156,8 +156,8 @@ one render later (`notes_ready`) or WinUI keeps only its first line.
   plugins, no arrows; plugins are listed and removable, never edited) · Actions (a table
   with keycap shortcuts, menu key, quick pick, Reset) · Turn search off (asks when it
   would remove groups, folders or edited actions; one Undo step). With no `<search>` the
-  page is a note and **Turn search on**. Sections shown are what y-pop uses
-  (`sections()`, pinned to y-pop's own reading by a test), so rows y-pop drops show as
+  page is a note and **Turn search on**. Sections shown are what Y-Pop uses
+  (`sections()`, pinned to Y-Pop's own reading by a test), so rows Y-Pop drops show as
   ignored and removable; the first edit writes the implied defaults out, and *Back to
   the default sections* keeps search-only items and plugins. `<search>` is created by the
   first edit that changes something and removed **only** by `turn_off` (an empty
@@ -180,5 +180,5 @@ one render later (`notes_ready`) or WinUI keeps only its first line.
   controls. No `unsafe` in the app crate: COM and Win32 sit in `y-core`.
 - Why the Search screen was redone once: its first version mirrored the XML (children of
   `<search>` as rows of one table, raw text boxes for every key), so it offered controls
-  that did nothing in y-pop. The lesson kept: a screen is designed against what the
+  that did nothing in Y-Pop. The lesson kept: a screen is designed against what the
   application does, and "done" means a person can see the effect in the application.

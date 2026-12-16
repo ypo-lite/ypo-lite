@@ -21,7 +21,10 @@ use y_plore::settings::edit::{
 use y_plore::settings::favourites::Keys;
 use y_plore::settings::git::GitView;
 use y_plore::settings::marks::{Bar, MarkColor, MarkIcon, MarkStyle};
-use y_plore::settings::{CloseButton, InstanceOpen, Narrow, NewTab, Restore, Settings};
+use y_plore::settings::{
+    CloseButton, InstanceOpen, Narrow, NewTab, PINNED_PIXELS, PINNED_SHARE, PinnedMark, PinnedShow,
+    PinnedWidth, Restore, Settings,
+};
 use y_plore::shortcuts::Shortcut;
 use y_plore::tree::Reveal;
 use y_plore::vcs::badge::{BadgeLook, DeletedFade, Edge, FolderBadge};
@@ -222,6 +225,13 @@ pub enum Edit {
     /// The folder of `new-tab`, as typed (only while it is a folder).
     NewTabFolder(String),
     CloseButton(CloseButton),
+    PinnedShow(PinnedShow),
+    PinnedMark(PinnedMark),
+    PinnedDivider(bool),
+    /// The pinned width in pixels (`true`) or as a share of a tab.
+    PinnedWidthInPixels(bool),
+    /// The pinned width's number, in its unit.
+    PinnedWidth(usize),
     StartTitle(String),
     /// An icon of the catalog by name; `None`: the house.
     StartIcon(Option<Arc<str>>),
@@ -775,6 +785,24 @@ fn apply_to(settings: &mut Settings, edit: Edit) -> bool {
             _ => false,
         },
         Edit::CloseButton(button) => set(&mut settings.close_button, button),
+        Edit::PinnedShow(show) => set(&mut settings.pinned.show, show),
+        Edit::PinnedMark(mark) => set(&mut settings.pinned.mark, mark),
+        Edit::PinnedDivider(on) => set(&mut settings.pinned.divider, on),
+        Edit::PinnedWidthInPixels(pixels) => {
+            let width = match (pixels, settings.pinned.width) {
+                (true, PinnedWidth::Share(_)) => PinnedWidth::Pixels(140),
+                (false, PinnedWidth::Pixels(_)) => PinnedWidth::default(),
+                (_, unchanged) => unchanged,
+            };
+            set(&mut settings.pinned.width, width)
+        }
+        Edit::PinnedWidth(number) => {
+            let width = match settings.pinned.width {
+                PinnedWidth::Share(_) => PinnedWidth::Share(clamp(number, &PINNED_SHARE) as u16),
+                PinnedWidth::Pixels(_) => PinnedWidth::Pixels(clamp(number, &PINNED_PIXELS) as u16),
+            };
+            set(&mut settings.pinned.width, width)
+        }
         Edit::StartTitle(title) => set(&mut settings.start_page.title, title),
         Edit::StartIcon(icon) => set(&mut settings.start_page.look.icon, icon),
         Edit::StartColor(color) => set(&mut settings.start_page.look.color, color),
@@ -1001,6 +1029,11 @@ mod tests {
             Edit::RecentKeep(0),
             Edit::NewTabKind(NewTabKind::Folder, "D:\\Work".into()),
             Edit::CloseButton(CloseButton::Active),
+            Edit::PinnedShow(PinnedShow::Icon),
+            Edit::PinnedMark(PinnedMark::Both),
+            Edit::PinnedDivider(false),
+            Edit::PinnedWidthInPixels(true),
+            Edit::PinnedWidth(180),
             Edit::StartTitle("Home page".into()),
             Edit::StartIcon(Some("star".into())),
             Edit::StartColor(Some("red".into())),

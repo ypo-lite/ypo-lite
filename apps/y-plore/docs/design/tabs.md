@@ -1,4 +1,4 @@
-# y-plore: tabs
+# Y-Plore: tabs
 
 Design of the tab behaviour (Firefox/Opera/Chrome model, the drag rules tried
 in spike S2): [`docs/design/file-explorer.md`](../../../../docs/design/file-explorer.md),
@@ -83,7 +83,7 @@ section "Tab behaviour". What spike S2 found worth keeping is in
    (`<tabs new-tab>`). The process ends with its last window. A tab dragged
    more than 20 DIP out of the strip leaves it: it stays dimmed in its slot
    and a floating copy follows the pointer; back over the strip, it is a
-   reorder again. **Released over another y-plore window's strip** (the first
+   reorder again. **Released over another Y-Plore window's strip** (the first
    window under the pointer decides; that strip shows a bar where the tab
    will land, among the pinned tabs for a pinned one), the tab moves there
    with its history, sort, selection and scroll position, and that window
@@ -94,7 +94,7 @@ section "Tab behaviour". What spike S2 found worth keeping is in
    cancels. The tab menu has **Move to new window** (greyed for the only
    tab). One way for every target: the tab travels as `WM_COPYDATA`, text
    lines (`model::tabs::encode`), whether the other window is ours or another
-   y-plore process's; a window of our own thread gets it as a direct call.
+   Y-Plore process's; a window of our own thread gets it as a direct call.
    Not done: a second instance handing its tabs to the first (that is
    single-instance, with session restore in phase 4).
 7. **Files dragged onto the strip**. The strip

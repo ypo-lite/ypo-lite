@@ -13,6 +13,7 @@ use y_plore::listing::lister;
 use y_plore::msgs::{WM_DRAGDONE, WM_FILEOP, WM_MENU_DONE};
 use y_plore::shell::fileops::{self, FileOps, Job};
 use y_plore::shell::menuhost::{self, MenuResult, SpawnArgs};
+use y_plore::shell::properties;
 use y_plore::shell::{clipfiles, dragdrop};
 
 use crate::ui::clipmarks::{self, Refresh};
@@ -50,6 +51,9 @@ impl App {
     pub(super) fn on_file_op(&mut self, hwnd: HWND, lparam: LPARAM) {
         // SAFETY: posted by `FileOps` for this message, taken once.
         let outcome = unsafe { fileops::take(lparam) };
+        if let Some(ops) = &mut self.ops {
+            ops.finished();
+        }
         let failed = outcome.result.is_err();
         let mut second_waits = false;
         for side in [Side::Main, Side::Second] {
@@ -86,6 +90,7 @@ impl App {
                 view.show(&dir, sort);
             }
         }
+        self.close_if_done(hwnd);
     }
 
     /// The changes stopped coming in pane `side`'s folder: read it again,
@@ -424,6 +429,10 @@ impl App {
                 self.toggle_shelf(hwnd, &folder);
                 return;
             }
+            menu::ID_PROPERTIES => {
+                self.selection_properties(hwnd, side);
+                return;
+            }
             menu::ID_GIT_TRUST | menu::ID_GIT_TOGGLE => {
                 self.git_toggle(hwnd, self.menu_side);
                 return;
@@ -685,6 +694,42 @@ impl App {
             self.submit(hwnd, Job::Move { items, dest });
         } else {
             self.submit(hwnd, Job::Copy { items, dest });
+        }
+    }
+
+    /// `Alt+Enter`: *Properties* in the focus pane; nothing on the start page,
+    /// nor when only deleted rows are selected (they are not on disk).
+    pub(super) fn properties_key(&mut self, hwnd: HWND) {
+        let side = self.focus_side();
+        let on_disk = self.pane(side).is_some_and(|pane| {
+            pane.shown_start().is_none()
+                && pane
+                    .view
+                    .as_ref()
+                    .is_some_and(|view| !view.only_deleted_selected())
+        });
+        if on_disk {
+            self.selection_properties(hwnd, side);
+        }
+    }
+
+    /// *Properties* of the selection, or of the folder when nothing is
+    /// selected: the shell's own dialog.
+    fn selection_properties(&mut self, hwnd: HWND, side: Side) {
+        let Some(view) = self.view_of(side) else {
+            return;
+        };
+        let items = view.selected_paths();
+        let dir = view.dir().to_string();
+        match items.as_slice() {
+            [] => self.show_properties(hwnd, &dir),
+            [one] => self.show_properties(hwnd, one),
+            several => {
+                if let Err(error) = properties::of_several(&dir, several) {
+                    self.notice = Some(format!("Properties failed: {error}"));
+                    self.update_status(hwnd);
+                }
+            }
         }
     }
 

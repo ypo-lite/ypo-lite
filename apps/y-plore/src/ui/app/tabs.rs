@@ -6,13 +6,14 @@ use windows::Win32::Foundation::{HWND, LPARAM, POINT, WPARAM};
 use windows::Win32::UI::WindowsAndMessaging::{IsIconic, SW_RESTORE, WM_CLOSE};
 use y_core::window;
 use y_plore::model::Tab;
+use y_plore::model::history::{Closed, Entry, TabSet, display_titles};
 use y_plore::model::is_start;
-use y_plore::model::tabs::{Closed, Entry, TabSet, display_titles};
 use y_plore::msgs::{WM_TAB_COMMAND, WM_TAB_PICKED};
 use y_plore::settings::{Loaded, NewTab};
 use y_plore::state::{WindowState, history};
 
 use crate::ui::frame::{SecondHalf, StripEvent, TabLabel};
+use crate::ui::frameid::icon_key;
 use crate::ui::instance::{self, Where};
 use crate::ui::sidebar::{self, Sidebar};
 use crate::ui::tabmenu::{self, Picked, TabCommand};
@@ -30,7 +31,7 @@ impl App {
         } else {
             self.tabs.active().title()
         };
-        y_core::window::set_text(hwnd, &format!("{title} — y-plore"));
+        y_core::window::set_text(hwnd, &format!("{title} — Y-Plore"));
         // Every change of the tabs, and every navigation, comes through here.
         self.session_changed(hwnd);
     }
@@ -57,9 +58,11 @@ impl App {
                 } else {
                     title
                 },
-                look: toplevel::look_for(&path),
+                icon_key: icon_key(&path),
                 path,
                 pinned: entry.pinned,
+                full: false,
+                modified: false,
                 second: self.tabs.partner(index).map(|partner| {
                     let path = partner.tab.location().to_string();
                     SecondHalf {
@@ -68,7 +71,7 @@ impl App {
                         } else {
                             partner.tab.title()
                         },
-                        look: toplevel::look_for(&path),
+                        icon_key: icon_key(&path),
                         path,
                     }
                 }),
@@ -359,6 +362,15 @@ impl App {
     /// new window beside this one (`<instance open>`), which comes to the
     /// front. This is the most recently active window.
     pub(super) fn on_instance_open(&mut self, hwnd: HWND, folder: Option<String>) {
+        // A window waiting to close gets this only when no other is shown.
+        // With no folder asked for, showing it again answers the request.
+        if self.closing {
+            self.keep_open(hwnd);
+            if folder.is_none() {
+                y_core::window::set_foreground(hwnd);
+                return;
+            }
+        }
         let place = instance::where_to(
             self.settings.instance_open,
             toplevel::count(),
@@ -421,6 +433,8 @@ impl App {
             StripEvent::Activate(index) => self.switch_to_tab(hwnd, index),
             StripEvent::Close(index) => self.close_tab(hwnd, index),
             StripEvent::NewTab => self.new_tab(hwnd),
+            // y-plore's strip has no app button.
+            StripEvent::Menu(..) => {}
             StripEvent::ListTabs(x, y) => self.list_tabs(hwnd, x, y),
             StripEvent::QuickJump => self.open_quick_jump(hwnd),
             StripEvent::TabMenu(index, x, y) => self.tab_menu(hwnd, index, x, y),

@@ -10,7 +10,7 @@ PowerToys' Command Palette shows the value: the box stays the same, and
 extensions add commands (a calculator, a window switcher, a clipboard
 history, a project list…) without the host knowing about them. Its
 extensions are separate processes talking COM/WinRT, installed as packages.
-That is the wrong weight for y-pop. The proposal here: **plugins are
+That is the wrong weight for Y-Pop. The proposal here: **plugins are
 WebAssembly modules**, one `.wasm` file each, loaded in-process in a
 sandbox, declared in `y-pop.xml`.
 
@@ -71,7 +71,7 @@ non-fatal severity (CLAUDE.md, "XML config parsing").
 
 - **`wasmi`** (a WebAssembly interpreter in pure Rust), decided over
   `wasmtime` for its memory footprint. The plugins expected are small (a few keystrokes' worth of
-  string work), so interpreter speed is enough, and it keeps y-pop's
+  string work), so interpreter speed is enough, and it keeps Y-Pop's
   binary and working set in its "low memory" budget: no JIT, no code cache,
   no extra threads. Both use the same module format, so the choice can be
   revisited without changing plugins.
@@ -87,8 +87,8 @@ non-fatal severity (CLAUDE.md, "XML config parsing").
   instance). A plugin that exceeds either is stopped for this call; three
   times in a row and it is disabled until `>Reload plugins`, with a balloon.
 - **Lazy.** A module is compiled and instantiated the first time search
-  opens, not at y-pop start, and dropped after search has been closed for a
-  few minutes (then the working set is trimmed, like the rest of y-pop).
+  opens, not at Y-Pop start, and dropped after search has been closed for a
+  few minutes (then the working set is trimmed, like the rest of Y-Pop).
 - **The ABI.** The component model (WIT interfaces) would be the clean way
   to describe items, but `wasmi` doesn't support it. So v1 is a core-module
   ABI: `alloc`/`free` exports, and each call passes one UTF-8 buffer in and

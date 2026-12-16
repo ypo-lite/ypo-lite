@@ -1,4 +1,4 @@
-# y-plore: the folder tree and the file list, where the data lives
+# Y-Plore: the folder tree and the file list, where the data lives
 
 How the file list and the sidebar's folder tree hold their data, why big folders are not listed in full, the shared folder cache, and how freshness is kept. Built; the live checks are in [`../todo/live-checks.md`](../todo/live-checks.md).
 
@@ -39,7 +39,7 @@ Nothing to change here.
 | What | Where |
 | --- | --- |
 | The pure tree (no window, no disk, unit tested) | `src/tree.rs` (`Tree`, `Node`) |
-| Painting, clicks, keys, the listing worker | `src/ui/sidebar.rs` (`Sidebar::tree`, `list_folder`, `tree_listed`) |
+| Painting, clicks, keys, the listing worker | `crates/y-explorer/src/sidebar.rs` (`Sidebar::tree`, `list_folder`, `tree_listed`), shared with Y-Code |
 | The roots (Home, drives, WSL) | `tree_roots()` from the places worker's `SHARED` |
 
 * **One `Tree` per window** (`Sidebar::tree`), not per tab, not per process.

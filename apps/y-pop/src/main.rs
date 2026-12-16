@@ -621,7 +621,7 @@ impl YPop {
             },
             None => {
                 y_core::log::line(format_args!(
-                    "{} isn't installed next to y-pop — opening the file instead",
+                    "{} isn't installed next to Y-Pop — opening the file instead",
                     ipc::CONFIG_EXE
                 ));
                 y_core::shell::open(&config::path());
@@ -826,7 +826,7 @@ fn main() -> ! {
     // No log file (read-only folder) is no reason not to start: `line` then
     // writes nowhere.
     let _ = y_core::log::init(&log_path);
-    y_core::log::line("y-pop starting");
+    y_core::log::line("Y-Pop starting");
 
     y_core::app::start(&APP, || YPop::new().into_handler(&APP))
 }

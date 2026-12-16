@@ -7,7 +7,7 @@ fit with "do just what they need to do".
 
 | | Feature | Why | Cost |
 | --- | --- | --- | --- |
-| C1 | **Check the drag across DPI** | Likely an existing bug, not confirmed. `Move` keeps the size from the press and `apply_pending_gesture` sends it on every move, so after crossing to a screen with another scale y-snap may fight the window's own `WM_DPICHANGED` resize. AltSnap special-cases a DPI change here. If confirmed, drags should use `SWP_NOSIZE` | one manual check, small fix |
+| C1 | **Check the drag across DPI** | Likely an existing bug, not confirmed. `Move` keeps the size from the press and `apply_pending_gesture` sends it on every move, so after crossing to a screen with another scale Y-Snap may fight the window's own `WM_DPICHANGED` resize. AltSnap special-cases a DPI change here. If confirmed, drags should use `SWP_NOSIZE` | one manual check, small fix |
 | C2 | **`monitor-move` / `monitor-send` with `monitor="2"`, and `monitor-list`** | The shape of the desktop actions: one tile per monitor. Better than next/prev from three monitors up | small; `Monitor::all()` gives the numbering, which follows layout rather than Windows' display numbers |
 | C3 | **`cursor-monitor-next` / `-prev`** | Jump the pointer to the middle of another monitor; pairs with `center-cursor` | very small |
 

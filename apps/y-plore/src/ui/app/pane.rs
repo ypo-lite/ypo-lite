@@ -165,7 +165,13 @@ pub(super) fn share_at(x: i32, left: i32, total: i32, divider: i32) -> u16 {
 impl ListPane {
     /// Makes the list of pane `side`, its watcher and its drop target.
     pub fn create(window: HWND, dpi: u32, side: Side) -> Result<Self> {
-        let view = View::new(window, dpi, true, side.listed())?;
+        let view = View::new(
+            window,
+            dpi,
+            true,
+            side.listed(),
+            crate::ui::toplevel::looks_in,
+        )?;
         if side == Side::Second {
             // Shown once its tab is placed.
             window::show(view.hwnd(), SW_HIDE);

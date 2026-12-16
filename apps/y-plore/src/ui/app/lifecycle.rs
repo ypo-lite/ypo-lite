@@ -29,6 +29,7 @@ impl App {
         settings_watch::set_receiver(hwnd);
         self.frame.attach(hwnd);
         self.frame.set_close_button(self.settings.close_button);
+        self.frame.set_pinned_style(self.settings.pinned);
         self.ux.set_app_mode(AppMode::AllowDark);
         let dpi = self.frame.dpi();
         match ListPane::create(hwnd, dpi, Side::Main) {
@@ -46,6 +47,11 @@ impl App {
             }
             Err(_) => return LRESULT(-1),
         }
+        sidebar::answers(sidebar::Answers {
+            windows: toplevel::windows,
+            shelf: toplevel::shelf,
+            look_for: toplevel::look_for,
+        });
         self.sidebar = Some(Sidebar::new(
             hwnd,
             self.pane,
@@ -151,7 +157,7 @@ impl App {
             }
             for pane in std::iter::once(&self.main).chain(&self.second) {
                 if let Some(start) = pane.shown_start() {
-                    start.set_groups(sidebar::start_page());
+                    start.set_groups(crate::ui::startpage::current_groups());
                 }
             }
             // What a folder is comes with the places: the tabs too.
@@ -200,6 +206,31 @@ impl App {
                 sidebar.recheck();
             }
             self.git_activated(hwnd);
+        }
+    }
+
+    /// `WM_CLOSE` while file operations run or wait: the window goes from the
+    /// screen but stays, with their thread and the shell's dialogs, and is
+    /// closed by [`Self::close_if_done`]. Ending the process would stop a copy
+    /// half way.
+    pub(super) fn close_later(&mut self, hwnd: HWND) {
+        self.closing = true;
+        y_core::window::show(hwnd, SW_HIDE);
+    }
+
+    /// A job ended: a window closed meanwhile goes once none is left.
+    pub(super) fn close_if_done(&mut self, hwnd: HWND) {
+        if self.closing && !self.ops.as_ref().is_some_and(FileOps::busy) {
+            y_core::window::post(hwnd, WM_CLOSE, WPARAM(0), LPARAM(0));
+        }
+    }
+
+    /// y-plore is asked for again while this window waits to close (it was the
+    /// only one left): it comes back.
+    pub(super) fn keep_open(&mut self, hwnd: HWND) {
+        if std::mem::take(&mut self.closing) {
+            toplevel::kept();
+            y_core::window::show(hwnd, SW_SHOW);
         }
     }
 

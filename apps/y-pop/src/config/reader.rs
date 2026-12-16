@@ -209,7 +209,7 @@ impl<'b> Reader<'b> {
             self.warn(
                 element,
                 format!(
-                    "depth={depth} is more than the {MAX_DEPTH} levels y-pop supports — clamped"
+                    "depth={depth} is more than the {MAX_DEPTH} levels Y-Pop supports — clamped"
                 ),
             );
             return MAX_DEPTH;

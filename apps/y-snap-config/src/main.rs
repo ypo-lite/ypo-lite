@@ -605,11 +605,11 @@ impl Component for ConfigApp {
             None if self.dirty => ("Unsaved changes".to_owned(), true),
             None => match self.applied {
                 Some(true) => (
-                    "Saved and applied — y-snap is reloading it".to_owned(),
+                    "Saved and applied — Y-Snap is reloading it".to_owned(),
                     true,
                 ),
                 Some(false) => (
-                    "Saved — y-snap isn't running; it'll use these settings when it starts"
+                    "Saved — Y-Snap isn't running; it'll use these settings when it starts"
                         .to_owned(),
                     true,
                 ),

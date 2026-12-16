@@ -38,14 +38,14 @@ use windows::Win32::UI::Input::KeyboardAndMouse::GetFocus;
 use windows::Win32::UI::WindowsAndMessaging::{
     EN_CHANGE, EN_KILLFOCUS, EN_SETFOCUS, HTCLIENT, IDC_SIZEWE, IsChild, LoadCursorW,
     SIZE_MAXIMIZED, SIZE_MINIMIZED, SetCursor, WA_INACTIVE, WM_ACTIVATE, WM_APPCOMMAND,
-    WM_CAPTURECHANGED, WM_CHAR, WM_CLIPBOARDUPDATE, WM_COMMAND, WM_CONTEXTMENU, WM_COPYDATA,
-    WM_CREATE, WM_CTLCOLOREDIT, WM_DESTROY, WM_DEVICECHANGE, WM_DPICHANGED, WM_ENDSESSION,
-    WM_EXITSIZEMOVE, WM_KEYDOWN, WM_KILLFOCUS, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MBUTTONUP,
-    WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_NOTIFY, WM_PAINT, WM_PARENTNOTIFY, WM_RBUTTONUP, WM_SETCURSOR,
-    WM_SETFOCUS, WM_SETTINGCHANGE, WM_SIZE, WM_SYSCOMMAND, WM_TIMER,
+    WM_CAPTURECHANGED, WM_CHAR, WM_CLIPBOARDUPDATE, WM_CLOSE, WM_COMMAND, WM_CONTEXTMENU,
+    WM_COPYDATA, WM_CREATE, WM_CTLCOLOREDIT, WM_DESTROY, WM_DEVICECHANGE, WM_DPICHANGED,
+    WM_ENDSESSION, WM_EXITSIZEMOVE, WM_KEYDOWN, WM_KILLFOCUS, WM_LBUTTONDOWN, WM_LBUTTONUP,
+    WM_MBUTTONUP, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_NOTIFY, WM_PAINT, WM_PARENTNOTIFY, WM_RBUTTONUP,
+    WM_SETCURSOR, WM_SETFOCUS, WM_SETTINGCHANGE, WM_SIZE, WM_SYSCOMMAND, WM_TIMER,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    SW_HIDE, SW_SHOWNA, WM_MBUTTONDOWN, WM_RBUTTONDOWN, WM_XBUTTONDOWN,
+    SW_HIDE, SW_SHOW, SW_SHOWNA, WM_MBUTTONDOWN, WM_RBUTTONDOWN, WM_XBUTTONDOWN,
 };
 use y_core::monitor::cursor_position;
 use y_core::window::{
@@ -56,12 +56,12 @@ use y_plore::controls::text::local_minutes as list_local_minutes;
 use y_plore::listing::lister::WM_LISTED;
 use y_plore::look::Look;
 use y_plore::model::Tab;
-use y_plore::model::tabs::{self as tabs_model, TabSet};
+use y_plore::model::history::{self as tabs_model, TabSet};
 use y_plore::msgs::{
     WM_DRAGDONE, WM_FAVOURITE_DONE, WM_FILEOP, WM_GIT_ANSWER, WM_GIT_CHANGED, WM_GIT_CHOICES,
     WM_GIT_LOCATED, WM_GIT_LOOKED, WM_GIT_PANEL, WM_GIT_PROPOSAL, WM_GIT_READING, WM_INSTANCE_OPEN,
     WM_LISTED_SECOND, WM_MENU_DONE, WM_SHELF_DROP, WM_SHELF_TAB, WM_SIDEBAR_COMMAND, WM_STRIP_DRAG,
-    WM_STRIP_OPEN, WM_SWITCH_TAB, WM_TAB_COMMAND, WM_TAB_PICKED,
+    WM_STRIP_OPEN, WM_SWITCH_TAB, WM_TAB_COMMAND, WM_TAB_HOVER, WM_TAB_PICKED,
 };
 use y_plore::settings::{Loaded, Settings};
 use y_plore::shell::dragdrop::{self, DragQuery, RoutedTarget};
@@ -69,7 +69,8 @@ use y_plore::shell::fileops::FileOps;
 use y_plore::state::{Pane, WindowState, history};
 
 use crate::ui::filecache;
-use crate::ui::frame::{Frame, SC_EXIT, SC_SETTINGS, WM_TAB_HOVER, carry};
+use crate::ui::frame::{Frame, carry};
+use crate::ui::frameid::{SC_EXIT, SC_SETTINGS};
 use crate::ui::instance;
 use crate::ui::lookpicker;
 use crate::ui::looks;
@@ -86,7 +87,7 @@ use crate::ui::startpage::{StartPage, TileMenu, WM_START_MENU, WM_START_OPEN};
 use crate::ui::stats::{Stats, listing_line};
 use crate::ui::statusbar::{Piece, Section, StatusBar};
 use crate::ui::tabmenu::{Picked, TabCommand};
-use crate::ui::tabtip::{TabTip, VIEW_BUTTON};
+use crate::ui::tabtip::{self, TabTip, VIEW_BUTTON};
 use crate::ui::timers::{
     ANIM_TIMER, CLIP_TIMER, DRIVE_TIP_TIMER, GIT_TIMER, LOADING_TIMER, STATS_TIMER, STATUS_TIMER,
     SWITCH_TIMER, WATCH_TIMER, WATCH_TIMER_SECOND,
@@ -202,6 +203,9 @@ pub struct App {
     status: StatusBar,
     /// The file-operations thread, started with the first operation.
     ops: Option<FileOps>,
+    /// Closed while file operations ran: hidden, to be closed when they end
+    /// (see `close_later`).
+    closing: bool,
     /// The drop target of the rest of the window: the strip (see
     /// `on_strip_drag`).
     strip_target: Option<IDropTarget>,
@@ -274,6 +278,7 @@ impl App {
             focus: Side::Main,
             status: StatusBar::new(),
             ops: None,
+            closing: false,
             strip_target: None,
             switch_to: None,
             header_column: None,
@@ -508,8 +513,8 @@ impl App {
         if let Some(sidebar) = &mut self.sidebar {
             sidebar.set_colors(self.frame.palette());
         }
-        if let Some(tip) = &self.tip {
-            tip.apply_theme(&self.ux, dark);
+        if let Some(tip) = &mut self.tip {
+            tabtip::apply_theme(tip, &self.ux, dark);
         }
         self.git_panel_theme();
         // SAFETY: repaint our window and every child, frames included.
@@ -560,6 +565,7 @@ impl App {
                 self.git_rows(hwnd);
             }
             self.frame.set_close_button(self.settings.close_button);
+            self.frame.set_pinned_style(self.settings.pinned);
             let options = tree_options(&self.settings);
             if let Some(sidebar) = &mut self.sidebar {
                 sidebar.set_tree_options(options);
@@ -622,6 +628,7 @@ impl App {
             Some(Shortcut::CloseSecond) => self.pair_shortcut(hwnd, TabCommand::CloseSecond),
             Some(Shortcut::PairOtherHere) => self.pick_tab_to_pair(hwnd, false),
             Some(Shortcut::PairIntoOther) => self.pick_tab_to_pair(hwnd, true),
+            Some(Shortcut::Properties) => self.properties_key(hwnd),
             Some(Shortcut::CopyToOther) => self.send_to_other_pane(hwnd, self.focus_side(), false),
             Some(Shortcut::MoveToOther) => self.send_to_other_pane(hwnd, self.focus_side(), true),
             Some(Shortcut::NextTab) | Some(Shortcut::PrevTab) => {
@@ -972,7 +979,7 @@ impl WindowHandler for App {
             WM_RECENT => {
                 for pane in std::iter::once(&self.main).chain(&self.second) {
                     if let Some(start) = pane.shown_start() {
-                        start.set_groups(sidebar::start_page());
+                        start.set_groups(crate::ui::startpage::current_groups());
                     }
                 }
                 Some(LRESULT(0))
@@ -1138,6 +1145,10 @@ impl WindowHandler for App {
             WM_ACTIVATE => {
                 self.on_activate(hwnd, wparam);
                 None
+            }
+            WM_CLOSE if self.ops.as_ref().is_some_and(FileOps::busy) => {
+                self.close_later(hwnd);
+                Some(LRESULT(0))
             }
             WM_DESTROY => {
                 self.on_destroy(hwnd);

@@ -107,7 +107,7 @@ pub fn general_view(
             "master",
             setting(
                 "Speakers and headphones",
-                "When something other than y-coustic changes the master volume. Off by default: Windows already shows \
+                "When something other than Y-Coustic changes the master volume. Off by default: Windows already shows \
                  its own flyout.",
                 watch_choice(context, Endpoint::Master, settings.watch.master),
                 viewport,
@@ -117,7 +117,7 @@ pub fn general_view(
             "microphone",
             setting(
                 "Microphone",
-                "When something other than y-coustic changes the microphone: the Sound panel, a laptop's microphone \
+                "When something other than Y-Coustic changes the microphone: the Sound panel, a laptop's microphone \
                  key. On by default, because believing you are muted when you are not costs the most.",
                 watch_choice(context, Endpoint::Microphone, settings.watch.microphone),
                 viewport,

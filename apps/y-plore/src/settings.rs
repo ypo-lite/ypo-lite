@@ -9,7 +9,8 @@
 //! ```xml
 //! <y-plore>
 //!   <operations confirm-delete="yes" confirm-permanent-delete="yes"/>
-//!   <tabs new-tab="same-folder" close-button="all" icons="windows"/>
+//!   <tabs new-tab="same-folder" close-button="all" icons="windows"
+//!         pinned="name" pinned-mark="line"/>
 //!   <!-- new-tab: same-folder, home, start (the start page), or a path -->
 //!   <session restore="yes" tree="no"/>
 //!   <instance open="auto"/>
@@ -56,6 +57,7 @@ use crate::shortcuts::KeyEntry;
 pub use kept::Kept;
 pub use write::{save, to_xml};
 
+use crate::arrange::Arrangement;
 use crate::look::{Catalog, ListIcons, ListStyle, Looks};
 use crate::model::display::Display;
 use crate::quickjump::{QuickJump, Sources};
@@ -129,15 +131,9 @@ pub enum Narrow {
     Nothing,
 }
 
-/// Which tabs show a close button.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum CloseButton {
-    /// Every tab.
-    #[default]
-    All,
-    /// The active tab and the one under the pointer.
-    Active,
-}
+pub use y_core::frame::{
+    CloseButton, PINNED_PIXELS, PINNED_SHARE, PinnedMark, PinnedShow, PinnedStyle, PinnedWidth,
+};
 
 /// What a start without a folder brings back of the last session (see
 /// `state`).
@@ -174,6 +170,8 @@ pub struct Settings {
     pub new_tab: NewTab,
     pub start_page: StartPage,
     pub close_button: CloseButton,
+    /// `<tabs pinned pinned-mark>`: how pinned tabs look.
+    pub pinned: PinnedStyle,
     pub restore: Restore,
     /// `<session tree>`: each tab's open folders of the tree are written in
     /// the state file, so the tree comes back after a restart. Off by default.
@@ -212,6 +210,8 @@ pub struct Settings {
     /// `<looks>` of `y-plore-folders.xml`: the looks of the folders that are
     /// not favourites.
     pub looks: Looks,
+    /// `<places>` of `y-plore-folders.xml`.
+    pub places: Arrangement,
     /// `<icons>` and `<colors>`: what a folder's look is made of.
     pub catalog: Catalog,
     /// `<list>` and `<file-types>`: how the file list draws its icons.
@@ -244,6 +244,7 @@ impl Default for Settings {
             new_tab: NewTab::default(),
             start_page: StartPage::default(),
             close_button: CloseButton::default(),
+            pinned: PinnedStyle::default(),
             restore: Restore::default(),
             session_tree: false,
             instance_open: InstanceOpen::default(),
@@ -260,6 +261,7 @@ impl Default for Settings {
             quick_jump: QuickJump::default(),
             favourites: Vec::new(),
             looks: Looks::default(),
+            places: Arrangement::new(),
             catalog: Catalog::default(),
             list: ListStyle::default(),
             new_tab_display: Display::default(),
@@ -330,6 +332,7 @@ impl Settings {
             loaded.warnings.extend(read.warnings);
             loaded.settings.favourites = read.folders.favourites;
             loaded.settings.looks = read.folders.looks;
+            loaded.settings.places = read.folders.places;
             loaded.settings.git.folders = read.folders.trust;
         }
         catalog::check_favourites(&mut loaded);

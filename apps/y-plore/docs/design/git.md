@@ -1,6 +1,6 @@
-# y-plore: git, trust, indicators and panel (read only)
+# Y-Plore: git, trust, indicators and panel (read only)
 
-How git shows in y-plore, read only: the engine (the git command line, libgit2 as a feature-gated fallback), trust, the status column and badges, refresh, the panel and deleted rows, the `<git>` settings. Developer tools (stage, restore, log), last-commit columns and WSL are in [`../todo/git.md`](../todo/git.md).
+How git shows in Y-Plore, read only: the engine (the git command line, libgit2 as a feature-gated fallback), trust, the status column and badges, refresh, the panel and deleted rows, the `<git>` settings. Developer tools (stage, restore, log), last-commit columns and WSL are in [`../todo/git.md`](../todo/git.md).
 
 Design: [`docs/design/file-explorer.md`](../../../../docs/design/file-explorer.md),
 "Git integration". This is the design's phase 6, taken up before phase 4 is
@@ -121,7 +121,7 @@ analysis (G18) must still find the repository the same way git does.
 
 `--no-optional-locks`: `status` does not save the index it refreshed.
 
-* y-plore writes nothing into a repository, never holds its lock (a plain
+* Y-Plore writes nothing into a repository, never holds its lock (a plain
   background `status` can make the user's own git command fail while it saves,
   as git's documentation says), and never wakes its own watcher.
 * A repository whose index is out of date **for git** stays slower until
@@ -186,7 +186,7 @@ side.
   could run a command. A repository with findings is **blocked until the user
   confirms**, even under a trusted folder.
 * The result is **stored with the trust**. If the configuration later gains
-  something, y-plore **detects it, stops, and asks again**.
+  something, Y-Plore **detects it, stops, and asks again**.
 
 Trust and display are two things: **trust** says git may read the
 repository, **show** says whether git information is displayed there by
@@ -228,7 +228,7 @@ in no `.gitmodules`; the analysis finds both and runs neither.
 | **Runs on other git commands** | `filter.*.smudge`, hooks path, ssh, pager, editors, credential helpers, diff and merge drivers and tools, `!` aliases and submodule updates, remote programs and `ext::` addresses, signing programs, other tool commands (the full table is `command_risk` in `vcs/analysis.rs`) | **no** — said, not stored |
 
 * **Decided (user):** only what a status can do blocks. The last class does
-  not: y-plore only reads the status, and blocking on it would stop ordinary
+  not: Y-Plore only reads the status, and blocking on it would stop ordinary
   repositories (a hooks path set by a tool, a local credential helper). The
   dialog says it. **When later actions run more of git, this class must block
   too.**
@@ -238,7 +238,7 @@ in no `.gitmodules`; the analysis finds both and runs neither.
 * A split index blocks for good: we do not list its submodules. Rare.
 * **The list is not proved complete.** It was reviewed against git's
   documentation (`git help config` of 2.56, `gitattributes`, 2026-11-28); not
-  read: `githooks`, `gitrepository-layout`. y-plore must not promise that an
+  read: `githooks`, `gitrepository-layout`. Y-Plore must not promise that an
   analysis with no finding makes a repository safe.
 * Hook scripts in `.git/hooks` are not listed. To check that none runs on a
   status that does not save the index. Later actions must look at hooks.
@@ -340,7 +340,7 @@ A **Windows task dialog**, not a window of ours:
 | trusted, git shown | hides it: indicators, columns, ghost rows, panel |
 
 The toggle is **per repository**, for every tab and window showing it, and
-**lasts until y-plore closes**. What a repository does at the next start
+**lasts until Y-Plore closes**. What a repository does at the next start
 comes from `show` in the settings, changed by the dialog's box or by the
 menu. A key press then never rewrites the configuration.
 
@@ -519,7 +519,7 @@ second. Each place is empty when its side has nothing.
 ### G5 — The status column — decided (user): in approved repositories only
 
 The `git` column comes and goes with git: this is the user's setting acting,
-so it does not break the rule that y-plore never changes a display by itself.
+so it does not break the rule that Y-Plore never changes a display by itself.
 `column="no"` leaves it out. Choosing columns from the header and keeping
 widths stays in phase 5.
 
@@ -563,8 +563,8 @@ that folder's own rows.
 
 ### G8 — Refreshing — decided in need (user), means proposed
 
-A status is computed when asked: neither git nor libgit2 tells y-plore about
-later changes. y-plore watches, then asks again.
+A status is computed when asked: neither git nor libgit2 tells Y-Plore about
+later changes. Y-Plore watches, then asks again.
 
 * **By hand:** F5, and ⟳ in the panel.
 * **After our own** file operations.
@@ -662,6 +662,11 @@ View, panel (UI thread)          vcs/ (library; no window handles)
   `libgit2-sys` serve the spikes only, and the app does not link them.
 
 ## Built
+
+**Where the code is (since 2026-12-15).** What runs and reads git is the crate
+`crates/y-git`, shared with Y-Code: the `vcs/…` files named below are its
+`src/…`, but for `marks.rs`, `badge.rs` and `style.rs`, which stay in
+`apps/y-plore/src/vcs`.
 
 **Slice 1** (2026-11-28), unit tests and tests running the installed git on
 small repositories in the temporary folder (they say so and pass without
@@ -906,7 +911,7 @@ user's or the machine's configuration; no live check yet.
 
 * **A build option** (user, 2026-11-29): the cargo feature `libgit2`, **off by
   default**. Without it the library is not compiled in, `engine="libgit2"`
-  says this y-plore has none, and `auto` without git says git was not found.
+  says this Y-Plore has none, and `auto` without git says git was not found.
   `docs/development.md` says how to build and check both.
 * `vcs/libgit.rs` fills the same `RepoStatus`, from an `Approved` repository
   only. It opens **the repository at that folder and no other** (no search of
@@ -947,7 +952,7 @@ user's or the machine's configuration; no live check yet.
 * To see to before a release: the notices of libgit2 and of the libraries
   built with it.
 
-**Slice 11** (2026-11-29): documentation, **for git only**: y-plore had
+**Slice 11** (2026-11-29): documentation, **for git only**: Y-Plore had
 neither a user manual nor a configuration reference.
 
 * New: `docs/user-manual.md` and `docs/configuration.md`, both saying they
@@ -955,7 +960,7 @@ neither a user manual nor a configuration reference.
   folder to the screen, the modules, what must stay true, how it is tested.
 * Written from the code, not from this plan. Their configuration examples are
   parsed by a test.
-* No `README.md` for y-plore: presenting the whole app is its own task.
+* No `README.md` for Y-Plore: presenting the whole app is its own task.
 * They say that not all of git support has been checked in the running app.
 
 ## Spikes

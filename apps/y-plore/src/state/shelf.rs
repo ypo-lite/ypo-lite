@@ -8,11 +8,7 @@
 //! folder that is gone is greyed by the sidebar's worker, and fails when
 //! opened.
 
-/// The same folder, ignoring ASCII case and a trailing separator.
-pub fn same_folder(a: &str, b: &str) -> bool {
-    a.trim_end_matches('\\')
-        .eq_ignore_ascii_case(b.trim_end_matches('\\'))
-}
+pub use y_explorer::tab::same_folder;
 
 /// Whether `folder` is on the shelf.
 pub fn contains(shelf: &[String], folder: &str) -> bool {

@@ -43,21 +43,7 @@ impl Favourite {
     }
 }
 
-/// The same folder, as favourites compare them: ignoring ASCII case and a
-/// trailing separator.
-pub fn same_folder(a: &str, b: &str) -> bool {
-    a.trim_end_matches('\\')
-        .eq_ignore_ascii_case(b.trim_end_matches('\\'))
-}
-
-/// A folder's name for a new favourite: its last part, or the drive (`C:`).
-pub fn default_name(path: &str) -> String {
-    let trimmed = path.trim_end_matches('\\');
-    match trimmed.rsplit_once('\\') {
-        Some((_, last)) if !last.is_empty() => last.to_string(),
-        _ => trimmed.to_string(),
-    }
-}
+pub use y_explorer::tab::{default_name, same_folder};
 
 /// Reads `<favourites>` of the file `file` into `list`; what is wrong goes
 /// to `warnings`.

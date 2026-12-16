@@ -60,6 +60,7 @@ mod keys_view;
 mod list_view;
 mod marks_view;
 mod pickers;
+mod places_view;
 mod prefs;
 mod problems;
 mod screens;
@@ -738,6 +739,12 @@ impl ConfigApp {
             ),
             Screen::Marks => marks_view::marks_view(settings, viewport, context),
             Screen::Keys => keys_view::keys_view(draft, &self.problems, viewport, context),
+            Screen::Places => places_view::places_view(
+                self.folders.folders.places,
+                !self.folders.warnings.is_empty(),
+                viewport,
+                context,
+            ),
             Screen::Favourites | Screen::Looks | Screen::GitTrust | Screen::Missing => {
                 let with = folders_view::FoldersContext {
                     settings,
@@ -1243,9 +1250,9 @@ impl ConfigApp {
             ),
             None if self.dirty => ("Unsaved changes".to_owned(), true),
             None => match self.saved {
-                Some(true) => ("Saved: y-plore applies it at once".to_owned(), true),
+                Some(true) => ("Saved: Y-Plore applies it at once".to_owned(), true),
                 Some(false) => (
-                    "Saved. y-plore isn't running; it'll use these settings when it starts"
+                    "Saved. Y-Plore isn't running; it'll use these settings when it starts"
                         .to_owned(),
                     true,
                 ),
@@ -1325,7 +1332,7 @@ impl ConfigApp {
                 healthy,
                 dirty: self.dirty && draft.is_some(),
                 save_tooltip: "Rewrites y-plore.xml from these settings. Comments, unknown attributes and entries \
-                               y-plore can't load are kept; only the layout is regenerated. The first save of a \
+                               Y-Plore can't load are kept; only the layout is regenerated. The first save of a \
                                session keeps the old file as y-plore.xml.bak. The folders screens don't wait for \
                                Save: they write y-plore-folders.xml at once.",
                 extra,
@@ -1354,7 +1361,7 @@ fn summary(_draft: &Draft, folders: &folders::Folders) -> String {
 fn screen_problems(found: &[String]) -> View {
     let mut list = Stack::vertical(space::XS).child(
         "title",
-        text::strong("y-plore would say about these settings"),
+        text::strong("Y-Plore would say about these settings"),
     );
     for (at, message) in found.iter().enumerate() {
         list = list.child(at.to_string(), text::caption(format!("⚠ {message}")));
@@ -1369,10 +1376,10 @@ fn warnings_banner(warnings: &[String], on_close: Callback<()>) -> View {
     let count = warnings.len();
     shell::warnings_banner(
         format!(
-            "y-plore would report {count} problem{}",
+            "Y-Plore would report {count} problem{}",
             if count == 1 { "" } else { "s" }
         ),
-        "Entries y-plore can't load are kept in the file as comments, and unknown attributes are written back, so \
+        "Entries Y-Plore can't load are kept in the file as comments, and unknown attributes are written back, so \
          saving loses nothing, but those parts do nothing until they're fixed.",
         warnings,
         on_close,

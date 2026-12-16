@@ -1,8 +1,8 @@
 # Ypo-Lite
 
-**Small native Windows tray tools, written in Rust. Each one is a single
-executable of a few hundred kilobytes, with no runtime, no background service
-and nothing injected into your other programs.**
+**Small native Windows tools, written in Rust. Each one is a single small
+executable, with no runtime, no background service and nothing injected into
+your other programs.**
 
 <p align="center">
     <picture>
@@ -16,15 +16,18 @@ and nothing injected into your other programs.**
 | **Y-Pop**: light launcher with popup menus | **Y-Pop**: launch anything from tray menus, or by typing a few letters |
 | ![Y-Snap's action overlay](apps/y-snap/docs/images/y-snap_overlay_01.png) | ![Y-Plore's window](apps/y-plore/docs/images/y-plore_main.png) |
 | **Y-Snap**: move, resize, roll up, fade or pin the window under your pointer | **Y-Plore**: explore your files |
+| ![Y-Dit's window](apps/y-dit/docs/images/y-dit_main.png) | |
+| **Y-Dit**: edit code, notes and logs, whatever their size | |
 
 <!-- Replace with a short GIF of Y-Snap once recorded, see docs/todo/media-shots.md -->
 
 ## Why Ypo-Lite
 
-- **Light.** Each tool is one `.exe` of a few hundred kilobytes that sits in the
-  notification area and does its job. While running, Y-Snap holds about 2.1 MB
-  of private memory, Y-Pop 2.3 MB and Y-Coustic 1.7 MB; even the file explorer,
-  Y-Plore, stays under 7 MB ([measured](#memory)).
+- **Light.** Each tool is one `.exe`, from half a megabyte to a few. The tray
+  tools sit in the notification area and do their job. While running, Y-Snap holds about 2.1 MB
+  of private memory, Y-Pop 2.3 MB and Y-Coustic 1.7 MB; the text editor, Y-Dit,
+  holds about 2.7 MB, and even the file explorer, Y-Plore, stays under 7 MB
+  ([measured](#memory)).
 - **Nothing to carry around.** No installer is required: drop the executable and
   its one XML file on a USB stick and go. Settings are plain text you can read,
   diff and version.
@@ -62,6 +65,9 @@ PowerToys' Command Palette, a launcher with a comparable job to Y-Pop's search:
 | ![Y-Snap, Y-Pop, Y-Coustic and Y-Plore in Process Explorer](docs/images/ypo-lite_memory.png) | ![PowerToys Command Palette, 190 MB private](docs/images/powertoys-palette_memory.png) |
 | **Ypo-Lite**, private bytes / working set: Y-Snap 2.1 / 6.6 MB, Y-Pop 2.3 / 4.8 MB, Y-Coustic 1.7 / 3.4 MB, Y-Plore 6.7 / 29.8 MB | **PowerToys**: Command Palette (`Microsoft.CmdPal.UI.exe`) 190.3 / 270.6 MB |
 
+Y-Dit, which is not in that picture, holds 2760 K (about 2.7 MB) of private
+memory.
+
 These are the private bytes and working set Windows reports on one machine,
 not a benchmark. Private bytes are what a tool alone costs; the working set also
 counts Windows' own libraries, mapped once for every program that uses them.
@@ -77,17 +83,22 @@ leaves out on purpose.
 | **[Y-Pop](apps/y-pop/README.md)** | A tray icon whose menu launches your programs, and a search window that finds them as you type | PortAL | Usable |
 | **[Y-Plore](apps/y-plore/README.md)** | A light file explorer: tabs, two panes side by side, a sidebar with your places and a folder tree, quick jump, and git status in the file list | *none* | In development |
 | **[Y-Coustic](apps/y-coustic/README.md)** | Volume manager: steps or mutes the master volume, the microphone and any application from hotkeys, the mouse wheel and the tray icon, with a small on-screen bar | VulCan | Usable |
+| **[Y-Dit](apps/y-dit/README.md)** | A small text editor: tabs, large files without loading them, a Markdown preview, a hex view, and unsaved text that comes back | *none* | Usable |
 
-Each tool is configured through one XML file (two for Y-Plore).
+Each tool is configured through one XML file (two for Y-Plore; Y-Dit's colour
+themes are files of their own).
 [`y-snap-config`](apps/y-snap-config/README.md),
 [`y-pop-config`](apps/y-pop-config/README.md),
-[`y-coustic-config`](apps/y-coustic-config/README.md) and
-[`y-plore-config`](apps/y-plore-config/README.md) are the WinUI 3 settings apps that
+[`y-coustic-config`](apps/y-coustic-config/README.md),
+[`y-plore-config`](apps/y-plore-config/README.md) and
+[`y-dit-config`](apps/y-dit-config/README.md) are the WinUI 3 settings apps that
 edit those files, if you would rather not edit them by hand. Their manuals:
-[y-snap-config](apps/y-snap-config/docs/user-manual.md),
-[y-pop-config](apps/y-pop-config/docs/user-manual.md) and
-[y-coustic-config](apps/y-coustic-config/docs/user-manual.md); Y-Plore has its own
-[user manual](apps/y-plore/docs/user-manual.md).
+[Y-Snap-config](apps/y-snap-config/docs/user-manual.md),
+[Y-Pop-config](apps/y-pop-config/docs/user-manual.md),
+[Y-Coustic-config](apps/y-coustic-config/docs/user-manual.md) and
+[Y-Dit-config](apps/y-dit-config/docs/user-manual.md). Y-Plore and Y-Dit have
+their own: [Y-Plore](apps/y-plore/docs/user-manual.md),
+[Y-Dit](apps/y-dit/docs/user-manual.md).
 
 ## Install
 
@@ -99,13 +110,14 @@ Ypo-Lite needs Windows 10 or 11 (x64). Download one of these from the
   default configuration, and downloads the Windows App Runtime (about 125 MB)
   if the settings apps need it.
 - **The portable zip**, `ypo-lite-<version>-x64.zip`. Extract it to a folder of
-  your own and run `y-snap.exe`, `y-pop.exe`, `y-coustic.exe` or `y-plore.exe`; the first three appear in the
-  notification area, Y-Plore opens its window. The configuration files stay next to the executables.
+  your own and run `y-snap.exe`, `y-pop.exe`, `y-coustic.exe`, `y-plore.exe`
+  or `y-dit.exe`; the first three appear in the notification area, Y-Plore and
+  Y-Dit open their window. The configuration files stay next to the executables.
 
 The settings apps need the
 [Windows App Runtime](https://learn.microsoft.com/windows/apps/windows-app-sdk/downloads)
-2.4 or later. If you use the zip and it is missing, they offer to open that
-page. Y-Snap, Y-Pop, Y-Coustic and Y-Plore don't need it.
+2.6.4 or later. If you use the zip and it is missing, they offer to open that
+page. Y-Snap, Y-Pop, Y-Coustic, Y-Plore and Y-Dit don't need it.
 
 ### Trust and verification
 
@@ -122,9 +134,12 @@ confirms a file was built by this repository's release workflow.
 Each tool uses the first of these that exists:
 
 1. the path given with `-config <file>` on the command line;
-2. `y-snap.xml`, `y-pop.xml`, `y-coustic.xml` or `y-plore.xml` next to the executable, which keeps a copy
+2. `y-snap.xml`, `y-pop.xml`, `y-coustic.xml`, `y-plore.xml` or `y-dit.xml` next to the executable, which keeps a copy
    portable;
 3. `%APPDATA%\Ypo-Lite\`.
+
+Y-Dit also keeps its tabs, sessions and backups of unsaved text, in
+`%LOCALAPPDATA%\Ypo-Lite\y-dit\`, or in `y-dit-data\` beside a portable copy.
 
 ## Build from source
 
@@ -148,8 +163,8 @@ code, how to build and test, and what a pull request needs to be merged.
 | Path | Content |
 | --- | --- |
 | [`apps/`](apps) | the applications, one folder each |
-| `apps/y-snap`, `apps/y-pop`, `apps/y-coustic`, `apps/y-plore` | the tools |
-| [`y-snap-config`](apps/y-snap-config/README.md), [`y-pop-config`](apps/y-pop-config/README.md), [`y-coustic-config`](apps/y-coustic-config/README.md), [`y-plore-config`](apps/y-plore-config/README.md) | their WinUI 3 settings apps ([manual](apps/y-snap-config/docs/user-manual.md), [manual](apps/y-pop-config/docs/user-manual.md), [manual](apps/y-coustic-config/docs/user-manual.md)) |
+| `apps/y-snap`, `apps/y-pop`, `apps/y-coustic`, `apps/y-plore`, `apps/y-dit` | the tools |
+| [`y-snap-config`](apps/y-snap-config/README.md), [`y-pop-config`](apps/y-pop-config/README.md), [`y-coustic-config`](apps/y-coustic-config/README.md), [`y-plore-config`](apps/y-plore-config/README.md), [`y-dit-config`](apps/y-dit-config/README.md) | their WinUI 3 settings apps ([manual](apps/y-snap-config/docs/user-manual.md), [manual](apps/y-pop-config/docs/user-manual.md), [manual](apps/y-coustic-config/docs/user-manual.md)) |
 | `apps/y-term` | placeholder for the next tool |
 | [`crates/`](crates) | the libraries: what is not an application goes here |
 | [`crates/core`](crates/core/README.md) | shared Win32 plumbing: tray icon, hotkeys, overlays, menus, configuration |

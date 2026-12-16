@@ -50,6 +50,36 @@ pub(super) fn read_tabs(tabs: Element<'_>, loaded: &mut Loaded) {
                     tabs.line()
                 )),
             },
+            "pinned" => match PinnedShow::from_name(value.trim()) {
+                Some(show) => loaded.settings.pinned.show = show,
+                None => loaded.warnings.push(format!(
+                    "{FILE_NAME}: pinned is \"name\" or \"icon\", not \"{value}\" (line {})",
+                    tabs.line()
+                )),
+            },
+            "pinned-width" => match PinnedWidth::from_name(value.trim()) {
+                Some(width) => loaded.settings.pinned.width = width,
+                None => loaded.warnings.push(format!(
+                    "{FILE_NAME}: pinned-width is \"30%\" to \"100%\" or \"44\" to \"220\", \
+                     not \"{value}\" (line {})",
+                    tabs.line()
+                )),
+            },
+            "pinned-mark" => match PinnedMark::from_name(value.trim()) {
+                Some(mark) => loaded.settings.pinned.mark = mark,
+                None => loaded.warnings.push(format!(
+                    "{FILE_NAME}: pinned-mark is \"line\", \"pin\", \"both\" or \"none\", \
+                     not \"{value}\" (line {})",
+                    tabs.line()
+                )),
+            },
+            "pinned-divider" => match tabs.attr_bool(name) {
+                Some(on) => loaded.settings.pinned.divider = on,
+                None => loaded.warnings.push(format!(
+                    "{FILE_NAME}: pinned-divider is \"yes\" or \"no\", not \"{value}\" (line {})",
+                    tabs.line()
+                )),
+            },
             "icons" => icons(
                 &mut loaded.settings.tab_icons,
                 name,

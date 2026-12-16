@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-	y-coustic — volume control by hotkey, mouse and HUD.
+	Y-Coustic — volume control by hotkey, mouse and HUD.
 
 	Copy this file next to y-coustic.exe to keep it portable, or to
 	%APPDATA%\Ypo-Lite\y-coustic.xml. Either place is read on start-up and
@@ -14,7 +14,7 @@
 	<volume step="5"/>
 
 	<!--
-		What to do when the volume or mute changes from outside y-coustic (the
+		What to do when the volume or mute changes from outside Y-Coustic (the
 		Sound panel, a laptop's mic key): off, tray (keep the tray icon true) or
 		hud (the same, and show the HUD). Windows shows its own flyout for the
 		master, hence off; it shows nothing for the microphone, hence hud.
@@ -33,7 +33,7 @@
 		The first group is the keyboard's volume keys. plain="windows" leaves
 		the bare keys to Windows (its volume, its flyout) and takes only the
 		layers with a modifier, so Shift+VolumeUp steps the microphone.
-		plain="replace" takes the bare keys too: y-coustic's HUD instead of the
+		plain="replace" takes the bare keys too: Y-Coustic's HUD instead of the
 		Windows flyout (the tray menu has a switch for it).
 
 		The second group is for a keyboard with a numpad. Avoid an Alt layer:
@@ -79,7 +79,7 @@
 		every scroll and click. Actions as for <hotkey>; targets: master, mic,
 		focused, pointed. Over an application with no audio, the wheel scrolls as usual.
 
-		Alt is fine here: y-coustic keeps the release of Alt from focusing the
+		Alt is fine here: Y-Coustic keeps the release of Alt from focusing the
 		window's menu bar.
 	-->
 	<mouse>

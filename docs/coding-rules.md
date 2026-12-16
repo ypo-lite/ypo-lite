@@ -366,7 +366,7 @@ here so an analysis has them in one place.
   anything recognized-but-wrong is a warning and the rest loads.
 - **6.7** One version, in `[workspace.package]`, changed by
   `scripts/bump-version.ps1`.
-- **6.8** y-plore: nothing opens a file to show it, and the UI thread never
+- **6.8** Y-Plore: nothing opens a file to show it, and the UI thread never
   touches the disk.
 
 ## 7. Analyzing and cleaning code
@@ -499,6 +499,6 @@ Decided 2026-12-05:
 - the rules are used to analyze code and clean it crate by crate (section 7);
   tools only help measure.
 - a fixed value is stored in the form it is used, not converted at each use
-  (4.7, added 2026-12-06 after y-snap F1);
+  (4.7, added 2026-12-06 after Y-Snap F1);
 - `// SAFETY:` only where soundness is not obvious, release calls may be
   ignored without a comment (amended after the core review).

@@ -3,14 +3,14 @@
 The settings app of [Y-Pop](../y-pop/README.md): a WinUI 3 editor for `y-pop.xml`.
 Build each tray menu as a tree by adding apps from the Start menu, the Store or
 Explorer (or by dropping them in), and set the skin, the variables and the search
-window with a live preview. When you save, a running y-pop applies the change at
+window with a live preview. When you save, a running Y-Pop applies the change at
 once.
 
-![y-pop-config](docs/images/y-pop-cfg_05_tray-cfg_01.png)
+![Y-Pop-config](docs/images/y-pop-cfg_05_tray-cfg_01.png)
 
 ## Use it
 
-Choose **Settings…** in a y-pop tray menu that has a `<settings/>` entry, or type `>`
+Choose **Settings…** in a Y-Pop tray menu that has a `<settings/>` entry, or type `>`
 in the search window and choose **Open settings**. `y-pop-config.exe` sits next to
 `y-pop.exe`; only one window opens at a time.
 

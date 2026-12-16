@@ -1,4 +1,4 @@
-# y-pop menus: what is left
+# Y-Pop menus: what is left
 
 The native popup is built ([`../design/menu.md`](../design/menu.md)); these
 parts of the original plan are not.
@@ -8,7 +8,7 @@ parts of the original plan are not.
   the window's thread and an icon on a slow share can hold the menu up. Plan: a
   small worker-thread pool (not a thread per icon; no `TerminateThread`),
   `mpsc`, reference-counted by path, posting a private `WM_APP` message to the
-  owner window naming the node whose icon is ready (the pattern of y-snap's
+  owner window naming the node whose icon is ready (the pattern of Y-Snap's
   `WM_MIN_HOVER`). The workers call the plain functions of `y_core::icon`
   (`load`, `link`, `locate`, and `guard::is_remote` to skip a share) from a
   thread with COM, not `IconCache`, which stays the synchronous map over them

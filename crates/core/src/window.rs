@@ -256,6 +256,12 @@ impl Control {
         self
     }
 
+    /// Adds `bits` to the extended style (`WS_EX_*`).
+    pub fn ex_style(mut self, bits: WINDOW_EX_STYLE) -> Self {
+        self.ex_style |= bits;
+        self
+    }
+
     /// The control id the parent finds it by (`WM_COMMAND`, `GetDlgItem`).
     pub fn id(mut self, id: isize) -> Self {
         self.id = id;
@@ -312,6 +318,18 @@ pub fn track_mouse_leave(hwnd: HWND) -> bool {
         dwHoverTime: 0,
     };
     unsafe { TrackMouseEvent(&mut event) }.is_ok()
+}
+
+/// The paint sequence of a `WM_PAINT`: `draw` gets the device context of the
+/// area to paint (`BeginPaint`, closed again after it).
+pub fn paint(hwnd: HWND, draw: impl FnOnce(windows::Win32::Graphics::Gdi::HDC)) {
+    use windows::Win32::Graphics::Gdi::{BeginPaint, EndPaint, PAINTSTRUCT};
+    let mut ps = PAINTSTRUCT::default();
+    // SAFETY: paired with `EndPaint` below, on the same window.
+    let hdc = unsafe { BeginPaint(hwnd, &mut ps) };
+    draw(hdc);
+    // SAFETY: the pair of the call above.
+    let _ = unsafe { EndPaint(hwnd, &ps) };
 }
 
 /// Standard message pump. Returns once a window calls [`quit`].
@@ -441,6 +459,22 @@ pub fn text(hwnd: HWND) -> String {
     }
 }
 
+/// Marks `hwnd`, a window of this process, so that another process can find it
+/// ([`crate::single_instance::show_marked_window`]). The mark goes with the
+/// window.
+pub fn mark(hwnd: HWND, name: &str) {
+    let name = HSTRING::from(name);
+    // SAFETY: our own window, a NUL-terminated name; the value is a plain
+    // number, never read as a handle.
+    let _ = unsafe {
+        windows::Win32::UI::WindowsAndMessaging::SetPropW(
+            hwnd,
+            PCWSTR(name.as_ptr()),
+            Some(windows::Win32::Foundation::HANDLE(1 as _)),
+        )
+    };
+}
+
 /// Sets the text of `hwnd`, a window of this process (an edit box, a title).
 /// Nothing to act on when it fails (the window is gone).
 pub fn set_text(hwnd: HWND, text: &str) {
@@ -479,6 +513,140 @@ pub fn kill_timer(hwnd: HWND, id: usize) {
 pub fn invalidate(hwnd: HWND, area: Option<&RECT>) {
     // SAFETY: `area`, if any, is read during the call only.
     let _ = unsafe { InvalidateRect(Some(hwnd), area.map(|r| r as *const RECT), false) };
+}
+
+/// The longest time between two clicks of a double click, in milliseconds
+/// (the user's setting).
+pub fn double_click_ms() -> u32 {
+    use windows::Win32::UI::Input::KeyboardAndMouse::GetDoubleClickTime;
+    // SAFETY: a plain query.
+    unsafe { GetDoubleClickTime() }
+}
+
+/// The mouse pointer in `hwnd`'s client coordinates.
+pub fn cursor_in_client(hwnd: HWND) -> Option<POINT> {
+    use windows::Win32::UI::WindowsAndMessaging::GetCursorPos;
+    let mut point = POINT::default();
+    // SAFETY: a valid out pointer.
+    unsafe { GetCursorPos(&mut point) }.ok()?;
+    Some(to_client(hwnd, point))
+}
+
+/// The mouse pointer becomes the standard arrow.
+pub fn set_arrow_cursor() {
+    use windows::Win32::UI::WindowsAndMessaging::SetCursor;
+    // SAFETY: a shared system cursor, never freed.
+    unsafe {
+        if let Ok(cursor) = LoadCursorW(None, IDC_ARROW) {
+            SetCursor(Some(cursor));
+        }
+    }
+}
+
+/// The mouse pointer becomes the text I-beam.
+pub fn set_text_cursor() {
+    use windows::Win32::UI::WindowsAndMessaging::{IDC_IBEAM, SetCursor};
+    // SAFETY: a shared system cursor, never freed.
+    unsafe {
+        if let Ok(cursor) = LoadCursorW(None, IDC_IBEAM) {
+            SetCursor(Some(cursor));
+        }
+    }
+}
+
+/// The mouse pointer becomes the two arrows that set a width.
+pub fn set_width_cursor() {
+    use windows::Win32::UI::WindowsAndMessaging::{IDC_SIZEWE, SetCursor};
+    // SAFETY: a shared system cursor, never freed.
+    unsafe {
+        if let Ok(cursor) = LoadCursorW(None, IDC_SIZEWE) {
+            SetCursor(Some(cursor));
+        }
+    }
+}
+
+/// The mouse pointer becomes the hand of a link.
+pub fn set_hand_cursor() {
+    use windows::Win32::UI::WindowsAndMessaging::{IDC_HAND, SetCursor};
+    // SAFETY: a shared system cursor, never freed.
+    unsafe {
+        if let Ok(cursor) = LoadCursorW(None, IDC_HAND) {
+            SetCursor(Some(cursor));
+        }
+    }
+}
+
+/// The system's caret blink time in milliseconds: how long the caret stays on, then
+/// off (the delay between two flips), or `None` if blinking is turned off.
+pub fn caret_blink_ms() -> Option<u32> {
+    use windows::Win32::UI::WindowsAndMessaging::GetCaretBlinkTime;
+    // SAFETY: a plain query. 0 is an error, `u32::MAX` (INFINITE) is "never".
+    match unsafe { GetCaretBlinkTime() } {
+        0 | u32::MAX => None,
+        ms => Some(ms),
+    }
+}
+
+/// Tells the input method where the text caret is, in `hwnd`'s client
+/// pixels (`x`, `y` its top, `height` its length): the emoji panel
+/// (Win+.), the candidate lists and the composition appear next to it, and
+/// not at a corner of the screen.
+pub fn set_caret_position(hwnd: HWND, x: i32, y: i32, height: i32) {
+    use windows::Win32::UI::Input::Ime::{
+        CANDIDATEFORM, CFS_CANDIDATEPOS, CFS_EXCLUDE, CFS_POINT, COMPOSITIONFORM, ImmGetContext,
+        ImmReleaseContext, ImmSetCandidateWindow, ImmSetCompositionWindow,
+    };
+    // SAFETY: the context is released before returning; the forms are read
+    // during the calls only.
+    unsafe {
+        let context = ImmGetContext(hwnd);
+        if context.is_invalid() {
+            return;
+        }
+        let point = POINT { x, y };
+        let _ = ImmSetCompositionWindow(
+            context,
+            &COMPOSITIONFORM {
+                dwStyle: CFS_POINT,
+                ptCurrentPos: point,
+                rcArea: RECT::default(),
+            },
+        );
+        let below = RECT {
+            left: x,
+            top: y,
+            right: x + 1,
+            bottom: y + height,
+        };
+        let _ = ImmSetCandidateWindow(
+            context,
+            &CANDIDATEFORM {
+                dwIndex: 0,
+                dwStyle: CFS_EXCLUDE,
+                ptCurrentPos: POINT { x, y: y + height },
+                rcArea: below,
+            },
+        );
+        let _ = ImmSetCandidateWindow(
+            context,
+            &CANDIDATEFORM {
+                dwIndex: 0,
+                dwStyle: CFS_CANDIDATEPOS,
+                ptCurrentPos: POINT { x, y: y + height },
+                rcArea: RECT::default(),
+            },
+        );
+        let _ = ImmReleaseContext(hwnd, context);
+    }
+    // The emoji panel and the screen readers look for the system caret too:
+    // one that is never shown (no `ShowCaret`), only placed.
+    // SAFETY: plain calls on the window of this thread.
+    unsafe {
+        use windows::Win32::UI::WindowsAndMessaging::{CreateCaret, SetCaretPos};
+        if CreateCaret(hwnd, None, 1, height.max(1)).is_ok() {
+            let _ = SetCaretPos(x, y);
+        }
+    }
 }
 
 /// `point`, given on the screen, in `hwnd`'s client coordinates.

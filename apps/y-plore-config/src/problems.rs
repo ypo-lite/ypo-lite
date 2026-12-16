@@ -45,6 +45,7 @@ fn screen_of(place: &[Step]) -> Screen {
         (Some("git"), _) => Screen::Git,
         (Some("favourites"), _) => Screen::Favourites,
         (Some("looks"), _) => Screen::Looks,
+        (Some("places"), _) => Screen::Places,
         // `<operations>`, `<instance>`, `<session>`, `<recent>`, the root, and
         // what is not known: General, which shows where the file is.
         _ => Screen::General,

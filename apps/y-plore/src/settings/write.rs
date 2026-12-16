@@ -41,7 +41,15 @@ use crate::vcs::style::{GitStyle, StateStyle, Symbol, state_named};
 pub(super) fn attributes(section: &str) -> &'static [&'static str] {
     match section {
         "operations" => &["confirm-delete", "confirm-permanent-delete"],
-        "tabs" => &["new-tab", "close-button", "icons"],
+        "tabs" => &[
+            "new-tab",
+            "close-button",
+            "pinned",
+            "pinned-width",
+            "pinned-mark",
+            "pinned-divider",
+            "icons",
+        ],
         "start-page" => &["title", "icon", "color"],
         "session" => &["restore", "tree"],
         "instance" => &["open"],
@@ -188,6 +196,10 @@ fn values(s: &Settings, name: &str) -> Vec<(&'static str, String)> {
             };
             out.push(("new-tab", new_tab));
             out.push(("close-button", close.to_string()));
+            out.push(("pinned", s.pinned.show.name().to_string()));
+            out.push(("pinned-width", s.pinned.width.name()));
+            out.push(("pinned-mark", s.pinned.mark.name().to_string()));
+            out.push(("pinned-divider", yes(s.pinned.divider)));
             out.push(("icons", icons(s.tab_icons)));
         }
         "start-page" => {

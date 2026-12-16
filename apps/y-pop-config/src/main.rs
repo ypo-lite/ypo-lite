@@ -1162,9 +1162,9 @@ impl ConfigApp {
             None if self.run_status.is_some() => self.run_status.clone().unwrap_or_default(),
             None if self.dirty => ("Unsaved changes".to_owned(), true),
             None => match self.applied {
-                Some(true) => ("Saved and applied — y-pop is reloading it".to_owned(), true),
+                Some(true) => ("Saved and applied — Y-Pop is reloading it".to_owned(), true),
                 Some(false) => (
-                    "Saved — y-pop isn't running; it'll use these settings when it starts"
+                    "Saved — Y-Pop isn't running; it'll use these settings when it starts"
                         .to_owned(),
                     true,
                 ),
@@ -1260,7 +1260,7 @@ impl ConfigApp {
                 detail: &detail,
                 healthy,
                 dirty: self.dirty && settings.is_some(),
-                save_tooltip: "Rewrites y-pop.xml from these settings. Comments, unknown attributes and entries y-pop \
+                save_tooltip: "Rewrites y-pop.xml from these settings. Comments, unknown attributes and entries Y-Pop \
                                can't load are kept; only the layout is regenerated. The first save of a session keeps \
                                the old file as y-pop.xml.bak.",
                 extra,
@@ -1309,10 +1309,10 @@ fn warnings_banner(warnings: &[String], on_close: Callback<()>) -> View {
     let count = warnings.len();
     shell::warnings_banner(
         format!(
-            "y-pop would report {count} problem{} in y-pop.xml",
+            "Y-Pop would report {count} problem{} in y-pop.xml",
             if count == 1 { "" } else { "s" }
         ),
-        "Entries y-pop can't load are kept in the file as comments, and unknown attributes are written back, so \
+        "Entries Y-Pop can't load are kept in the file as comments, and unknown attributes are written back, so \
          saving loses nothing — but those parts do nothing until they're fixed.",
         warnings,
         on_close,

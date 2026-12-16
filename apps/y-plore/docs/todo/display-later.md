@@ -39,7 +39,7 @@ chosen.
 | Arrows, page, `Shift` | Cross sections as one list. In grid, down from a short last line goes to the nearest item of the next section |
 | Type-ahead | In the shown order, folded items skipped |
 | Type-to-filter | Sections left empty are not shown; counts are of what is shown |
-| Folders | **Decided** (user): in the same sections as files; no sections that only part folders from files. Their place inside a section is a setting ("Where folders go"). By type, folders are a type. By size they have none (y-plore computes no folder's size): they are in *No size* |
+| Folders | **Decided** (user): in the same sections as files; no sections that only part folders from files. Their place inside a section is a setting ("Where folders go"). By type, folders are a type. By size they have none (Y-Plore computes no folder's size): they are in *No size* |
 | A rename, a new file, a change on disk | The item may **move to another section**. Selection and focus follow it; the view scrolls to it only for what the user did |
 | A folder still being read | Items arrive **in the middle**, not only at the end. Today's rule that added batches need no care for the selection no longer holds |
 | Dates | Ranges are worked out when the folder is listed or sorted, in local time, not while it sits on screen |
@@ -121,7 +121,7 @@ grouping, to the whole list.
 
 | Value (proposed) | Folders are |
 | --- | --- |
-| `first` | Before the files, in both directions. **y-plore today** |
+| `first` | Before the files, in both directions. **Y-Plore today** |
 | `with-sort` | Before the files ascending, after them descending: what the user's screenshot of Explorer shows, sorted by date, newest first |
 | `mixed` | Among the files, wherever the sort puts them |
 
@@ -174,7 +174,7 @@ stays.
 
 ### No cache on disk (decided)
 
-y-plore writes no thumbnail to disk. What it keeps is in memory, and goes with
+Y-Plore writes no thumbnail to disk. What it keeps is in memory, and goes with
 the folder as files' own icons do. So a folder seen again is decoded again:
 S17 has to show that this is quick enough. A thumbnail **embedded in a file**
 (JPEG EXIF) is not a cache. The **Windows** thumbnail cache is not ours

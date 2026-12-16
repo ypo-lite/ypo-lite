@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A theme of Y-Dit: <editor theme="monokai"/> in y-dit.xml. To change it,
+     copy this file to a "themes" folder next to y-dit.xml and edit the copy. -->
+<theme base="dark">
+  <colors background="#272822" text="#F8F8F2" caret="#F8F8F0" line-numbers="#90908A"
+          whitespace="#6B6B60" selection="#49483E" found="#7A6A2A" current-line="#3E3D32A0"
+          bracket="#FFFFFF30" scrollbar="#2F302A" scrollbar-thumb="#5A5A52"/>
+  <colors keyword="#F92672" string="#E6DB74" comment="#75715E" number="#AE81FF"
+          heading="#A6E22E bold" link="#66D9EF" code="#E6DB74"/>
+</theme>

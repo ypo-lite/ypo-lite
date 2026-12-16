@@ -353,7 +353,7 @@ pub fn run_host(args: &[String]) -> Result<()> {
     };
     // SAFETY: once, on this thread, before any window.
     unsafe { OleInitialize(None)? };
-    let spec = WindowSpec::new("YpoLite.YPlore.MenuHost", "y-plore menu helper")
+    let spec = WindowSpec::new("YpoLite.YPlore.MenuHost", "Y-Plore menu helper")
         .with_style(WS_POPUP, WS_EX_TOOLWINDOW)
         .with_bounds((0, 0), (0, 0));
     let host = Host {

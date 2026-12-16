@@ -37,11 +37,11 @@ BEGIN
         BLOCK "040904b0"   // US English, Unicode
         BEGIN
             VALUE "CompanyName",      "ypo-lite"
-            VALUE "FileDescription",  "y-plore"
+            VALUE "FileDescription",  "Y-Plore"
             VALUE "FileVersion",      "@VERSION@"
             VALUE "InternalName",     "y-plore"
             VALUE "LegalCopyright",   "Copyright (C) 2026"
-            VALUE "ProductName",      "y-plore"
+            VALUE "ProductName",      "Y-Plore"
             VALUE "ProductVersion",   "@VERSION@"
         END
     END

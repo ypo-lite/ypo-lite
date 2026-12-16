@@ -1,4 +1,4 @@
-# y-plore: icons, the catalog, the list's style, the image cache
+# Y-Plore: icons, the catalog, the list's style, the image cache
 
 Folder looks (the catalog of icons and colours), the file list's icons and image list, the image cache, and how the sidebar, tabs, quick jump and go-to box use them. Built; live checks in [`../todo/live-checks.md`](../todo/live-checks.md).
 

@@ -17,14 +17,14 @@ use std::cell::RefCell;
 use windows::Win32::Foundation::{HWND, LPARAM, RECT, WPARAM};
 use windows::Win32::Graphics::Gdi::{MONITOR_DEFAULTTONULL, MonitorFromRect};
 use windows::Win32::UI::WindowsAndMessaging::{
-    CW_USEDEFAULT, GetClassNameW, GetWindowPlacement, GetWindowRect, IsIconic, IsZoomed,
-    SHOW_WINDOW_CMD, SW_SHOW, SW_SHOWMAXIMIZED, WINDOW_EX_STYLE, WINDOWPLACEMENT, WM_CLOSE,
-    WPF_RESTORETOMAXIMIZED, WS_CLIPCHILDREN, WS_OVERLAPPEDWINDOW,
+    CW_USEDEFAULT, GetClassNameW, GetWindowPlacement, GetWindowRect, IsIconic, IsWindowVisible,
+    IsZoomed, SHOW_WINDOW_CMD, SW_SHOW, SW_SHOWMAXIMIZED, WINDOW_EX_STYLE, WINDOWPLACEMENT,
+    WM_CLOSE, WPF_RESTORETOMAXIMIZED, WS_CLIPCHILDREN, WS_OVERLAPPEDWINDOW,
 };
 use windows::core::Result;
 use y_core::window::{self, WindowSpec, post_box};
 use y_plore::look::{Look, Looks};
-use y_plore::model::tabs::{Second, TabSet};
+use y_plore::model::history::{Second, TabSet};
 use y_plore::msgs::{WM_GIT_CHOICES, WM_RECENT};
 use y_plore::settings::{Favourite, Loaded};
 use y_plore::state::store::Writer;
@@ -414,7 +414,7 @@ pub fn other_tabs(me: HWND) -> Vec<(HWND, Vec<String>)> {
         r.windows
             .iter()
             .rev()
-            .filter(|(hwnd, _)| *hwnd != me && !hwnd.is_invalid())
+            .filter(|(hwnd, _)| *hwnd != me && shown(*hwnd))
             .filter_map(|(hwnd, state)| {
                 let state = state.as_ref()?;
                 let folders = state
@@ -435,7 +435,7 @@ pub fn other_hidden_seconds(me: HWND) -> Vec<(HWND, usize, String, String)> {
     REGISTRY.with_borrow(|r| {
         let mut found = Vec::new();
         for (hwnd, state) in r.windows.iter().rev() {
-            if *hwnd == me || hwnd.is_invalid() {
+            if *hwnd == me || !shown(*hwnd) {
                 continue;
             }
             let Some(state) = state else { continue };
@@ -577,7 +577,8 @@ pub fn closed(hwnd: HWND, remember: bool) -> bool {
             r.save();
             return r.windows.iter().all(|(h, _)| h.is_invalid());
         }
-        if r.windows.len() <= 1 {
+        // Null handles: windows gone in an exit that was then called off.
+        if r.windows.iter().filter(|(h, _)| !h.is_invalid()).count() <= 1 {
             r.save();
             return true;
         }
@@ -592,14 +593,26 @@ pub fn closed(hwnd: HWND, remember: bool) -> bool {
     })
 }
 
-/// The most recently active window still open.
+/// Whether a window is on screen (minimized too): false for one hidden
+/// until its file operations end.
+fn shown(hwnd: HWND) -> bool {
+    // SAFETY: a plain query; a null or dead handle is not visible.
+    unsafe { IsWindowVisible(hwnd) }.as_bool()
+}
+
+/// A window waiting to close is wanted again: an exit under way is off.
+pub fn kept() {
+    REGISTRY.with_borrow_mut(|r| r.exiting = false);
+}
+
+/// The most recently active window still open: one on screen, else one
+/// waiting to close.
 pub fn most_recent() -> Option<HWND> {
     REGISTRY.with_borrow(|r| {
-        r.windows
-            .iter()
-            .rev()
-            .map(|(h, _)| *h)
-            .find(|h| !h.is_invalid())
+        let open = || r.windows.iter().rev().map(|(h, _)| *h);
+        open()
+            .find(|&h| shown(h))
+            .or_else(|| open().find(|h| !h.is_invalid()))
     })
 }
 
@@ -656,9 +669,9 @@ pub fn set_git_choice(root: &str, shown: Option<bool>) {
     }
 }
 
-/// How many windows are open.
+/// How many windows are on screen.
 pub fn count() -> usize {
-    REGISTRY.with_borrow(|r| r.windows.iter().filter(|(h, _)| !h.is_invalid()).count())
+    REGISTRY.with_borrow(|r| r.windows.iter().filter(|(h, _)| shown(*h)).count())
 }
 
 /// Exit (Ctrl+Shift+Q, the system menu): every window closes, and all of
@@ -807,7 +820,7 @@ fn show(
     pane: Pane,
 ) -> Result<HWND> {
     // The taskbar's name for the window; the tab shows the short one.
-    let title = format!("{} — y-plore", tabs.active().title());
+    let title = format!("{} — Y-Plore", tabs.active().title());
     let spec = WindowSpec::new(CLASS, &title)
         .with_style(WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN, WINDOW_EX_STYLE(0))
         .with_bounds(position, size);

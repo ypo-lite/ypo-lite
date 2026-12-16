@@ -2,10 +2,11 @@
 //! lists, the folder watchers and the shell's own menu (in a helper process,
 //! `menuhost`, behind our popup menu, `controls::popmenu`).
 
-pub mod clipfiles;
+pub use y_explorer::list::clipfiles;
 pub mod dragdrop;
 pub mod fileops;
 pub mod menuhost;
+pub mod properties;
 pub mod shellmenu;
-pub mod treewatch;
+pub use y_git::watch as treewatch;
 pub mod watch;

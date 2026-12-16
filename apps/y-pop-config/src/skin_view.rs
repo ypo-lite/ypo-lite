@@ -223,7 +223,7 @@ fn preview_pane(theme: Theme, overrides: &ThemeOverrides, ui: &SkinUi, viewport:
         Some(picture) => fitted(&picture, viewport.inset(CARD_INSET).width),
         None => text::caption(
             "A Native menu is drawn by Windows itself, so there is nothing to preview. \
-             Choose a theme, or set an override, to see how y-pop draws it.",
+             Choose a theme, or set an override, to see how Y-Pop draws it.",
         )
         .into(),
     };
@@ -346,7 +346,7 @@ fn readout(
                  override below draws it as the Auto theme."
             } else {
                 "Native menus are drawn by Windows and cannot be restyled. Setting any \
-                 override below makes y-pop draw its own menu, as the Auto theme."
+                 override below makes Y-Pop draw its own menu, as the Auto theme."
             })
             .opacity(emphasis::MUTED),
         );

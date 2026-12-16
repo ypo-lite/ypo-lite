@@ -1,4 +1,4 @@
-# y-plore — spikes
+# Y-Plore — spikes
 
 The spikes of [`docs/design/file-explorer.md`](../../../docs/design/file-explorer.md)
 ("Spikes, before any phase"). They decide the direction: is the memory target
@@ -235,7 +235,7 @@ no real folders. Each tab's title stands for its folder.
 | Duplicate highlight on hover | |
 | Tab menu and keys | |
 | Closing the last window ends the process (Task Manager) | |
-| y-snap minimize popup on an `s2-tabs` window (after rebuilding y-snap) | |
+| Y-Snap minimize popup on an `s2-tabs` window (after rebuilding Y-Snap) | |
 
 ## S3 — dark mode on standard controls (`s3-dark`) — to run
 
@@ -284,7 +284,7 @@ What each result decides: if the list, tree, edit and menu are right with
 `DarkMode_Explorer`/`DarkMode_ItemsView` and the header fix, the design's
 hybrid stands (themed common controls). If only the rows are wrong, keep the
 control and draw rows ourselves (own row colours). The status bar and check
-boxes are expected to need our own drawing; y-plore would draw its own
+boxes are expected to need our own drawing; Y-Plore would draw its own
 status bar anyway.
 
 ## S4 — file operations (`s4-fileops`) — to run
@@ -1068,7 +1068,7 @@ What the user said:
 
 For [`design/display-modes.md`](design/display-modes.md): can the common list
 control do the new layouts, **grouping** included? With S18 (a list of our
-own, not written yet) it decides which control y-plore uses.
+own, not written yet) it decides which control Y-Plore uses.
 
 ```sh
 cargo run -p y-plore --release --bin s15-views -- <a folder>
@@ -1660,7 +1660,7 @@ VS Code, TortoiseGit and a file-sync client installed).
 | `IconCache::for_file(program)`; lean program, folder, stock, document | **0** |
 | lean type | 100 of 400: all of them `.txt`, which is not a thread matter (below) |
 
-So y-pop-config's mutex is about the `SHGetFileInfoW`/`SHGSI_ICON` family: the
+So Y-Pop-config's mutex is about the `SHGetFileInfoW`/`SHGSI_ICON` family: the
 lean ways never fail from several threads.
 
 **Types** (68 common extensions): 48 name an icon file, **20 do not**: `.txt .log
@@ -1680,7 +1680,7 @@ stock at 48 differ because today's are the 32 px icon enlarged. The fallback
 document differs from `.txt`'s icon as expected.
 
 **Not measured**: the cost of the system image list for the 20 types above
-(S11: 6 DLLs, +0.6 MB, a slot per type, for the way y-plore's list does it), and
+(S11: 6 DLLs, +0.6 MB, a slot per type, for the way Y-Plore's list does it), and
 of reading the package's PNG ourselves; how long any of it takes; sharpness.
 
 ### S21, after phase 3 (2026-12-07): `IconCache` now made the lean way

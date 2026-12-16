@@ -83,7 +83,7 @@ shortcut, it cancels a drag.
    in*), listing only the tabs of this window that can pair (`can_pair`);
    the choice goes back to the command that opened it instead of
    navigating.
-7. **y-plore-config**: a *Keys* screen (the config-app recipe,
+7. **Y-Plore-config**: a *Keys* screen (the config-app recipe,
    `docs/design/config-apps.md`): every action, its keys, a field to type
    them, the conflicts marked; problems of `<keys>` mapped there.
 8. **Docs**: configuration reference (`<keys>`, the action names), user

@@ -1,10 +1,10 @@
-# PowerToys GrabAndMove's hook architecture — notes for y-snap
+# PowerToys GrabAndMove's hook architecture — notes for Y-Snap
 
 Source analysed: [`main.cpp`](https://raw.githubusercontent.com/microsoft/PowerToys/refs/heads/main/src/modules/GrabAndMove/GrabAndMove/main.cpp)
 from [microsoft/PowerToys](https://github.com/microsoft/PowerToys) (MIT).
 ~1960 lines; this covers the hook procedures, the modifier-absorb state
 machine, and the deferred-activation logic — not the overlay rendering,
-settings plumbing, or telemetry, which are out of scope for y-snap's own
+settings plumbing, or telemetry, which are out of scope for Y-Snap's own
 work. Companion to [`altsnap-hooks-analysis.md`](altsnap-hooks-analysis.md)
 in this directory — read that one first; this one assumes it.
 
@@ -36,7 +36,7 @@ g_hWinEventHook = SetWinEventHook(
 
 Both `WH_KEYBOARD_LL` and `WH_MOUSE_LL` are installed once, for the whole
 process lifetime — unlike AltSnap's mouse-hook-only-while-modifier-held
-design, and unlike y-snap's current keyboard-hook-only-for-stolen-hotkeys
+design, and unlike Y-Snap's current keyboard-hook-only-for-stolen-hotkeys
 design. `KeyboardProc` is not "minimalist" the way AltSnap's is either: it
 unconditionally intercepts every Alt/Win press on the system the moment
 GrabAndMove is running, whether or not the user is about to drag anything.
@@ -51,7 +51,7 @@ changes, specifically to catch a failure mode the comment names outright:
 ```
 
 More on this in §4 — it's the most directly reusable idea here, independent
-of which absorb strategy y-snap ends up choosing.
+of which absorb strategy Y-Snap ends up choosing.
 
 ## 2. Absorb-on-keydown, not disguise-on-keyup
 
@@ -177,7 +177,7 @@ point in a differently-shaped state machine.
 
 ## 4. Deferred activation: a modifier+click is not a drag until it moves
 
-This is the piece with no equivalent in AltSnap, HulK, or y-snap today, and
+This is the piece with no equivalent in AltSnap, HulK, or Y-Snap today, and
 it's what the rest of the "pending" state (`g_pendingDrag`,
 `g_pendingResize`, `g_pendingTarget`, `g_pendingDownPt`,
 `g_swallowNextLButtonUp`/`g_swallowNextRButtonUp`) exists for.
@@ -287,14 +287,14 @@ every time.
       goto forward;
   ```
 
-  Where HulK, AltSnap, and y-snap's `core::hotkey` all tag their own
+  Where HulK, AltSnap, and Y-Snap's `core::hotkey` all tag their own
   injected events with a private `dwExtraInfo` value and match on that
   specifically (deliberately, per `y_core::hotkey`'s own comment, so
   legitimate injected input from *other* tools — on-screen keyboards, remote
   desktop, accessibility software — isn't mistaken for the hook's own
   feedback and ignored), PowerToys takes the coarser `LLKHF_INJECTED`/
   `LLMHF_INJECTED` route: skip *all* injected input, not just its own. Worth
-  keeping y-snap's private-signature approach rather than switching — the
+  keeping Y-Snap's private-signature approach rather than switching — the
   reasoning in `y_core::hotkey`'s doc comment for why still applies — but
   worth knowing PowerToys made the opposite trade explicitly, not by
   oversight.
@@ -339,14 +339,14 @@ every time.
   }
   ```
 
-  This is the production answer to a risk y-snap's own hotkey module
+  This is the production answer to a risk Y-Snap's own hotkey module
   already documents in prose (`crates/core/src/hotkey.rs`: *"a process without
   UIAccess cannot hook keystrokes destined for an elevated application"*)
   but has no runtime handling for. `WH_KEYBOARD_LL` reliably delivers a
   key-*down* that switches focus to an elevated window, but if the key is
   *released* while that elevated window has focus, the matching key-up can
   simply never reach a non-elevated hook — exactly the shape of bug that
-  would leave y-snap's own absorb state (or a future `modifier_guard`-style
+  would leave Y-Snap's own absorb state (or a future `modifier_guard`-style
   "armed" flag) stuck forever, waiting for a key-up that isn't coming.
   `EVENT_SYSTEM_FOREGROUND` doesn't depend on the keyboard hook at all —
   it's a separate accessibility-style event PowerToys uses purely as a
@@ -367,10 +367,10 @@ every time.
   before doing anything else** — not directly about the modifier-tap
   problem, but a reminder that a hook this aggressive (swallowing every
   plain Alt/Win press system-wide) needs an escape hatch for the
-  applications it shouldn't touch at all, which none of y-snap, HulK, or
+  applications it shouldn't touch at all, which none of Y-Snap, HulK, or
   AltSnap currently have as a first-class, user-configurable list.
 
-## 6. What this suggests for y-snap, next to the AltSnap notes
+## 6. What this suggests for Y-Snap, next to the AltSnap notes
 
 The two designs are not really in competition; they're different points on
 a robustness/complexity trade, and the a[ltsnap-hooks-analysis.md](altsnap-hooks-analysis.md)
@@ -390,12 +390,12 @@ without a persistent keyboard hook. This document's job is to say what the
 
 2. **A deferred/pending-activation model is worth doing on its own merits**,
    independent of the modifier question: right now a plain `mod="none"`
-   drag gesture in y-snap starts the instant the button goes down, with no
+   drag gesture in Y-Snap starts the instant the button goes down, with no
    distinction from "the user just clicked." Gating activation on the
    system's own `SM_CXDRAG`/`SM_CYDRAG` threshold — and replaying a
    swallowed press as an ordinary click if the threshold is never
    crossed — would make an accidental micro-drag on every configured click
-   stop being possible, which is a real, separate usability gap y-snap has
+   stop being possible, which is a real, separate usability gap Y-Snap has
    today regardless of Alt/Win.
 
 3. **Adopt the `WinEventHook` recovery pattern regardless of which absorb
@@ -410,7 +410,7 @@ without a persistent keyboard hook. This document's job is to say what the
    `absorb_modifier_tap`) rather than duplicated per application.
 
 4. **Track held non-modifier keys before absorbing anything**, the way
-   `g_heldNonAltKeyCount` does, if y-snap ever moves to keydown-time
+   `g_heldNonAltKeyCount` does, if Y-Snap ever moves to keydown-time
    absorption (recommendation 1). Swallowing Alt while the user is mid
    keystroke on an unrelated hotkey is a correctness bug PowerToys clearly
    hit and fixed; better to build the check in from the start than

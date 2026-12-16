@@ -1,7 +1,7 @@
-# y-plore — user manual
+# Y-Plore — user manual
 
 > **This manual covers the settings, the keys, two panes, git and choosing the display only, for now.** The rest
-> of y-plore is not written up here yet.
+> of Y-Plore is not written up here yet.
 >
 > Git support is new: not all of what follows has been checked in the running
 > app yet.
@@ -12,11 +12,11 @@ All the settings named here are in
 ## Settings
 
 The settings are in two files, described in
-[`configuration.md`](configuration.md): `y-plore.xml`, which y-plore only
+[`configuration.md`](configuration.md): `y-plore.xml`, which Y-Plore only
 reads, and `y-plore-folders.xml`, which it writes as you use it (favourites,
 folder looks, where git may run).
 
-The settings app, `y-plore-config.exe`, edits both. y-plore opens it, next to
+The settings app, `y-plore-config.exe`, edits both. Y-Plore opens it, next to
 `y-plore.exe`, on the right screen:
 
 | From | Opens |
@@ -32,8 +32,17 @@ disk that is not plugged in, so you can remove the ones gone for good.
 
 Without the settings app, the file is opened in the program Windows gives
 `.xml` files, and the status bar says what to change in it. The settings app
-saves `y-plore.xml`; y-plore sees the file change and takes the new settings
+saves `y-plore.xml`; Y-Plore sees the file change and takes the new settings
 at once, in every window.
+
+## The buttons at the right of the bar
+
+**⋯** opens a menu of what has no other button: *New window*, *Open second
+pane here* (or *Close second pane*), the *Git panel*, and *Exit Y-Plore* (every
+window, kept in the session). Each shows its key.
+
+The gear right of it opens the settings app, as `Ctrl+,` and
+*Settings…* in the menu of the window's icon do.
 
 ## Keys
 
@@ -49,7 +58,7 @@ command has now.
 | Tabs | new `Ctrl+T`, close `Ctrl+W`, reopen `Ctrl+Shift+T`; next `Ctrl+Tab` or `Ctrl+PageDown`, previous `Ctrl+Shift+Tab` or `Ctrl+PageUp`; `Ctrl+1` … `Ctrl+8` that tab, `Ctrl+9` the last |
 | Window | new window `Ctrl+N`, exit `Ctrl+Shift+Q`, settings `Ctrl+,`, View menu `Alt+V`; next and previous part of the window `F6`, `Shift+F6` |
 | Sidebar | shown or hidden `Ctrl+B`, its other view `Ctrl+Shift+E` |
-| Folders | favourite `Ctrl+D`, shelf `Ctrl+S`, quick jump `Ctrl+P`, filter `Ctrl+F` |
+| Folders | favourite `Ctrl+D`, shelf `Ctrl+S`, quick jump `Ctrl+P`, filter `Ctrl+F`, properties `Alt+Enter` |
 | Git | git here `Ctrl+G`, the git panel `Ctrl+Shift+G` |
 | Two panes | copy and move to the other pane `F7`, `F8`; second pane here `Ctrl+Alt+N`, another tab here `Ctrl+Alt+P`, this tab into another `Ctrl+Alt+O` (see [Two panes](#with-the-keyboard)) |
 
@@ -84,7 +93,7 @@ to another window. A folder opened in a new tab from the list (middle click,
 `Ctrl+Enter`) starts as its tab is shown. A new tab (`Ctrl+T`, a new window)
 starts as `<list layout size spacing>` says in `y-plore.xml` (by default
 compact details at 16). Each layout keeps its own size: going to another and
-back finds it again. Moving to another folder keeps the display: y-plore never changes it
+back finds it again. Moving to another folder keeps the display: Y-Plore never changes it
 by itself.
 
 **In the list**, the items go down then across, in columns as wide as the
@@ -104,6 +113,27 @@ hover over it for the whole name; the selected item's opens whole, over the
 cells below it. There is no header, so the sort is chosen in
 the view menu. The rename box is centred on the name, on one line (a long name
 scrolls in it).
+
+## The start page
+
+**Start page**, first under *This PC* in the sidebar's Places, shows the start
+page in the current tab (`Back` returns to the folder). A middle click opens it
+in a new tab; its right-click menu also offers a new window.
+
+There the bar reads *Start page*, and the go-to box opens empty: a name typed
+without a path is looked for in your home folder.
+
+## Arranging Places
+
+Right-click a heading of Places (*Favourites*, *This PC*, *WSL*, *Shelf*):
+*Move up*, *Move down*, *Hide this group*, *Show everything*, *Places
+settings…*. Right-clicking *Start page*, *Home*, *Desktop*, *Documents* or
+*Downloads* also offers to hide that entry. The drives can be hidden, all
+together, on the settings app's **Places** screen, where everything hidden is
+switched back on.
+
+A folder that is a favourite is not listed under *This PC* too. The start page
+shows the same groups, in the same order.
 
 ## Two panes
 
@@ -204,9 +234,25 @@ what arrived; the keyboard stays in the pane you were in. Nothing happens if
 the other pane shows the start page; if both panes show the same folder, the
 status bar says so.
 
+A window closed while a copy, a move or a delete is running goes from the
+screen at once, but y-plore goes on until the work is done, then closes. If
+it was the only window, starting y-plore again brings it back.
+
+Deleting to the Recycle Bin what Windows cannot recycle (on a network share
+or many removable drives, or too large for the bin) asks once more, in
+Windows' own words, before it is deleted for good. This holds with the
+confirmation turned off too.
+
+## Properties
+
+**Properties** in the right-click menu opens Windows' own dialog: for the
+selected item or items (their total size and shared attributes), or for the
+folder shown when you right-click its empty part. `Alt+Enter` does the same for
+the selection (or the folder) of the pane in use; you can give it another key.
+
 ## Git
 
-y-plore shows the state of a git repository: which files changed, in the list
+Y-Plore shows the state of a git repository: which files changed, in the list
 and in a panel. **It only reads**: it does not stage, commit or restore, and it
 writes nothing into your repositories.
 
@@ -236,14 +282,14 @@ program, else `%APPDATA%\Ypo-Lite\y-plore.xml`.
 
 **Why:** reading a git status can run programs that the repository's own
 configuration names. A folder unpacked from an archive can carry such a
-configuration. So y-plore reads **no** repository until you say you trust it.
+configuration. So Y-Plore reads **no** repository until you say you trust it.
 
 In a repository that is not trusted, the status bar says
 `git repository · Ctrl+G`.
 
 1. Press **`Ctrl+G`**, or right-click the empty part of the list and choose
    **Git: trust this repository…**.
-2. y-plore looks at the repository's configuration (this runs nothing) and
+2. Y-Plore looks at the repository's configuration (this runs nothing) and
    tells you what it found.
 3. Choose **This repository only** or, when it is offered, a parent folder
    **and all its subfolders**.
@@ -256,9 +302,9 @@ What the dialog may say:
 | It says | What it means |
 | --- | --- |
 | Nothing that needs your confirmation was found | **This does not prove the repository is safe** |
-| Git can run this program when the status is read | **Trusting accepts that the program runs**, and whatever it does later: y-plore does not notice a change inside a script it names |
+| Git can run this program when the status is read | **Trusting accepts that the program runs**, and whatever it does later: Y-Plore does not notice a change inside a script it names |
 | Git reads this, outside the repository | Usual for a linked worktree, or a submodule opened by itself |
-| Also set, for other Git commands | Programs your own `git` may run for other commands. y-plore does not run them |
+| Also set, for other Git commands | Programs your own `git` may run for other commands. Y-Plore does not run them |
 | This cannot be checked, so it cannot be accepted | The repository cannot be trusted as it is |
 
 **Trust** is also not offered when there are too many items to show, or one is
@@ -287,7 +333,7 @@ the [configuration reference](configuration.md#y-plore-foldersxml)).
 
 | To | Do |
 | --- | --- |
-| Show or hide git in this repository | `Ctrl+G`, **Git: show** / **Git: hide** in the menu, or **Show git here** in the view menu. It lasts until y-plore closes, in every window |
+| Show or hide git in this repository | `Ctrl+G`, **Git: show** / **Git: hide** in the menu, or **Show git here** in the view menu. It lasts until Y-Plore closes, in every window |
 | Change what happens next time | **Git: show by default here** / **hide by default here** |
 
 The menu is the one of the list's empty part. A **right click on the list's
@@ -296,7 +342,7 @@ column titles** offers the same show / hide, and also:
 | To | Do |
 | --- | --- |
 | Hide or show the Git column (and Modified, Size) | Click it in that menu; ticked when shown. The choice is the same in every window and every folder, and kept for the next start. Name is always shown |
-| See the Git column in words instead of symbols | **Git column: words** (back with **symbols**). Until y-plore closes; `<git status-text>` in `y-plore.xml` sets it for good |
+| See the Git column in words instead of symbols | **Git column: words** (back with **symbols**). Until Y-Plore closes; `<git status-text>` in `y-plore.xml` sets it for good |
 | Size a column, or all of them, to what they show | **Size "…" to fit**, **Size all columns to fit** |
 | Put the columns back as at first | **Reset columns**: widths, order, all shown |
 
@@ -368,11 +414,11 @@ staged and changed again is in two of them.
 
 Each window remembers whether its panel is open, and how wide. The panel hides
 when the window is too narrow for it. Which sections are folded is not
-remembered once y-plore closes.
+remembered once Y-Plore closes.
 
 ### When it refreshes
 
-While git is shown, y-plore **watches the whole repository**: edits deep down
+While git is shown, Y-Plore **watches the whole repository**: edits deep down
 in it, and what you do with git in a terminal, show by themselves.
 
 * It waits for changes to pause (half a second), or at most 5 seconds when they
@@ -383,13 +429,13 @@ in it, and what you do with git in a terminal, show by themselves.
 * Your **global** git configuration, and files outside the repository, are not
   watched.
 
-If git takes too long (10 seconds, see `timeout`), y-plore stops it and says
+If git takes too long (10 seconds, see `timeout`), Y-Plore stops it and says
 so. It then reads that repository only when you press `F5` or move between its
 folders, until a read succeeds.
 
 ### Without Git
 
-Only in a y-plore **built with the `libgit2` feature** (the normal build has
+Only in a Y-Plore **built with the `libgit2` feature** (the normal build has
 none: [how to build it](development.md#the-libgit2-feature)). It then reads a
 status itself when no Git is found, and the status bar ends with
 `read by libgit2`. It asks for the same trust, and runs no program.
@@ -400,7 +446,7 @@ It does **not** do all that Git does:
   modified when it is not;
 * some repositories are **much slower** to read than with Git;
 * some newer kinds of repository may not be readable;
-* it cannot be stopped when it takes too long: y-plore stops waiting for it;
+* it cannot be stopped when it takes too long: Y-Plore stops waiting for it;
 * without any Git installed there is none of Git's system settings, so line
   endings may make files look modified (not tried).
 
@@ -420,7 +466,7 @@ fallback does not take its place.
 | `git: git took more than … s` | Raise `timeout`, then press `F5` |
 | `git: libgit2 is not built into this y-plore` | Remove `engine="libgit2"`, or build with the feature |
 | A message from git about *dubious ownership* | Git's own protection for folders owned by another user. The status bar shows the first line only: run `git status` there in a terminal to read what Git proposes |
-| The app does not save your trust, and says what is wrong in `y-plore-folders.xml` | Fix that line of the file: neither y-plore nor y-plore-config changes a file with a mistake in it |
+| The app does not save your trust, and says what is wrong in `y-plore-folders.xml` | Fix that line of the file: neither Y-Plore nor Y-Plore-config changes a file with a mistake in it |
 | No panel with `Ctrl+Shift+G` | The status bar says why: git is off, `view="list"`, or the window is too narrow |
 
 ### Not there yet

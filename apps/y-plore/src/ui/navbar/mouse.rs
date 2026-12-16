@@ -39,6 +39,17 @@ impl NavBar {
             Hit::Back => Some(Event::Back),
             Hit::Forward => Some(Event::Forward),
             Hit::Up => Some(Event::Up),
+            Hit::Settings => Some(Event::Settings),
+            Hit::More => {
+                let (_, button) = self.buttons().into_iter().find(|(h, _)| *h == Hit::More)?;
+                let mut at = POINT {
+                    x: button.x as i32,
+                    y: self.top + (button.y + button.h) as i32,
+                };
+                // SAFETY: converts for our own window.
+                let _ = unsafe { ClientToScreen(self.parent, &mut at) };
+                Some(Event::More((at.x, at.y)))
+            }
             Hit::Segment(i) => segments(&self.location)
                 .get(i)
                 .map(|s| Event::GoTo(s.path.clone())),

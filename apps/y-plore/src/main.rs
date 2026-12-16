@@ -35,7 +35,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 use windows::core::Result;
 use y_plore::folders;
 use y_plore::model::Tab;
-use y_plore::model::tabs::TabSet;
+use y_plore::model::history::TabSet;
 use y_plore::settings::{Loaded, Settings};
 use y_plore::state::{self, store};
 
@@ -124,6 +124,7 @@ fn main() -> Result<()> {
     if args.first().map(String::as_str) == Some("--host") {
         return y_plore::shell::menuhost::run_host(&args[1..]);
     }
+    ui::frameid::init();
     let started = Instant::now();
     // One process: a y-plore already running takes the folder (see
     // instance.rs), and this one has nothing left to do.

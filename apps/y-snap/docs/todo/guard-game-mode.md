@@ -22,7 +22,7 @@ remote desktops are still caught by the other two signals.
 
 ## What each signal suspends
 
-- **Confined pointer: all of y-snap** (hotkeys, mouse gestures, shortcuts,
+- **Confined pointer: all of Y-Snap** (hotkeys, mouse gestures, shortcuts,
   min-button hover, finder), as today, except `Quit` and `Reload`, and except a
   drag or resize that already started, which may finish.
 - **Full-screen window and game mode: the automatic finder triggers only**

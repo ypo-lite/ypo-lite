@@ -1,0 +1,24 @@
+[package]
+name = "y-editor"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "The editor application: its window, tabs, commands and settings, which y-dit is and others add to"
+
+[features]
+default = ["preview", "bookmarks", "hex", "regex"]
+# The Markdown preview beside the editor (y-markdown).
+preview = ["dep:y-markdown"]
+# Lines marked to come back to, kept per file.
+bookmarks = ["y-textedit/bookmarks"]
+# Binary files shown as bytes, 16 a row.
+hex = ["y-textedit/hex"]
+# Regular expressions in find and replace.
+regex = ["y-text/regex"]
+
+[dependencies]
+y-core.workspace = true
+y-textedit.workspace = true
+y-text.workspace = true
+y-markdown = { workspace = true, optional = true }
+windows.workspace = true

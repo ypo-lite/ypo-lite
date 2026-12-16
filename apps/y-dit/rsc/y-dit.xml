@@ -1,0 +1,210 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Y-Dit's settings. Save this file in Y-Dit to apply it. -->
+<y-dit>
+  <!-- font: a monospaced face. indent: "tabs" or "spaces".
+       wrap: long lines go on the next rows. wrap-indent: where those start,
+       "indent" (under the line's indent), "left", or "auto" (left for
+       Markdown, plain text and a document with no file, else indent).
+       auto-indent: Enter keeps the line's indent and Shift+Enter does not;
+       "false" swaps them. auto-close: brackets and quotes bring their closing
+       ones. detect-indent: a file of code is indented as its own lines are,
+       over tab-width and indent. -->
+  <editor font="Consolas" font-size="14" tab-width="4" indent="tabs" colours="true"
+          wrap="false" wrap-indent="auto" auto-indent="true"
+          auto-close="false" detect-indent="true"/>
+
+  <!-- whitespace: spaces and tabs. eol: the line breaks. control: control
+       and invisible characters. current-line: the caret's line is marked. -->
+  <show line-numbers="true" whitespace="false" eol="false" control="false"
+        current-line="true" changed-lines="true"/>
+
+  <!-- A new document. new-encoding: "utf-8", "utf-8-bom", "utf-16le",
+       "utf-16be" or "ansi". new-line-ending: "crlf", "lf" or "cr".
+       A file larger than read-only-above ("512KB", "10MB", "1GB") opens
+       read-only; "0": none does. -->
+  <files new-encoding="utf-8" new-line-ending="crlf" read-only-above="10MB"/>
+
+  <!-- The look. A theme is a set of colours: monokai, solarized-dark,
+       solarized-light, high-contrast, or a file of yours, themes\name.xml next
+       to this one (it may hold the same <colors>, under
+       <theme base="dark|light">). Name it on <editor>: theme="monokai", or
+       theme-light="..." and theme-dark="..." to follow Windows. The window
+       itself (tabs, status bar) keeps Windows' colours.
+
+       <colors> goes over the theme. theme="dark" or "light" keeps it to one
+       side, language="Rust" to one language. Written in, each takes a colour
+       (#RRGGBB), a style (bold, italic, underline, or normal for none) or
+       both: keyword, string, comment, number, and Markdown's heading, link,
+       code, strong (**a**) and emphasis (*a*). A colour only (#RRGGBBAA lets
+       the page through): background, text, caret, line-numbers, whitespace,
+       selection, found (the matches of a search), current-line, bracket,
+       scrollbar, scrollbar-thumb, bookmark (the bar of a marked line),
+       unsaved (the bar of a line not saved).
+
+  <colors keyword="bold" comment="italic" link="underline"/>
+  <colors theme="dark" background="#1E1E1E" keyword="#569CD6"/>
+  <colors language="PowerShell" keyword="#C586C0"/>
+  -->
+
+  <!-- The face, also on <editor>: font-weight (100 to 900), line-height (1 to
+       3 times the size), letter-spacing (pixels). One language may have its
+       own of font, font-size, font-weight, line-height and letter-spacing.
+
+  <language name="Markdown" font="Cascadia Code" font-size="15" line-height="1.6"/>
+  -->
+
+  <!-- Pinned tabs come first and have no close button.
+       pinned: "name", the icon and the name, narrower than other tabs; or
+       "icon", the icon only, as in web browsers.
+       pinned-width: "30%" to "100%" of another tab's width, or a fixed size in
+       pixels, "44" to "220". A percentage leaves an icon-only tab as it is.
+       pinned-mark: what each of them shows: "line", a thin border round its top
+       edge; "pin", a pin after the name; "both"; or "none".
+       pinned-divider: "true" or "false", a thin upright line between the pinned
+       tabs and the others. -->
+  <tabs pinned="name" pinned-width="70%" pinned-mark="line"
+        pinned-divider="true"/>
+
+  <!-- A tab's icon is a symbol and a colour, by the document's language. An
+       <icon> changes it for one language, extension or file name (the most
+       precise wins: name, extension, language), and gives a symbol, a colour
+       or both.
+         symbols: code, document, settings, globe, terminal, palette,
+           database, history, lock, star, heart, home, work, music, photo,
+           video, game, book, mail, calendar, camera, cloud, shop, flag, tag,
+           package, download, app
+         colours: red, orange, yellow, green, teal, blue, purple, pink, grey,
+           or #RRGGBB
+
+  <tab-icons>
+    <icon language="Rust" symbol="code" color="orange"/>
+    <icon extension="log" symbol="history" color="grey"/>
+    <icon name="Cargo.lock" symbol="lock" color="#8A8A8A"/>
+  </tab-icons>
+  -->
+
+  <!-- The files opened and closed lately, listed by the menu's "Open recent"
+       and by Ctrl+R. files: how many (0 to 100); 0 keeps none. -->
+  <recent files="20"/>
+
+  <!-- Y-Dit's own clipboard: cut, copy and paste use its list and leave
+       Windows' clipboard alone. Ctrl+Shift+V (or Edit, Internal clipboard)
+       turns it on and off with its panel, which folds to a strip and is
+       dragged wider or narrower by its left edge. internal: Y-Dit starts with
+       it on. keep: the list is written to disk
+       and back at the next start; it may hold passwords. entries (1 to 500)
+       and max-size bound it. system, for text copied in another program:
+       "separate" (Ctrl+Alt+V pastes it), "import" (it becomes the newest
+       entry) or "panel" (only the panel's own entry). -->
+  <clipboard internal="false" keep="false" entries="50" max-size="16MB"
+             system="separate"/>
+
+  <!-- renderer: "auto" (GDI, DirectWrite for emoji), "gdi" or "directwrite". -->
+  <preview renderer="auto" sync-scroll="true"/>
+
+  <!-- restore: the tabs come back at the next start, unsaved text included,
+       and closing the window asks nothing. "false": it asks to save. -->
+  <!-- compress: the backups of unsaved text are compressed; off, they are
+       written as they are. -->
+  <session restore="true" compress="true"/>
+
+  <!-- open-in: where a second start of Y-Dit opens its file, "tab" (the
+       running window) or "window" (one of its own, which does not keep its
+       tabs for the next start). -->
+  <window open-in="tab"/>
+
+  <!-- Writing Markdown.
+       toolbar: the buttons shown for a Markdown document, "top" (under the
+       tabs), "bottom" (over the status bar) or "false" (none).
+       continue-lists: Enter in a list or a quote starts the next item, and on
+       an empty item ends the list (Shift+Enter is a plain break).
+       paste-link: an address pasted over words makes a link of them. -->
+  <markdown toolbar="top" continue-lists="true" paste-link="true"/>
+
+  <!-- A key given here replaces the command's own keys; keys="" takes them
+       away. A key needs Ctrl or Alt, or is F1 to F24.
+       Commands and their keys:
+         new           Ctrl+N, Ctrl+T
+         open          Ctrl+O
+         save          Ctrl+S
+         save-as       Ctrl+Shift+S
+         reload        F5
+         close-tab     Ctrl+W
+         reopen-tab    Ctrl+Shift+T
+         move-to-window  (no key, also in the tab's menu)
+         close-others, close-right, close-all, pin-tab, copy-path,
+         copy-name, show-in-explorer  (no key)
+         next-tab      Ctrl+Tab
+         previous-tab  Ctrl+Shift+Tab
+         find          Ctrl+F
+         replace       Ctrl+H
+         find-next     F3
+         find-previous Shift+F3
+         go-to-line    Ctrl+G
+        bookmark-toggle    Ctrl+F2
+        bookmark-next      F2
+        bookmark-previous  Shift+F2
+        bookmark-list, bookmark-clear  (no key)
+        session-save, session-load, session-rename, session-delete  (no key)
+         preview       Ctrl+Shift+M
+         preview-only  (no key)
+         next-view     Ctrl+Shift+H
+         hex-view, binary-view, plain-view  (no key)
+         clipboard-panel  Ctrl+Shift+V
+         paste-system  Ctrl+Alt+V
+         recent-files  Ctrl+R
+         clear-recent  (no key)
+         zoom-in      Ctrl+Plus, Ctrl+NumAdd (and Ctrl+wheel)
+         zoom-out      Ctrl+Minus, Ctrl+NumSub
+         zoom-reset    Ctrl+0, Ctrl+Numpad0
+         line-numbers  (no key)
+         word-wrap     Alt+Z
+         special-characters  (no key)
+         settings      Ctrl+, (Y-Dit-config; this file if it is not there)
+         settings-file  (no key): this file
+         menu          F10
+         (no key, also in the status bar and the palette)
+           reopen-utf-8, -utf-16-le, -utf-16-be, -ansi
+           encoding-utf-8, -utf-8-bom, -utf-16-le, -utf-16-be, -ansi
+           line-ending-crlf, -lf, -cr
+           language-plain, -markdown, -c, -csharp, -cpp, -go, -java,
+             -javascript, -json, -kotlin, -php, -python, -rust, -swift,
+             -toml, -typescript
+           indent-tabs, indent-spaces, tab-width-2, -4, -8
+           zoom-50, -75, -125, -150, -200
+           read-only, follow
+           select-next   Ctrl+Shift+D
+           toggle-comment  Ctrl+Slash (the ":" key on a French keyboard)
+           language-xml, -html, -css, -powershell, -shell, -batch, -sql,
+           -yaml, -ini
+         command-palette  Ctrl+Shift+P
+         exit          (no key)
+         undo          Ctrl+Z
+         redo          Ctrl+Y, Ctrl+Shift+Z
+         cut           Ctrl+X
+         copy          Ctrl+C
+         paste         Ctrl+V
+         select-all    Ctrl+A
+         duplicate     Ctrl+D
+         move-lines-up    Alt+Up
+         move-lines-down  Alt+Down
+         delete-lines  Ctrl+Shift+K
+         join-lines    Ctrl+J
+         upper-case    Ctrl+Shift+U
+         lower-case    Ctrl+U
+         (Markdown documents)
+         bold          Ctrl+B
+         italic        Ctrl+I
+         link          Ctrl+K
+         strikethrough, code, image, heading-1 to heading-6, paragraph,
+         bullet-list, numbered-list, task-list, quote, table, align-table,
+         table-row-above, -below, -delete, -up, -down,
+         table-column-left, -right, -delete, -move-left, -move-right
+                       (no key, also in the menus and the palette)
+         sort-lines, remove-duplicate-lines, trim-spaces, tabs-to-spaces,
+         spaces-to-tabs  (no key)
+  -->
+  <keys>
+    <!-- <key action="preview" keys="F7"/> -->
+  </keys>
+</y-dit>

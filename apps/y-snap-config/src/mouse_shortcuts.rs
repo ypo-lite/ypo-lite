@@ -146,7 +146,7 @@ pub fn mouse_shortcuts_view(
     let clash_note = (clashes > 0).then(|| {
         note(format!(
             "{clashes} shortcut{} can't be used as it stands: its combination is taken by a gesture or another \
-             shortcut. y-snap would skip it — open it and pick another.",
+             shortcut. Y-Snap would skip it — open it and pick another.",
             if clashes == 1 { "" } else { "s" }
         ))
     });

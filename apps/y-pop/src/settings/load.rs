@@ -206,11 +206,11 @@ impl Loader {
                     "an <app> needs an exe or an app-id".to_owned()
                 } else if container == Container::Leaf {
                     format!(
-                        "<{}> has no menu items of its own, so y-pop ignores <{name}>",
+                        "<{}> has no menu items of its own, so Y-Pop ignores <{name}>",
                         element.name()
                     )
                 } else {
-                    format!("y-pop does not load <{name}> here")
+                    format!("Y-Pop does not load <{name}> here")
                 };
                 self.free(&mut body, &mut pending, container, first);
                 let kept = self.disabled(child, &reason);
@@ -309,7 +309,7 @@ impl Loader {
                 }),
             };
             let entry = entry.unwrap_or_else(|| {
-                let reason = format!("y-pop does not load <{}> here", child.name());
+                let reason = format!("Y-Pop does not load <{}> here", child.name());
                 SearchEntry::Comment(self.disabled(child, &reason))
             });
             search.children.push(entry);

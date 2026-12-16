@@ -7,7 +7,7 @@ check** has not been tried.
 
 ## Rules already decided (user)
 
-* **y-plore never changes how a folder is displayed by itself.**
+* **Y-Plore never changes how a folder is displayed by itself.**
 * The display is **per tab**.
 * Later, a button may **store a preference for a folder**, and remove it.
 * Thumbnails are **in the listing**, not a "peek" or a preview pane.
@@ -18,7 +18,7 @@ check** has not been tried.
 * A **compact** density is wanted, as Explorer's.
 * Thumbnail loading has **configurable levels**: in a folder with many
   pictures it is lazy, to limit memory.
-* **y-plore writes no thumbnails to disk.** The user would have no control of
+* **Y-Plore writes no thumbnails to disk.** The user would have no control of
   such a cache.
 * Details may have **bigger icons**, and information may be laid out **other
   than in columns**.

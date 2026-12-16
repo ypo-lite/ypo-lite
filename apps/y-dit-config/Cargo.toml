@@ -1,0 +1,21 @@
+[package]
+name = "y-dit-config"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+windows = { workspace = true }
+windows-reactor = { workspace = true }
+y-core = { workspace = true }
+ui-kit = { workspace = true }
+y-dit.workspace = true
+y-editor.workspace = true
+y-textedit.workspace = true
+y-text.workspace = true
+
+[dev-dependencies]
+y-editor.workspace = true
+
+[build-dependencies]
+y-build.workspace = true

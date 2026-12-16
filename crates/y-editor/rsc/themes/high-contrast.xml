@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A theme of Y-Dit: <editor theme="high-contrast"/> in y-dit.xml. To change it,
+     copy this file to a "themes" folder next to y-dit.xml and edit the copy. -->
+<theme base="dark">
+  <colors background="#000000" text="#FFFFFF" caret="#FFFF00" line-numbers="#C0C0C0"
+          whitespace="#A0A0A0" selection="#1A4DA0" found="#805500" current-line="#FFFFFF26"
+          bracket="#FFFFFF66" scrollbar="#000000" scrollbar-thumb="#C0C0C0"/>
+  <colors keyword="#00FFFF bold" string="#FFFF00" comment="#00FF00" number="#FF80FF"
+          heading="#00FFFF bold" link="#80C0FF underline" code="#FFFF00"/>
+</theme>

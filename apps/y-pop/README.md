@@ -38,9 +38,9 @@ Press a hotkey, type a few letters, press `Enter`.
   reveal it in its tray menu, edit it in the settings.
 - **Browse instead of searching**: walk your menus in columns with a details
   pane, or read every app in one A–Z list.
-- **Prefixes**: `>` for y-pop's own commands, `/` for the files inside your
+- **Prefixes**: `>` for Y-Pop's own commands, `/` for the files inside your
   folders, `#` for your hotkeys.
-- **Is this key free?** Type `#ctrl+alt+x` and y-pop tells you whether Windows or
+- **Is this key free?** Type `#ctrl+alt+x` and Y-Pop tells you whether Windows or
   another program holds it, before you assign it.
 
 <!-- Add once recorded:
@@ -60,7 +60,7 @@ Press a hotkey, type a few letters, press `Enter`.
   A key another program holds can be claimed, if you ask for it.
 - **Variables**: `%tools%\backup.bat` keeps paths in one place, and `%clipboard%`
   passes what you just copied to the program you start.
-- **Start and exit events**: run a program when y-pop starts or quits.
+- **Start and exit events**: run a program when Y-Pop starts or quits.
 
 ## Your colours
 
@@ -75,7 +75,7 @@ and for the search window separately.
 
 ## Set it up your way
 
-Use **y-pop-config**, the settings app, or write the file by hand. This is a
+Use **Y-Pop-config**, the settings app, or write the file by hand. This is a
 complete `y-pop.xml`:
 
 ```xml
@@ -92,15 +92,15 @@ complete `y-pop.xml`:
 </y-pop>
 ```
 
-![y-pop-config](../y-pop-config/docs/images/y-pop-cfg_01_general.png)
+![Y-Pop-config](../y-pop-config/docs/images/y-pop-cfg_01_general.png)
 
-An unknown attribute or a bad key combination costs you that one setting: y-pop
+An unknown attribute or a bad key combination costs you that one setting: Y-Pop
 warns about it and loads the rest. A reload that fails keeps what is already
 running, so a half-typed edit never takes your hotkeys away.
 
 ## Get it
 
-y-pop runs on Windows 10 and 11 (x64). The
+Y-Pop runs on Windows 10 and 11 (x64). The
 [main page](../../README.md#install) has the installer and the portable zip. The
 default configuration has a menu on `Win+Y`; add a `<search>` line like the one
 above to get the search window.
@@ -111,8 +111,8 @@ above to get the search window.
 | --- | --- |
 | [User manual](docs/user-manual.md) | using the search window: keys, prefixes, sections, actions, and everything inside `<search>` |
 | [Configuration reference](docs/configuration.md) | every setting of `y-pop.xml` outside `<search>`: tray icons, items, hotkeys, variables, themes and skins |
-| [Settings app](../y-pop-config/docs/user-manual.md) | using y-pop-config: every page, the app picker, drag and drop, the skin |
+| [Settings app](../y-pop-config/docs/user-manual.md) | using Y-Pop-config: every page, the app picker, drag and drop, the skin |
 | [Development](docs/development.md) | how the code is organised, and the design notes |
 
-y-pop is the Rust rewrite of [PortAL](http://glatigny.github.io/guipro/), part of
+Y-Pop is the Rust rewrite of [PortAL](http://glatigny.github.io/guipro/), part of
 [Ypo-Lite](../../README.md). It does not read `portal.xml` files: the schema is new.

@@ -1,4 +1,4 @@
-# y-plore: what is not built
+# Y-Plore: what is not built
 
 From the former roadmap and the plans. States: **Idea** (noted, not specified), **Draft** (a plan is written, decisions open), **Designed** (decided, nothing built). Other files here: [`tiles.md`](tiles.md), [`display-later.md`](display-later.md) (grouping, thumbnails, column view), [`git.md`](git.md), [`improvements.md`](improvements.md), [`ideas.md`](ideas.md), [`cleanup.md`](cleanup.md), [`live-checks.md`](live-checks.md).
 
@@ -24,7 +24,7 @@ The first version is simple (the places and recent folders as tiles, drives with
 | Feature | State | Notes |
 | --- | --- | --- |
 | Open with | Designed | |
-| Properties | In progress | In the breadcrumb and sidebar menus and through "More options…" |
+| Properties | To check | In the list, breadcrumb and sidebar menus; `Alt+Enter` |
 | WSL level 1 | In progress | Listed in the sidebar and browsable; "Open terminal here" is not built |
 | Git inside a WSL distribution | Idea | Needs its own plan, trust included ([`git.md`](git.md)) |
 | WSL level 2 (an agent in the distribution) | Not planned | Level 1 looks enough (spike S6) |
@@ -35,7 +35,7 @@ The first version is simple (the places and recent folders as tiles, drives with
 
 ## Other
 
-- **`y-code`**: a second app for git and development, one repository in each tab, sharing y-plore's UI; the git developer, fetch, pull, stash and commit rows move there ([plan](../../../y-code/docs/todo/plan.md)).
+- **`y-code`**: a small IDE for git projects, grown out of `y-dit`, using Y-Plore's git and file libraries; the git developer, fetch, pull, stash and commit rows move there ([plan](../../../y-code/docs/todo/plan.md)).
 - **Git**: developer tools (differences, stage and unstage, restore, log, help to commit; maybe under a feature flag), last-commit columns, network drives, a tip with a folder's counts, a cap on kept paths, and the notices of `libgit2` and its libraries before a release with the feature.
 - **Filter**: more glob syntax; globs in quick jump.
 - **Spikes** S16 (larger pictures) and S17 (thumbnails): designed, not written ([`display-later.md`](display-later.md)); S15's live run is left.

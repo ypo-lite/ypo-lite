@@ -74,7 +74,7 @@ releases, and pin support is missing on Windows 10 and early Windows 11.
   targets Windows 11 24H2 and newer only, narrower than HulK's range): a GUID
   table by build in `y_core::virtual_desktop`, with runtime build detection and a
   small safe API (`switch`, `Direction`, desktop count, move a window, pin) so
-  y-snap never touches raw COM. The table is ported from HulK.
+  Y-Snap never touches raw COM. The table is ported from HulK.
 * **Graceful degradation.** On a build the table does not recognise (or for pin on
   a build without the interface) the affected tiles and hotkeys are disabled and
   the reason is said in the configuration-problems balloon, instead of guessing a

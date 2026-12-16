@@ -8,7 +8,7 @@ Not planned here. Each needs a plan of its own; their order is not decided.
 ### Advanced integration (user, 2026-11-28)
 
 Something closer to what an IDE such as VS Code does. **Stage, unstage and
-restore** come with it, not before: to offer them, y-plore must first be able
+restore** come with it, not before: to offer them, Y-Plore must first be able
 to **show the user the content** they act on, deleted files included.
 
 What the work on this plan found, to start from:
@@ -22,7 +22,7 @@ What the work on this plan found, to start from:
   content. The fallback therefore stays read only, or refuses such paths.
 * More of git runs then (hooks, other filters): G18 and G19 must be reviewed,
   hook scripts included. A lock held by another git is to report, not force.
-* These would be y-plore's first writes into a repository.
+* These would be Y-Plore's first writes into a repository.
 
 ### Last-commit columns (user, 2026-11-28: later)
 

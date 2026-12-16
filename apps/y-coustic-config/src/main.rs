@@ -553,11 +553,11 @@ impl ConfigApp {
             None if self.dirty => ("Unsaved changes".to_owned(), true),
             None => match self.applied {
                 Some(true) => (
-                    "Saved and applied: y-coustic is reloading it".to_owned(),
+                    "Saved and applied: Y-Coustic is reloading it".to_owned(),
                     true,
                 ),
                 Some(false) => (
-                    "Saved. y-coustic isn't running; it'll use these settings when it starts"
+                    "Saved. Y-Coustic isn't running; it'll use these settings when it starts"
                         .to_owned(),
                     true,
                 ),
@@ -629,7 +629,7 @@ impl ConfigApp {
                 healthy,
                 dirty: self.dirty && settings.is_some(),
                 save_tooltip: "Rewrites y-coustic.xml from these settings. Comments, unknown attributes and entries \
-                               y-coustic can't load are kept; only the layout is regenerated. The first save of a \
+                               Y-Coustic can't load are kept; only the layout is regenerated. The first save of a \
                                session keeps the old file as y-coustic.xml.bak.",
                 extra,
                 tools: Some(self.bar_tools(context)),
@@ -658,10 +658,10 @@ fn warnings_banner(warnings: &[String], on_close: Callback<()>) -> View {
     let count = warnings.len();
     shell::warnings_banner(
         format!(
-            "y-coustic would report {count} problem{} in y-coustic.xml",
+            "Y-Coustic would report {count} problem{} in y-coustic.xml",
             if count == 1 { "" } else { "s" }
         ),
-        "Entries y-coustic can't load are kept in the file as comments, and unknown attributes are written back, so \
+        "Entries Y-Coustic can't load are kept in the file as comments, and unknown attributes are written back, so \
          saving loses nothing, but those parts do nothing until they're fixed.",
         warnings,
         on_close,

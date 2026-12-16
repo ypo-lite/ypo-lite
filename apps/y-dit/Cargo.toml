@@ -1,0 +1,24 @@
+[package]
+name = "y-dit"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "A small text editor with a very small memory footprint"
+
+[features]
+default = ["preview", "bookmarks", "hex", "regex"]
+# What each one is: see y-editor, which has them.
+preview = ["y-editor/preview"]
+bookmarks = ["y-editor/bookmarks"]
+hex = ["y-editor/hex"]
+regex = ["y-editor/regex"]
+
+[dependencies]
+y-editor.workspace = true
+windows.workspace = true
+
+[dev-dependencies]
+y-core.workspace = true
+
+[build-dependencies]
+y-build = { workspace = true }

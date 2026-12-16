@@ -17,6 +17,7 @@
 //! an optimisation for how the app *looks* while idle, not for how much memory
 //! it actually costs the system.
 
+use windows::Win32::System::Memory::{HeapOptimizeResources, HeapSetInformation};
 use windows::Win32::System::ProcessStatus::{
     EmptyWorkingSet, GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS,
 };
@@ -32,6 +33,24 @@ pub fn working_set_bytes() -> Option<usize> {
     unsafe { GetProcessMemoryInfo(GetCurrentProcess(), &mut counters, size) }
         .ok()
         .map(|()| counters.WorkingSetSize)
+}
+
+/// Has the process's heaps give the system back what they keep of the memory
+/// freed. Unlike [`trim_working_set`] this lowers what the process really
+/// costs: for when something that took much is over, not on a timer that
+/// repeats.
+pub fn release_free_memory() -> Result<()> {
+    // HEAP_OPTIMIZE_RESOURCES_INFORMATION: its version (1), then no flags.
+    let what = [1u32, 0];
+    // SAFETY: the structure this class takes; no heap named means all.
+    unsafe {
+        HeapSetInformation(
+            None,
+            HeapOptimizeResources,
+            Some(what.as_ptr().cast()),
+            size_of_val(&what),
+        )
+    }
 }
 
 /// Releases the pages touched during start-up from the working set.

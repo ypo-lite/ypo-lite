@@ -1,9 +1,9 @@
-# y-coustic-config — user manual
+# Y-Coustic-config — user manual
 
-y-coustic-config is the settings app of [y-coustic](../../y-coustic/README.md). It
+Y-Coustic-config is the settings app of [Y-Coustic](../../y-coustic/README.md). It
 edits `y-coustic.xml` for you: the volume step, the keys and their layers, the
 mouse, the tray icon, the mixer, the HUD and the colours. When you save, a running
-y-coustic applies the change at once.
+Y-Coustic applies the change at once.
 
 Everything the app edits is also in the file, and the
 [configuration reference](../../y-coustic/docs/configuration.md) describes it
@@ -25,9 +25,9 @@ attribute by attribute. This manual is about the app.
 
 ## Opening it
 
-Choose **Settings…** in y-coustic's tray menu. The app is `y-coustic-config.exe`,
+Choose **Settings…** in Y-Coustic's tray menu. The app is `y-coustic-config.exe`,
 in the same folder as `y-coustic.exe`; it also starts on its own, with or without
-y-coustic running. Without it next to y-coustic, **Settings…** opens the XML file
+Y-Coustic running. Without it next to Y-Coustic, **Settings…** opens the XML file
 instead.
 
 Only one window is ever open: starting it again brings the open one forward. The
@@ -46,14 +46,14 @@ next to the XML, never inside it).
 - **The bar at the bottom** says whether the file is saved. Nothing pending, it
   counts the hotkeys and mouse bindings; with changes, it says *Unsaved changes*.
   Its buttons:
-  - **Start with Windows** registers y-coustic to start when you sign in. It acts
+  - **Start with Windows** registers Y-Coustic to start when you sign in. It acts
     at once, does not wait for Save, and matches the tray menu's item.
   - A message about the last thing you did, such as *Deleted a hotkey*, with
     **Undo**. Undo goes back one step.
   - **Reload from disk** reads `y-coustic.xml` again. With unsaved changes it asks
     *Discard unsaved changes?* first.
   - **Save**, available once something has changed.
-- **Warnings.** If the file has something y-coustic would warn about, a banner above
+- **Warnings.** If the file has something Y-Coustic would warn about, a banner above
   every screen lists it, and the entries it concerns are marked. Close the banner
   and it stays closed until the next Reload.
 
@@ -66,7 +66,7 @@ The volume step, what to do when something else changes the volume, and the file
 | Setting | |
 | --- | --- |
 | **Volume step** | How many percent one press of a volume key, or one notch of the wheel, moves the level. A slider and a box, 1 to 30. |
-| **Speakers and headphones** | What y-coustic does when something *other* than y-coustic changes the master volume: show it on the **HUD**, keep the **Tray icon** true, or nothing (**Off**). Off by default, since Windows already shows its own flyout. *Tray icon* is greyed out for the master, which has no icon variant. |
+| **Speakers and headphones** | What Y-Coustic does when something *other* than Y-Coustic changes the master volume: show it on the **HUD**, keep the **Tray icon** true, or nothing (**Off**). Off by default, since Windows already shows its own flyout. *Tray icon* is greyed out for the master, which has no icon variant. |
 | **Microphone** | The same, for the microphone: the Sound panel, a laptop's microphone key. On by default, because believing you are muted when you are not costs the most. |
 | **Configuration file** | The path of `y-coustic.xml`, with **Open folder** and **Edit XML…**, both greyed out until the file exists. |
 
@@ -78,9 +78,9 @@ The volume step, what to do when something else changes the volume, and the file
 
 Volume keys in **groups**, then single hotkeys.
 
-**Replace the Windows volume indicator.** On, the bare volume keys are y-coustic's
+**Replace the Windows volume indicator.** On, the bare volume keys are Y-Coustic's
 and show its HUD instead of the Windows flyout. Off, Windows keeps them and
-y-coustic takes only the layers with a modifier, such as `Shift` for the
+Y-Coustic takes only the layers with a modifier, such as `Shift` for the
 microphone. The card shows only when a group has keyboard volume keys.
 
 ### A group
@@ -96,7 +96,7 @@ nothing. If the combination is already used, the dialog warns, and still lets yo
 keep it.
 
 **Bare volume keys** (only for a group with a keyboard volume key): *Windows keeps
-them* or *y-coustic takes them*.
+them* or *Y-Coustic takes them*.
 
 **Controls** says what the group's keys act on:
 
@@ -123,9 +123,9 @@ level*, *Open the mixer*), the target it acts **on**, and, for *Set the level*, 
 
 Beside a key or a layer, a glyph says that a combination is used twice (the readout
 names the group), that a layer uses `Alt`, or that a group controls nothing. They
-never stop you. A line at the bottom, *What y-coustic registers: N*, counts the
+never stop you. A line at the bottom, *What Y-Coustic registers: N*, counts the
 keys that will be registered. The app does not know whether Windows will accept a
-key another program already owns: y-coustic reports that when it starts.
+key another program already owns: Y-Coustic reports that when it starts.
 
 ---
 
@@ -189,7 +189,7 @@ application.
 <!-- Add once taken: ![The HUD screen](images/y-coustic-cfg_hud_01.png) -->
 
 The small window that shows the level after a change, and when the pointer rests on
-the tray icon. A **Preview** is drawn by y-coustic's own painter, so it is the
+the tray icon. A **Preview** is drawn by Y-Coustic's own painter, so it is the
 real thing: the master volume, the microphone live (red bar) and muted, and a
 device that is not there. Its **Dark** switch shows both themes whatever Windows is
 set to, and is shared with the Colours screen. On a wide window the preview sits
@@ -218,7 +218,7 @@ volume**, **Microphone** and **Application**. Each has five swatches:
 *Background*, *Text*, *Empty bar*, *Bar* and *Bar, muted*.
 
 A set swatch shows its own colour. An unset one reads *inherited: #…*, the colour
-y-coustic actually draws: a kind's setting wins over *Everything*, which wins over
+Y-Coustic actually draws: a kind's setting wins over *Everything*, which wins over
 the theme's own. Note that the general *Bar* reaches the master and applications,
 but not the microphone's live bar, whose accent is its own.
 
@@ -233,12 +233,12 @@ but not the microphone's live bar, whose accent is its own.
 
 ## Saving, and what is kept
 
-**Save** rewrites `y-coustic.xml` from the settings and asks a running y-coustic to
-reload it. The status then says *Saved and applied: y-coustic is reloading it*, or
-*Saved. y-coustic isn't running; it'll use these settings when it starts*.
+**Save** rewrites `y-coustic.xml` from the settings and asks a running Y-Coustic to
+reload it. The status then says *Saved and applied: Y-Coustic is reloading it*, or
+*Saved. Y-Coustic isn't running; it'll use these settings when it starts*.
 
 **Nothing in your file is lost.** Comments, attributes the app does not know and
-entries y-coustic cannot use are kept (the last as comments, with a warning that
+entries Y-Coustic cannot use are kept (the last as comments, with a warning that
 says why), and the first save of a run keeps the old file as `y-coustic.xml.bak`.
 A file that still has a top-level `<layer>`, from before layers belonged to
 groups, shows a warning and Save keeps it as a comment.
@@ -254,14 +254,14 @@ default, and the first Save writes it, explanations included.
   not XML (a tag left open, say); the message gives the reason and the line.
   Fix the file, then **Reload from disk**.
 - **The app asks for the Windows App Runtime.** The settings apps need
-  [version 2.4 or later](https://learn.microsoft.com/windows/apps/windows-app-sdk/downloads).
-  The installer fetches it when needed; with the zip, install it once. y-coustic
+  [version 2.6.4 or later](https://learn.microsoft.com/windows/apps/windows-app-sdk/downloads).
+  The installer fetches it when needed; with the zip, install it once. Y-Coustic
   itself does not need it.
 - **Save failed.** The bar shows the reason, such as a full disk or a read-only
   file. Nothing is changed in the app; fix the cause and save again.
-- **Saved, but nothing changed.** *y-coustic isn't running* means it was not asked
+- **Saved, but nothing changed.** *Y-Coustic isn't running* means it was not asked
   to reload; start it and it uses the file. If it is running, check its balloon for
   a warning about a line of the file.
 - **A key does nothing.** Windows or another program may own that combination;
-  y-coustic says *Already taken by another application* when it starts. Choose
+  Y-Coustic says *Already taken by another application* when it starts. Choose
   another key.

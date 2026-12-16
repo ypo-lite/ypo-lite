@@ -10,4 +10,4 @@ A held tilt fires once (Windows sends tilt as repeating events with no release, 
 
 ## To check in the code
 
-Whether `target::at` refuses y-snap's own overlay: a shortcut clicked over the open overlay must not target the overlay itself. If it does not refuse, handle it in the shortcut code.
+Whether `target::at` refuses Y-Snap's own overlay: a shortcut clicked over the open overlay must not target the overlay itself. If it does not refuse, handle it in the shortcut code.

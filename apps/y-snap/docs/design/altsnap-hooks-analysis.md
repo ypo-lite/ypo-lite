@@ -1,23 +1,23 @@
-# AltSnap's hook architecture — notes for y-snap
+# AltSnap's hook architecture — notes for Y-Snap
 
 Source analysed: [`hooks.c`](https://raw.githubusercontent.com/RamonUnch/AltSnap/refs/heads/main/hooks.c)
 from [RamonUnch/AltSnap](https://github.com/RamonUnch/AltSnap) (GPLv3, a maintained fork
 of Stefan Sundin's AltDrag). ~6800 lines; this covers the parts relevant to
-y-snap's own drag/resize and modifier-swallowing work, not the whole feature
+Y-Snap's own drag/resize and modifier-swallowing work, not the whole feature
 set (snapping, per-monitor zones, the action menu, etc. are out of scope
 here). Short excerpts are quoted for technical analysis under the same
 GPLv3 terms as the original.
 
 The short version, if you read nothing else: **AltSnap's keyboard hook is the
 permanent one and its mouse hook is the temporary one — the opposite of
-y-snap's current shape** — and it disguises the modifier's release by
+Y-Snap's current shape** — and it disguises the modifier's release by
 injecting a Ctrl tap **synchronously inside the same hook call that sees the
 real key-up**, not at some earlier or later point. That timing, not the
-choice of filler key, looks like the part y-snap has been missing.
+choice of filler key, looks like the part Y-Snap has been missing.
 
 ## 1. Two hooks, opposite lifetimes
 
-y-snap today: one `WH_MOUSE_LL` hook, installed for the process's whole
+Y-Snap today: one `WH_MOUSE_LL` hook, installed for the process's whole
 run ([`apps/y-snap/src/mouse/mod.rs`](../../src/mouse/mod.rs)); no keyboard hook
 except the unrelated one `y_core::hotkey` installs only for a stolen
 `Win+…` hotkey.
@@ -73,12 +73,12 @@ AltSnap: it's the reverse.
   and torn back down (`UnhookMouseOnly()`) once the grab key comes back up
   and no action is in progress.
 
-**Why this shape, not y-snap's:** AltSnap's gesture is *modifier-first* —
-hold Alt, then click. y-snap's is *button-first* — the modifier is read
+**Why this shape, not Y-Snap's:** AltSnap's gesture is *modifier-first* —
+hold Alt, then click. Y-Snap's is *button-first* — the modifier is read
 with `GetAsyncKeyState` only once a configured mouse button goes down. That
-difference is real and not worth un-doing (y-snap's `<mouse>` gestures
+difference is real and not worth un-doing (Y-Snap's `<mouse>` gestures
 support plain, unmodified drags too, which AltSnap's model does not), but
-it does mean y-snap cannot get away with a keyboard hook that's "always on
+it does mean Y-Snap cannot get away with a keyboard hook that's "always on
 and effectively free" the way AltSnap's is: AltSnap's hook is on the modifier
 key's *own* down/up, is idle for every other key already at the top of the
 function (`if (nCode != HC_ACTION || state.ignorekey) return CallNextHookEx(...)`,
@@ -114,14 +114,14 @@ static void Send_KEY(unsigned char vkey)
 }
 ```
 
-Notable, relative to what y-snap has tried:
+Notable, relative to what Y-Snap has tried:
 
 * **`conf.EndSendKey` defaults to `VK_CONTROL` (`0x11`)**, not Right Shift.
   It's user-configurable, which is itself a hint: AltSnap's own maintainers
   don't treat one specific filler key as reliably universal either.
 * **No scan code, no `KEYEVENTF_EXTENDEDKEY`.** `KEYBDINPUT` is
   zero-initialised and only `wVk` and the up/down flag are set. This
-  matches what y-snap's own experiments converged on for the current
+  matches what Y-Snap's own experiments converged on for the current
   `absorb_modifier_tap` (`wScan: 0`, no extended flag) — AltSnap's own
   working code agrees with that, not with the "must set
   `KEYEVENTF_EXTENDEDKEY`" reading HulK's source suggested. HulK sets that
@@ -129,14 +129,14 @@ Notable, relative to what y-snap has tried:
   "the flag" as *the* deciding variable and points harder at timing (below)
   as what actually matters.
 * **Both events in one `SendInput` call**, an array of two — the thing
-  y-snap tried and, per the last round of testing, didn't fix anything on
+  Y-Snap tried and, per the last round of testing, didn't fix anything on
   its own. Doesn't rule it back in or out; just: AltSnap batches them too,
   so batching-vs-not is unlikely to be the deciding factor either.
 * **`state.ignorekey`, an interlocked counter, not a `dwExtraInfo`
   signature**, is how the hook recognises and ignores its own injected
   keys — the very first line of `LowLevelKeyboardProc` bails out entirely
   while any injection is in flight (`if (nCode != HC_ACTION ||
-  state.ignorekey) return CallNextHookEx(...)`). Coarser than y-snap's
+  state.ignorekey) return CallNextHookEx(...)`). Coarser than Y-Snap's
   per-event signature match, but note what it implies: **the hook does not
   try to distinguish or filter the injected event by content at all — it
   just goes fully passive for the few microseconds `SendInput` takes.**
@@ -180,7 +180,7 @@ static void HotkeyUp(void)
 
 So the sequence, for a drag that used Alt, is:
 
-1. **Mouse-down** (much earlier, in `init_movement_and_actions`, y-snap's
+1. **Mouse-down** (much earlier, in `init_movement_and_actions`, Y-Snap's
    equivalent of `on_button_down`'s activation): arm the flag —
    `state.blockaltup = state.alt;` — but *do not* touch the keyboard yet.
 2. User drags, releases the mouse button. Nothing keyboard-related happens
@@ -201,7 +201,7 @@ sees. The shell gets: Alt-down (real, long ago) … Ctrl-down, Ctrl-up
 (injected, just now) … Alt-up (real, right after) — never a clean,
 uninterrupted Alt tap.
 
-**This is the part y-snap hasn't done.** Both of y-snap's attempts so far
+**This is the part Y-Snap hasn't done.** Both of Y-Snap's attempts so far
 injected the filler key at *mouse* event time — at drag/resize activation
 (`on_button_down`), sometimes also at deactivation (`on_button_up`) — which
 is temporally decoupled from when Alt itself actually comes back up. If the
@@ -232,7 +232,7 @@ there's still a reason to keep disguising further releases before turning
 the flag off for good.
 
 `HotkeyUp()`'s own guard, `if (state.blockaltup || state.action.ac)`, is the
-same shape as y-snap's `absorb_if_modified`, but is evaluated *at the
+same shape as Y-Snap's `absorb_if_modified`, but is evaluated *at the
 keyup*, using live state at that moment, rather than baked into a decision
 made back when the gesture started.
 
@@ -240,7 +240,7 @@ made back when the gesture started.
 
 Independent of the modifier question: AltSnap has a standing defence
 against exactly the "drag doesn't stop, mouse hook seems to have gone deaf"
-symptom y-snap has seen. A watchdog timer, re-armed every time the mouse
+symptom Y-Snap has seen. A watchdog timer, re-armed every time the mouse
 hook is installed, periodically checks whether the hook is still actually
 receiving events and silently reinstalls it if not:
 
@@ -259,24 +259,24 @@ case REHOOK_TIMER: {
 
 The comment is the important part: **this is a known, accepted-as-normal
 Windows behaviour**, not a bug specific to one implementation. `>= Win7 and
-LowLevelHooksTimeout` — the same 300 ms timeout y-snap's own hook module doc
+LowLevelHooksTimeout` — the same 300 ms timeout Y-Snap's own hook module doc
 already cites — silently drops a low-level hook, and the fix AltSnap ships
 is not "never be slow" but "notice you went quiet and reinstall." The
 check itself is cheap and coarse: has the cursor moved since the point we
 last recorded, while we believe the hook is installed and should have told
 us? If yes, the hook is stale.
 
-This is worth lifting into y-snap more or less as-is: a low-frequency timer
+This is worth lifting into Y-Snap more or less as-is: a low-frequency timer
 (AltSnap uses 5 seconds:
 `SetTimer(g_mainhwnd, REHOOK_TIMER, 5000, ...)`) that reinstalls
 `MouseHook` if the cursor has moved without a corresponding `WM_MOUSEMOVE`
 having reached it. Cheaper and more general than the `GetAsyncKeyState`
-self-heal y-snap tried and reverted (which only covered "the button
+self-heal Y-Snap tried and reverted (which only covered "the button
 matching the *current* gesture went missing," not "the hook itself is
 gone" — and risked false positives from state-update races right after
 activation, which is what that attempt ran into).
 
-## 5. What this suggests for y-snap
+## 5. What this suggests for Y-Snap
 
 In order of how directly each maps onto the current codebase:
 
@@ -303,7 +303,7 @@ In order of how directly each maps onto the current codebase:
    production code uses Ctrl, no scan code, no extended flag, batched into
    one `SendInput` call — differing from HulK's Right-Shift-with-extended-flag
    on three of four points, and both are reported working. That's strong
-   evidence the filler key's identity and flags are not where y-snap's bug
+   evidence the filler key's identity and flags are not where Y-Snap's bug
    lives; §1's timing gap is the more likely culprit, and is worth
    confirming before spending more cycles on flag combinations.
 
@@ -315,7 +315,7 @@ In order of how directly each maps onto the current codebase:
 
 4. **Keep `y-snap`'s button-first gesture model.** Nothing here argues for
    copying AltSnap's modifier-first architecture wholesale — that would be
-   a much larger redesign for a feature y-snap's config format doesn't
+   a much larger redesign for a feature Y-Snap's config format doesn't
    currently need (unmodified-button gestures). The keyboard hook in (1)
    should be scoped to "while a gesture that used Alt/Win is
    outstanding," not promoted to being the thing that drives gesture

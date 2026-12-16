@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A theme of Y-Dit: <editor theme="solarized-dark"/> in y-dit.xml. To change it,
+     copy this file to a "themes" folder next to y-dit.xml and edit the copy. -->
+<theme base="dark">
+  <colors background="#002B36" text="#93A1A1" caret="#93A1A1" line-numbers="#586E75"
+          whitespace="#586E75" selection="#174652" found="#5C4A00" current-line="#073642A0"
+          bracket="#93A1A140" scrollbar="#073642" scrollbar-thumb="#586E75"/>
+  <colors keyword="#859900" string="#2AA198" comment="#586E75 italic" number="#D33682"
+          heading="#CB4B16 bold" link="#268BD2" code="#2AA198"/>
+</theme>

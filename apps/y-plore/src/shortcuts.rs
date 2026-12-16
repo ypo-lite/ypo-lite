@@ -8,8 +8,8 @@
 //! [`KeyTable`] is the defaults with the file's entries over them.
 
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    VK_ESCAPE, VK_F4, VK_F6, VK_F7, VK_F8, VK_LEFT, VK_NEXT, VK_OEM_COMMA, VK_PRIOR, VK_RIGHT,
-    VK_TAB, VK_UP,
+    VK_ESCAPE, VK_F4, VK_F6, VK_F7, VK_F8, VK_LEFT, VK_NEXT, VK_OEM_COMMA, VK_PRIOR, VK_RETURN,
+    VK_RIGHT, VK_TAB, VK_UP,
 };
 
 use crate::folders::FILE_NAME;
@@ -84,9 +84,13 @@ pub enum Shortcut {
     SplitPair,
     /// *Close second pane*, on the tab shown: no key by default.
     CloseSecond,
+    /// `Alt+Enter`: Windows' *Properties* of the selection, or of the folder
+    /// shown. Not taken from a text box, where `Alt+Enter` may mean something
+    /// (quick jump, the tab picker).
+    Properties,
 }
 
-pub const ALL: [Shortcut; 41] = [
+pub const ALL: [Shortcut; 42] = [
     Shortcut::GoBox,
     Shortcut::Back,
     Shortcut::Forward,
@@ -128,6 +132,7 @@ pub const ALL: [Shortcut; 41] = [
     Shortcut::PairIntoOther,
     Shortcut::SplitPair,
     Shortcut::CloseSecond,
+    Shortcut::Properties,
 ];
 
 impl Shortcut {
@@ -187,6 +192,7 @@ impl Shortcut {
             Shortcut::PairIntoOther => "pair-into-other",
             Shortcut::SplitPair => "split-pair",
             Shortcut::CloseSecond => "close-second",
+            Shortcut::Properties => "properties",
         })
     }
 
@@ -243,6 +249,7 @@ pub const DEFAULTS: &[(Keys, Shortcut)] = &[
     (Keys::ctrl(VK_OEM_COMMA.0), Shortcut::Settings),
     (Keys::plain(VK_F7.0), Shortcut::CopyToOther),
     (Keys::plain(VK_F8.0), Shortcut::MoveToOther),
+    (Keys::alt(VK_RETURN.0), Shortcut::Properties),
     (Keys::ctrl_alt(letter(b'N')), Shortcut::SecondPaneHere),
     (Keys::ctrl_alt(letter(b'P')), Shortcut::PairOtherHere),
     (Keys::ctrl_alt(letter(b'O')), Shortcut::PairIntoOther),
@@ -251,65 +258,28 @@ pub const DEFAULTS: &[(Keys, Shortcut)] = &[
 /// The keys in use: [`DEFAULTS`], with `<keys>`' entries over them.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct KeyTable {
-    entries: Vec<(Keys, Shortcut)>,
+    table: y_core::keys::KeyTable<Shortcut>,
 }
 
 impl Default for KeyTable {
     fn default() -> Self {
-        Self {
-            entries: DEFAULTS.to_vec(),
-        }
+        Self::new(&[]).0
     }
 }
 
 /// One `<key>` of `<keys>`: an action and the keys it takes instead of
 /// its own (none: no key).
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct KeyEntry {
-    pub action: Shortcut,
-    pub keys: Vec<Keys>,
-}
+pub type KeyEntry = y_core::keys::KeyEntry<Shortcut>;
 
 /// A key `<keys>` gave to two actions: the later entry goes without it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Clash {
-    pub keys: Keys,
-    pub kept: Shortcut,
-    pub lost: Shortcut,
-}
+pub type Clash = y_core::keys::Clash<Shortcut>;
 
 impl KeyTable {
-    /// The defaults, with each action of `given` taking the keys given
-    /// instead of its own (none: no key). A key given takes it from another
-    /// action's default too, without a word: that is what was asked. A key
-    /// given to two actions stays with the first, and is a [`Clash`].
+    /// The defaults, with the entries of `given` over them
+    /// ([`y_core::keys::KeyTable::new`]).
     pub fn new(given: &[KeyEntry]) -> (KeyTable, Vec<Clash>) {
-        let mut entries: Vec<(Keys, Shortcut)> = Vec::new();
-        let mut clashes = Vec::new();
-        for KeyEntry {
-            action: shortcut,
-            keys,
-        } in given
-        {
-            for &keys in keys {
-                match entries.iter().find(|(k, _)| *k == keys) {
-                    Some(&(_, kept)) if kept != *shortcut => clashes.push(Clash {
-                        keys,
-                        kept,
-                        lost: *shortcut,
-                    }),
-                    Some(_) => {}
-                    None => entries.push((keys, *shortcut)),
-                }
-            }
-        }
-        let named = |shortcut: Shortcut| given.iter().any(|entry| entry.action == shortcut);
-        for &(keys, shortcut) in DEFAULTS {
-            if !named(shortcut) && !entries.iter().any(|(k, _)| *k == keys) {
-                entries.push((keys, shortcut));
-            }
-        }
-        (KeyTable { entries }, clashes)
+        let (table, clashes) = y_core::keys::KeyTable::new(DEFAULTS, given);
+        (KeyTable { table }, clashes)
     }
 
     /// What a key means, given the modifiers held.
@@ -337,18 +307,12 @@ impl KeyTable {
 
     /// The action of a key, if any.
     pub fn find(&self, keys: Keys) -> Option<Shortcut> {
-        self.entries
-            .iter()
-            .find(|(k, _)| *k == keys)
-            .map(|&(_, shortcut)| shortcut)
+        self.table.find(keys)
     }
 
     /// The keys of an action, the first being the one menus show.
     pub fn keys_of(&self, shortcut: Shortcut) -> impl Iterator<Item = Keys> + '_ {
-        self.entries
-            .iter()
-            .filter(move |(_, s)| *s == shortcut)
-            .map(|&(keys, _)| keys)
+        self.table.keys_of(shortcut)
     }
 }
 
@@ -388,7 +352,7 @@ pub fn favourite_keys(
                 k.label(),
                 favourites[index].name,
                 if ours {
-                    "one of y-plore's own keys"
+                    "one of Y-Plore's own keys"
                 } else {
                     "another favourite's key"
                 }

@@ -160,7 +160,7 @@ impl Drop for Writer {
 mod tests {
     use super::*;
     use crate::model::Tab;
-    use crate::model::tabs::Entry;
+    use crate::model::history::Entry;
     use crate::state::{Session, WindowState};
 
     fn scratch(name: &str) -> PathBuf {

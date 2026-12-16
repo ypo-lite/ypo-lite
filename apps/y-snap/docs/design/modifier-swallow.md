@@ -9,7 +9,7 @@ What is not built: [`../todo/modifier-swallow.md`](../todo/modifier-swallow.md).
 ## What matters
 
 1. **Timing, not the filler key.** AltSnap and HulK use different filler keys with
-   different flags and both work; y-snap tried several combinations fired at
+   different flags and both work; Y-Snap tried several combinations fired at
    mouse-button time and none worked. What both references do is fire the
    correction **synchronously inside the keyboard-hook callback that observes the
    modifier's real key-up**, immediately before letting that key-up continue.

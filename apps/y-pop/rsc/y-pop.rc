@@ -33,12 +33,12 @@ BEGIN
         BLOCK "040904b0"   // US English, Unicode
         BEGIN
             VALUE "CompanyName",      "ypo-lite"
-            VALUE "FileDescription",  "y-pop"
+            VALUE "FileDescription",  "Y-Pop"
             VALUE "FileVersion",      "@VERSION@"
             VALUE "InternalName",     "y-pop"
             VALUE "LegalCopyright",   "Copyright (C) 2026"
             VALUE "OriginalFilename", "y-pop.exe"
-            VALUE "ProductName",      "y-pop"
+            VALUE "ProductName",      "Y-Pop"
             VALUE "ProductVersion",   "@VERSION@"
         END
     END

@@ -286,10 +286,11 @@ pub fn revoke(window: HWND) {
     let _ = unsafe { RevokeDragDrop(window) };
 }
 
-/// Starts a drag of `paths`, which are in `dir`. Blocks until the drop (the
-/// shell runs the loop and animates it): start it with `y_core::window::defer`.
-/// The effect the target chose, or why it could not start.
-pub fn drag_out(owner: HWND, dir: &str, paths: &[String]) -> std::result::Result<u32, String> {
+/// The shell's data object for `paths`, which are in `dir`: what a drag
+/// carries, and what the shell's *Properties* of several items takes. A path
+/// that cannot be parsed is left out. The paths are parsed here, on the
+/// calling thread.
+pub(crate) fn data_object(dir: &str, paths: &[String]) -> std::result::Result<IDataObject, String> {
     let parse = |path: &str| {
         let path = wide(path);
         let mut pidl = std::ptr::null_mut();
@@ -302,28 +303,37 @@ pub fn drag_out(owner: HWND, dir: &str, paths: &[String]) -> std::result::Result
     let mut pidls: Vec<*mut ITEMIDLIST> = paths.iter().filter_map(|p| parse(p)).collect();
     // The data object wants the parent folder and the items relative to it:
     // the last id of each absolute list, which lives inside that list.
-    // SAFETY: valid lists from SHParseDisplayName, freed after the drag.
+    // SAFETY: valid lists from SHParseDisplayName, freed once the object,
+    // which copies them, is made.
     let list: Vec<*const ITEMIDLIST> = pidls
         .iter()
         .map(|&p| unsafe { ILFindLastID(p) } as *const ITEMIDLIST)
         .collect();
     pidls.push(parent);
     // SAFETY: as above.
-    let result = unsafe {
-        let data: Result<IDataObject> =
-            SHCreateDataObject(Some(parent), Some(&list), None::<&IDataObject>);
-        let result = data.and_then(|data| {
-            SHDoDragDrop(
-                Some(owner),
-                &data,
-                None::<&IDropSource>,
-                DROPEFFECT_COPY | DROPEFFECT_MOVE | DROPEFFECT_LINK,
-            )
-        });
+    let data: Result<IDataObject> = unsafe {
+        let data = SHCreateDataObject(Some(parent), Some(&list), None::<&IDataObject>);
         for pidl in pidls {
             CoTaskMemFree(Some(pidl as *const c_void));
         }
-        result
+        data
+    };
+    data.map_err(|e| e.message())
+}
+
+/// Starts a drag of `paths`, which are in `dir`. Blocks until the drop (the
+/// shell runs the loop and animates it): start it with `y_core::window::defer`.
+/// The effect the target chose, or why it could not start.
+pub fn drag_out(owner: HWND, dir: &str, paths: &[String]) -> std::result::Result<u32, String> {
+    let data = data_object(dir, paths)?;
+    // SAFETY: our own window and a data object of the shell's.
+    let result = unsafe {
+        SHDoDragDrop(
+            Some(owner),
+            &data,
+            None::<&IDropSource>,
+            DROPEFFECT_COPY | DROPEFFECT_MOVE | DROPEFFECT_LINK,
+        )
     };
     result.map(|effect| effect.0).map_err(|e| e.message())
 }

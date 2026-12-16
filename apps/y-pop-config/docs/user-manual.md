@@ -1,9 +1,9 @@
-# y-pop-config — user manual
+# Y-Pop-config — user manual
 
-y-pop-config is the settings app of [y-pop](../../y-pop/README.md). It edits
+Y-Pop-config is the settings app of [Y-Pop](../../y-pop/README.md). It edits
 `y-pop.xml` for you: how the menus look and launch things, the variables you use in
 paths, every tray menu as a tree you build by adding and dropping, and the search
-window. When you save, a running y-pop applies the change at once.
+window. When you save, a running Y-Pop applies the change at once.
 
 Everything the app edits is also in the file, and the
 [configuration reference](../../y-pop/docs/configuration.md) describes it attribute
@@ -29,9 +29,9 @@ by attribute. This manual is about the app.
 
 ## Opening it
 
-Choose **Settings…** in a tray menu that has a `<settings/>` entry, or, in y-pop's search window, type `>` and choose **Open settings**. The *Edit* action of
+Choose **Settings…** in a tray menu that has a `<settings/>` entry, or, in Y-Pop's search window, type `>` and choose **Open settings**. The *Edit* action of
 a search result opens it on that item. The app is `y-pop-config.exe`, in the same
-folder as `y-pop.exe`; it also starts on its own, with or without y-pop running.
+folder as `y-pop.exe`; it also starts on its own, with or without Y-Pop running.
 
 Only one window is ever open: starting it again brings the open one forward.
 
@@ -48,13 +48,13 @@ Only one window is ever open: starting it again brings the open one forward.
   Below the list, *Loaded from* shows which `y-pop.xml` is being edited.
 - **The status bar at the bottom** says whether the file is saved, and counts tray
   menus and items. Its buttons:
-  - **Start with Windows** registers y-pop to start when you sign in. It applies at
+  - **Start with Windows** registers Y-Pop to start when you sign in. It applies at
     once, and does not wait for Save.
   - A message about the last thing you did, such as *Deleted Ubuntu*, with **Undo**.
   - **Reload from disk** reads `y-pop.xml` again.
   - **Save**, available once something has changed.
-- **Warnings.** If the file has something y-pop could not understand, a banner above
-  the page lists it. y-pop ignores it, and saving removes it from the file.
+- **Warnings.** If the file has something Y-Pop could not understand, a banner above
+  the page lists it. Y-Pop ignores it, and saving removes it from the file.
 
 ---
 
@@ -62,11 +62,11 @@ Only one window is ever open: starting it again brings the open one forward.
 
 ![The General page](images/y-pop-cfg_01_general.png)
 
-How y-pop draws its menus and launches what you pick.
+How Y-Pop draws its menus and launches what you pick.
 
 | Setting | |
 | --- | --- |
-| **Menu style** | *Native* is the Windows menu, drawn by the system. *Overlay* is y-pop's own window, drawn from the skin. With *Overlay*, an **Overlay layout** appears: *List* is built; *Runner* and *Radial* are greyed out and marked *Coming later*, so the file never holds a value that only produces a warning. |
+| **Menu style** | *Native* is the Windows menu, drawn by the system. *Overlay* is Y-Pop's own window, drawn from the skin. With *Overlay*, an **Overlay layout** appears: *List* is built; *Runner* and *Radial* are greyed out and marked *Coming later*, so the file never holds a value that only produces a warning. |
 | **Launch through the shell** | Starts programs the way Explorer does: documents open in their own app, and *Run as administrator* can ask for elevation. Each entry can override it. |
 | **Show shortcuts** | Prints an entry's hotkey at the right of its row. Groups and entries can override it. |
 | **Configuration file** | The path of `y-pop.xml`, with **Open folder** and **Edit XML…**. |
@@ -103,8 +103,8 @@ The border and the two gradients have a switch of their own, since they are writ
 whole or not at all.
 
 **Native** cannot be themed, because the Windows menu draws itself. Its overrides
-are greyed out. Setting one switches to *Auto* and draws the menu in y-pop's own
-window, as y-pop does when it reads such a file.
+are greyed out. Setting one switches to *Auto* and draws the menu in Y-Pop's own
+window, as Y-Pop does when it reads such a file.
 
 **Preview.** A menu drawn with the settings as you edit them: a hovered row, an
 open submenu, a disabled row and a titled separator.
@@ -129,7 +129,7 @@ this machine, and how many items use it. **Add variable** adds a row, and the ar
 reorder. Renaming a variable renames it in every item that uses it; deleting one
 that is still used warns you first.
 
-**Built in** lists the variables y-pop always has, read-only, with their value on
+**Built in** lists the variables Y-Pop always has, read-only, with their value on
 this machine: `%pop%` (the folder of `y-pop.exe`), `%win%`, `%system%`,
 `%programfiles%`, `%mydocs%`, `%desktop%`, `%appdata%` and the others.
 `%clipboard%` and `%clipboards%` are read when an item launches, not before.
@@ -208,19 +208,19 @@ icon also has **Open when the pointer rests on its tray icon**.
 **An app** has these sections:
 
 - **Target.** *Program or file*, *Folder as submenu* or *Store app*, with **Browse…**
-  and **Insert variable…**. Under the path, y-pop-config suggests a shorter spelling
+  and **Insert variable…**. Under the path, Y-Pop-config suggests a shorter spelling
   with a variable (*Could be written `%win%\…`*), and **Use it** applies it.
 - **Launch.** *Arguments*, which can use `%clipboard%` and `%clipboards%`; *Start in*,
   the working folder; **Launch through the shell**, which can inherit General's
-  setting; **Run as administrator**; and **Also run when y-pop starts** and **when
-  y-pop exits**.
+  setting; **Run as administrator**; and **Also run when Y-Pop starts** and **when
+  Y-Pop exits**.
 - **Folder listing**, for a folder: a *Filter* (such as `*.sln;*.csproj`), a *Depth*
   from 0 (files only) to 200, the *Entry to open the folder itself* (in every
   submenu, only at the deepest level, or never), and **Search inside it with /**,
   which also indexes a network share.
 - **Hotkeys.** **Add hotkey** opens the key picker. Each hotkey has an *Override*
   switch, to take the combination even if another program holds it.
-- **Test.** **Run now** starts the item exactly as y-pop would, with what is on the
+- **Test.** **Run now** starts the item exactly as Y-Pop would, with what is on the
   clipboard now. The result shows in the status bar.
 
 **A separator** has a *Title*: empty is a plain line, and a title makes a section
@@ -294,7 +294,7 @@ none of that.
 out (separated by `;`).
 
 **Actions.** What you can do with a result, shown in the action menu: its *Action*,
-its *Shortcut*, and whether it is a *Button*. *Open* is always there: y-pop would put it
+its *Shortcut*, and whether it is a *Button*. *Open* is always there: Y-Pop would put it
 back. You can set the key that opens the action menu, and `Alt+1…9`, which open the
 *n*-th result, are shown for information. **Add** adds one, and **Reset** goes back to
 the default actions.
@@ -314,11 +314,11 @@ tray menu: a tree, with the same inspector and the same picker. Add one from the
 
 ## Saving, and what is kept
 
-**Save** writes `y-pop.xml`, then asks a running y-pop to reload it. The status bar
-tells you whether y-pop was running.
+**Save** writes `y-pop.xml`, then asks a running Y-Pop to reload it. The status bar
+tells you whether Y-Pop was running.
 
-Unlike [y-snap-config](../../y-snap-config/docs/user-manual.md#saving-and-what-is-kept),
-y-pop-config **keeps your comments**. Those at the top and bottom of the file are the
+Unlike [Y-Snap-config](../../y-snap-config/docs/user-manual.md#saving-and-what-is-kept),
+Y-Pop-config **keeps your comments**. Those at the top and bottom of the file are the
 *Notes in the file* of the General page; the others stay with the item or the section
 they sit in. Blank lines between items are kept too. Indentation and the order of
 attributes are regenerated.
@@ -349,14 +349,14 @@ If the app is already open, its window comes forward and takes the request.
 tag left open. The message gives the line. Use **Edit XML…** on the General page, or
 delete the file: with no file, *Save* creates one.
 
-**I saved and nothing changed in y-pop.** The status bar says whether y-pop was
+**I saved and nothing changed in Y-Pop.** The status bar says whether Y-Pop was
 running. If not, it uses the file when it starts.
 
-**An entry's icon is the generic one.** With no icon set, y-pop uses the program's
+**An entry's icon is the generic one.** With no icon set, Y-Pop uses the program's
 own. A program that was moved or removed has none: the entry's *Target* section says
 so when the path does not exist.
 
-**Something of my file is gone after saving.** It was something y-pop could not read,
+**Something of my file is gone after saving.** It was something Y-Pop could not read,
 listed in the warnings banner before you saved.
 
 **A hotkey does nothing.** Another program holds the combination. Turn on *Override*

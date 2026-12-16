@@ -11,17 +11,8 @@
 //! running process does not answer (hung, or of a higher integrity level,
 //! which blocks the message), the second start runs on its own.
 
-use windows::Win32::Foundation::{CloseHandle, HWND, LPARAM, WPARAM};
-use windows::Win32::System::DataExchange::COPYDATASTRUCT;
-use windows::Win32::System::Threading::{
-    OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW,
-};
-use windows::Win32::UI::WindowsAndMessaging::{
-    AllowSetForegroundWindow, FindWindowExW, GetWindowThreadProcessId, SMTO_ABORTIFHUNG,
-    SendMessageTimeoutW, WM_COPYDATA,
-};
-use windows::core::{PCWSTR, PWSTR};
-use y_plore::controls::text::wide;
+use windows::Win32::Foundation::LPARAM;
+use y_core::single_instance;
 use y_plore::settings::InstanceOpen;
 
 use crate::ui::toplevel::CLASS;
@@ -61,75 +52,13 @@ pub fn own_process() -> bool {
     })
 }
 
-/// The file a process runs, `None` if it cannot be asked.
-fn image_of(pid: u32) -> Option<String> {
-    // SAFETY: a handle opened, queried and closed here.
-    unsafe {
-        let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;
-        let mut buffer = [0u16; 1024];
-        let mut length = buffer.len() as u32;
-        let queried = QueryFullProcessImageNameW(
-            process,
-            PROCESS_NAME_WIN32,
-            PWSTR(buffer.as_mut_ptr()),
-            &mut length,
-        );
-        let _ = CloseHandle(process);
-        queried.ok()?;
-        Some(String::from_utf16_lossy(&buffer[..length as usize]))
-    }
-}
-
-/// A window of a running y-plore of this executable, and its process.
-fn running() -> Option<(HWND, u32)> {
-    let ours = std::env::current_exe().ok()?.display().to_string();
-    let me = std::process::id();
-    let class = wide(CLASS);
-    let mut after: Option<HWND> = None;
-    loop {
-        // SAFETY: a plain search among the top-level windows.
-        let hwnd =
-            unsafe { FindWindowExW(None, after, PCWSTR(class.as_ptr()), PCWSTR::null()) }.ok()?;
-        let mut pid = 0;
-        // SAFETY: a plain query.
-        unsafe { GetWindowThreadProcessId(hwnd, Some(&mut pid)) };
-        if pid != me && image_of(pid).is_some_and(|image| image.eq_ignore_ascii_case(&ours)) {
-            return Some((hwnd, pid));
-        }
-        after = Some(hwnd);
-    }
-}
-
 /// Hands `folder` (or none) to a running y-plore: whether it took it (this
 /// process then has nothing left to do).
 pub fn hand_over(folder: Option<&str>) -> bool {
-    let Some((target, pid)) = running() else {
-        return false;
-    };
-    // We are the foreground process (the user just started us): the running
-    // one may bring its window to the front.
-    // SAFETY: a plain call.
-    let _ = unsafe { AllowSetForegroundWindow(pid) };
-    let text = folder.unwrap_or("");
-    let data = COPYDATASTRUCT {
-        dwData: OPEN_MAGIC,
-        cbData: text.len() as u32,
-        lpData: text.as_ptr() as _,
-    };
-    let mut accepted = 0usize;
-    // SAFETY: `data` and `text` outlive the call.
-    let sent = unsafe {
-        SendMessageTimeoutW(
-            target,
-            WM_COPYDATA,
-            WPARAM(0),
-            LPARAM(&data as *const COPYDATASTRUCT as isize),
-            SMTO_ABORTIFHUNG,
-            SEND_TIMEOUT_MS,
-            Some(&mut accepted),
-        )
-    };
-    sent.0 != 0 && accepted != 0
+    single_instance::window_of_this_program(CLASS).is_some_and(|target| {
+        let text = folder.unwrap_or("");
+        single_instance::send_data(target, OPEN_MAGIC, text.as_bytes(), SEND_TIMEOUT_MS)
+    })
 }
 
 /// The folder handed over by a second start, if this `WM_COPYDATA` is one:
@@ -138,24 +67,19 @@ pub fn hand_over(folder: Option<&str>) -> bool {
 /// # Safety
 /// `lparam` is the `lParam` of a `WM_COPYDATA` being handled.
 pub unsafe fn received(lparam: LPARAM) -> Option<Option<String>> {
-    // SAFETY: with WM_COPYDATA, lParam is a COPYDATASTRUCT valid for the
-    // duration of the call.
-    let data = unsafe { &*(lparam.0 as *const COPYDATASTRUCT) };
-    if data.dwData != OPEN_MAGIC {
-        return None;
-    }
-    if data.lpData.is_null() || data.cbData == 0 {
-        return Some(None);
-    }
-    // SAFETY: as above, cbData bytes at lpData.
-    let bytes =
-        unsafe { std::slice::from_raw_parts(data.lpData as *const u8, data.cbData as usize) };
-    Some(std::str::from_utf8(bytes).ok().map(str::to_string))
+    // SAFETY: as the caller says.
+    let bytes = unsafe { single_instance::received_data(lparam, OPEN_MAGIC) }?;
+    Some(
+        String::from_utf8(bytes)
+            .ok()
+            .filter(|folder| !folder.is_empty()),
+    )
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use windows::Win32::System::DataExchange::COPYDATASTRUCT;
 
     #[test]
     fn auto_opens_a_tab_in_a_lone_window_and_a_window_beside_several() {

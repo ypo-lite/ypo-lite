@@ -9,21 +9,38 @@ use windows::core::PCWSTR;
 use y_core::menu::PopupMenu;
 use y_core::monitor::cursor_position;
 use y_core::window::{self, post_box};
+use y_plore::arrange::{Arrangement, Entry, Group};
 use y_plore::controls::text::wide;
 use y_plore::folders;
 use y_plore::look::Look;
-use y_plore::model::tabs::TabSet;
+use y_plore::model::history::TabSet;
+use y_plore::model::is_start;
 use y_plore::msgs::{WM_FAVOURITE_DONE, WM_SIDEBAR_COMMAND};
 use y_plore::settings::favourites;
 
-use crate::ui::navbar::NavBar;
+use crate::ui::navbar::{NavBar, Shortcut, with_key};
 use crate::ui::settings_app::Screen;
 use crate::ui::sidebar::{self, Event as SideEvent, Sidebar};
+use crate::ui::tabmenu::TabCommand;
 use crate::ui::view::Event as ViewEvent;
 use crate::ui::{drivetip, lookpicker, toplevel};
 
 use super::pane::Side;
 use super::{App, DRIVE_TIP_MS, DRIVE_TIP_TIMER};
+
+/// The commands of the bar's *…* menu, apart from the sidebar's.
+const MORE_NEW_WINDOW: u32 = 20;
+const MORE_SECOND_PANE: u32 = 21;
+const MORE_GIT_PANEL: u32 = 22;
+const MORE_EXIT: u32 = 23;
+
+/// The commands that arrange the Places.
+const PLACES_UP: u32 = 30;
+const PLACES_DOWN: u32 = 31;
+const PLACES_HIDE_GROUP: u32 = 32;
+const PLACES_HIDE_ENTRY: u32 = 33;
+const PLACES_SHOW_ALL: u32 = 34;
+const PLACES_SETTINGS: u32 = 35;
 
 /// A menu of commands about the folder `path` at `at` (screen): `items` are
 /// (command, text), command 0 a separator. Modal, so it starts once the
@@ -45,7 +62,7 @@ pub(super) fn command_menu(hwnd: HWND, path: String, at: POINT, items: &[(u32, &
                 menu.add_item(*command, text)
             };
         }
-        let Some(command) = menu.track(hwnd, at) else {
+        let Some(command) = menu.track_below(hwnd, at) else {
             return;
         };
         let _ = post_box(hwnd, WM_SIDEBAR_COMMAND, WPARAM(command as usize), path);
@@ -172,8 +189,11 @@ impl App {
     pub(super) fn on_side_event(&mut self, hwnd: HWND, event: SideEvent) {
         match event {
             SideEvent::Open(path) => self.navigate(hwnd, &path),
+            // y-plore's tree shows no files.
+            SideEvent::OpenFile(_) | SideEvent::PreviewFile(_) => {}
             SideEvent::OpenInTab(path) => self.open_in_tab(hwnd, &path, false),
             SideEvent::Menu(path, at) => self.sidebar_menu(hwnd, path, at),
+            SideEvent::HeadingMenu(group, at) => self.heading_menu(hwnd, group, at),
             SideEvent::ToList => self.focus_list(),
             SideEvent::ViewChanged => self.session_changed(hwnd),
             SideEvent::Refresh => self.on_event(hwnd, Side::Main, ViewEvent::Refresh),
@@ -192,9 +212,25 @@ impl App {
     /// A place's menu (modal, so after this handler; the choice comes back
     /// with `WM_SIDEBAR_COMMAND`).
     fn sidebar_menu(&self, hwnd: HWND, path: String, at: POINT) {
+        // What *This PC* can leave out, it offers to.
+        let hide =
+            sidebar::shown_entry(&path).map(|e| format!("Hide \"{}\" from This PC", e.title()));
+        // Not a folder: only the ways to open it.
+        if is_start(&path) {
+            let mut items = vec![
+                (3, "Open"),
+                (1, "Open in new tab"),
+                (2, "Open in new window"),
+            ];
+            if let Some(hide) = &hide {
+                items.extend([(0, ""), (PLACES_HIDE_ENTRY, hide.as_str())]);
+            }
+            command_menu(hwnd, path, at, &items);
+            return;
+        }
         let favourite = self.is_favourite(&path);
         let shelved = toplevel::is_shelved(&path);
-        let items = vec![
+        let mut items = vec![
             (3, "Open"),
             (1, "Open in new tab"),
             (2, "Open in new window"),
@@ -220,7 +256,68 @@ impl App {
             (9, "Manage favourites…"),
             (10, "Manage folder looks…"),
         ];
+        if let Some(hide) = &hide {
+            items.extend([(0, ""), (PLACES_HIDE_ENTRY, hide.as_str())]);
+        }
         command_menu(hwnd, path, at, &items);
+    }
+
+    /// A heading's menu: its group moved or hidden. The choice comes back
+    /// as the sidebar's does, with the group's name.
+    fn heading_menu(&self, hwnd: HWND, group: Group, at: POINT) {
+        let items = [
+            (PLACES_UP, "Move up"),
+            (PLACES_DOWN, "Move down"),
+            (PLACES_HIDE_GROUP, "Hide this group"),
+            (0, ""),
+            (PLACES_SHOW_ALL, "Show everything"),
+            (PLACES_SETTINGS, "Places settings…"),
+        ];
+        command_menu(hwnd, group.name().to_string(), at, &items);
+    }
+
+    /// The Places arranged as `change` leaves them: shown at once, and
+    /// written in the folders file on a worker.
+    fn arrange_places(&mut self, hwnd: HWND, change: impl FnOnce(&mut Arrangement)) {
+        let mut arrangement = sidebar::arrangement();
+        change(&mut arrangement);
+        sidebar::set_arrangement(arrangement);
+        let window = hwnd.0 as isize;
+        std::thread::spawn(move || {
+            let changed = folders::update(&folders::path(), |f| {
+                f.places = arrangement;
+                Ok(())
+            });
+            if let Err(error) = changed {
+                let _ = post_box(HWND(window as _), WM_FAVOURITE_DONE, WPARAM(0), error);
+            }
+        });
+    }
+
+    /// The bar's *…* menu: what has no other place on screen. The choice
+    /// comes back as the sidebar's does, about no folder.
+    pub(super) fn more_menu(&self, hwnd: HWND, at: POINT) {
+        let second = if self.paired() {
+            with_key("Close second pane", Shortcut::CloseSecond)
+        } else {
+            with_key("Open second pane here", Shortcut::SecondPaneHere)
+        };
+        let panel = if self.git_panel_visible(hwnd) {
+            "Hide git panel"
+        } else {
+            "Git panel"
+        };
+        let window = with_key("New window", Shortcut::NewWindow);
+        let panel = with_key(panel, Shortcut::GitPanel);
+        let exit = with_key("Exit Y-Plore", Shortcut::Exit);
+        let items = [
+            (MORE_NEW_WINDOW, window.as_str()),
+            (MORE_SECOND_PANE, second.as_str()),
+            (MORE_GIT_PANEL, panel.as_str()),
+            (0, ""),
+            (MORE_EXIT, exit.as_str()),
+        ];
+        command_menu(hwnd, String::new(), at, &items);
     }
 
     /// A breadcrumb segment's menu (slice 12): the folder it stands for, in
@@ -256,10 +353,10 @@ impl App {
         command_menu(hwnd, path, at, &items);
     }
 
-    /// *Properties*: the shell's dialog for `folder`. It runs on a thread of
+    /// *Properties*: the shell's dialog for `folder` (or a file). It runs on a thread of
     /// the shell's own, and resolves the path there (a share that is away
     /// does not hold this window up).
-    fn show_properties(&self, hwnd: HWND, folder: &str) {
+    pub(super) fn show_properties(&self, hwnd: HWND, folder: &str) {
         let path = wide(folder);
         // SAFETY: a NUL-terminated path that outlives the call; the shell
         // copies it before returning.
@@ -274,7 +371,8 @@ impl App {
     }
 
     pub(super) fn on_sidebar_command(&mut self, hwnd: HWND, command: usize, path: String) {
-        match command {
+        // The menu's ids are small.
+        match command as u32 {
             1 => self.open_in_tab(hwnd, &path, true),
             2 => {
                 self.open_window(
@@ -300,6 +398,41 @@ impl App {
                 let anchor = self.sidebar.as_ref().and_then(|s| s.anchor_for(&path));
                 self.open_look_picker(hwnd, &path, anchor);
             }
+            MORE_NEW_WINDOW => self.new_window(hwnd),
+            MORE_SECOND_PANE => {
+                let command = if self.paired() {
+                    TabCommand::CloseSecond
+                } else {
+                    TabCommand::OpenSecondHere
+                };
+                self.pair_shortcut(hwnd, command);
+            }
+            MORE_GIT_PANEL => self.git_panel_toggle(hwnd),
+            MORE_EXIT => toplevel::exit(),
+            PLACES_UP | PLACES_DOWN => {
+                let shown = sidebar::shown_groups();
+                if let Some(group) = Group::from_name(&path) {
+                    self.arrange_places(hwnd, |a| {
+                        a.move_group(group, command as u32 == PLACES_UP, |g| shown.contains(&g));
+                    });
+                }
+            }
+            PLACES_HIDE_GROUP => {
+                if let Some(group) = Group::from_name(&path) {
+                    self.arrange_places(hwnd, |a| a.show_group(group, false));
+                }
+            }
+            PLACES_HIDE_ENTRY => {
+                if let Some(entry) = sidebar::shown_entry(&path) {
+                    self.arrange_places(hwnd, |a| a.show(entry, false));
+                }
+            }
+            // What was moved stays where it is.
+            PLACES_SHOW_ALL => self.arrange_places(hwnd, |a| {
+                Group::ALL.into_iter().for_each(|g| a.show_group(g, true));
+                Entry::ALL.into_iter().for_each(|e| a.show(e, true));
+            }),
+            PLACES_SETTINGS => self.open_settings(hwnd, Screen::Places, ""),
             _ => self.navigate(hwnd, &path),
         }
     }

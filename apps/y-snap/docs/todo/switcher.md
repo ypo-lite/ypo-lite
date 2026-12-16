@@ -45,7 +45,7 @@ Filter (a window is a candidate when all hold):
   did), and `WS_EX_TOOLWINDOW` excluded unless `WS_EX_APPWINDOW` is also set —
   the same rule Alt+Tab uses;
 * non-empty title;
-* not one of `target::BANISHED`, and not y-snap's own windows (overlay,
+* not one of `target::BANISHED`, and not Y-Snap's own windows (overlay,
   hidden message window).
 
 Minimized windows stay in (Alt+Tab shows them); committing restores them.

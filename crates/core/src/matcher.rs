@@ -308,7 +308,7 @@ mod tests {
         assert_eq!(plain("R&&D"), "R&D");
         assert_eq!(plain("Trailing &"), "Trailing ");
         assert_eq!(plain("Plain"), "Plain");
-        assert_eq!(plain("y-pop › &Office"), "y-pop › Office");
+        assert_eq!(plain("Y-Pop › &Office"), "Y-Pop › Office");
     }
 
     fn score(query: &str, text: &str) -> Option<u32> {

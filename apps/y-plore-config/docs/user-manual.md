@@ -1,19 +1,19 @@
-# y-plore-config — user manual
+# Y-Plore-config — user manual
 
-The settings app of y-plore. What each setting does is in y-plore's
+The settings app of Y-Plore. What each setting does is in Y-Plore's
 [configuration reference](../../y-plore/docs/configuration.md); this manual is
 about the app. How it is built: [`design/architecture.md`](design/architecture.md).
 
 ## Opening it
 
-| From y-plore | Opens on |
+| From Y-Plore | Opens on |
 | --- | --- |
 | *Settings…* in the window menu, or `Ctrl+,` | General |
 | *Manage favourites…* in the sidebar's menu | Favourites |
 | *Manage folder looks…* in the sidebar's menu | Folder looks |
 | *Stop remembering folders…* on the start page | General |
 
-Started alone, it works on the files y-plore would use and opens on the screen
+Started alone, it works on the files Y-Plore would use and opens on the screen
 that was open last. From a command line: `--config <path to y-plore.xml>` (the
 folders file is the one next to it) and `--screen <name>`, one of `general`,
 `tabs`, `sidebar`, `file-list`, `marks`, `icons`, `git`, `favourites`, `looks`,
@@ -28,8 +28,8 @@ The navigation pane has two groups, one per file.
 
 - **Settings** (`y-plore.xml`): General, Tabs, Sidebar and navigation, File list,
   Cut and copy, Icons and colours, Git, Keys. Changes wait for **Save**.
-- **Folders** (`y-plore-folders.xml`): Favourites, Folder looks, Git trust,
-  Missing folders. Changes are written at once, since y-plore writes this file
+- **Folders** (`y-plore-folders.xml`): Places, Favourites, Folder looks, Git trust,
+  Missing folders. Changes are written at once, since Y-Plore writes this file
   too.
 
 The pane is labelled from 1000 px wide and an icon rail below. When labelled, its
@@ -38,25 +38,25 @@ tooltip.
 
 The bar along the bottom:
 
-- **The status line**: *Unsaved changes*, *Saved: y-plore applies it at once*, or
-  *Saved. y-plore isn't running…*, *No y-plore.xml yet: Save creates it*, or how
+- **The status line**: *Unsaved changes*, *Saved: Y-Plore applies it at once*, or
+  *Saved. Y-Plore isn't running…*, *No y-plore.xml yet: Save creates it*, or how
   many favourites, folder looks and git folders the folders file has.
 - **Reload from disk** reads both files again. With unsaved changes it asks
   first.
 - **Undo**, beside the status after an edit that took something away (a file
   type removed, a mark set to a ready-made style over your own): gives back
   the settings as they were just before. On a folders screen, after any change:
-  writes the folders file back as it was before it, unless y-plore changed the
+  writes the folders file back as it was before it, unless Y-Plore changed the
   file since (then it says so and changes nothing). One level, the last edit's.
   A name typed is undone as a whole, not a letter at a time.
 - **Save** writes `y-plore.xml`. Comments, unknown attributes and the entries
-  y-plore cannot use are kept; only the layout is the app's. The first save of a
+  Y-Plore cannot use are kept; only the layout is the app's. The first save of a
   run keeps the old file as `y-plore.xml.bak`.
 
-If y-plore would report problems in either file, a banner above every screen
+If Y-Plore would report problems in either file, a banner above every screen
 lists them. Closing it keeps it closed until the next Reload.
 
-**Problem markers.** What y-plore would say about the settings **as you are
+**Problem markers.** What Y-Plore would say about the settings **as you are
 editing them** is shown where it belongs, and goes as soon as it is fixed: a ⚠
 after a screen's name in the pane, the messages about a line of a list (a file
 type, an icon, a colour, a git state) under that line, and the others in a
@@ -64,7 +64,7 @@ card at the top of the screen. The banner speaks of the files on disk; the
 markers of what Save would write.
 
 **A file changed outside the app.** The folders file is read again whenever it
-changes (a favourite added in y-plore with `Ctrl+D` shows at once). For
+changes (a favourite added in Y-Plore with `Ctrl+D` shows at once). For
 `y-plore.xml`: with nothing pending, it is read again and the status says so;
 with unsaved changes, the bar says so and offers **Reload** (drop yours) or
 **Keep mine** (the next Save overwrites the file). Save never overwrites a file
@@ -77,11 +77,11 @@ picks it up once it is fixed.
 
 - **Deleting**: whether Delete (to the Recycle Bin) and Shift+Delete (for good)
   ask first.
-- **Starting**: where a folder opens when y-plore is started again while it runs
+- **Starting**: where a folder opens when Y-Plore is started again while it runs
   (*Auto*: a new tab if there is one window, else a new window); what a start
   without a folder brings back (everything, the pinned tabs, or nothing); and
   whether the folder tree's open folders come back with each tab. The last two
-  are read when y-plore starts.
+  are read when Y-Plore starts.
 - **Recent folders**: how many are remembered, 0 to 1000. 0 remembers none, and
   forgets those remembered at once. The start page's *Stop remembering
   folders…* opens this screen.
@@ -94,7 +94,10 @@ picks it up once it is fixed.
   folder, your user folder, the start page, or a folder you type. A folder that
   does not exist is marked ⚠: a new tab then opens in your folder. `%VARIABLES%`
   are not replaced.
-- **Tabs**: the close button on every tab or only the current one (and the one
+- **Tabs**: what a pinned tab shows (icon and name, or icon only), how wide it
+  is (a share of another tab, or a fixed size) and how it is
+  marked (top border, pin, both, nothing); whether a divider parts the pinned
+  tabs from the others; the close button on every tab or only the current one (and the one
   under the pointer); Windows icons or glyphs on the tabs.
 - **Start page**: its title, icon and colour, from the lists of *Icons and
   colours*: click the icon or colour to see every one of them and choose by
@@ -115,7 +118,7 @@ picks it up once it is fixed.
 ## File list
 
 - **Two panes**: whether a tab can show a second tab beside it (off by
-  default; switched off, y-plore splits every pair into two tabs), and what
+  default; switched off, Y-Plore splits every pair into two tabs), and what
   hides first when the window is too narrow for the sidebar and both panes:
   the sidebar, the second pane, or nothing.
 - **Icons**: the usual Windows icons or glyphs in the list; with glyphs, the
@@ -124,14 +127,14 @@ picks it up once it is fixed.
   chosen by sight: its button opens the list of colours under it.
 - **A new tab**: the layout (details, list, content, grid), the pictures' size
   (the sizes of that layout) and the spacing a **new** tab starts with. Each
-  tab then changes with the View button of y-plore's status bar (`Alt+V`) and
+  tab then changes with the View button of Y-Plore's status bar (`Alt+V`) and
   keeps its own.
 - **File types**: with glyphs, which glyph and colour a file gets by its
   extension, one line per group of extensions (the icon and the colour chosen
   by sight, as above). Type the extensions separated
   by spaces (`rs toml`); `*` is every file no other line names. A line can be
   moved (↑ ↓) and removed (with Undo); *Add a file type* adds one before the
-  `*` line. A line says, under it, what y-plore would do with it: a word that
+  `*` line. A line says, under it, what Y-Plore would do with it: a word that
   is not an extension, an extension an earlier line has already (the earlier
   one counts), a line with no extension or with neither icon nor colour
   (skipped). The table is greyed, with the reason, while the list uses Windows
@@ -142,10 +145,10 @@ picks it up once it is fixed.
 The lists the other screens, and the favourites, choose from by name. Each is
 a table: ↑ ↓ set the order the pickers show, ✕ removes (with Undo), *Add*
 adds one at the end, and *Put back the 25 icons* / *the 8 colours* returns to
-the lists y-plore has without them (with Undo).
+the lists Y-Plore has without them (with Undo).
 
-Under each entry: what y-plore would say about it (no name, a name an earlier
-entry has, a name y-plore keeps for itself, a glyph code that is not one, a file
+Under each entry: what Y-Plore would say about it (no name, a name an earlier
+entry has, a name Y-Plore keeps for itself, a glyph code that is not one, a file
 it cannot read an icon from) and where its name is used, in both files.
 **Renaming or removing an entry does not change the places that use it**: they
 then name one that is not there, and are listed above the table, so you can
@@ -169,13 +172,13 @@ it.
 
 ## Git
 
-How y-plore shows git. **Which folders git may run in is not here**: that is
-*Git trust*, which y-plore fills when you answer the question `Ctrl+G` asks in
+How Y-Plore shows git. **Which folders git may run in is not here**: that is
+*Git trust*, which Y-Plore fills when you answer the question `Ctrl+G` asks in
 a repository.
 
 - **Running**: git on or off; the full path of `git.exe` when it is not the one
   of the `PATH` (*Browse…*; ⚠ when it is not a full path or not there); what
-  reads a status (*Auto*: git, else libgit2 if y-plore was built with it); the
+  reads a status (*Auto*: git, else libgit2 if Y-Plore was built with it); the
   time limit, 1 to 600 seconds; whether ignored files are marked.
 - **Where it shows**: the file list, the panel (`Ctrl+Shift+G`) or both; the
   status column and whether it shows symbols or words; names in their state's
@@ -191,7 +194,7 @@ a repository.
 
 ## Keys
 
-y-plore's window-wide shortcuts (`<keys>`), by group: Navigation, Tabs,
+Y-Plore's window-wide shortcuts (`<keys>`), by group: Navigation, Tabs,
 Window, Sidebar, Folders, Git, Two panes. Each action shows the keys it has
 now, its name in the file under its title.
 
@@ -201,7 +204,7 @@ now, its name in the file under its title.
 - **A key another action has** is taken from it: the dialog says so before
   OK (*F6 is the key of "Next part of the window": it will lose it*), and so
   it does for a favourite that has the key. A key without Ctrl or Alt (other
-  than F1–F24) is taken from typing everywhere in y-plore: the dialog says so
+  than F1–F24) is taken from typing everywhere in Y-Plore: the dialog says so
   too.
 - **↺** puts the action's own keys back (taken back from any action that had
   them). It is greyed while the action has its own.
@@ -210,8 +213,17 @@ now, its name in the file under its title.
 
 Every change can be undone (**Undo** on the bar) and waits for **Save**. The
 keys of the list itself (`Tab`, `Enter`, `F2`, `Del`…) are not here. The
-actions and their default keys are in y-plore's [configuration
+actions and their default keys are in Y-Plore's [configuration
 reference](../../y-plore/docs/configuration.md#keys).
+
+## Places
+
+The sidebar's groups (*Favourites*, *This PC*, *WSL*, *Shelf*): *Move up* and
+*Move down* order them, the switch shows or hides one. Under them, what *This
+PC* lists: the start page, Home, Desktop, Documents, Downloads, the drives. A
+folder that is a favourite is not listed under This PC too. The start page
+follows the same arrangement, and so do the right-click menus of Y-Plore's
+sidebar.
 
 ## Favourites
 
@@ -225,7 +237,7 @@ under it; click it again to close them. Everything here is written at once.
   folder takes the new folder's name.
 - **Name**: as typed; empty is the folder's own name.
 - **Key**: click it for the key dialog (Ctrl, Alt, Shift and any key). It says
-  when y-plore would not use the key: one of y-plore's own, another favourite's,
+  when Y-Plore would not use the key: one of Y-Plore's own, another favourite's,
   or a key without Ctrl or Alt that typing would trigger. The ✕ takes the
   favourite's own key away: the first nine favourites without one get `Alt+1`
   to `Alt+9` by their place, shown greyed.
@@ -236,7 +248,7 @@ under it; click it again to close them. Everything here is written at once.
 
 ## Folder looks
 
-The icons and colours given to folders that are not favourites (in y-plore:
+The icons and colours given to folders that are not favourites (in Y-Plore:
 *Folder look…*), one line each: the icon and a dot of the colour, the folder's
 name and path, ✕ to take the look away. Click a line to change its folder, icon
 or colour; *Give a folder a look…* starts with the first icon of the list. A folder
@@ -246,7 +258,7 @@ left with neither icon nor colour has no look, and leaves the list.
 
 Where git may run. Reading a git status can run programs that a repository's
 own configuration names, so git runs in no folder until it is trusted here or
-in y-plore's question (`Ctrl+G`).
+in Y-Plore's question (`Ctrl+G`).
 
 One line per folder: a check (git may run), a cross (it may not) or a folder
 (as the folder above), its name and path, and what it says in a few words
@@ -254,17 +266,17 @@ One line per folder: a check (git may run), a cross (it may not) or a folder
 folder's entry: the folder above decides again. Click a line to open its
 fields: whether git may run there (*Yes*, *No*, or *As the folder above*),
 whether that holds for every folder under it, whether git shows there when a
-tab opens it, and the settings of its repository you accepted in y-plore's
-question (✕ one to take it back; git then stops there until y-plore asks
+tab opens it, and the settings of its repository you accepted in Y-Plore's
+question (✕ one to take it back; git then stops there until Y-Plore asks
 again).
 
 **Trusting asks first**: *Trust a folder…*, or *Yes* on a folder, shows the
 question with the folder and why it matters, Cancel being the safe answer.
 Taking trust away is written at once. The app never adds an accepted setting:
-only y-plore does, from what the repository really asks.
+only Y-Plore does, from what the repository really asks.
 
 If the folders file has a mistake, these three screens say so and change
-nothing until it is fixed by hand, so that no entry y-plore could not read is
+nothing until it is fixed by hand, so that no entry Y-Plore could not read is
 lost.
 
 **A folder that is not there** is marked on its line, on all three screens:
@@ -293,7 +305,7 @@ the ones that are gone for good. Nothing is ever removed on its own.
 How the file list marks the files cut (`Ctrl+X`) or copied (`Ctrl+C`), one card
 each:
 
-- **A preview** of a marked row, close to what y-plore draws (the real one is
+- **A preview** of a marked row, close to what Y-Plore draws (the real one is
   in the file list).
 - **Start from**: a ready-made look (bar, tint, text, as Explorer, none). Its
   button is lit while the mark is exactly that look; choosing one replaces
@@ -301,6 +313,6 @@ each:
 - **Then each part**: the bar at the left edge (none, solid, dashed, dotted)
   and its colour; a fill over the row, its colour and opacity (5 to 60 %); the
   name's colour; the file's icon (normal, faded as Windows fades a cut file, or
-  y-plore's own fading). A colour is the accent or one of *Icons and colours*.
+  Y-Plore's own fading). A colour is the accent or one of *Icons and colours*.
   An Explorer copy and *none* are the same look: the *Explorer* button lights
   for both.

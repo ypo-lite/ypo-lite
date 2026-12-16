@@ -1,4 +1,4 @@
-# The guard: when y-snap stays out of the way
+# The guard: when Y-Snap stays out of the way
 
 `apps/y-snap/src/guard.rs`. Pure decision (`blocks`, `covers_screen`, tested) and
 Win32 readers (`read`, `confined`, `confined_cached`). The measurements it rests
@@ -10,7 +10,7 @@ Not built: game mode and a cheaper per-event check,
 
 | Signal | Source | Where it is read | What it suspends |
 | --- | --- | --- | --- |
-| Confined pointer | `GetClipCursor` smaller than the virtual screen | the mouse hook, through `confined_cached` (one system call at most every 250 ms, a cell read otherwise); uncached `confined()` for hotkeys | **all of y-snap**: the hook passes everything through (a drag already under way is let finish, the watchdog's `LAST_POINT` is still fed), hotkeys are ignored except `quit` and `reload`, automatic finder triggers do nothing |
+| Confined pointer | `GetClipCursor` smaller than the virtual screen | the mouse hook, through `confined_cached` (one system call at most every 250 ms, a cell read otherwise); uncached `confined()` for hotkeys | **all of Y-Snap**: the hook passes everything through (a drag already under way is let finish, the watchdog's `LAST_POINT` is still fed), hotkeys are ignored except `quit` and `reload`, automatic finder triggers do nothing |
 | Full-screen window on the **pointer's** monitor | the foreground window covers the monitor, has no `WS_CAPTION`, is not the shell's desktop or taskbar class | the message loop, when a finder trigger post is handled (`main.rs::on_finder_trigger`, `guard::read`); never in a hook | the **automatic finder triggers** only, when `<finder guard>` is on (the default) |
 | Excluded application | the foreground process against `<exclude>` | same | the automatic finder triggers, always |
 

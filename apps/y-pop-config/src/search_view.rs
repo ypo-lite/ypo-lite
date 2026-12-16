@@ -345,17 +345,17 @@ pub fn section_summary(settings: &Settings, key: SectionKey) -> String {
         }
         SectionKey::Plugin(n) => match plugin_attr(settings, n, "src") {
             Some(src) => format!("Plugin {src}: kept, but not run yet"),
-            None => "A plugin needs a name and a src: y-pop ignores this one".to_owned(),
+            None => "A plugin needs a name and a src: Y-Pop ignores this one".to_owned(),
         },
         SectionKey::Item(id) => match crate::tree::item(settings, id).map(|item| &item.kind) {
             Some(y_pop::settings::ItemKind::App(app)) if app.browse => {
                 "A folder: its files are found with /".to_owned()
             }
             Some(y_pop::settings::ItemKind::App(_)) => {
-                "Not a browsed folder: y-pop ignores it here".to_owned()
+                "Not a browsed folder: Y-Pop ignores it here".to_owned()
             }
             Some(_) => match crate::tree::count_inside(settings, id) {
-                0 => "Empty: y-pop lists it once it holds something".to_owned(),
+                0 => "Empty: Y-Pop lists it once it holds something".to_owned(),
                 inside => format!("A group of {inside}"),
             },
             None => String::new(),
@@ -479,7 +479,7 @@ fn hotkey_control(settings: &Settings, context: &ViewContext<ConfigApp>) -> View
     if set && labels.is_empty() {
         control = control.child(
             "invalid",
-            text::caption("Not a key combination: y-pop ignores it."),
+            text::caption("Not a key combination: Y-Pop ignores it."),
         );
     }
     if let Some(warning) = hotkey_warning(settings, &hotkey, KeyTarget::SearchHotkey) {
@@ -852,7 +852,7 @@ fn also_searched(
             "start",
             setting(
                 "Start menu",
-                "Not used yet: y-pop doesn't list the Start menu. Patterns are separated by ;.",
+                "Not used yet: Y-Pop doesn't list the Start menu. Patterns are separated by ;.",
                 start,
                 viewport,
             ),
@@ -904,7 +904,7 @@ fn menus_fields(settings: &Settings, viewport: Viewport, context: &ViewContext<C
         counted_box = counted_box.child(
             "unknown",
             text::caption(format!(
-                "No tray menu is called {}: y-pop warns about it at start-up.",
+                "No tray menu is called {}: Y-Pop warns about it at start-up.",
                 unknown.join(", ")
             )),
         );
@@ -997,7 +997,7 @@ fn actions_card(settings: &Settings, viewport: Viewport, context: &ViewContext<C
                     icon_button_enabled(
                         Symbol::Delete,
                         if is_open {
-                            "Open is always there: y-pop would put it back"
+                            "Open is always there: Y-Pop would put it back"
                         } else {
                             "Remove this action"
                         },
@@ -1010,7 +1010,7 @@ fn actions_card(settings: &Settings, viewport: Viewport, context: &ViewContext<C
                 .iter()
                 .find(|(at, _)| *at == Some(index))
                 .map(|(_, text)| {
-                    text::caption(format!("y-pop ignores this shortcut: {text}")).into()
+                    text::caption(format!("Y-Pop ignores this shortcut: {text}")).into()
                 });
             // An ignored row can repeat an id, so it goes by its place.
             let key = if row.ignored {
@@ -1035,7 +1035,7 @@ fn actions_card(settings: &Settings, viewport: Viewport, context: &ViewContext<C
     if let Some((_, problem)) = problems.iter().find(|(at, _)| at.is_none()) {
         menu_key = menu_key.child(
             "problem",
-            text::caption(format!("y-pop uses Alt+Enter instead: {problem}")),
+            text::caption(format!("Y-Pop uses Alt+Enter instead: {problem}")),
         );
     }
     let settings_grid = AutoGrid::new(220.0)

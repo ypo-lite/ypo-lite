@@ -46,7 +46,7 @@
 //! brought back), the latest first; `ended` when a session last changed
 //! (seconds since 1970, UTC); `shelf` a folder of the session's shelf, in
 //! order (see `shelf`; a previous session keeps its own). A tab's lines are
-//! those of the tabs carried between windows (`model::tabs::write_entry`);
+//! those of the tabs carried between windows (`model::history::write_entry`);
 //! the `open` ones (a folder open in the tree: its root, then it) are written
 //! with `<session tree="yes">` only ([`Session::drop_trees`]).
 //! Lines that are not known are skipped, so what later slices add does not
@@ -62,7 +62,7 @@ pub mod recent;
 pub mod shelf;
 pub mod store;
 
-use crate::model::tabs::{Entry, EntryReader, TabLine, number_read, write_entries};
+use crate::model::history::{Entry, EntryReader, TabLine, number_read, write_entries};
 use crate::settings::Restore;
 use crate::tree::TabTree;
 
@@ -81,30 +81,7 @@ pub struct Place {
     pub maximized: bool,
 }
 
-/// A window's sidebar: shown or not, and its width in device-independent
-/// pixels (so it keeps its look on another DPI).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Pane {
-    pub shown: bool,
-    pub width: u16,
-    /// The Folders view (the folder tree) is the one shown, not the Places.
-    pub folders: bool,
-    /// The git panel, at the right: whether it is open, and its width.
-    pub git_shown: bool,
-    pub git_width: u16,
-}
-
-impl Default for Pane {
-    fn default() -> Self {
-        Self {
-            shown: true,
-            width: 220,
-            folders: false,
-            git_shown: false,
-            git_width: 300,
-        }
-    }
-}
+pub use y_explorer::sidebar::Pane;
 
 /// One window of the session.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -339,7 +316,7 @@ pub fn decode(text: &str) -> Result<State, String> {
         Some(other) if other.starts_with("y-plore state ") => {
             return Err(format!("written by another version ({other})"));
         }
-        _ => return Err("not a y-plore state file".into()),
+        _ => return Err("not a Y-Plore state file".into()),
     }
     let mut state = State::default();
     // Which session is being read: false the current one, true the latest

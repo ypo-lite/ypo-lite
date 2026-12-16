@@ -1,28 +1,40 @@
 [workspace]
 resolver = "3"
 members = [
-    "crates/core", "crates/ui-kit", "crates/build",
+    "crates/core", "crates/ui-kit", "crates/build", "crates/y-git", "crates/y-explorer",
     "apps/y-coustic", "apps/y-coustic-config", "apps/y-pop", "apps/y-pop-config",
     "apps/y-snap", "apps/y-snap-config", "apps/y-term", "apps/y-plore", "apps/y-plore-config",
+    "apps/y-dit", "apps/y-dit-config"
 ]
 # The skeleton is a self-contained reference copy, not a workspace member:
 # it must keep building on its own when copied out of the repository.
 exclude = ["skeleton"]
 
 [workspace.package]
-version = "0.6.0-rc1"
+version = "0.6.0-rc2"
 edition = "2024"
 license = "GPL-3.0-or-later"
 
 [workspace.dependencies]
+regex = { version = "1.10", default-features = false, features = [
+    "std", "perf", "unicode-bool", "unicode-case", "unicode-gencat", "unicode-perl", "unicode-script",
+] }
 y-core = { path = "crates/core" }
+y-git = { path = "crates/y-git" }
+y-explorer = { path = "crates/y-explorer" }
 y-build = { path = "crates/build" }
 ui-kit = { path = "crates/ui-kit" }
+y-text = { path = "crates/y-text" }
+y-markdown = { path = "crates/y-markdown" }
+y-textedit = { path = "crates/y-textedit" }
+# Without its features: each application says which it has.
+y-editor = { path = "crates/y-editor", default-features = false }
 
 y-snap = { path = "apps/y-snap" }
 y-pop = { path = "apps/y-pop" }
 y-plore = { path = "apps/y-plore" }
 y-coustic = { path = "apps/y-coustic" }
+y-dit = { path = "apps/y-dit" }
 
 embed-resource = "3.0.11"
 
@@ -37,15 +49,18 @@ windows-reactor = "0.101"
 version = "0.101"
 features = [
     "Win32_Foundation",
+    "Win32_Globalization",
     "Win32_Graphics_Direct2D",
     "Win32_Graphics_Direct2D_Common",
     "Win32_Graphics_DirectWrite",
     "Win32_Graphics_Dwm",
     "Win32_Graphics_Dxgi_Common",
     "Win32_Graphics_Gdi",
+    "Win32_Graphics_Imaging",
     "Win32_Media_Audio",
     "Win32_Media_Audio_Endpoints",
     "Win32_Security",
+    "Win32_Storage_Compression",
     "Win32_Storage_FileSystem",
     "Win32_Storage_Packaging_Appx",
     "Win32_System_Com",
@@ -59,12 +74,14 @@ features = [
     "Win32_System_Ole",
     "Win32_System_ProcessStatus",
     "Win32_System_Registry",
+    "Win32_System_Shutdown",
     "Win32_System_SystemServices",
     "Win32_System_Threading",
     "Win32_System_Variant",
     "Win32_UI_Accessibility",
     "Win32_UI_Controls",
     "Win32_UI_HiDpi",
+    "Win32_UI_Input_Ime",
     "Win32_UI_Input_KeyboardAndMouse",
     "Win32_UI_Shell",
     "Win32_UI_Shell_Common",

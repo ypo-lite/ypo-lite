@@ -896,7 +896,7 @@ fn test_row(target: LookTarget, context: &ViewContext<ConfigApp>) -> View {
     let words = if running {
         "Plays this look once around the pointer, without saving."
     } else {
-        "y-snap isn't running: start it to try a look."
+        "Y-Snap isn't running: start it to try a look."
     };
     Stack::horizontal(space::M)
         .child(

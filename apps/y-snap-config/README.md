@@ -3,13 +3,13 @@
 The settings app of [Y-Snap](../y-snap/README.md): a WinUI 3 editor for
 `y-snap.xml`. Hotkeys, mouse gestures and shortcuts, the action overlay and the
 minimize-button popup, each with a live preview where there is something to see.
-When you save, a running y-snap applies the change at once.
+When you save, a running Y-Snap applies the change at once.
 
-![y-snap-config](docs/images/y-snap-cfg_04_overlay_01.png)
+![Y-Snap-config](docs/images/y-snap-cfg_04_overlay_01.png)
 
 ## Use it
 
-Double-click y-snap's tray icon, or choose **Settings…** in its menu.
+Double-click Y-Snap's tray icon, or choose **Settings…** in its menu.
 `y-snap-config.exe` sits next to `y-snap.exe`; only one window opens at a time.
 
 Saving rewrites `y-snap.xml`, so comments in the file are not kept. To keep notes

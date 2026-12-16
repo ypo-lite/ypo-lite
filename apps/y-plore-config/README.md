@@ -3,19 +3,19 @@
 The settings app of [Y-Plore](../y-plore/README.md): a WinUI 3 editor for its two
 files. `y-plore.xml` holds the settings, and only this app (or a person) writes
 it, with **Save**. `y-plore-folders.xml` holds what concerns a folder (the
-favourites, the looks of other folders, git trust). y-plore writes that file too,
-so the folders screens change it at once. y-plore watches both files and applies
+favourites, the looks of other folders, git trust). Y-Plore writes that file too,
+so the folders screens change it at once. Y-Plore watches both files and applies
 a change by itself.
 
-**Built:** the window, Save, Reload and Undo, watching both files, the seven settings screens (General, Tabs, Sidebar and navigation, File list, Cut and copy, Icons and colours, Git, Keys) and the four folders screens (Favourites, Folder looks, Git trust, Missing folders), with problem markers. What remains is the live pass with y-plore running beside it ([live checks](docs/todo/live-checks.md)) and the optional real previews ([later](docs/todo/later.md)).
+**Built:** the window, Save, Reload and Undo, watching both files, the seven settings screens (General, Tabs, Sidebar and navigation, File list, Cut and copy, Icons and colours, Git, Keys) and the four folders screens (Favourites, Folder looks, Git trust, Missing folders), with problem markers. What remains is the live pass with Y-Plore running beside it ([live checks](docs/todo/live-checks.md)) and the optional real previews ([later](docs/todo/later.md)).
 
 ## Use it
 
-Choose **Settings…** in y-plore's window menu or press `Ctrl+,`. The sidebar's
+Choose **Settings…** in Y-Plore's window menu or press `Ctrl+,`. The sidebar's
 *Manage favourites…* and *Manage folder looks…* open it on their screen.
 `y-plore-config.exe` sits next to `y-plore.exe`; only one window opens at a time,
 and a second launch brings the open one forward. It also starts on its own, on the
-files y-plore would use.
+files Y-Plore would use.
 
 Saving keeps the comments of `y-plore.xml`, the attributes it does not know and
 the entries it cannot use (as comments). The first save of a run keeps the old
@@ -42,6 +42,6 @@ cargo run -p y-plore-config -- --config D:\cfg\y-plore.xml --screen favourites
 ```
 
 Needs the [Windows App Runtime](https://learn.microsoft.com/windows/apps/windows-app-sdk/downloads)
-2.4 or later; if it is missing, the app offers to open that page. Built on
+2.6.4 or later; if it is missing, the app offers to open that page. Built on
 [`windows-reactor`](../../docs/design/windows-reactor.md) and `ui-kit`, part of
 [Ypo-Lite](../../README.md).

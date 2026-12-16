@@ -17,12 +17,10 @@ use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
 use windows::Win32::Storage::FileSystem::FILE_ATTRIBUTE_DIRECTORY;
 use windows::Win32::System::Com::{CLSCTX_ALL, CoCreateInstance, CoTaskMemFree, IBindCtx};
 use windows::Win32::UI::Shell::{
-    COPYENGINE_S_NOT_HANDLED, COPYENGINE_S_USER_IGNORED, FOF_ALLOWUNDO, FOF_NOCONFIRMATION,
-    FOF_NOCONFIRMMKDIR, FileOperation, IFileOperation, IFileOperationProgressSink,
-    IFileOperationProgressSink_Impl, IShellItem, SHCreateItemFromParsingName, SIGDN_FILESYSPATH,
-};
-use windows::Win32::UI::WindowsAndMessaging::{
-    IDYES, MB_DEFBUTTON2, MB_ICONWARNING, MB_YESNO, MessageBoxW,
+    COPYENGINE_S_NOT_HANDLED, COPYENGINE_S_USER_IGNORED, FILEOPERATION_FLAGS, FOF_ALLOWUNDO,
+    FOF_NOCONFIRMATION, FOF_NOCONFIRMMKDIR, FOF_WANTNUKEWARNING, FileOperation, IFileOperation,
+    IFileOperationProgressSink, IFileOperationProgressSink_Impl, IShellItem,
+    SHCreateItemFromParsingName, SIGDN_FILESYSPATH,
 };
 use windows::core::{HRESULT, PCWSTR, Ref, Result};
 use windows_core::implement;
@@ -121,6 +119,8 @@ impl Outcome {
 
 pub struct FileOps {
     sender: Sender<Job>,
+    /// Jobs submitted whose [`Outcome`] the window has not taken yet.
+    pending: usize,
 }
 
 impl FileOps {
@@ -152,11 +152,24 @@ impl FileOps {
                 }
             }
         });
-        Self { sender }
+        Self { sender, pending: 0 }
     }
 
-    pub fn submit(&self, job: Job) {
-        let _ = self.sender.send(job);
+    pub fn submit(&mut self, job: Job) {
+        if self.sender.send(job).is_ok() {
+            self.pending += 1;
+        }
+    }
+
+    /// The window took one [`Outcome`].
+    pub fn finished(&mut self) {
+        self.pending = self.pending.saturating_sub(1);
+    }
+
+    /// Whether a job is running or waiting: the window must then stay, as the
+    /// thread and the shell's dialogs depend on it.
+    pub fn busy(&self) -> bool {
+        self.pending > 0
     }
 }
 
@@ -344,7 +357,6 @@ fn run(owner: HWND, job: &Job, made: &IFileOperationProgressSink) -> Result<bool
     unsafe {
         let op: IFileOperation = CoCreateInstance(&FileOperation, None, CLSCTX_ALL)?;
         op.SetOwnerWindow(owner)?;
-        let mut flags = FOF_ALLOWUNDO;
         match job {
             Job::Copy { items, dest } => {
                 let dest = item(dest)?;
@@ -364,7 +376,6 @@ fn run(owner: HWND, job: &Job, made: &IFileOperationProgressSink) -> Result<bool
                 }
             }
             Job::Delete(items) => {
-                flags = Default::default();
                 for path in items {
                     op.DeleteItem(&item(path)?, none)?;
                 }
@@ -374,7 +385,6 @@ fn run(owner: HWND, job: &Job, made: &IFileOperationProgressSink) -> Result<bool
                 op.RenameItem(&item(path)?, PCWSTR(name.as_ptr()), none)?;
             }
             Job::NewFolder { dir, name } => {
-                flags = FOF_NOCONFIRMMKDIR;
                 let name = wide(name);
                 op.NewItem(
                     &item(dir)?,
@@ -386,16 +396,31 @@ fn run(owner: HWND, job: &Job, made: &IFileOperationProgressSink) -> Result<bool
             }
             Job::Prompt { .. } => {}
         }
-        if quiet {
-            flags |= FOF_NOCONFIRMATION;
-        }
-        op.SetOperationFlags(flags)?;
+        op.SetOperationFlags(flags_for(job, quiet))?;
         match op.PerformOperations() {
             Ok(()) => Ok(op.GetAnyOperationsAborted()?.as_bool()),
             Err(error) if error.code() == CANCELLED => Ok(true),
             Err(error) => Err(error),
         }
     }
+}
+
+/// The shell's flags for `job`; `quiet`: it is not to ask for confirmation.
+///
+/// A recycle keeps the shell's warning for what it cannot recycle (a network
+/// share, many removable drives, an item larger than the bin): without it,
+/// a quiet operation deletes such an item for good.
+fn flags_for(job: &Job, quiet: bool) -> FILEOPERATION_FLAGS {
+    let mut flags = match job {
+        Job::Delete(_) => FILEOPERATION_FLAGS::default(),
+        Job::NewFolder { .. } => FOF_NOCONFIRMMKDIR,
+        Job::Recycle(_) => FOF_ALLOWUNDO | FOF_WANTNUKEWARNING,
+        _ => FOF_ALLOWUNDO,
+    };
+    if quiet {
+        flags |= FOF_NOCONFIRMATION;
+    }
+    flags
 }
 
 /// The words of the confirmation for deleting `items`: a name or a count,
@@ -420,23 +445,12 @@ fn confirmed(owner: HWND, job: &Job) -> bool {
         Job::Delete(items) => (items, true),
         _ => return true,
     };
-    let text = wide(&confirmation(items, permanent));
-    let title = wide(if permanent {
+    let title = if permanent {
         "Delete permanently"
     } else {
         "Delete"
-    });
-    // SAFETY: NUL-terminated texts; a modal box on this thread, which runs its
-    // own message loop for it.
-    let answer = unsafe {
-        MessageBoxW(
-            Some(owner),
-            PCWSTR(text.as_ptr()),
-            PCWSTR(title.as_ptr()),
-            MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2,
-        )
     };
-    answer == IDYES
+    y_core::dialog::confirm_warning(owner, &confirmation(items, permanent), title)
 }
 
 /// `New folder`, `New folder (2)`... the first name not taken in `dir`.
@@ -453,6 +467,17 @@ pub fn unused_name(dir: &str, base: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_recycle_keeps_the_warning_for_what_cannot_be_recycled() {
+        let recycle = flags_for(&Job::Recycle(Vec::new()), true);
+        for flag in [FOF_ALLOWUNDO, FOF_NOCONFIRMATION, FOF_WANTNUKEWARNING] {
+            assert!(recycle.contains(flag));
+        }
+        // A permanent delete has been asked about already, or is not to be.
+        let delete = flags_for(&Job::Delete(Vec::new()), true);
+        assert_eq!(delete, FOF_NOCONFIRMATION);
+    }
 
     #[test]
     fn the_confirmation_names_one_item_and_counts_several() {

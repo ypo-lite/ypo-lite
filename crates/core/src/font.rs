@@ -13,15 +13,54 @@
 //! }
 //! ```
 
-use windows::Win32::Foundation::SIZE;
+use windows::Win32::Foundation::{LPARAM, SIZE};
 use windows::Win32::Graphics::Gdi::{
-    CreateFontIndirectW, CreateFontW, DEFAULT_CHARSET, DeleteObject, FF_DONTCARE, FW_BOLD,
-    FW_NORMAL, GGI_MARK_NONEXISTING_GLYPHS, GetDC, GetGlyphIndicesW, GetTextExtentExPointW,
-    GetTextExtentPoint32W, GetTextFaceW, HFONT, LOGFONTW, ReleaseDC, SelectObject,
+    CreateFontIndirectW, CreateFontW, DEFAULT_CHARSET, DeleteObject, EnumFontFamiliesExW,
+    FF_DONTCARE, FIXED_PITCH, FW_BOLD, FW_NORMAL, GGI_MARK_NONEXISTING_GLYPHS, GetDC,
+    GetGlyphIndicesW, GetTextExtentExPointW, GetTextExtentPoint32W, GetTextFaceW, HFONT, LOGFONTW,
+    ReleaseDC, SelectObject, TEXTMETRICW,
 };
+use windows::Win32::UI::HiDpi::SystemParametersInfoForDpi;
+use windows::Win32::UI::WindowsAndMessaging::{NONCLIENTMETRICSW, SPI_GETNONCLIENTMETRICS};
 use windows::core::{Error, HSTRING, PCWSTR, Result};
 
 use crate::gdi::{MemoryDc, Owned};
+
+/// `value` device-independent pixels at `dpi`.
+pub fn scale(value: i32, dpi: u32) -> i32 {
+    (value as i64 * dpi as i64 / 96) as i32
+}
+
+/// The system's message font (what dialogs and Explorer's list use) at `dpi`.
+/// The caller owns it and deletes it with `DeleteObject`.
+pub fn message_font(dpi: u32) -> HFONT {
+    // SAFETY: a valid LOGFONTW.
+    unsafe { CreateFontIndirectW(&message_logfont(dpi)) }
+}
+
+/// The height of the message font at `dpi`, in pixels: the size to ask the
+/// painter ([`Gdi`](crate::paint::Gdi)) for text as large as the system's.
+pub fn message_font_height(dpi: u32) -> f32 {
+    message_logfont(dpi).lfHeight.unsigned_abs().max(1) as f32
+}
+
+fn message_logfont(dpi: u32) -> LOGFONTW {
+    let mut metrics = NONCLIENTMETRICSW {
+        cbSize: size_of::<NONCLIENTMETRICSW>() as u32,
+        ..Default::default()
+    };
+    // SAFETY: `metrics` is a valid buffer of the announced size.
+    let _ = unsafe {
+        SystemParametersInfoForDpi(
+            SPI_GETNONCLIENTMETRICS.0,
+            metrics.cbSize,
+            Some(&mut metrics as *mut _ as *mut _),
+            0,
+            dpi,
+        )
+    };
+    metrics.lfMessageFont
+}
 
 /// For each of `chars`, whether the font `face` has a glyph for it. `None`
 /// when no font of that name is installed (GDI would answer for another
@@ -76,6 +115,53 @@ pub fn has_glyphs(face: &str, chars: &[char]) -> Option<Vec<bool>> {
             .map(|(unit, index)| *unit != 0xFFFF && index != 0xFFFF)
             .collect()
     })
+}
+
+/// The installed families whose characters all have one width, by name: what
+/// a picker of an editor's face offers. The `@` twins for vertical text are
+/// left out.
+pub fn monospaced_faces() -> Vec<String> {
+    let mut found: Vec<String> = Vec::new();
+    let Some(memory) = MemoryDc::new(None) else {
+        return found;
+    };
+    let every_family = LOGFONTW {
+        lfCharSet: DEFAULT_CHARSET,
+        ..Default::default()
+    };
+    // SAFETY: `keep_fixed` runs only during the call, which is when `found`
+    // is reached through the pointer and by nothing else.
+    unsafe {
+        EnumFontFamiliesExW(
+            memory.handle(),
+            &every_family,
+            Some(keep_fixed),
+            LPARAM(&raw mut found as isize),
+            0,
+        );
+    }
+    // A family comes once for each of its character sets.
+    found.sort_by_key(|name| name.to_lowercase());
+    found.dedup();
+    found
+}
+
+unsafe extern "system" fn keep_fixed(
+    font: *const LOGFONTW,
+    _: *const TEXTMETRICW,
+    _: u32,
+    found: LPARAM,
+) -> i32 {
+    // SAFETY: GDI hands a valid font, and `found` is the list of the caller.
+    let (font, found) = unsafe { (&*font, &mut *(found.0 as *mut Vec<String>)) };
+    if font.lfPitchAndFamily & 3 == FIXED_PITCH.0 {
+        let length = font.lfFaceName.iter().position(|&c| c == 0);
+        let name = String::from_utf16_lossy(&font.lfFaceName[..length.unwrap_or(32)]);
+        if !name.starts_with('@') {
+            found.push(name);
+        }
+    }
+    1
 }
 
 /// RAII wrapper around a GDI font.
@@ -181,6 +267,18 @@ impl Drop for Font {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_monospaced_faces_are_listed_once_each() {
+        let faces = monospaced_faces();
+        assert!(faces.iter().any(|face| face == "Consolas"), "{faces:?}");
+        assert!(
+            !faces
+                .iter()
+                .any(|face| face == "Arial" || face.starts_with('@'))
+        );
+        assert!(faces.windows(2).all(|pair| pair[0] != pair[1]));
+    }
 
     #[test]
     fn a_font_that_is_not_installed_answers_nothing() {

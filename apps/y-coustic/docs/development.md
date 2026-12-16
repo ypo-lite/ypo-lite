@@ -1,6 +1,6 @@
-# y-coustic — development
+# Y-Coustic — development
 
-How y-coustic is built. To use it, see the [user manual](user-manual.md) and the
+How Y-Coustic is built. To use it, see the [user manual](user-manual.md) and the
 [configuration reference](configuration.md). Building the workspace is on the
 [main page](../../../README.md#build-from-source). Why it is shaped this way is in the
 [design](design/y-coustic.md); what is not built, and the live checks, in [`todo/`](todo/).
@@ -97,7 +97,7 @@ leaves the bare media keys out, so they stay Windows'.
 
 **The round trip.** `Settings` keeps the typed values the application reads and,
 beside them, a `kept::Kept` (built from the pieces of `y_core::xml::kept`, shared
-with y-plore): the comments of the file, the attributes no one
+with Y-Plore): the comments of the file, the attributes no one
 reads and the elements no one can use, which `to_xml` (on `y_core::xml::Writer`)
 writes back. `Kept`'s lists are parallel to the typed ones, so every change to a
 list goes through `edit.rs` (`insert_*`, `remove_entry`, `move_entry_up/down`,
@@ -140,7 +140,7 @@ swallowed, the binding picked then, and the release fires it. Every claim arms
 `y_core::modifier_guard` (moved there from `y-snap`) so releasing `Alt` or `Win`
 alone opens no menu. Simplifications, also noted in `mouse.rs`: no watchdog that
 reinstalls a dropped hook (the hook does no work on a move); injected events
-count like real ones, except the wheel y-coustic re-injects itself (see Applications).
+count like real ones, except the wheel Y-Coustic re-injects itself (see Applications).
 
 **Applications.** `Target::Focused`/`Pointed` go through `mixer::apply_to_application`
 in `main.rs`: the window (`y_core::target`, shell and Ypo-Lite windows refused),
@@ -179,7 +179,7 @@ opening's generation, as `y-pop`'s search window does. Dismissal is
 `WM_KILLFOCUS`; when the system refuses the foreground the mouse is captured until
 a click takes the focus or closes. A left press captures the mouse for a bar drag.
 `WM_APPCOMMAND` volume commands become the same key message, so the volume keys
-act on the selected row whether y-coustic holds them or not; with the mixer open
+act on the selected row whether Y-Coustic holds them or not; with the mixer open
 `run_binding` sends a `volume-up`, `volume-down` or `mute` binding to the selected
 row instead of its own target. A tray click that has just taken the focus from the
 mixer is not a click to open it again (`Panel::just_lost_focus`). Names and icons

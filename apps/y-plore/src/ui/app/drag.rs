@@ -12,7 +12,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
     SetWindowPos, WM_CLOSE,
 };
 use y_core::window::{self, post_box};
-use y_plore::model::tabs::{self as tabs_model, Entry, TabSet};
+use y_plore::model::history::{self as tabs_model, Entry, TabSet};
 use y_plore::msgs::{WM_SHELF_DROP, WM_SHELF_TAB, WM_STRIP_OPEN};
 use y_plore::shell::dragdrop::{self, DragPhase, DragQuery};
 use y_plore::shell::fileops::Job;

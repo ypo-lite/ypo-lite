@@ -14,7 +14,7 @@ Not built: [`../todo/hidden-windows.md`](../todo/hidden-windows.md).
   application name, then **Open** and **Close** (Close restores, then sends
   `SC_CLOSE`: a hidden window may not process `WM_CLOSE`).
 * **`traynize`**: the same hiding, no icon of its own; the window is listed in a
-  "Hidden windows" section at the top of y-snap's tray menu (title cut to about 50
+  "Hidden windows" section at the top of Y-Snap's tray menu (title cut to about 50
   characters, the window's icon, hide order). A click restores it. It is the
   default `right-click-action` of the minimize button. The section is one function,
   reusable by a dedicated popup.
@@ -24,7 +24,7 @@ Not built: [`../todo/hidden-windows.md`](../todo/hidden-windows.md).
   the window to its previous (normal or maximized) state.
 * **Restoring**: `uniconize` restores the *last* hidden window, `uniconize-all`
   every one, in reverse hide order (`ShowWindow(SW_SHOW)`, `SC_RESTORE`, then the
-  foreground, which y-snap holds because the trigger was a click or a hotkey).
+  foreground, which Y-Snap holds because the trigger was a click or a hotkey).
   Neither needs a target window.
 
 ## The registry (`hidden.rs`)
@@ -33,7 +33,7 @@ A `Vec` of at most `MAX_HIDDEN` (48, asserted ≤ 64) entries in hide order: win
 mode, title, application name (exe stem), icon, pid, and `Option<TrayIcon>` (RAII:
 dropping it removes the icon). At the cap, a balloon says "Too many hidden windows
 (48)". A window already in the registry is not hidden twice. Tray ids: `1` is
-y-snap's own, hidden windows take the next free slots from a bitmap; menu ids:
+Y-Snap's own, hidden windows take the next free slots from a bitmap; menu ids:
 `IDM_FIRST + 4..7` for About, Restore all and an entry's Open and Close,
 traynized entries from `IDM_FIRST + 100`.
 
@@ -41,7 +41,7 @@ traynized entries from `IDM_FIRST + 100`.
   stays valid if the window dies. `WM_GETICON` goes through `SendMessageTimeoutW`
   (`SMTO_ABORTIFHUNG`, 250 ms) so a hung target cannot freeze the message loop,
   then falls back to `ICON_SMALL2`/`ICON_BIG`, the class icon (shared, never
-  destroyed) and y-snap's own.
+  destroyed) and Y-Snap's own.
 * **Elevation.** A window of an elevated process is refused with a balloon (UIPI
   would make `ShowWindow` fail silently). It is read from the target's token
   (`y_core::process::can_drive`); "cannot read" counts as elevated: it errs toward
@@ -57,7 +57,7 @@ traynized entries from `IDM_FIRST + 100`.
   `PostQuitMessage`, which would skip `WM_DESTROY`; `on_destroy` then calls
   `Hidden::restore_all`. `Reload` leaves the registry alone.
 * **Explorer restart** (`TaskbarCreated`): every iconized window's icon is re-added
-  (`TrayIcon::restore` per entry), not only y-snap's.
+  (`TrayIcon::restore` per entry), not only Y-Snap's.
 * **No balloon per hide**, only refusals.
 
 ## About
@@ -66,7 +66,7 @@ A tray menu item before *Exit*, shown as a balloon (`Notify::User` with the larg
 application icon; a click opens the settings app, a no-op if it is not installed).
 Title `Y-Snap <version>`, the version read from the executable's `VERSIONINFO`
 (`y_core::resources::product_version`, falling back to `CARGO_PKG_VERSION`). The
-body is built to 255 UTF-16 units (`about.rs`): one line each for what y-snap
+body is built to 255 UTF-16 units (`about.rs`): one line each for what Y-Snap
 does, the counts of hotkeys and overlay actions, the configuration path
 (middle-ellipsised: the drive and the file name matter, the middle does not), the
 working set (`memory::working_set_bytes`, untrimmed: the honest number), and

@@ -21,7 +21,7 @@ pub fn general_view(
     // The setting's own card gets the page's width.
     let menu_style = setting(
         "Menu style",
-        "Native is the Windows menu, drawn by the system. Overlay is y-pop's own window, drawn from the skin.",
+        "Native is the Windows menu, drawn by the system. Overlay is Y-Pop's own window, drawn from the skin.",
         segmented(
             &[Choice::new("Native"), Choice::new("Overlay")],
             Some(if renderer == Renderer::Native { 0 } else { 1 }),
@@ -101,7 +101,7 @@ pub fn general_view(
 
     page(
         "General",
-        "How y-pop draws its menus and launches what you pick.",
+        "How Y-Pop draws its menus and launches what you pick.",
         Stack::vertical(space::XL)
             .child(
                 "menus",
