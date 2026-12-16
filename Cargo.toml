@@ -11,7 +11,7 @@ members = [
 exclude = ["skeleton"]
 
 [workspace.package]
-version = "0.6.0-rc1"
+version = "0.6.0-rc2"
 edition = "2024"
 license = "GPL-3.0-or-later"
 
@@ -60,6 +60,7 @@ features = [
     "Win32_Media_Audio",
     "Win32_Media_Audio_Endpoints",
     "Win32_Security",
+    "Win32_Storage_Compression",
     "Win32_Storage_FileSystem",
     "Win32_Storage_Packaging_Appx",
     "Win32_System_Com",
@@ -73,6 +74,7 @@ features = [
     "Win32_System_Ole",
     "Win32_System_ProcessStatus",
     "Win32_System_Registry",
+    "Win32_System_Shutdown",
     "Win32_System_SystemServices",
     "Win32_System_Threading",
     "Win32_System_Variant",

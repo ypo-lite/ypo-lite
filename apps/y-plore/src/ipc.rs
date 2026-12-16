@@ -21,7 +21,7 @@ pub const CONFIG_INSTANCE: &str = "YpoLite.YPloreConfig";
 
 /// The settings app's window title: what a second launch finds the open one
 /// by (a WinUI window's class name is the framework's).
-pub const CONFIG_TITLE: &str = "y-plore — Settings";
+pub const CONFIG_TITLE: &str = "Y-Plore — Settings";
 
 /// A screen of the settings app, as `--screen` names it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -38,12 +38,13 @@ pub enum Screen {
     Looks,
     GitTrust,
     Missing,
+    Places,
 }
 
 impl Screen {
     /// In the navigation pane's order: the eight of `y-plore.xml`, then the
-    /// four of `y-plore-folders.xml`.
-    pub const ALL: [Screen; 12] = [
+    /// five of `y-plore-folders.xml`.
+    pub const ALL: [Screen; 13] = [
         Screen::General,
         Screen::Tabs,
         Screen::Sidebar,
@@ -52,6 +53,7 @@ impl Screen {
         Screen::Catalog,
         Screen::Git,
         Screen::Keys,
+        Screen::Places,
         Screen::Favourites,
         Screen::Looks,
         Screen::GitTrust,
@@ -73,6 +75,7 @@ impl Screen {
             Screen::Looks => "looks",
             Screen::GitTrust => "git-trust",
             Screen::Missing => "missing",
+            Screen::Places => "places",
         }
     }
 
@@ -89,7 +92,11 @@ impl Screen {
     pub fn is_folders(self) -> bool {
         matches!(
             self,
-            Screen::Favourites | Screen::Looks | Screen::GitTrust | Screen::Missing
+            Screen::Places
+                | Screen::Favourites
+                | Screen::Looks
+                | Screen::GitTrust
+                | Screen::Missing
         )
     }
 }
@@ -146,7 +153,7 @@ mod tests {
         assert_eq!(Screen::parse(" GIT-TRUST "), Some(Screen::GitTrust));
         assert_eq!(Screen::parse("nope"), None);
         let folders = Screen::ALL.iter().filter(|s| s.is_folders()).count();
-        assert_eq!(folders, 4);
+        assert_eq!(folders, 5);
     }
 
     #[test]
@@ -168,6 +175,6 @@ mod tests {
     fn names_belong_to_y_plore() {
         assert!(CONFIG_INSTANCE.starts_with("YpoLite.YPlore"));
         assert!(CONFIG_EXE.starts_with("y-plore"));
-        assert!(CONFIG_TITLE.starts_with("y-plore"));
+        assert!(CONFIG_TITLE.starts_with("Y-Plore"));
     }
 }

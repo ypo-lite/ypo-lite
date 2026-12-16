@@ -13,6 +13,7 @@
 //!   <git-trust>
 //!     <folder path="C:\Dev" trust="yes" subfolders="yes" show="yes"/>
 //!   </git-trust>
+//!   <places order="shelf, favourites" hidden="wsl, desktop"/>
 //! </y-plore-folders>
 //! ```
 //!
@@ -34,6 +35,7 @@ use std::sync::Mutex;
 
 use y_core::xml::{Document, Element, Writer};
 
+use crate::arrange::Arrangement;
 use crate::look::{Look, Looks};
 use crate::settings::favourites::{self, Favourite, default_name, same_folder};
 use crate::settings::git::{self, Change};
@@ -44,10 +46,10 @@ const ROOT: &str = "y-plore-folders";
 
 /// Written at the top of the file.
 const HEADER: &str = "\
-y-plore's folders: the favourites, the looks given to folders, and where git
+Y-Plore's folders: the favourites, the looks given to folders, and where git
 may run. The settings are in y-plore.xml, next to this file.
 
-y-plore (Ctrl+D, Folder look..., the git dialog) and y-plore-config write this
+Y-Plore (Ctrl+D, Folder look..., the git dialog) and Y-Plore-config write this
 file, each change at once, whole: comments added here are not kept. It can be
 edited by hand; a file with a mistake in it is not changed by either program
 until the mistake is fixed.";
@@ -61,6 +63,8 @@ pub struct Folders {
     pub looks: Looks,
     /// `<git-trust>`: where git may run.
     pub trust: TrustList,
+    /// `<places>`: how the sidebar's Places are arranged.
+    pub places: Arrangement,
 }
 
 /// What reading the file gave, and what to tell the user.
@@ -134,13 +138,34 @@ pub fn parse(text: &str) -> Loaded {
             "favourites" => favourites::read(element, FILE_NAME, &mut folders.favourites, warnings),
             "looks" => read_looks(element, &mut folders.looks, warnings),
             "git-trust" => git::read_trust(element, FILE_NAME, &mut folders.trust, warnings),
+            "places" => folders.places = read_places(element, warnings),
             _ => warnings.push(format!(
-                "{FILE_NAME}: <{name}> is not known; <favourites>, <looks> and <git-trust> are (line {})",
+                "{FILE_NAME}: <{name}> is not known; <favourites>, <looks>, <git-trust> and <places> are (line {})",
                 element.line()
             )),
         }
     }
     loaded
+}
+
+/// `<places order hidden>`.
+fn read_places(element: Element<'_>, warnings: &mut Vec<String>) -> Arrangement {
+    let line = element.line();
+    let (mut order, mut hidden) = ("", "");
+    for (name, value) in element.attributes() {
+        match name {
+            "order" => order = value,
+            "hidden" => hidden = value,
+            _ => warnings.push(format!(
+                "{FILE_NAME}: unknown setting \"{name}\" in <places> (line {line})"
+            )),
+        }
+    }
+    let (arrangement, wrong) = Arrangement::parse(order, hidden);
+    warnings.extend(wrong.iter().map(|name| {
+        format!("{FILE_NAME}: \"{name}\" in <places> is not known, or written twice (line {line})")
+    }));
+    arrangement
 }
 
 /// `<looks>`: one `<folder path icon color>` each.
@@ -226,6 +251,17 @@ pub fn to_xml(folders: &Folders) -> String {
     if !folders.trust.0.is_empty() {
         out.blank_line();
         y_git::trustfile::write_trust(&mut out, &folders.trust);
+    }
+    if folders.places != Arrangement::new() {
+        out.blank_line();
+        out.open("places");
+        if let Some(order) = folders.places.order_text() {
+            out.attr("order", &order);
+        }
+        if let Some(hidden) = folders.places.hidden_text() {
+            out.attr("hidden", &hidden);
+        }
+        out.close();
     }
     out.close();
     out.finish()

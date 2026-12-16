@@ -5,7 +5,7 @@
 - **What is read**: `.lnk` files under `FOLDERID_Programs` and
   `FOLDERID_CommonPrograms`, and the items of the virtual
   `FOLDERID_AppsFolder` (Store and packaged apps, launched as
-  `shell:AppsFolder\<AUMID>`, which y-pop already supports). Each shortcut
+  `shell:AppsFolder\<AUMID>`, which Y-Pop already supports). Each shortcut
   is resolved with `IShellLinkW` to its target, for de-duplication and for
   "containing folder".
 - **Filtered out** by default: uninstallers, "Read me", help and website
@@ -38,7 +38,7 @@
 | 9.2 | Cache for the life of the process; refresh on `SHChangeNotifyRegister` for the two folders; re-enumerate Store apps in the background at most once per opening. "Reading the Start menu…" until the first result. |
 | 9.3 | De-duplication against menu apps by target exe or AUMID: the menu entry wins in results; the section still lists everything. |
 | 9.4 | Section view: A–Z, Start-menu folder on the second line. |
-| 9.5 | **Add to a menu** (Ctrl+P, ＋): `y-pop-config --new-app` with name, target, arguments, icon, working directory. `--new-app` exists in `y-pop-config` (`--name`, `--target`, `--args`, `--icon`, `--dir`; it adds the app to the open tray menu, else the first, else a new one, and selects it); only the y-pop side is missing. Until then the action copies the target. |
+| 9.5 | **Add to a menu** (Ctrl+P, ＋): `y-pop-config --new-app` with name, target, arguments, icon, working directory. `--new-app` exists in `y-pop-config` (`--name`, `--target`, `--args`, `--icon`, `--dir`; it adds the app to the open tray menu, else the first, else a new one, and selects it); only the Y-Pop side is missing. Until then the action copies the target. |
 | 9.6 | Measure: working set before and after the first opening with a typical Start menu, and record the number. |
 
 **Done when:** the search finds installed apps and Store apps, with no duplicate of a menu entry, and opening search is no slower than now.

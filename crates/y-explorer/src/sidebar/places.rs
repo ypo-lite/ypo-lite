@@ -17,7 +17,8 @@ use std::time::{Duration, Instant};
 
 use y_core::known_folders::{KnownFolder, KnownFolders};
 
-use crate::tab::default_name;
+use super::arrange::{Arrangement, Entry, Group};
+use crate::tab::{START, default_name, same_folder};
 use crate::threads;
 use crate::vcs::wsl;
 use drives::{Drive, DriveKind};
@@ -25,6 +26,8 @@ use drives::{Drive, DriveKind};
 /// What a place is, for its glyph.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
+    /// The start page: a location, not a folder.
+    Start,
     Favourite,
     /// A folder of the shelf.
     Shelf,
@@ -207,8 +210,9 @@ pub fn drive_name(drive: &Drive) -> String {
     format!("{label} ({letter})")
 }
 
-/// The sections, from what was found.
-pub fn sections(found: &Found) -> Vec<Section> {
+/// The sections, from what was found, as `arrangement` has them. A known
+/// folder that is a favourite too is listed there only.
+pub fn sections(found: &Found, arrangement: &Arrangement) -> Vec<Section> {
     let name = |kind: Kind| match kind {
         Kind::Home => "Home",
         Kind::Desktop => "Desktop",
@@ -216,9 +220,26 @@ pub fn sections(found: &Found) -> Vec<Section> {
         Kind::Downloads => "Downloads",
         _ => "",
     };
+    let favourite = |path: &str| {
+        arrangement.shows_group(Group::Favourites)
+            && found
+                .favourites
+                .iter()
+                .any(|(listed, _)| same_folder(&listed.path, path))
+    };
+    let entry = |kind: Kind| match kind {
+        Kind::Home => Some(Entry::Home),
+        Kind::Desktop => Some(Entry::Desktop),
+        Kind::Documents => Some(Entry::Documents),
+        Kind::Downloads => Some(Entry::Downloads),
+        _ => None,
+    };
     let mut this_pc: Vec<Place> = found
         .known
         .iter()
+        .filter(|(kind, path)| {
+            entry(*kind).is_none_or(|e| arrangement.shows(e)) && !favourite(path)
+        })
         .map(|(kind, path)| Place {
             name: name(*kind).to_string(),
             path: path.clone(),
@@ -227,7 +248,11 @@ pub fn sections(found: &Found) -> Vec<Section> {
             greyed: false,
         })
         .collect();
-    this_pc.extend(found.drives.iter().map(|drive| Place {
+    let drives = found
+        .drives
+        .iter()
+        .filter(|_| arrangement.shows(Entry::Drives));
+    this_pc.extend(drives.map(|drive| Place {
         name: drive_name(drive),
         path: drive.root.clone(),
         kind: Kind::Drive(drive.kind),
@@ -235,6 +260,19 @@ pub fn sections(found: &Found) -> Vec<Section> {
         detail: String::new(),
         greyed: !drive.ready,
     }));
+    // First of This PC, the way back to the start page; nothing to add it to
+    // before the places are read.
+    let read = !found.known.is_empty() || !found.drives.is_empty();
+    if read && arrangement.shows(Entry::StartPage) {
+        let start = Place {
+            name: "Start page".to_string(),
+            path: START.to_string(),
+            kind: Kind::Start,
+            detail: String::new(),
+            greyed: false,
+        };
+        this_pc.insert(0, start);
+    }
     let wsl: Vec<Place> = found
         .wsl
         .iter()
@@ -268,27 +306,17 @@ pub fn sections(found: &Found) -> Vec<Section> {
             greyed: !answered,
         })
         .collect();
-    [
-        Section {
-            title: "Favourites",
-            places: favourites,
-        },
-        Section {
-            title: "This PC",
-            places: this_pc,
-        },
-        Section {
-            title: "WSL",
-            places: wsl,
-        },
-        Section {
-            title: "Shelf",
-            places: shelf,
-        },
-    ]
-    .into_iter()
-    .filter(|section| !section.places.is_empty())
-    .collect()
+    let mut places = [favourites, this_pc, wsl, shelf];
+    arrangement
+        .order()
+        .into_iter()
+        .filter(|&group| arrangement.shows_group(group))
+        .map(|group| Section {
+            title: group.title(),
+            places: std::mem::take(&mut places[group as usize]),
+        })
+        .filter(|section| !section.places.is_empty())
+        .collect()
 }
 
 /// Type-ahead among `names`: the first, from `from` on (and around), whose
@@ -350,14 +378,42 @@ mod tests {
     }
 
     #[test]
+    fn a_favourite_is_not_listed_again_and_the_arrangement_is_followed() {
+        let mut found = found();
+        found.favourites = vec![(
+            Listed {
+                name: "Dl".into(),
+                path: r"C:\Users\me\Downloads\".into(),
+                key: String::new(),
+            },
+            true,
+        )];
+        let (arrangement, _) = Arrangement::parse("this-pc", "wsl, drives, start-page");
+        let sections = sections(&found, &arrangement);
+        let titles: Vec<&str> = sections.iter().map(|s| s.title).collect();
+        assert_eq!(titles, ["This PC", "Favourites"]);
+        let names: Vec<&str> = sections[0].places.iter().map(|p| p.name.as_str()).collect();
+        assert_eq!(names, ["Home"]);
+    }
+
+    #[test]
+    fn the_start_page_leads_this_pc() {
+        let sections = sections(&found(), &Arrangement::new());
+        let this_pc = sections.iter().find(|s| s.title == "This PC").unwrap();
+        assert_eq!(this_pc.places[0].kind, Kind::Start);
+        assert_eq!(this_pc.places[0].path, START);
+    }
+
+    #[test]
     fn this_pc_has_the_known_folders_then_the_drives_and_wsl_follows() {
-        let sections = sections(&found());
+        let sections = sections(&found(), &Arrangement::new());
         let titles: Vec<&str> = sections.iter().map(|s| s.title).collect();
         assert_eq!(titles, ["This PC", "WSL"]);
         let names: Vec<&str> = sections[0].places.iter().map(|p| p.name.as_str()).collect();
         assert_eq!(
             names,
             [
+                "Start page",
                 "Home",
                 "Downloads",
                 "Windows (C:)",
@@ -386,7 +442,7 @@ mod tests {
             key: key.into(),
         };
         found.favourites = vec![(listed("Dev", "Alt+1"), true), (listed("Gone", ""), false)];
-        let sections = sections(&found);
+        let sections = sections(&found, &Arrangement::new());
         assert_eq!(sections[0].title, "Favourites");
         assert_eq!(sections[0].places[0].detail, "Alt+1");
         assert!(!sections[0].places[0].greyed);
@@ -401,7 +457,7 @@ mod tests {
             (r"C:\Dev\ypo-lite".into(), true),
             (r"D:\gone".into(), false),
         ];
-        let sections = sections(&found);
+        let sections = sections(&found, &Arrangement::new());
         let titles: Vec<&str> = sections.iter().map(|s| s.title).collect();
         assert_eq!(titles, ["This PC", "WSL", "Shelf"]);
         let shelf = &sections[2].places;
@@ -413,7 +469,7 @@ mod tests {
         found.shelf.clear();
         assert_eq!(
             sections.len() - 1,
-            super::sections(&found).len(),
+            super::sections(&found, &Arrangement::new()).len(),
             "empty: not shown"
         );
     }
@@ -451,8 +507,8 @@ othere"
     fn an_empty_section_is_left_out() {
         let mut nothing = found();
         nothing.wsl.clear();
-        assert_eq!(sections(&nothing).len(), 1);
-        assert!(sections(&Found::default()).is_empty());
+        assert_eq!(sections(&nothing, &Arrangement::new()).len(), 1);
+        assert!(sections(&Found::default(), &Arrangement::new()).is_empty());
     }
 
     #[test]

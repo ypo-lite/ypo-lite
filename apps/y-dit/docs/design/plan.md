@@ -1,4 +1,4 @@
-# y-dit — plan (draft, to review)
+# Y-Dit — plan (draft, to review)
 
 Status (2026-12-13): **a working editor, usable on small and huge files,
 with find, replace and go to line; the next features are in
@@ -18,7 +18,7 @@ has **not been measured again** (see the live checks).
 ## In short
 
 `y-dit` is a small text editor whose **first quality is a very low memory
-footprint**, with y-plore's tabs, a menu bar and a toolbar. Opening a file —
+footprint**, with Y-Plore's tabs, a menu bar and a toolbar. Opening a file —
 however big — never loads it whole: not to show it, not to size the scrollbar,
 not to show the indicators (line, column, size, position).
 
@@ -40,7 +40,7 @@ current. The steps' table further down says the same in its last column.
 | Unicode on the grid | Clusters (emoji, flags, joined sequences, marks), CJK two cells, other scripts one cell each, so caret, clicks and highlight agree | `y-editor/width.rs` |
 | Files | UTF-8 (BOM), UTF-16 LE/BE, ANSI; LF, CRLF, CR; kept on save; a refused save never replaces text | `y-text::encoding` |
 | Colours | Line lexer (Rust, C family, JS/TS, JSON, Go, Python, TOML…), visible rows only | `y-text::lexer` |
-| Window | Title bar and tabs of `y_core::frame` (shared with y-plore), several documents, status bar, right-click menu (y-plore's own menu, now `y_core::popmenu`) | `y-dit` |
+| Window | Title bar and tabs of `y_core::frame` (shared with Y-Plore), several documents, status bar, right-click menu (Y-Plore's own menu, now `y_core::popmenu`) | `y-dit` |
 | Markdown | Preview beside the editor (split), renderer auto/GDI/DirectWrite, one-way scroll sync, Ctrl+P | `y-markdown` |
 
 ### Live checks
@@ -72,13 +72,13 @@ find, internal clipboard, sessions) are planned in [next-steps.md](next-steps.md
 ## Rules for the whole plan
 
 1. **Memory is the product.** Private bytes of an idle window with a small
-   file are measured against y-plore's, and a 1 GB file must cost little more
+   file are measured against Y-Plore's, and a 1 GB file must cost little more
    than a 1 KB one. Any feature that breaks this is a separate build feature or
    a separate program.
 2. **A file is never read whole to answer a question.** Size, scrollbar, line
    count, "go to line", search: each works on windows of the file, on a worker
    thread, and says "about" until it knows.
-3. **The UI thread never touches the disk** (y-plore's rule).
+3. **The UI thread never touches the disk** (Y-Plore's rule).
 4. **Never lose text.** Saving writes a temporary file then replaces; a file
    changed outside is noticed before saving over it.
 5. The suite's rules hold: `unsafe` in `y-core` or thin wrappers, clippy clean,
@@ -128,7 +128,7 @@ temporary file then replaces the original (rule 4).
 
 The `EDIT` and RichEdit controls keep the whole text in memory (and `EDIT` has
 size limits). Scintilla (what Notepad++ and SciTE use) is C++, large, and built
-around a whole-text buffer. So: **an own control**, as y-plore did for its
+around a whole-text buffer. So: **an own control**, as Y-Plore did for its
 list — a monospace painter with a one-line-high buffer, our caret, selection,
 IME, clipboard, and accessibility (the own-list plan's S20 shows the road).
 
@@ -158,24 +158,24 @@ wins, these rules hold:
 * **Grammars are build features**, a default set small (to measure), so the
   binary and memory stay low for who does not need them.
 
-### D6 — Tabs shared with y-plore — decided (user, 2026-12-10: road 2, extract the strip now)
+### D6 — Tabs shared with Y-Plore — decided (user, 2026-12-10: road 2, extract the strip now)
 
-y-plore's strip is `ui/frame/` (about 1,500 lines: paint, layout, drag, carry,
+Y-Plore's strip is `ui/frame/` (about 1,500 lines: paint, layout, drag, carry,
 caption) and the tab model `model/tabs.rs`. Today **a tab is a folder**, and
 `y-code`'s plan lists this as its riskiest step (its step 4). `y-dit` needs the
 same thing: a tab is a **document**. Three roads:
 
-1. **Wait for y-code's steps 1 to 4** and build y-dit on the result. Cleanest;
-   but y-code itself waits for y-plore's live checks, so `y-dit` would wait too.
+1. **Wait for Y-Code's steps 1 to 4** and build Y-Dit on the result. Cleanest;
+   but Y-Code itself waits for Y-Plore's live checks, so `y-dit` would wait too.
 2. **Extract only the tab strip** now into a small shared crate (the strip's
    content is already "a title, a path, a look, a pinned flag", marked "little
-   to share" in y-code's plan), made generic over what a tab is. y-plore uses
-   it, y-code later.
-3. **Copy and adapt** `frame/` into y-dit. Quick, two copies to keep.
+   to share" in Y-Code's plan), made generic over what a tab is. Y-Plore uses
+   it, Y-Code later.
+3. **Copy and adapt** `frame/` into Y-Dit. Quick, two copies to keep.
 
-### D7 — Menu bar and toolbar — proposed (the right-click menu, on y-plore's own popup menu, is the first piece)
+### D7 — Menu bar and toolbar — proposed (the right-click menu, on Y-Plore's own popup menu, is the first piece)
 
-* **Menu bar**: y-plore draws its own popup menus (GDI). Same menu code for
+* **Menu bar**: Y-Plore draws its own popup menus (GDI). Same menu code for
   consistency, with a native `HMENU` bar only if the own one costs more memory
   (to measure, small).
 * **Toolbar**: own-painted buttons (glyph font as in `ui-kit/glyphs.rs`), a row
@@ -193,12 +193,12 @@ of the repo (malformed aborts, unknown warns). A `y-dit-config` app comes
 
 * **Editing helpers** (bold, italic, heading, list, link, code block, table;
   menu entries, toolbar buttons, right-click) are **text edits** on the
-  selection: cheap, they live in y-dit, in a module compiled in.
+  selection: cheap, they live in Y-Dit, in a module compiled in.
 * **Preview** needs a **renderer**, not a text area. Options to spike (S4):
 
   | Option | Note |
   | --- | --- |
-  | `pulldown-cmark` (parser) plus **an own painter** (DirectWrite, like the HUD painter of y-coustic) | Small, no web engine; images, tables, wrapping and links are the work |
+  | `pulldown-cmark` (parser) plus **an own painter** (DirectWrite, like the HUD painter of Y-Coustic) | Small, no web engine; images, tables, wrapping and links are the work |
   | WebView2 | Easy; **hundreds of MB of RAM**: against the product |
   | A console-style render, as `leaf` does | Very light; to read what `leaf` does and how far it goes (not analysed yet) |
 
@@ -245,7 +245,7 @@ of the repo (malformed aborts, unknown warns). A `y-dit-config` app comes
     in one window the DirectWrite overlay draws into the preview's own bands.
 
   **Earlier proposal (superseded by the decision above):** the preview is **its own program** (`y-md`, name free), opened
-  by y-dit's command *Preview*, kept alive or not, so y-dit never carries the
+  by Y-Dit's command *Preview*, kept alive or not, so Y-Dit never carries the
   renderer's memory or the parser's size. Decided after S4.
 
 ### D10 — Crates and modes: reusable parts, one text source seen two ways — decided in principle (user, 2026-12-11), names proposed
@@ -317,7 +317,7 @@ The user runs the memory measurements; I prepare the scripts.
 | 0 | This plan agreed; Q1 to Q3 decided; spikes S1 to S4 | Numbers in a `spikes.md` |
 | 0b | **D10: crate split** — *`y-text` done 2026-12-11 (the windowless modules moved, `TextSource` and `Buffer::revision` added, 5 tests); `y-markdown` done 2026-12-11 (the S4 modules and examples moved, `Doc` reads through a `TextSource` passed to each call, `Doc::sync` cuts again when the source changes and keeps the place by byte, 6 tests); `y-editor` done 2026-12-11 (`TextView` with its caret and save moved; new `Editor` control paints in the host's `Area` with the host's `Theme`, takes `key`, `character`, `mouse_down`/`drag_to`, `wheel`, exposes `top_byte`, `scroll_to_byte`, `buffer_mut`; `y-dit`'s `app.rs` 682 → 488 lines; 13 tests)* — (`y-text` from the current library with `TextSource`; `y-markdown` from `examples/md-view` reading through it; then `y-editor`), `y-dit` and the S4 examples build as before | Tests of the engine pass in `y-text`; `md-view` shows the same pages |
 | 1 | **Done 2026-12-11.** Crate `y-dit` (workspace member), window, tray-less single-instance app on `y-core`, status bar, **opens a file read-only** with D1/D2 | Opens any size, scrollbar by offset |
-| 2 | **Mostly done 2026-12-11.** Tabs: y-plore's `ui/frame/` extracted to `y_core::frame` (y-plore as before), y-dit uses it; several documents, open from the command line. **Left:** open dialog, drop, *Recent*, tab list | Several documents |
+| 2 | **Mostly done 2026-12-11.** Tabs: Y-Plore's `ui/frame/` extracted to `y_core::frame` (Y-Plore as before), Y-Dit uses it; several documents, open from the command line. **Left:** open dialog, drop, *Recent*, tab list | Several documents |
 | 3 | **Mostly done 2026-12-12.** Editing (D3), undo, clipboard, selection, word editing, encodings, line endings, safe save, right-click menu. **Left:** find, go to line, Save As, reload when the file changed | A usable plain editor |
 | 4 | Not started (the right-click menu is its first piece). Menu bar, toolbar, status bar indicators complete | |
 | 5 | Not started. `y-dit.xml`, docs (README, user manual, configuration, development), winget wiring | |
@@ -328,8 +328,8 @@ The user runs the memory measurements; I prepare the scripts.
 
 * Printing, split view, column (block) selection, macros, plugins (none: the
   suite has no plugin system), a file-explorer shell integration
-  (*Open with y-dit* in y-plore: cheap, with the y-plore `Open with` list).
-* How y-dit is shipped (release script, installer, winget).
+  (*Open with Y-Dit* in Y-Plore: cheap, with the Y-Plore `Open with` list).
+* How Y-Dit is shipped (release script, installer, winget).
 * `leaf`, Scintilla's and `less`'s large-file handling were **not read**: the
   notes above are from general knowledge and each is a point to verify in S1
   and S4.
@@ -447,15 +447,15 @@ system shows it as one glyph or as its parts, it takes its two cells.
 
 ### The right-click menu (built 2026-12-12, live check pending)
 
-y-plore's own popup menu (icon row with aligned Cut/Copy/Paste/Delete, rows
+Y-Plore's own popup menu (icon row with aligned Cut/Copy/Paste/Delete, rows
 with shortcuts, dark/light) moved from `y-plore/controls/popmenu.rs` to
 **`y_core::popmenu`** (with `scale` and the message font in `y_core::font`;
-y-plore re-exports them, nothing changed there: 844 tests pass). y-dit's
+Y-Plore re-exports them, nothing changed there: 844 tests pass). Y-Dit's
 `contextmenu.rs` gives the rows: Cut, Copy, Paste, Delete, Undo, Redo, Select
 all, on or off by the selection, the clipboard, the history and a running
 save. A right click outside the selection places the caret first; the menu
 key and Shift+F10 open it under the caret. The modal menu runs deferred
-(`window::defer`) and posts its choice (`WM_MENU_DONE`), as y-plore does. The
+(`window::defer`) and posts its choice (`WM_MENU_DONE`), as Y-Plore does. The
 same list becomes the menu bar's Edit menu.
 
 ### GitHub look, selection and links (2026-12-12, live check pending)
@@ -464,7 +464,7 @@ same list becomes the menu bar's Edit menu.
 the window) and is a control (`View`). Decided by the user that day: Ctrl+C
 copies the shown text, Ctrl+Shift+C the Markdown (both in the preview's
 right-click menu); local pictures are drawn; a common subset of HTML; light
-and dark. In y-dit the keys go to the pane clicked last (`app/reading.rs`); a
+and dark. In Y-Dit the keys go to the pane clicked last (`app/reading.rs`); a
 click opens web and mail links, and a relative `.md` file in a tab. Details and
 limits: `crates/y-markdown/README.md`.
 

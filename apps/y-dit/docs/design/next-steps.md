@@ -1,4 +1,4 @@
-# y-dit — configuration and next features (draft, to review)
+# Y-Dit — configuration and next features (draft, to review)
 
 Written 2026-12-12. Step A, step B (but single instance), the line numbers and the title bar menu
 are built, committed and checked live by the user (2026-12-12); the rest is not.
@@ -30,7 +30,7 @@ letters are names, the rows are in the **proposed** order.
 
 **The menu (built and checked 2026-12-12; decided by the user: as
 Opera does it)**: no menu bar; a button with the program's icon at the left of
-the title bar (`menu_button` of `y_core::frame`, off in y-plore) opens the
+the title bar (`menu_button` of `y_core::frame`, off in Y-Plore) opens the
 commands with their keys; `menu` (F10) does the same. The icon is
 `rsc/y-dit.ico`, also the window's and the executable's. A toolbar (plan D7) can still come at any point.
 
@@ -60,7 +60,7 @@ As built, against what follows:
 
 * Commands: `apps/y-dit/src/commands.rs`; the file: `src/config.rs`, its
   commented default `rsc/y-dit.xml`; the shared keys and table:
-  `y_core::keys` (y-plore uses them too).
+  `y_core::keys` (Y-Plore uses them too).
 * Only the commands that do something exist: new, save, close-tab, next-tab,
   previous-tab, preview, settings, undo, redo, cut, copy, paste, select-all.
   The others of the table below come with their step.
@@ -129,7 +129,7 @@ defaults are used and the status bar says why), unknown warns.
 
 * A setting appears in the schema **with the feature that reads it** (C adds
   `<show>`, E adds `<clipboard>`, F adds `<session>`).
-* The *settings* command opens `y-dit.xml` in y-dit (written with the defaults,
+* The *settings* command opens `y-dit.xml` in Y-Dit (written with the defaults,
   commented, if absent); saving it there applies it. No file watcher, no
   settings app for now (plan D8).
 
@@ -220,7 +220,7 @@ follows, with the user's answers of that day:
 | Question | Answer |
 | --- | --- |
 | Kept between runs? | A setting, off: `<clipboard keep="true"/>` writes `y-dit-clipboard.bin` beside the sessions (first window only); off removes it |
-| Turning it on | **Changed after the first try**: the panel is the switch. `clipboard-panel` (Ctrl+Shift+V, *Edit → Internal clipboard*) turns it on with the panel and off again; the setting says how y-dit starts |
+| Turning it on | **Changed after the first try**: the panel is the switch. `clipboard-panel` (Ctrl+Shift+V, *Edit → Internal clipboard*) turns it on with the panel and off again; the setting says how Y-Dit starts |
 | Making room | The panel folds to a strip of numbers, and its left edge is dragged (180 px to half the window) |
 | A click on a row | Picks it: `paste` takes it, until something new is copied. A button on each row pastes at once |
 | After a paste from the panel | It stays open, the keys go back to the text |
@@ -245,7 +245,7 @@ follows, with the user's answers of that day:
 * The same text is not listed twice: it comes back first. Pasting an entry does
   not move it in the list.
 
-Off by default. When on, cut, copy and paste use y-dit's own list and leave the
+Off by default. When on, cut, copy and paste use Y-Dit's own list and leave the
 system's clipboard alone. A **side panel** lists the entries (first lines and
 size): paste, copy to the system clipboard, delete, clear all. Bounds:
 a number of entries and a total size, so it cannot grow without limit.
@@ -262,7 +262,7 @@ says what else happens (values proposed):
 | `system` | A URL copied in the browser is pasted with |
 | --- | --- |
 | `separate` (default) | the *paste-system* command (Ctrl+Alt+V); Ctrl+V keeps pasting the list |
-| `import` | Ctrl+V: it becomes the newest entry when y-dit gets the focus |
+| `import` | Ctrl+V: it becomes the newest entry when Y-Dit gets the focus |
 | `panel` | the panel's preview entry only |
 
 `paste-system` is Ctrl+Alt+V in every mode.
@@ -275,10 +275,10 @@ delete, from a list. Kept in `y-dit-sessions.xml`, apart from the settings,
 since the app rewrites it.
 
 **Unsaved text is kept** (decided, user 2026-12-12), untitled tabs included, as
-Notepad++ does: closing y-dit asks nothing. For a file, the backup holds **the
+Notepad++ does: closing Y-Dit asks nothing. For a file, the backup holds **the
 changes, not the text** (the piece list and what was typed), so a 1 GB file
 with three edits costs a few bytes. It is bound to the file's size and time: if
-the file changed meanwhile, the backup cannot be applied blindly, so y-dit says
+the file changed meanwhile, the backup cannot be applied blindly, so Y-Dit says
 so and keeps it (rule 4). Backups are also written while editing, after a short
 idle, so a crash loses little. Closing a **tab** still asks.
 
@@ -288,7 +288,7 @@ idle, so a crash loses little. Closing a **tab** still asks.
 | --- | --- |
 | The last session at start | Comes back, unsaved text included; `<session restore="false"/>` asks to save at closing instead |
 | Loading a named session | Only the session: the tabs close first, asking about unsaved changes |
-| A file changed while y-dit was closed | The unsaved version is shown (files up to 16 MB, from a copy), and the status bar says so |
+| A file changed while Y-Dit was closed | The unsaved version is shown (files up to 16 MB, from a copy), and the status bar says so |
 | A second start with no file | The running window comes to the front |
 
 Kept beside the settings: `y-dit-sessions.xml` (the last session and the named
@@ -299,15 +299,15 @@ nothing to undo and counts as modified. What cannot be put together again is
 left in the folder (`.typed.txt`, `.lost`). A named session holds files only.
 Only the first window keeps the last session; a window of
 `<window open-in="window"/>` asks to save as before. Without restoring, what
-has unsaved text still comes back if y-dit did not end properly.
+has unsaved text still comes back if Y-Dit did not end properly.
 
 **Live checks:** close and start with a changed file, an untitled one, a pinned
-one, a UTF-16 or ANSI one; change a file while y-dit is closed; kill the
+one, a UTF-16 or ANSI one; change a file while Y-Dit is closed; kill the
 process and start; save, load (with an unsaved tab), rename and delete a
 session; a second start, with and without a file, window minimized; several
 files opened together from Explorer; shut Windows down.
 
-**One window or several** (decided, user 2026-12-12: configurable). y-dit is not
+**One window or several** (decided, user 2026-12-12: configurable). Y-Dit is not
 single-instance today (`main.rs`), although `plan.md` step 1 says so:
 
 ```xml
@@ -472,7 +472,7 @@ The plan was:
 As built (`y-editor/src/view/multi.rs`, `multi/edit.rs`,
 `y-text/src/buffer/each.rs`):
 
-* **Column**: Alt+drag (with y-snap running, which takes Alt+drag to move
+* **Column**: Alt+drag (with Y-Snap running, which takes Alt+drag to move
   windows: **Shift+Alt+drag**), Alt+Shift+arrows. **Alt+Shift+click** makes
   the column from the caret to the click, as in Notepad++ (asked by the user
   that day); so does Shift+Alt+drag, whose first corner is the caret. A short line takes the text **at its
@@ -490,7 +490,7 @@ As built (`y-editor/src/view/multi.rs`, `multi/edit.rs`,
   grow with it). Undo leaves one caret.
 * 10,000 carets at most; a taller column is refused when something is done.
 * Live check: AltGr characters in a column, Alt let go after a drag (no
-  keyboard lost), y-snap running at the same time, a wrapped file, typing in
+  keyboard lost), Y-Snap running at the same time, a wrapped file, typing in
   a column of thousands of lines.
 
 The plan was:

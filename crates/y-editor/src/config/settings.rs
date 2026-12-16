@@ -65,6 +65,8 @@ pub struct Settings {
     pub recent_files: usize,
     /// The tabs, unsaved text included, come back at the next start.
     pub restore_session: bool,
+    /// The backups of unsaved text are written compressed. Both are read.
+    pub compress_backups: bool,
     /// A second start opens in a window of its own, not in a tab of the
     /// running one.
     pub new_window: bool,
@@ -123,6 +125,7 @@ impl Default for Settings {
             clipboard: clipboard::Settings::default(),
             recent_files: 20,
             restore_session: true,
+            compress_backups: true,
             new_window: false,
             host: Vec::new(),
         }

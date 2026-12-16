@@ -335,7 +335,7 @@ checksum = "009dbb7700f11c55ef83aebbe4c0e9cf1f1ac0844bd8d6f00dc38f302026e13a"
 
 [[package]]
 name = "ui-kit"
-version = "0.6.0-rc1"
+version = "0.6.0-rc2"
 dependencies = [
  "windows",
  "windows-reactor",
@@ -567,14 +567,14 @@ dependencies = [
 
 [[package]]
 name = "y-build"
-version = "0.6.0-rc1"
+version = "0.6.0-rc2"
 dependencies = [
  "embed-resource",
 ]
 
 [[package]]
 name = "y-core"
-version = "0.6.0-rc1"
+version = "0.6.0-rc2"
 dependencies = [
  "windows",
  "windows-core",
@@ -582,7 +582,7 @@ dependencies = [
 
 [[package]]
 name = "y-coustic"
-version = "0.6.0-rc1"
+version = "0.6.0-rc2"
 dependencies = [
  "windows",
  "windows-core",
@@ -592,7 +592,7 @@ dependencies = [
 
 [[package]]
 name = "y-coustic-config"
-version = "0.6.0-rc1"
+version = "0.6.0-rc2"
 dependencies = [
  "ui-kit",
  "windows",
@@ -604,7 +604,7 @@ dependencies = [
 
 [[package]]
 name = "y-dit"
-version = "0.6.0-rc1"
+version = "0.6.0-rc2"
 dependencies = [
  "windows",
  "y-build",
@@ -614,7 +614,7 @@ dependencies = [
 
 [[package]]
 name = "y-dit-config"
-version = "0.6.0-rc1"
+version = "0.6.0-rc2"
 dependencies = [
  "ui-kit",
  "windows",
@@ -629,7 +629,7 @@ dependencies = [
 
 [[package]]
 name = "y-editor"
-version = "0.6.0-rc1"
+version = "0.6.0-rc2"
 dependencies = [
  "windows",
  "y-core",
@@ -640,7 +640,7 @@ dependencies = [
 
 [[package]]
 name = "y-explorer"
-version = "0.6.0-rc1"
+version = "0.6.0-rc2"
 dependencies = [
  "windows",
  "windows-core",
@@ -650,7 +650,7 @@ dependencies = [
 
 [[package]]
 name = "y-git"
-version = "0.6.0-rc1"
+version = "0.6.0-rc2"
 dependencies = [
  "git2",
  "windows",
@@ -659,7 +659,7 @@ dependencies = [
 
 [[package]]
 name = "y-markdown"
-version = "0.6.0-rc1"
+version = "0.6.0-rc2"
 dependencies = [
  "pulldown-cmark",
  "windows",
@@ -669,7 +669,7 @@ dependencies = [
 
 [[package]]
 name = "y-plore"
-version = "0.6.0-rc1"
+version = "0.6.0-rc2"
 dependencies = [
  "windows",
  "windows-core",
@@ -681,7 +681,7 @@ dependencies = [
 
 [[package]]
 name = "y-plore-config"
-version = "0.6.0-rc1"
+version = "0.6.0-rc2"
 dependencies = [
  "ui-kit",
  "windows",
@@ -693,7 +693,7 @@ dependencies = [
 
 [[package]]
 name = "y-pop"
-version = "0.6.0-rc1"
+version = "0.6.0-rc2"
 dependencies = [
  "windows",
  "y-build",
@@ -702,7 +702,7 @@ dependencies = [
 
 [[package]]
 name = "y-pop-config"
-version = "0.6.0-rc1"
+version = "0.6.0-rc2"
 dependencies = [
  "ui-kit",
  "windows",
@@ -714,7 +714,7 @@ dependencies = [
 
 [[package]]
 name = "y-snap"
-version = "0.6.0-rc1"
+version = "0.6.0-rc2"
 dependencies = [
  "windows",
  "y-build",
@@ -723,7 +723,7 @@ dependencies = [
 
 [[package]]
 name = "y-snap-config"
-version = "0.6.0-rc1"
+version = "0.6.0-rc2"
 dependencies = [
  "ui-kit",
  "windows",
@@ -735,7 +735,7 @@ dependencies = [
 
 [[package]]
 name = "y-term"
-version = "0.6.0-rc1"
+version = "0.6.0-rc2"
 dependencies = [
  "windows",
  "y-core",
@@ -743,7 +743,7 @@ dependencies = [
 
 [[package]]
 name = "y-text"
-version = "0.6.0-rc1"
+version = "0.6.0-rc2"
 dependencies = [
  "regex",
  "windows",
@@ -751,7 +751,7 @@ dependencies = [
 
 [[package]]
 name = "y-textedit"
-version = "0.6.0-rc1"
+version = "0.6.0-rc2"
 dependencies = [
  "windows",
  "y-core",

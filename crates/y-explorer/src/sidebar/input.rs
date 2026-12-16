@@ -3,6 +3,7 @@
 //! (moves, folds, type-ahead).
 
 use super::*;
+use crate::tab::is_start;
 use y_core::scrollbar::TrackHit;
 
 /// Keys typed within this time make one type-ahead prefix.
@@ -318,7 +319,20 @@ impl Sidebar {
         let mut at = POINT { x, y };
         // SAFETY: converts for our own window.
         let _ = unsafe { windows::Win32::Graphics::Gdi::ClientToScreen(self.parent, &mut at) };
-        self.row_path(index).map(|path| Event::Menu(path, at))
+        self.row_menu(index, at)
+    }
+
+    /// The menu of row `index`: its folder's, or its heading's.
+    fn row_menu(&self, index: usize, at: POINT) -> Option<Event> {
+        if let Some(path) = self.row_path(index) {
+            return Some(Event::Menu(path, at));
+        }
+        self.with_row(index, |row| match row {
+            Row::Heading { title, .. } => Group::ALL.into_iter().find(|g| g.title() == *title),
+            _ => None,
+        })
+        .flatten()
+        .map(|group| Event::HeadingMenu(group, at))
     }
 
     /// The folder row `index` opens, if it is one.
@@ -383,7 +397,8 @@ impl Sidebar {
     pub fn drop_over(&mut self, x: i32, y: i32) -> DropOn {
         let hit = self.hit(x, y);
         let (row, path) = match hit {
-            Hit::Row(index) => match self.row_path(index) {
+            // Nothing is copied into the start page.
+            Hit::Row(index) => match self.row_path(index).filter(|path| !is_start(path)) {
                 Some(path) => (Some(index), Some(path)),
                 None => (None, None),
             },
@@ -407,7 +422,9 @@ impl Sidebar {
     /// for a row there (so it can say so). The entries are not in it: files
     /// dropped on one go into its folder (D12).
     pub fn shelf_zone(&self, x: i32, y: i32) -> bool {
-        if self.pane.folders || !self.contains(x, y) {
+        // No zone for a shelf that is not shown.
+        let hidden = SHARED.with_borrow(|s| !s.arrangement.shows_group(Group::Shelf));
+        if hidden || self.pane.folders || !self.contains(x, y) {
             return false;
         }
         let geometry = self.geometry();
@@ -541,7 +558,7 @@ impl Sidebar {
             }
             k if k == VK_ESCAPE.0 => return Some(Event::ToList),
             k if k == VK_APPS.0 || (k == VK_F10.0 && shift) => {
-                if let Some(path) = self.row_path(self.cursor) {
+                {
                     let geometry = self.geometry();
                     let y = geometry.row_top(self.cursor).unwrap_or(0.0) + geometry.row_h();
                     let mut at = POINT {
@@ -552,7 +569,7 @@ impl Sidebar {
                     let _ = unsafe {
                         windows::Win32::Graphics::Gdi::ClientToScreen(self.parent, &mut at)
                     };
-                    return Some(Event::Menu(path, at));
+                    return self.row_menu(self.cursor, at);
                 }
             }
             _ => {}

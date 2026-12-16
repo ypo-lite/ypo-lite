@@ -1,16 +1,16 @@
-# y-plore-config: later
+# Y-Plore-config: later
 
 ## Real previews (was Phase 10, optional)
 
-The marks and the git badges are previewed with WinUI shapes, an approximation. The exact picture would come from y-plore's own painter, as `y_coustic::paint::render_png` does for y-coustic-config.
+The marks and the git badges are previewed with WinUI shapes, an approximation. The exact picture would come from Y-Plore's own painter, as `y_coustic::paint::render_png` does for y-coustic-config.
 
-- **A row's painter in the library**: the mark and the git badge drawn by y-plore's own code into a PNG. Needs the painter moved out of the window code into `y_plore` (library), and the marks screen and the Git screen using it.
+- **A row's painter in the library**: the mark and the git badge drawn by Y-Plore's own code into a PNG. Needs the painter moved out of the window code into `y_plore` (library), and the marks screen and the Git screen using it.
 
 ## Other
 
 - Editing comments (kept today, not editable), as in the other config apps.
-- The rest of the state file (recent folders, columns, each tab's display) is y-plore's; to be reviewed now that the folders' looks have left it.
-- Tiles' settings, and the list's own keys in `<keys>`, once y-plore builds them ([tiles](../../../y-plore/docs/todo/tiles.md)).
+- The rest of the state file (recent folders, columns, each tab's display) is Y-Plore's; to be reviewed now that the folders' looks have left it.
+- Tiles' settings, and the list's own keys in `<keys>`, once Y-Plore builds them ([tiles](../../../y-plore/docs/todo/tiles.md)).
 
 ## Risks still worth knowing
 

@@ -33,12 +33,12 @@ BEGIN
         BLOCK "040904b0"   // US English, Unicode
         BEGIN
             VALUE "CompanyName",      "ypo-lite"
-            VALUE "FileDescription",  "y-coustic-config"
+            VALUE "FileDescription",  "Y-Coustic-config"
             VALUE "FileVersion",      "@VERSION@"
             VALUE "InternalName",     "y-coustic-config"
             VALUE "LegalCopyright",   "Copyright (C) 2026"
             VALUE "OriginalFilename", "y-coustic-config.exe"
-            VALUE "ProductName",      "y-coustic-config"
+            VALUE "ProductName",      "Y-Coustic-config"
             VALUE "ProductVersion",   "@VERSION@"
         END
     END

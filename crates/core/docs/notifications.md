@@ -40,7 +40,7 @@ impl TrayIcon {
 * Builder-style constructors: `Notification::new(title, body).warning().silent()`.
 * Truncation is **explicit and on a char boundary** with a trailing `…`; today
   `copy_to_buffer` truncates silently. Callers that build multi-line bodies
-  (y-snap's configuration warnings) must still budget their own lines — 255
+  (Y-Snap's configuration warnings) must still budget their own lines — 255
   UTF-16 units is about five short lines.
 * `Notify::User(HICON)` sets `NIIF_USER` and `hBalloonIcon`; the handle is
   borrowed (the shell copies it), like the tray icon's own.
@@ -71,7 +71,7 @@ live per icon at a time, so one remembered value is enough.
 
 * The shell may drop a balloon (Focus Assist, per-app notifications off).
   Nothing may depend on it being seen — keep the existing rule; anything
-  important is also shown in the menu (y-snap's `problem` line already does so).
+  important is also shown in the menu (Y-Snap's `problem` line already does so).
 * Windows rate-limits notifications from one icon; do not fire balloons in a
   loop (e.g. one per rejected hotkey).
 * `NIIF_USER` icon requires the icon be a real `HICON` that outlives the call.

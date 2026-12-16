@@ -215,3 +215,17 @@ fn a_file_with_a_mistake_is_not_written() {
         assert_eq!(std::fs::read_to_string(&file).unwrap(), text);
     }
 }
+
+#[test]
+fn the_places_are_written_only_when_arranged_and_read_back() {
+    assert!(!to_xml(&Folders::default()).contains("<places"));
+    let folders = Folders {
+        places: crate::arrange::Arrangement::parse("shelf", "wsl, desktop").0,
+        ..Folders::default()
+    };
+    let loaded = parse(&to_xml(&folders));
+    assert!(loaded.warnings.is_empty());
+    assert_eq!(loaded.folders, folders);
+    let wrong = parse(r#"<y-plore-folders><places hidden="attic"/></y-plore-folders>"#);
+    assert!(wrong.warnings[0].contains("attic"));
+}

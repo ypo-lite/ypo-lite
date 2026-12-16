@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- A theme of y-dit: <editor theme="solarized-light"/> in y-dit.xml. To change it,
+<!-- A theme of Y-Dit: <editor theme="solarized-light"/> in y-dit.xml. To change it,
      copy this file to a "themes" folder next to y-dit.xml and edit the copy. -->
 <theme base="light">
   <colors background="#FDF6E3" text="#586E75" caret="#586E75" line-numbers="#93A1A1"

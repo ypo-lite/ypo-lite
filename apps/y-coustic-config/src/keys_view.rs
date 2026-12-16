@@ -36,7 +36,7 @@ pub(crate) const ACTIONS: &[(ActionKind, &str)] = &[
 
 const PLAINS: &[(Plain, &str)] = &[
     (Plain::Windows, "Windows keeps them"),
-    (Plain::Replace, "y-coustic takes them"),
+    (Plain::Replace, "Y-Coustic takes them"),
 ];
 
 pub(crate) const MODIFIERS: [(&str, HOT_KEY_MODIFIERS); 4] = [
@@ -83,8 +83,8 @@ pub fn keys_view(
 fn replace_card(settings: &Settings, viewport: Viewport, context: &ViewContext<ConfigApp>) -> View {
     setting(
         "Replace the Windows volume indicator",
-        "On, the bare volume keys are y-coustic's and show its HUD instead of the Windows flyout. Off, Windows keeps \
-         them and y-coustic takes only the layers with a modifier, such as Shift for the microphone.",
+        "On, the bare volume keys are Y-Coustic's and show its HUD instead of the Windows flyout. Off, Windows keeps \
+         them and Y-Coustic takes only the layers with a modifier, such as Shift for the microphone.",
         switch(
             settings.replaces_windows_volume(),
             context.callback(|on: bool| Msg::Edit(Edit::ReplaceWindowsVolume(on))),
@@ -635,7 +635,7 @@ fn registers(settings: &Settings) -> View {
     body = body.child("list", Stack::vertical(space::XS).children(lines));
 
     section(
-        format!("What y-coustic registers: {}", bindings.len()),
+        format!("What Y-Coustic registers: {}", bindings.len()),
         body,
     )
 }

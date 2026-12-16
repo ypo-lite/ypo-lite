@@ -1,6 +1,6 @@
-# y-dit-config: architecture
+# Y-Dit-config: architecture
 
-The settings app for `y-dit.xml` and y-dit's theme files: WinUI 3 on
+The settings app for `y-dit.xml` and Y-Dit's theme files: WinUI 3 on
 `windows-reactor`, `ui-kit` and `y_core`, following
 [`config-apps.md`](../../../../docs/design/config-apps.md). Where each file is,
 and the rules that held, are in [development.md](../development.md).
@@ -23,7 +23,7 @@ and the rules that held, are in [development.md](../development.md).
 
 The user's, 2026-12-14:
 
-1. **`Ctrl+,` starts y-dit-config** from next to `y-dit.exe`; without it, it
+1. **`Ctrl+,` starts Y-Dit-config** from next to `y-dit.exe`; without it, it
    opens `y-dit.xml`. The command `settings-file` (*Edit settings file*) always
    opens the XML.
 2. **Theme files are edited too**, not only picked.
@@ -38,7 +38,7 @@ From the recipe, and what follows from them:
    they are comes from `y_dit::names::NAMES`.
 6. **Two layers.** `Settings` is the file as written (each `<colors>`,
    `<language>`, `<icon>` and `<key>` an entry of a list, comments kept);
-   `Config`, what y-dit runs with, is made from it.
+   `Config`, what Y-Dit runs with, is made from it.
 7. **Ranges are constants** of the library.
 8. **Nothing is written until Save**, theme files included: a theme deleted or
    renamed is so on disk at Save, and Undo gives it back before.
@@ -46,7 +46,7 @@ From the recipe, and what follows from them:
    is named asks first and takes the name out.
 10. **A theme of yours named like a shipped one** takes its place; the screen
     says so.
-11. **Every y-dit window reloads** on Save: the message is broadcast, and the
+11. **Every Y-Dit window reloads** on Save: the message is broadcast, and the
     themes are read again. "Running" is "a window of the class exists": with
     `open-in="window"` no mutex lasts as long as the last window.
 

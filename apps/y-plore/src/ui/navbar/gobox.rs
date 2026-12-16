@@ -4,6 +4,16 @@
 use super::*;
 
 impl NavBar {
+    /// The folder a name typed in the box is taken from: the tab's, or the
+    /// home folder on the start page, which is none.
+    fn typed_from(&self) -> String {
+        if y_plore::model::is_start(&self.location) {
+            std::env::var("USERPROFILE").unwrap_or_default()
+        } else {
+            self.location.clone()
+        }
+    }
+
     /// Opens the box on the tab's folder.
     pub fn open_from_location(&mut self) {
         // The start page has no path: the box opens empty.
@@ -77,7 +87,7 @@ impl NavBar {
     /// `text` is the box's text, now to be taken as typed: filter, and list
     /// its folder if that is new.
     pub(super) fn retype(&mut self, text: &str) {
-        let current = self.location.clone();
+        let current = self.typed_from();
         let Some(go) = &mut self.go else { return };
         if let Some(base) = go.type_text(text, &current) {
             self.spawn(Job::List(base));
@@ -196,8 +206,14 @@ impl NavBar {
     /// back as [`WM_NAV_RESULT`].
     pub(super) fn confirm(&mut self) {
         let text = self.box_text();
+        // Nothing typed on the start page: there is nowhere to go.
+        if text.trim().is_empty() && y_plore::model::is_start(&self.location) {
+            self.close_box(true);
+            return;
+        }
+        let from = self.typed_from();
         let Some(go) = &self.go else { return };
-        let target = go.target(&text, &self.location);
+        let target = go.target(&text, &from);
         self.pending_check = Some(target.clone());
         self.spawn(Job::Check(target));
     }

@@ -19,6 +19,7 @@
 use std::path::Path;
 use std::sync::Arc;
 
+use y_plore::arrange::Arrangement;
 use y_plore::folders::{self, Folders};
 use y_plore::look::Look;
 use y_plore::settings::edit::is_full_path;
@@ -29,6 +30,8 @@ use y_plore::vcs::trust::{Allowed, Entry};
 /// One change of `y-plore-folders.xml`.
 #[derive(Debug, Clone, PartialEq)]
 pub enum FolderEdit {
+    /// How the Places are arranged, whole.
+    Places(Arrangement),
     AddFavourite(String),
     /// Its look stays the folder's (moved to Folder looks), as y-plore does.
     RemoveFavourite(String),
@@ -98,6 +101,7 @@ impl FolderEdit {
     pub fn label(&self) -> String {
         let name = |path: &str| default_name(path);
         match self {
+            FolderEdit::Places(_) => "Changed the Places".to_owned(),
             FolderEdit::AddFavourite(path) => format!("Added the favourite {}", name(path)),
             FolderEdit::RemoveFavourite(path) => format!("Removed the favourite {}", name(path)),
             FolderEdit::MoveFavourite(path, _) => format!("Moved the favourite {}", name(path)),
@@ -166,6 +170,10 @@ fn full(path: &str) -> Result<String, String> {
 /// nothing changed.
 pub fn apply(folders: &mut Folders, edit: &FolderEdit) -> Result<(), String> {
     match edit {
+        FolderEdit::Places(arrangement) => {
+            folders.places = *arrangement;
+            Ok(())
+        }
         FolderEdit::AddFavourite(path) => folders.add_favourite(&full(path)?),
         FolderEdit::RemoveFavourite(path) => folders.remove_favourite(path),
         FolderEdit::MoveFavourite(path, down) => {
@@ -361,7 +369,7 @@ impl FolderUndo {
         folders::update(file, |now| {
             if *now != self.after {
                 return Err(format!(
-                    "{} was changed since (by y-plore?): nothing is undone",
+                    "{} was changed since (by Y-Plore?): nothing is undone",
                     folders::FILE_NAME
                 ));
             }

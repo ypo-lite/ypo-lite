@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- y-dit's settings. Save this file in y-dit to apply it. -->
+<!-- Y-Dit's settings. Save this file in Y-Dit to apply it. -->
 <y-dit>
   <!-- font: a monospaced face. indent: "tabs" or "spaces".
        wrap: long lines go on the next rows. wrap-indent: where those start,
@@ -16,7 +16,7 @@
   <!-- whitespace: spaces and tabs. eol: the line breaks. control: control
        and invisible characters. current-line: the caret's line is marked. -->
   <show line-numbers="true" whitespace="false" eol="false" control="false"
-        current-line="true"/>
+        current-line="true" changed-lines="true"/>
 
   <!-- A new document. new-encoding: "utf-8", "utf-8-bom", "utf-16le",
        "utf-16be" or "ansi". new-line-ending: "crlf", "lf" or "cr".
@@ -38,7 +38,8 @@
        code, strong (**a**) and emphasis (*a*). A colour only (#RRGGBBAA lets
        the page through): background, text, caret, line-numbers, whitespace,
        selection, found (the matches of a search), current-line, bracket,
-       scrollbar, scrollbar-thumb, bookmark (the bar of a marked line).
+       scrollbar, scrollbar-thumb, bookmark (the bar of a marked line),
+       unsaved (the bar of a line not saved).
 
   <colors keyword="bold" comment="italic" link="underline"/>
   <colors theme="dark" background="#1E1E1E" keyword="#569CD6"/>
@@ -86,10 +87,10 @@
        and by Ctrl+R. files: how many (0 to 100); 0 keeps none. -->
   <recent files="20"/>
 
-  <!-- y-dit's own clipboard: cut, copy and paste use its list and leave
+  <!-- Y-Dit's own clipboard: cut, copy and paste use its list and leave
        Windows' clipboard alone. Ctrl+Shift+V (or Edit, Internal clipboard)
        turns it on and off with its panel, which folds to a strip and is
-       dragged wider or narrower by its left edge. internal: y-dit starts with
+       dragged wider or narrower by its left edge. internal: Y-Dit starts with
        it on. keep: the list is written to disk
        and back at the next start; it may hold passwords. entries (1 to 500)
        and max-size bound it. system, for text copied in another program:
@@ -103,9 +104,11 @@
 
   <!-- restore: the tabs come back at the next start, unsaved text included,
        and closing the window asks nothing. "false": it asks to save. -->
-  <session restore="true"/>
+  <!-- compress: the backups of unsaved text are compressed; off, they are
+       written as they are. -->
+  <session restore="true" compress="true"/>
 
-  <!-- open-in: where a second start of y-dit opens its file, "tab" (the
+  <!-- open-in: where a second start of Y-Dit opens its file, "tab" (the
        running window) or "window" (one of its own, which does not keep its
        tabs for the next start). -->
   <window open-in="tab"/>
@@ -157,7 +160,7 @@
          line-numbers  (no key)
          word-wrap     Alt+Z
          special-characters  (no key)
-         settings      Ctrl+, (y-dit-config; this file if it is not there)
+         settings      Ctrl+, (Y-Dit-config; this file if it is not there)
          settings-file  (no key): this file
          menu          F10
          (no key, also in the status bar and the palette)

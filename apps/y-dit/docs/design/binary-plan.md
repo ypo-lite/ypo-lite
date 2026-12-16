@@ -1,4 +1,4 @@
-# Binary files in y-dit: plan
+# Binary files in Y-Dit: plan
 
 Written 2026-12-14. Steps 1 to 4 are built and checked in the app; what is
 under *Later* is not. The causes below come from reading the

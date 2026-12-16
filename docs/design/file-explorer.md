@@ -12,7 +12,7 @@ in `CLAUDE.md` does not apply. It does answer an open question in
 *"How far should the file list go before it counts as a file manager, and
 does that belong in this app or in its own?"* Answer proposed here: its own
 app, with a shared listing/git layer that `y-term`'s `ls` view can reuse (see
-"Relation to y-term").
+"Relation to Y-Term").
 
 ## Why Explorer is slow, and what we skip
 
@@ -419,14 +419,14 @@ spike S2, the rest needs real folders and comes with phases 1–2.
 * **Out of the strip** (past a small margin), the tab leaves it and a small
   floating copy of it follows the pointer (a `y_core::overlay` window). No
   window is created yet.
-* **Released over a y-plore window's strip**, the tab moves there, at the
+* **Released over a Y-Plore window's strip**, the tab moves there, at the
   place a marker shows. **Released anywhere else**, a new window opens at
   that spot with the tab. **Esc** cancels.
 * **The only tab of a window** works the same way: dropped on another strip,
   it merges and its window closes; dropped elsewhere, its window moves there.
 * The source window keeps the mouse capture for the whole drag, so a move
   between our own windows is a plain function call. A target in another
-  y-plore process receives the tab as `WM_COPYDATA` (location, history, view
+  Y-Plore process receives the tab as `WM_COPYDATA` (location, history, view
   settings); the same message lets a second instance hand its tabs to the
   first.
 * **Ctrl while dropping** copies the tab instead of moving it.
@@ -490,7 +490,7 @@ pinned tabs are always restored.
   itself cannot be reassigned without a hook; `y-snap`/`y-pop` style hotkeys
   are the honest alternative.
 * **Integration with the suite**: `y-pop` folder items and search results get
-  an "open in y-plore" action; `y-snap` already handles placing two windows
+  an "open in Y-Plore" action; `y-snap` already handles placing two windows
   side by side.
 
 ## Git integration (later)
@@ -614,7 +614,7 @@ git inside ~90 ms); a Linux agent would only pay for itself through `inotify`
 step before any binary: one long-lived `wsl.exe -d <distro> -- bash` fed
 commands over stdin, to avoid the ~90 ms of each `wsl.exe` start (untested).
 
-## Relation to y-term
+## Relation to Y-Term
 
 `y-term`'s exploration proposes a compact `ls` view, git context providers
 and multi-window `cp`/`mv`, and stops at "this is a small file manager, a

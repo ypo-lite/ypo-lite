@@ -1,6 +1,6 @@
-# y-pop: the tray menus
+# Y-Pop: the tray menus
 
-How y-pop turns `y-pop.xml` into popups. `y-pop` is PortAL's rewrite, an
+How Y-Pop turns `y-pop.xml` into popups. `y-pop` is PortAL's rewrite, an
 application launcher driven by hotkeys and popup menus; what it is based on is
 in [`portal-analysis.md`](portal-analysis.md). Search, the other way in, is in
 [`search.md`](search.md). What the menus still lack is in
@@ -18,14 +18,14 @@ in [`portal-analysis.md`](portal-analysis.md). Search, the other way in, is in
   alternative and is not built: [`../todo/boards.md`](../todo/boards.md).
 - **Folder browsing** (`browse="true"`) and **Store app launch**
   (`IApplicationActivationManager`) are in, always on; PortAL's `#ifdef`
-  features became plain code. No updater (y-snap has none either).
+  features became plain code. No updater (Y-Snap has none either).
 - **No DLL plugin system, clean-slate config** (see the porting precedents in
   `CLAUDE.md`): `y-pop.xml` is hand-parsed with `y_core::xml`, repeated data
   are child elements (`<hotkey>`, `<var>`), not PortAL's numbered attributes.
   A malformed document aborts with a line number; a recognised-but-wrong value
-  is a warning balloon and the rest loads (y-snap's severity split).
+  is a warning balloon and the rest loads (Y-Snap's severity split).
 - **`override="true"`** on a hotkey (`HotkeyBinding::can_override`) is the
-  low-level-hook fallback; y-snap calls the same thing `steal-from-shell`.
+  low-level-hook fallback; Y-Snap calls the same thing `steal-from-shell`.
 
 ## The configuration tree
 
@@ -91,7 +91,7 @@ old configuration.
   open. Every themed row reserves the fixed icon column
   (`y_core::menu::ICON_SIZE`) so text lines up whether or not a row has an icon.
   A group, and a browsed folder, default to the generic folder icon.
-- **Built-in icons** (`icon="@name"`, `internal_icons.rs`): y-pop's own icon
+- **Built-in icons** (`icon="@name"`, `internal_icons.rs`): Y-Pop's own icon
   (`@ypop`), About/Quit/Settings/folder and ~25 shell stock icons (`@lock`,
   `@world`, `@printer`, …); one catalogue feeds `resolve_icon` and the
   "Built-in" source of `y-pop-config`'s icon picker. `@app` stays a Store
@@ -197,5 +197,5 @@ analogue).
 
 The tree is the arena above plus interned strings (exact-string layer only;
 prefix sharing is not built, see the todo). A popup lives as long as it is
-open: its `Session`, bitmaps and `ItemData` are reclaimed with it. y-pop trims
+open: its `Session`, bitmaps and `ItemData` are reclaimed with it. Y-Pop trims
 its working set once, at start-up (`y_core::app::run`), not per use.

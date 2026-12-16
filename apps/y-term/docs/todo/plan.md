@@ -1,4 +1,4 @@
-# y-term: plan (nothing built)
+# Y-Term: plan (nothing built)
 
 `y-term` is a **command runner with a memory**, not a terminal. People who
 compile, test, lint or deploy run the same handful of commands dozens of

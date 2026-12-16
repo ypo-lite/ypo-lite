@@ -1,6 +1,6 @@
-# y-pop — user manual
+# Y-Pop — user manual
 
-y-pop is a tray utility: an icon in the notification area whose menu launches
+Y-Pop is a tray utility: an icon in the notification area whose menu launches
 your programs, and a **search window** that finds them by typing. Everything
 is configured in one file, `y-pop.xml`.
 
@@ -28,11 +28,11 @@ this page is for using it. It grows with each feature.
 ## The configuration file
 
 `y-pop.xml` lives in `%APPDATA%\Ypo-Lite\`, or next to `y-pop.exe` for a portable
-copy ([the full order](configuration.md#the-configuration-file)). y-pop reads it at
+copy ([the full order](configuration.md#the-configuration-file)). Y-Pop reads it at
 start-up, when `y-pop-config` saves it, and with `>Reload configuration`.
 
 A mistake in the XML itself (a tag left open) stops the file from loading. At
-start-up y-pop then runs with no tray icon, and `y-pop.log`, next to the file,
+start-up Y-Pop then runs with no tray icon, and `y-pop.log`, next to the file,
 gives the line; on a reload it keeps the configuration it has. Anything else
 that is recognised but wrong — an unknown attribute, a shortcut that cannot work
 — is only a **warning**: a balloon at start-up tells you, the rest of the file
@@ -100,7 +100,7 @@ light or dark setting with `native`.
 
 To give it colours of its own, put a `theme` and/or a `<skin>` on `<search>`
 (same attributes as the menus' `<skin>`; **Skin → Search window** in
-y-pop-config):
+Y-Pop-config):
 
 ```xml
 <y-pop theme="flat">
@@ -126,7 +126,7 @@ The window takes these from a skin:
 
 `padding`, `margin`, `edge`, `separator`, `<background-gradient>` and
 `<icon-gradient>` are about menu rows. In the `<skin>` of `<search>` they do
-nothing and y-pop warns about them.
+nothing and Y-Pop warns about them.
 
 ---
 
@@ -194,7 +194,7 @@ to the item and the item highlighted.
 
 This is done by pressing the arrow keys in the menu for you, so it is *best
 effort*: it counts the items above the target, which is exact for the menus
-y-pop builds, but if the menu looks different from what y-pop expects (for
+Y-Pop builds, but if the menu looks different from what Y-Pop expects (for
 example a titled separator in a native menu behaves differently from a plain
 one) the highlight may land on a neighbour. If the tray icon's position is
 unknown (it is in the overflow area), the menu opens at the cursor.
@@ -219,7 +219,7 @@ search-only group or folder; `search` for the Search page) and `--new-app` with 
 ## History and Recent
 
 The history is **Windows's own**, the one the Start menu's lists are made of:
-apps and files you opened anywhere, from y-pop or not. y-pop keeps no list of
+apps and files you opened anywhere, from Y-Pop or not. Y-Pop keeps no list of
 its own. (A `y-pop.history` left by an earlier version is no longer read, and
 can be deleted.)
 
@@ -240,7 +240,7 @@ files that only the history knows are found by a plain search too.
 most) as a chip: scroll it, or type to filter it. `←` or `Backspace` on an empty
 box comes back.
 
-**What y-pop tells Windows.** What you launch from a tray menu, a hotkey or
+**What Y-Pop tells Windows.** What you launch from a tray menu, a hotkey or
 search goes into that history, which takes the shell, so an app with no `shell`
 attribute is launched through it. An app with **`shell="false"`** is launched
 directly, as it asks, and is not recorded. (`shell-execute` on `<y-pop>` has no
@@ -263,13 +263,13 @@ opens, so the results do not shuffle while you type.
 the selected row off the list **and out of Windows's history**, like *Remove
 from list* in the Start menu. The file or app itself is not touched. It is
 offered only on rows of Recent and All recent. To clear everything, use the
-Windows setting; y-pop has no command for it.
+Windows setting; Y-Pop has no command for it.
 
 **If the list stays short.** Windows has two switches, in Settings,
 Personalization, Start: *Show most used apps* and *Show recently opened items*
 (the second also decides whether Explorer shows recent files). When recent items
-are off, Windows records no file, from y-pop or anything else, so none can be
-listed; the *All recent* row says so. y-pop does not keep them behind your back.
+are off, Windows records no file, from Y-Pop or anything else, so none can be
+listed; the *All recent* row says so. Y-Pop does not keep them behind your back.
 
 `history="false"` on `<search>` turns all of this off: Windows's history is not
 read, and launches are not reported to it.
@@ -284,7 +284,7 @@ the empty box has a line of clickable chips — `> commands`, `# hotkeys`,
 outermost box: inside a section or a group, `>` is just text. Erase the
 character (or press `Esc`) to come back.
 
-### `>` — y-pop commands
+### `>` — Y-Pop commands
 
 | Command | Does |
 | --- | --- |
@@ -292,7 +292,7 @@ character (or press `Esc`) to come back.
 | Open settings | opens `y-pop-config` |
 | Edit y-pop.xml | opens the file in its editor |
 | Open configuration folder | shows the folder in Explorer |
-| Start with Windows | turns running y-pop at logon on or off (the row says which) |
+| Start with Windows | turns running Y-Pop at logon on or off (the row says which) |
 | About, Quit | what they say |
 
 Type to filter: `>rel` finds *Reload*, and so do other words (`>restart`).
@@ -307,13 +307,13 @@ Type after it to narrow: a name (`#notes`), or part of a combination in any
 order (`#shift+ctrl` lists the hotkeys that hold both).
 
 **Is a key free?** Type a *whole* combination that nothing in the file uses —
-`#ctrl+alt+x` — and a row tells you. y-pop asks Windows by registering the key
+`#ctrl+alt+x` — and a row tells you. Y-Pop asks Windows by registering the key
 on the search window for a moment and letting go at once:
 
 - **"Ctrl+Alt+X is free"**: no other program holds it. `Enter` opens
   `y-pop-config`, to assign it.
 - **"Win+E is taken by File Explorer (Windows)"**: refused, and Windows keeps it
-  for that (y-pop knows a table of about twenty such keys).
+  for that (Y-Pop knows a table of about twenty such keys).
 - **"Ctrl+Alt+X is taken"**: another program holds it; Windows does not say
   which. `override="true"` on a `<hotkey>` could still claim it with the
   low-level hook.

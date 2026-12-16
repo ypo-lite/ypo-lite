@@ -145,7 +145,7 @@ impl Buffer {
             marks: Default::default(),
         };
         self.revision += 1;
-        self.redo.clear();
+        self.forget_redo();
         self.typing_end = None;
         self.apply(edit, new);
         self.undo.clear();

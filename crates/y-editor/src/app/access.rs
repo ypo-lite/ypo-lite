@@ -7,6 +7,11 @@ use y_core::window;
 use super::{App, FOLLOW_MS, FOLLOW_TIMER};
 
 impl App {
+    /// Says `message` in the status bar.
+    pub(crate) fn say(&mut self, message: String) {
+        self.notice = Some(message);
+    }
+
     pub(super) fn toggle_read_only(&mut self, hwnd: HWND) {
         let Some(view) = self.editor().map(|e| e.view_mut()) else {
             return;

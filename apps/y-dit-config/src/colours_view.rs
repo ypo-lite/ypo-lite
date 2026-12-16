@@ -41,6 +41,7 @@ const TITLES: [&str; NAMES.len()] = [
     "Scrollbar",
     "Scrollbar thumb",
     "Bookmarks",
+    "Unsaved line",
 ];
 
 /// The entries that are laid over the text, and so may be see-through.

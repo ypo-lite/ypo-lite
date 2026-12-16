@@ -5,7 +5,7 @@ How the display is chosen (the View button in the status bar, one value per tab)
 ## In short
 
 * **Goal:** a **View button** at the right of the status bar opens a menu, in
-  y-plore's own drawing (not a plain Windows menu), where the user picks how
+  Y-Plore's own drawing (not a plain Windows menu), where the user picks how
   the current tab shows its folder: the **layout** (details, content, grid,
   list), the **size** of the pictures, **compact or normal** spacing, and the
   sort. Later in the same menu: grouping.
@@ -39,7 +39,7 @@ How the display is chosen (the View button in the status bar, one value per tab)
 
 ## Rules for the whole plan
 
-1. **y-plore never changes how a folder is displayed by itself** (display-modes,
+1. **Y-Plore never changes how a folder is displayed by itself** (display-modes,
    first rule). Only the user's choice does, per tab.
 2. **A step ends with something the user can try**, and a check list for it,
    as in the own-list plan.

@@ -1,6 +1,6 @@
 # Several monitors
 
-How y-snap treats monitors: maximized windows in drag and resize, and the actions
+How Y-Snap treats monitors: maximized windows in drag and resize, and the actions
 that send a window to the previous or next monitor. Use: *Several monitors* in the
 [user manual](../user-manual.md). Ideas not built: [`../todo/multi-monitor-ideas.md`](../todo/multi-monitor-ideas.md).
 

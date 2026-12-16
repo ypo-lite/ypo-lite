@@ -39,7 +39,7 @@ games. The overlap with the Windows feature is documented, not detected.
    a cooldown so a continuing shake does not restart it forever.
 7. **The finder never takes focus or input**: click-through, non-activating, and
    the keyboard hook swallows nothing.
-8. **It lives in y-snap**, on the two hooks y-snap installs anyway. A standalone
+8. **It lives in Y-Snap**, on the two hooks Y-Snap installs anyway. A standalone
    app is not worth a third hook installer.
 9. **`find-mouse` is not `center-cursor`.** The latter warps the pointer to the
    middle of the target window; the finder only shows, unless `recall="center"`.
@@ -137,12 +137,12 @@ process is excluded; an explicit `find-mouse` ignores the last two.
 
 ## The Test button
 
-`y-snap-config` plays an unsaved look in the running y-snap through a second
+`y-snap-config` plays an unsaved look in the running Y-Snap through a second
 registered message, `ipc::finder_test_message()`, broadcast like the reload one
 (`y_core::single_instance::notify_running_instance_with`). The look travels in the
 two message parameters (`ipc::pack_look`: shape, auto colour, dimming, duration,
 size and `all-monitors` in `wParam`, the colour in `lParam`; `recall` is left
-out). No shared memory, no pipe. y-snap plays it as `Style::new("test", look)`
+out). No shared memory, no pipe. Y-Snap plays it as `Style::new("test", look)`
 through the same `Player`, past the guard. Any process can post the message, so
 `ipc::unpack_look` refuses an unknown shape or a number outside the ranges the file
 obeys (tested, with the round trip).
@@ -150,7 +150,7 @@ obeys (tested, with the round trip).
 ## The settings screen
 
 `apps/y-snap-config/src/finder.rs`, a page after Mouse shortcuts: the guard
-switch, the excluded applications (normalised as y-snap compares them: lower
+switch, the excluded applications (normalised as Y-Snap compares them: lower
 case, no `.exe`), an editor for the default look, and a styles `Table` (name,
 look, trigger summary, Default, delete, reorder) with an inline editor (look,
 Test button, `<tap>` and `<shake>` cards with all the tuning values). Every

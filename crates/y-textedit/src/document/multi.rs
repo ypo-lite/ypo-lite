@@ -91,7 +91,7 @@ pub(super) struct Multi {
     /// The carets are moved one after the other: the view stays.
     holding: bool,
     /// More than [`MAX_CARETS`] were asked for.
-    refused: bool,
+    refused: Option<&'static str>,
 }
 
 /// What a shown row has of the carets that are not the main one: the cells
@@ -140,8 +140,12 @@ impl TextView {
     }
 
     /// Whether more carets were asked for than there can be, once.
-    pub fn take_refused(&mut self) -> bool {
-        std::mem::take(&mut self.multi.refused)
+    pub(crate) fn refuse(&mut self, why: &'static str) {
+        self.multi.refused = Some(why);
+    }
+
+    pub fn take_refused(&mut self) -> Option<&'static str> {
+        self.multi.refused.take()
     }
 
     pub(super) fn holds_view(&self) -> bool {
@@ -172,7 +176,7 @@ impl TextView {
         let (mut line, mut main) = (first, 0);
         loop {
             if sels.len() == MAX_CARETS {
-                self.multi.refused = true;
+                self.refuse("Too many carets: 10,000 at most");
                 return None;
             }
             if line == column.head.line {
@@ -258,7 +262,7 @@ impl TextView {
             return;
         }
         if sels.len() >= MAX_CARETS {
-            self.multi.refused = true;
+            self.refuse("Too many carets: 10,000 at most");
             return;
         }
         let place = sels.partition_point(|s| s.start() < at);

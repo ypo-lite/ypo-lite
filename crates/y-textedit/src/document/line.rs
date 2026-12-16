@@ -12,8 +12,14 @@ use crate::document::width::CLUSTER_WINDOW;
 const CHUNK: usize = 64 * 1024;
 /// A line longer than this has checkpoints, one for this many bytes.
 const STRIDE: u64 = 4096;
-/// The lines whose measures are kept, of each kind.
-const KEPT: usize = 4;
+/// The most lines whose measures are kept, of each kind: more than a screen
+/// shows.
+const KEPT: usize = 128;
+/// The most points (checkpoints, rows) those of one kind hold together, a few
+/// of them aside: what bounds their memory when the lines are huge.
+const POINTS: usize = 32 * 1024;
+/// The lines kept whatever their weight.
+const ALWAYS: usize = 4;
 
 /// What decides the cells a character takes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -68,6 +74,18 @@ pub(super) struct Cache {
     wrapped: Vec<(Line, Wrap, std::rc::Rc<Rows>)>,
     /// Where long lines end, and the next starts: finding it reads them.
     bounds: Vec<(Line, u64)>,
+}
+
+/// Adds `entry`, the oldest leaving while there are too many or too heavy.
+fn keep<T>(list: &mut Vec<T>, entry: T, weight: impl Fn(&T) -> usize) {
+    let mut points: usize = list.iter().map(&weight).sum::<usize>() + weight(&entry);
+    let mut gone = 0;
+    while list.len() - gone >= KEPT || (points > POINTS && list.len() - gone >= ALWAYS) {
+        points -= weight(&list[gone]);
+        gone += 1;
+    }
+    list.drain(..gone);
+    list.push(entry);
 }
 
 /// Calls `each` with every step of `[from, end)`: where it starts, its length,
@@ -131,10 +149,7 @@ impl Cache {
             end: next - breaks,
         };
         if line.end - start > STRIDE {
-            if self.bounds.len() == KEPT {
-                self.bounds.remove(0);
-            }
-            self.bounds.push((line, next));
+            keep(&mut self.bounds, (line, next), |_| 1);
         }
         (line, next)
     }
@@ -175,10 +190,7 @@ impl Cache {
                     col += width;
                     true
                 });
-                if self.marked.len() == KEPT {
-                    self.marked.remove(0);
-                }
-                self.marked.push((line, marks));
+                keep(&mut self.marked, (line, marks), |(_, marks)| marks.len());
                 self.marked.len() - 1
             }
         };
@@ -268,10 +280,8 @@ impl Cache {
             return rows.clone();
         }
         let rows = std::rc::Rc::new(wrap_line(buffer, line, cells, wrap));
-        if self.wrapped.len() == KEPT {
-            self.wrapped.remove(0);
-        }
-        self.wrapped.push((line, wrap, rows.clone()));
+        let entry = (line, wrap, rows.clone());
+        keep(&mut self.wrapped, entry, |(_, _, rows)| rows.starts.len());
         rows
     }
 }
@@ -344,3 +354,22 @@ fn wrap_line(buffer: &mut Buffer, line: Line, cells: Cells, wrap: Wrap) -> Rows 
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod keep_tests {
+    use super::*;
+
+    #[test]
+    fn the_oldest_leave_when_there_are_too_many_or_too_heavy() {
+        let mut list = Vec::new();
+        for n in 0..KEPT + 3 {
+            keep(&mut list, n, |_| 1);
+        }
+        assert_eq!((list.len(), list[0]), (KEPT, 3));
+        let mut list = Vec::new();
+        for n in 0..10 {
+            keep(&mut list, n, |_| POINTS);
+        }
+        assert_eq!(list, [6, 7, 8, 9], "a few stay whatever they weigh");
+    }
+}

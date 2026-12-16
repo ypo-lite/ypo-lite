@@ -116,6 +116,8 @@ pub struct Theme {
     pub line_numbers: Rgba,
     /// The bar in the margin of a bookmarked line.
     pub bookmark: Rgba,
+    /// The bar in the margin of a line that is not saved.
+    pub unsaved: Rgba,
     pub whitespace: Rgba,
     /// Behind the caret's line, over the body (with some transparency).
     pub line: Rgba,

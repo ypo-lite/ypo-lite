@@ -103,6 +103,7 @@ pub(super) fn section(settings: &Settings, name: &str) -> Attributes {
             ("eol", said(options.show_eol)),
             ("control", said(options.show_control)),
             ("current-line", said(options.current_line)),
+            ("changed-lines", said(options.changed_lines)),
         ],
         "files" => {
             let format = &settings.new_format;
@@ -163,7 +164,10 @@ pub(super) fn section(settings: &Settings, name: &str) -> Attributes {
             ),
             ("sync-scroll", said(settings.sync_scroll)),
         ],
-        "session" => vec![("restore", said(settings.restore_session))],
+        "session" => vec![
+            ("restore", said(settings.restore_session)),
+            ("compress", said(settings.compress_backups)),
+        ],
         "window" => vec![(
             "open-in",
             said(if settings.new_window { "window" } else { "tab" }),

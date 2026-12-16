@@ -56,7 +56,7 @@ unexpected.
    pointer-only `Border`. `windows-reactor` has no key events; this is how the
    app stays usable with Tab, Enter and Space.
 10. **A preview is drawn by the application's own painter** when the application
-    draws something (y-coustic's HUD, y-pop's skins): the painter moves into the
+    draws something (Y-Coustic's HUD, Y-Pop's skins): the painter moves into the
     library and renders to a PNG (`y_core::png`), never a second copy of the
     drawing rules. Where that is too invasive, a simpler preview and a note.
 11. **Light by default, like the rest of the suite**, but it is a WinUI app: it
@@ -68,13 +68,13 @@ unexpected.
 | Piece | Where | Precedent |
 | --- | --- | --- |
 | `Settings`: the typed values, `load_from`, `parse`, `warnings` | application library | all three |
-| Comment and unknown-content keeping: the pieces (`Note`, `Part`, `Section`, `walk`, `element_xml`, the writing helpers) | `y_core::xml::kept` | y-coustic and y-plore use it; y-pop keeps its own `Entry` tree, shaped by its menus |
+| Comment and unknown-content keeping: the pieces (`Note`, `Part`, `Section`, `walk`, `element_xml`, the writing helpers) | `y_core::xml::kept` | Y-Coustic and Y-Plore use it; Y-Pop keeps its own `Entry` tree, shaped by its menus |
 | The shape of the app's file (its `Kept`: sections, lists, parts parallel to the typed lists) | application library | `apps/y-coustic/src/kept.rs`, `apps/y-plore/src/settings/kept.rs` |
 | `to_xml` on `xml::Writer`, `save_to` (temp + rename + `.bak`) | application library | `y_coustic::config` |
 | `DEFAULT_XML = include_str!("../rsc/<app>.xml")` | application library | `y_coustic::config::DEFAULT_XML` |
 | `ipc`: `CLASS`, `CONFIG_EXE`, `CONFIG_INSTANCE`, `CONFIG_TITLE`, `reload_message`, `request_reload`, `is_running` | application library | `y_coustic::ipc`, `y_pop::ipc`, `y_snap::ipc` |
-| *Settings…* entry that launches `<app>-config.exe` from next to the executable, else opens the XML with a note | application | y-coustic's and y-snap's tray menus |
-| Reload on the message (or on the file changing) | application | y-coustic `on_message` |
+| *Settings…* entry that launches `<app>-config.exe` from next to the executable, else opens the XML with a note | application | Y-Coustic's and Y-Snap's tray menus |
+| Reload on the message (or on the file changing) | application | Y-Coustic `on_message` |
 | `Edit` and `apply` | editor `edit.rs`, or library | `apps/y-coustic-config/src/edit.rs` |
 | Shell: navigation, banner, action bar (Save, Reload, Undo, *Start with Windows*) | editor `main.rs` on `ui_kit::shell` | `apps/y-coustic-config/src/main.rs` |
 | Per-user UI state (the last screen…) | `<app>-config.ini` next to the XML, never in the XML | `apps/y-coustic-config/src/prefs.rs` |

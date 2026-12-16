@@ -97,3 +97,25 @@ fn an_outdent_takes_a_tab_or_up_to_four_spaces() {
     assert!(view.indent(true));
     assert!(!view.indent(true), "nothing left to take out");
 }
+
+#[test]
+fn a_tall_block_is_indented_whole_or_not_at_all() {
+    let mut view = TextView::empty();
+    view.buffer.insert(0, "a\n".repeat(150_000).as_bytes());
+    let all = view.buffer.len();
+    (view.anchor, view.caret) = (Some(0), all);
+    assert!(view.indent(false));
+    assert_eq!(view.buffer.len(), all + 150_000);
+    assert!(view.indent(true));
+    assert_eq!(
+        (view.buffer.len(), view.buffer.line_delta()),
+        (all, 150_000)
+    );
+
+    view.buffer.insert(0, "a\n".repeat(60_000).as_bytes());
+    let all = view.buffer.len();
+    (view.anchor, view.caret) = (Some(0), all);
+    assert!(!view.indent(false));
+    assert!(view.take_refused().is_some());
+    assert_eq!(view.buffer.len(), all);
+}

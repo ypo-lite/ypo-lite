@@ -18,6 +18,10 @@ pub enum Hit {
     Back,
     Forward,
     Up,
+    /// The button of the other commands' menu, at the bar's right end.
+    More,
+    /// The settings button, right of it.
+    Settings,
     Overflow,
     Segment(usize),
     Chevron(usize),
@@ -83,6 +87,8 @@ pub fn paint_buttons(
             Hit::SecondPane => "\u{E8A1}",
             Hit::Back => "\u{E72B}",
             Hit::Forward => "\u{E72A}",
+            Hit::More => "\u{E712}",
+            Hit::Settings => "\u{E713}",
             _ => "\u{E74A}",
         };
         p.text(

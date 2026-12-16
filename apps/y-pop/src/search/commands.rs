@@ -44,12 +44,12 @@ impl Command {
     pub fn description(self) -> &'static str {
         match self {
             Self::Reload => "Read y-pop.xml again",
-            Self::OpenSettings => "Open y-pop-config",
+            Self::OpenSettings => "Open Y-Pop-config",
             Self::EditConfig => "Open the file in its editor",
             Self::OpenFolder => "Show the folder of y-pop.xml in Explorer",
-            Self::StartWithWindows => "Turn running y-pop at logon on or off",
-            Self::About => "Version of y-pop",
-            Self::Quit => "Close y-pop and its tray icons",
+            Self::StartWithWindows => "Turn running Y-Pop at logon on or off",
+            Self::About => "Version of Y-Pop",
+            Self::Quit => "Close Y-Pop and its tray icons",
         }
     }
 
@@ -97,7 +97,7 @@ pub const PREFIXES: [PrefixInfo; 4] = [
     PrefixInfo {
         prefix: '>',
         name: "commands",
-        description: "y-pop commands: reload, settings, history…",
+        description: "Y-Pop commands: reload, settings, history…",
     },
     PrefixInfo {
         prefix: '#',

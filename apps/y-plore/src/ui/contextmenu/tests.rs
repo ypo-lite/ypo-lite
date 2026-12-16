@@ -192,6 +192,15 @@ fn a_recent_folder_can_be_removed_from_its_tile_and_remembering_stopped() {
 }
 
 #[test]
+fn properties_is_in_the_menu_of_items_and_of_the_folder() {
+    for selection in [0, 1, 3] {
+        let menu = items(selection, false, false, false, false, GitMenu::default());
+        assert!(ids(&menu).contains(&ID_PROPERTIES));
+    }
+    assert!(!ids(&deleted_items()).contains(&ID_PROPERTIES));
+}
+
+#[test]
 fn the_ids_are_all_different() {
     let mut all = ids(&items(2, true, true, false, false, GitMenu::default()));
     let before = all.len();

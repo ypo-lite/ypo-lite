@@ -72,3 +72,26 @@ fn a_change_outside_is_noticed_and_reload_takes_it() {
     assert!(view.check_disk());
     assert_eq!(view.outside(), Some(Outside::Deleted));
 }
+
+#[test]
+fn undo_and_bookmarks_go_on_after_a_save() {
+    let path = std::env::temp_dir().join(format!("y-textedit-kept-{}", std::process::id()));
+    std::fs::write(&path, "one\ntwo\n").unwrap();
+    let mut view = TextView::open(&path).unwrap();
+    view.buffer.add_mark(4);
+    view.buffer.delete(0, 2);
+    view.begin_save().unwrap();
+    let answer = loop {
+        if let Some(answer) = view.poll_save() {
+            break answer;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    };
+    assert_eq!(answer, Ok(()));
+    assert!(!view.is_modified());
+    assert_eq!(view.buffer.marks().collect::<Vec<_>>(), [2]);
+    view.buffer.undo();
+    assert_eq!(view.buffer.read(0, 99), b"one\ntwo\n");
+    assert!(view.is_modified());
+    assert_eq!(view.buffer.marks().collect::<Vec<_>>(), [4]);
+}

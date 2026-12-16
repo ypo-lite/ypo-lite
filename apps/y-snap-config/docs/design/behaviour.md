@@ -1,4 +1,4 @@
-# y-snap-config: how it behaves
+# Y-Snap-config: how it behaves
 
 What the app does beyond showing the screens (their layout is in
 [`ui-mockup.md`](ui-mockup.md), the toolkit rules in
@@ -26,17 +26,17 @@ anything `Settings` does not hold is gone after the first save.
 - **Comments and formatting are not kept.** By design (`to_xml` is a
   generator, not an XML editor); the Save button's tooltip says so.
 
-## From the app to a running y-snap
+## From the app to a running Y-Snap
 
-- **Apply on save.** After a successful save the app checks whether y-snap is
+- **Apply on save.** After a successful save the app checks whether Y-Snap is
   running (its single-instance mutex, `y_core::single_instance::is_running`)
   and, if so, broadcasts the registered `YpoLite.YSnap.Reload` message
-  (`y_snap::ipc`); y-snap reloads on it. Status: "Saved and applied — y-snap
-  is reloading it", or "Saved — y-snap isn't running; it'll use these settings
-  when it starts". A broken file is still reported by y-snap's own
-  notification. A y-snap running elevated would not receive the message
+  (`y_snap::ipc`); Y-Snap reloads on it. Status: "Saved and applied — Y-Snap
+  is reloading it", or "Saved — Y-Snap isn't running; it'll use these settings
+  when it starts". A broken file is still reported by Y-Snap's own
+  notification. A Y-Snap running elevated would not receive the message
   (UIPI); it never runs elevated today.
-- **The tray opens this app.** The y-snap tray menu "Settings…" launches
+- **The tray opens this app.** The Y-Snap tray menu "Settings…" launches
   `y-snap-config.exe` from next to `y-snap.exe` (falling back to the XML, with
   a notification saying why); "Edit y-snap.xml" keeps direct file access;
   double-clicking the icon opens Settings.
@@ -44,8 +44,8 @@ anything `Settings` does not hold is gone after the first save.
   the open window forward (`y_core::single_instance::bring_to_front`, found by
   title), so two editors cannot overwrite each other's saves.
 - **Test button** of the Mouse finder: `ipc::request_finder_test` plays the
-  look being edited, saved or not, in the running y-snap; disabled with a note
-  when y-snap is not running.
+  look being edited, saved or not, in the running Y-Snap; disabled with a note
+  when Y-Snap is not running.
 
 ## Editing rules worth knowing
 
@@ -57,7 +57,7 @@ anything `Settings` does not hold is gone after the first save.
   `style` of hotkeys and shortcuts follow their style (`move_style`). Mouse
   shortcuts are not ordered: order means nothing there, duplicates being
   refused.
-- **A combination y-snap would refuse cannot be kept.** `shortcut_problem`
+- **A combination Y-Snap would refuse cannot be kept.** `shortcut_problem`
   and `style_problem` show live as a note; Done is disabled while the open
   editor has a problem and Save refuses; Cancel restores the original. A clash
   caused elsewhere (Drag changed on the Mouse gestures screen) is counted in a
@@ -66,11 +66,11 @@ anything `Settings` does not hold is gone after the first save.
   returns whether the value changed; WinUI reports a value on first render
   (number boxes, combos), and those reports equal to the current value are
   ignored.
-- **Finder styles:** a name must be unique and non-empty (y-snap would skip
+- **Finder styles:** a name must be unique and non-empty (Y-Snap would skip
   it); the last "kind of shake" chip cannot be switched off (a shake always
   recognises something); deleting a style remaps the indices of hotkeys,
   shortcuts and the default (`delete_style`); the exclude list is normalised as
-  y-snap compares names (`normalize_process`: `Game.EXE` → `game`, no
+  Y-Snap compares names (`normalize_process`: `Game.EXE` → `game`, no
   duplicates). A `find-mouse` hotkey or shortcut chooses its style in the
   Target cell (header "Target / style"); changing its action clears the style.
 - **Only valid actions are offered** in the minimize-button popup:

@@ -59,6 +59,7 @@ fn listed(favourites: &[Favourite]) -> Vec<Listed> {
 pub fn apply_process_wide(loaded: &mut Loaded) {
     crate::ui::toplevel::set_keep_trees(loaded.settings.session_tree);
     sidebar::set_favourites(listed(&loaded.settings.favourites));
+    sidebar::set_arrangement(loaded.settings.places);
     crate::ui::toplevel::set_favourite_looks(&loaded.settings.favourites);
     crate::ui::toplevel::set_folder_looks(&loaded.settings.looks);
     // `<recent keep>` now, not only at the next start: 0 forgets them at once.

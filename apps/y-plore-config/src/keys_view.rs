@@ -60,7 +60,7 @@ pub const GROUPS: &[(&str, &[(Shortcut, &str)])] = &[
         "Window",
         &[
             (Shortcut::NewWindow, "New window"),
-            (Shortcut::Exit, "Exit y-plore (every window)"),
+            (Shortcut::Exit, "Exit Y-Plore (every window)"),
             (Shortcut::Settings, "Settings"),
             (Shortcut::ViewMenu, "View menu"),
             (Shortcut::NextPane, "Next part of the window"),
@@ -84,6 +84,7 @@ pub const GROUPS: &[(&str, &[(Shortcut, &str)])] = &[
             (Shortcut::ToggleShelf, "Put on or take off the shelf"),
             (Shortcut::QuickJump, "Quick jump"),
             (Shortcut::Filter, "Filter the list"),
+            (Shortcut::Properties, "Properties of the selection"),
         ],
     ),
     (
@@ -173,7 +174,7 @@ pub fn key_problem(
     let function_key = (0x70..=0x87).contains(&keys.key);
     if !keys.ctrl && !keys.alt && !function_key {
         return Some(format!(
-            "⚠ Without Ctrl or Alt, {label} is taken from typing everywhere in y-plore"
+            "⚠ Without Ctrl or Alt, {label} is taken from typing everywhere in Y-Plore"
         ));
     }
     None

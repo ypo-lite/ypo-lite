@@ -92,7 +92,7 @@ impl Refusal {
         match self {
             Self::Full => Some(format!("Too many hidden windows ({MAX_HIDDEN}).")),
             Self::Elevated => {
-                Some("That window runs as administrator; y-snap would have to as well.".to_owned())
+                Some("That window runs as administrator; Y-Snap would have to as well.".to_owned())
             }
             Self::Gone => None,
             Self::NoIcon => Some("Could not create the notification icon.".to_owned()),

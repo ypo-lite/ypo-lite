@@ -166,3 +166,15 @@ fn another_kind_of_document_is_left_alone() {
     view.set_language(Language::PLAIN);
     assert_eq!(view.markup(Markup::Bold), Edited::Same);
 }
+
+#[test]
+fn bytes_that_are_no_characters_are_left_as_they_are() {
+    let mut view = view_with("");
+    view.buffer.insert(0, b"caf\xE9 au lait");
+    for markup in [Markup::Bold, Markup::List, Markup::Link] {
+        (view.anchor, view.caret) = (Some(0), 4);
+        view.markup(markup);
+        assert!(view.take_refused().is_some(), "{markup:?}");
+        assert_eq!(view.buffer.read(0, 100), b"caf\xE9 au lait", "{markup:?}");
+    }
+}

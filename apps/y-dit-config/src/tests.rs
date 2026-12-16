@@ -235,3 +235,24 @@ fn going_to_a_screen_remembers_it() {
     assert_eq!(ConfigApp::new(path).screen, Screen::Keys);
     let _ = std::fs::remove_dir_all(folder);
 }
+
+#[test]
+fn a_save_over_a_file_changed_elsewhere_is_asked_first() {
+    let folder = std::env::temp_dir().join(format!("y-dit-config-outside-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap();
+    let path = folder.join("y-dit.xml");
+    let mut app = ConfigApp::new(path.clone());
+    app.save();
+    std::fs::write(&path, "<y-dit/>").unwrap();
+
+    app.save();
+    assert!(app.confirming_overwrite);
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), "<y-dit/>");
+
+    app.write();
+    assert!(!app.confirming_overwrite);
+    assert_ne!(std::fs::read_to_string(&path).unwrap(), "<y-dit/>");
+    app.save();
+    assert!(!app.confirming_overwrite);
+    let _ = std::fs::remove_dir_all(folder);
+}

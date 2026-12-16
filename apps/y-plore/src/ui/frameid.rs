@@ -55,7 +55,7 @@ fn tab_icon(path: &str, _key: u64, dark: bool, size: i32) -> TabIcon {
 fn system_items() -> Vec<(u32, String)> {
     vec![
         (SC_SETTINGS, with_key("Settings…", Shortcut::Settings)),
-        (SC_EXIT, with_key("Exit y-plore", Shortcut::Exit)),
+        (SC_EXIT, with_key("Exit Y-Plore", Shortcut::Exit)),
     ]
 }
 

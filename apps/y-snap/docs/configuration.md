@@ -1,6 +1,6 @@
-# y-snap — configuration reference
+# Y-Snap — configuration reference
 
-Every setting of `y-snap.xml`. For how to use y-snap, with the defaults, common
+Every setting of `y-snap.xml`. For how to use Y-Snap, with the defaults, common
 changes and troubleshooting, see the [user manual](user-manual.md).
 
 - [The configuration file](#the-configuration-file)
@@ -16,7 +16,7 @@ changes and troubleshooting, see the [user manual](user-manual.md).
 
 ## The configuration file
 
-y-snap reads `y-snap.xml`, in the first of these that exists:
+Y-Snap reads `y-snap.xml`, in the first of these that exists:
 
 1. the path after `-config` on the command line, `%VARIABLES%` expanded;
 2. `y-snap.xml` next to `y-snap.exe` — a portable copy stays portable;
@@ -45,7 +45,7 @@ The same names work on a hotkey and on an overlay tile.
 | | |
 | --- | --- |
 | `overlay` | show the action overlay for the target window |
-| `reload` / `quit` | y-snap itself |
+| `reload` / `quit` | Y-Snap itself |
 | `minimize` / `maximize` / `close` | the obvious ones; `maximize` restores a maximized window |
 | `always-on-top` / `borderless` / `transparency` / `shade` / `hide-taskbar` | toggles |
 | `center-cursor` | put the pointer in the middle of the window |
@@ -135,7 +135,7 @@ A modifier plus a mouse trigger fires one action, the way a hotkey does:
   shortcut, or a `<drag>`/`<resize>`, is a warning and is dropped.
 * Tilt and the side buttons must reach Windows as such: some mouse software
   remaps them to keystrokes, which no hook here can see.
-* As with drag and resize, nothing reaches y-snap while an elevated window is
+* As with drag and resize, nothing reaches Y-Snap while an elevated window is
   in front.
 * From a click, `overlay` asks Windows for the foreground with a synthetic key
   tap, and closes again if it still does not get it. `Win` is still held when
@@ -304,10 +304,10 @@ anything.
 ### When it stays quiet
 
 * **While the pointer is confined** to part of the desktop, which a game in play
-  does (and a remote desktop or a virtual machine would), **all of y-snap is
+  does (and a remote desktop or a virtual machine would), **all of Y-Snap is
   suspended**: no gestures, no mouse shortcuts, no hotkeys except `quit` and
   `reload`, no automatic trigger. The application owns the pointer, and nothing
-  y-snap does with it would make sense. There is no setting for this.
+  Y-Snap does with it would make sense. There is no setting for this.
 * **A full-screen window on the pointer's monitor** keeps the automatic triggers
   quiet: a game in its menus, a full-screen video. "Full-screen" is a window that
   covers the monitor and has no title bar; the desktop and the taskbar do not
@@ -317,7 +317,7 @@ anything.
 
 An explicit `find-mouse` (a hotkey, a shortcut or the tray menu) ignores the last
 two: whoever asks wants the answer. It does not ignore a confined pointer, since
-y-snap is suspended then.
+Y-Snap is suspended then.
 
 ## `<overlay>`
 
@@ -327,7 +327,7 @@ One tile per action, chosen with a single key press.
 | --- | --- | --- |
 | `theme` | `auto` | `light`, `dark`, or `auto` to follow Windows |
 | `focus-border` `border-width` | `false` `2` | outline the target window while the overlay is open |
-| `emoji-helper` | `true` | draw the colour emoji of the overlay and of the `<minbutton>` popup in a short-lived second copy of y-snap, so the running one never loads DirectX (see below); `false` draws them in the application itself |
+| `emoji-helper` | `true` | draw the colour emoji of the overlay and of the `<minbutton>` popup in a short-lived second copy of Y-Snap, so the running one never loads DirectX (see below); `false` draws them in the application itself |
 | `corner-radius` | `8` | |
 | `alpha` | `235` | the popup's own background; tiles stay opaque |
 | `columns` `tile-width` `tile-height` | `4` `88` `64` | the default grid |
@@ -340,13 +340,13 @@ outline traced around the popup itself, separate from `border-color`, which
 outlines the *target* window when `focus-border` is on.
 
 **Colour emoji and memory.** Drawing a colour emoji takes DirectX, which leaves
-several MB in the process that used it. With `emoji-helper="true"` y-snap
+several MB in the process that used it. With `emoji-helper="true"` Y-Snap
 instead starts a second copy of itself (`y-snap.exe --render-glyphs`, no window,
 no tray) at start-up and after every reload. That copy reads this same file,
 draws every icon the overlay and the `<minbutton>` popup can show, hands the
-pixels back and exits; the running y-snap only holds the pixels (a few KB per
+pixels back and exits; the running Y-Snap only holds the pixels (a few KB per
 icon) and never loads DirectX. If the helper cannot run, or `emoji-helper="false"`,
-the icons are drawn by the running y-snap, as before. The helper takes nothing
+the icons are drawn by the running Y-Snap, as before. The helper takes nothing
 from outside the file: the argument is only a mode.
 
 `<group id="…" columns="…" tile-width="…" tile-height="…"/>` is a row laid out

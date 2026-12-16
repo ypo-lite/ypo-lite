@@ -12,16 +12,20 @@
 //! The line functions look at the edited text, at most [`MAX_SCAN`] bytes
 //! away, as [`Source`]'s do for the file.
 
+mod carry;
 mod changes;
 #[cfg_attr(not(feature = "marks"), path = "buffer/marks_none.rs")]
 mod marks;
 
 pub use changes::Changes;
 mod each;
+mod unsaved;
+pub use unsaved::Unsaved;
 
 use std::collections::HashMap;
 use std::io;
 use std::path::Path;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use crate::encoding::{SaveFormat, Scratch};
 use crate::lineindex::LineIndex;
@@ -83,6 +87,9 @@ pub struct Buffer {
     len: u64,
     undo: Vec<Edit>,
     redo: Vec<Edit>,
+    /// How many steps of undo there were when the text was the file; none if
+    /// no undo or redo leads back to it.
+    saved: Option<usize>,
     /// Lines added by edits less lines taken away (the file's own count is
     /// the worker's).
     line_delta: i64,
@@ -101,7 +108,12 @@ pub struct Buffer {
     /// Changes of another run were put in it: it is not its file, whatever
     /// there is to undo.
     restored: bool,
+    /// Which buffer it is, of all those made.
+    id: u64,
 }
+
+/// The next [`Buffer::id`].
+static NEXT_ID: AtomicU64 = AtomicU64::new(0);
 
 /// How many pieces of the file [`Buffer::line_of`] counts in one call before
 /// it gives up (what was counted is kept, and costs nothing the next time).
@@ -119,6 +131,7 @@ impl Buffer {
             len: 0,
             undo: Vec::new(),
             redo: Vec::new(),
+            saved: Some(0),
             line_delta: 0,
             typing_end: None,
             revision: 0,
@@ -126,6 +139,7 @@ impl Buffer {
             counted: HashMap::new(),
             marks: Default::default(),
             restored: false,
+            id: NEXT_ID.fetch_add(1, Ordering::Relaxed),
         }
     }
 
@@ -215,7 +229,7 @@ impl Buffer {
         let count = matches.len() as u64;
         let lines = with.iter().filter(|&&b| b == b'\n').count() as i64;
         self.revision += 1;
-        self.redo.clear();
+        self.forget_redo();
         self.typing_end = None;
         let joined = self.joined();
         self.apply(
@@ -294,11 +308,20 @@ impl Buffer {
                 start: self.skip,
                 len: self.len,
             }];
+            self.undo.clear();
             self.redo.clear();
+            self.saved = Some(0);
             self.typing_end = None;
             self.revision += 1;
         }
         Ok(growth)
+    }
+
+    /// Gives back the pages of the file kept in memory.
+    pub fn drop_cache(&mut self) {
+        if let Some(source) = &mut self.source {
+            source.drop_cache();
+        }
     }
 
     /// The size of the file under the text, as last looked at.
@@ -321,6 +344,12 @@ impl Buffer {
         self.revision
     }
 
+    /// Which buffer it is: a file read again is another one, whose revisions
+    /// start over.
+    pub fn id(&self) -> u64 {
+        self.id
+    }
+
     /// There is an edit to take back.
     pub fn can_undo(&self) -> bool {
         !self.undo.is_empty()
@@ -333,7 +362,7 @@ impl Buffer {
 
     /// Whether anything was changed since the file was read (or saved).
     pub fn is_modified(&self) -> bool {
-        self.restored || !self.undo.is_empty()
+        self.restored || self.saved != Some(self.undo.len())
     }
 
     /// Lines the edits added, less those they took away.
@@ -441,7 +470,7 @@ impl Buffer {
             text.len() as u64,
             text.iter().filter(|&&b| b == b'\n').count() as i64,
         );
-        self.redo.clear();
+        self.forget_redo();
         if self.extend_typing(at, text, lines) {
             return;
         }
@@ -511,7 +540,7 @@ impl Buffer {
             inner = 0;
         }
         self.revision += 1;
-        self.redo.clear();
+        self.forget_redo();
         self.typing_end = None;
         let (i, inner) = self.locate(at);
         let (old, new) = if i == self.pieces.len() || inner == 0 {
@@ -604,7 +633,7 @@ impl Buffer {
         }
         let lines = self.count_breaks_in(start, end) as i64;
         self.revision += 1;
-        self.redo.clear();
+        self.forget_redo();
         self.typing_end = None;
         let (first, first_inner) = self.locate(start);
         let (last, last_inner) = self.locate(end - 1);
@@ -647,6 +676,15 @@ impl Buffer {
         edit.marks = self.places();
         self.move_marks(start, &edit.old, &new);
         self.record(edit, new);
+    }
+
+    /// What was undone cannot be done again: an edit is being made.
+    fn forget_redo(&mut self) {
+        // The file's text was among it.
+        if self.saved.is_some_and(|depth| depth > self.undo.len()) {
+            self.saved = None;
+        }
+        self.redo.clear();
     }
 
     /// [`Buffer::apply`] with the marks seen to already.

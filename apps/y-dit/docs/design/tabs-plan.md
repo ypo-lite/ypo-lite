@@ -1,4 +1,4 @@
-# y-dit tabs: menu, icons, unsaved mark
+# Y-Dit tabs: menu, icons, unsaved mark
 
 Written 2026-12-13. Steps 1 to 4 built the same day, live checks pending (end
 of this file). Step 5 built 2026-12-14.
@@ -58,7 +58,7 @@ The menu acts on the tab clicked, which does not become the active one.
 
 A pinned tab keeps its name: icon only, as in browsers, does not say which file
 or folder it is. It comes first, is narrower (7/10 of another tab by default)
-and has no close button. In y-dit and y-plore alike:
+and has no close button. In Y-Dit and Y-Plore alike:
 
 ```xml
 <tabs pinned="name" pinned-width="70%" pinned-mark="line" pinned-divider="true"/>
@@ -68,7 +68,7 @@ and has no close button. In y-dit and y-plore alike:
 `pinned`: `name` or `icon`. `pinned-mark`: `line` (a 1.5 px accent border
 round the top edge and its corners), `pin` (a pin after the name), `both`,
 `none`. `pinned-divider`: a thin upright line between the pinned tabs and the
-others (`true`/`false` in y-dit, `yes`/`no` in y-plore). The unsaved dot takes
+others (`true`/`false` in Y-Dit, `yes`/`no` in Y-Plore). The unsaved dot takes
 the pin's place.
 
 Tried and refused: a tinted background, then a short thick line on top.
@@ -78,16 +78,16 @@ Tried and refused: a tinted background, then a short thick line on top.
 `TabLabel` gets `modified: bool`; the " •" leaves the title. The strip draws
 the dot in the close button's place, the × while the pointer is over the tab.
 It shows even where `CloseButton::Active` hides the ×. A pinned tab has no
-close button: its dot is on the icon's corner. y-plore passes `false`.
+close button: its dot is on the icon's corner. Y-Plore passes `false`.
 
 ### Tooltip
 
-y-dit showed none on a tab. Added (`Frame::hovered_tab`: the path, and the
+Y-Dit showed none on a tab. Added (`Frame::hovered_tab`: the path, and the
 name for a pinned tab, which may be cut off or not shown).
 
 ### Icons
 
-Colours are y-plore's eight names (red, orange, yellow, green, teal, blue,
+Colours are Y-Plore's eight names (red, orange, yellow, green, teal, blue,
 purple, pink; a light and a dark value each), plus grey and `#RRGGBB`.
 
 | Language | Symbol | Colour |
@@ -109,7 +109,7 @@ purple, pink; a light and a dark value each), plus grey and `#RRGGBB`.
 | PowerShell, Shell, Batch | terminal | blue, green, grey |
 | SQL | database | pink |
 
-`palette`, `terminal` and `database` are not in y-plore's list: their code
+`palette`, `terminal` and `database` are not in Y-Plore's list: their code
 points are to be checked on screen (Segoe Fluent Icons and MDL2 Assets).
 
 In `y-dit.xml`:
@@ -126,7 +126,7 @@ The most precise wins: file name, then extension, then language. An entry may
 give only `symbol` or only `color`. A wrong one is a warning, as elsewhere.
 
 The icon follows a language chosen by hand. `FrameIdentity::tab_icon` gets
-only the path today: it also gets the label's `icon_key`, where y-dit puts
+only the path today: it also gets the label's `icon_key`, where Y-Dit puts
 the look.
 
 ## Steps
@@ -135,10 +135,10 @@ the look.
 2. **Unsaved dot and tooltip** (`crates/core/src/frame`).
 3. **Menu**: close rows and their queue, save, reload, copy, Explorer.
 4. **Pin and reopen.** Pinned tabs stay first.
-5. **Move to new window.** A y-dit window is a process of its own here: the
+5. **Move to new window.** A Y-Dit window is a process of its own here: the
    new one is started on the file. To decide before this step: what a modified
    or untitled document does (offered only when saved, or its text is carried
-   over, as `frame::carry` does for y-plore). Dragging a tab out of the strip
+   over, as `frame::carry` does for Y-Plore). Dragging a tab out of the strip
    (`StripEvent::DropOut`, ignored today) would use the same way.
 
 Each step updates the README, the user manual and the configuration reference
@@ -175,15 +175,15 @@ unsaved text.
   "Untitled" saved through the dialog, and the dialog cancelled.
 - Pin: it goes first, shows its dot when modified, survives Close all, and
   cannot be dragged among the others.
-- Pinned look, in y-dit and y-plore: each `pinned`, `pinned-width`, `pinned-mark` and `pinned-divider` value,
-  light and dark, active and not, many tabs; in y-plore with a second pane,
+- Pinned look, in Y-Dit and Y-Plore: each `pinned`, `pinned-width`, `pinned-mark` and `pinned-divider` value,
+  light and dark, active and not, many tabs; in Y-Plore with a second pane,
   and the pinned settings on the Tabs screen of y-plore-config.
 - Ctrl+Shift+T: the file comes back with the caret where it was.
-- y-plore: tabs and their tooltip as before (the tooltip moved to `y-core`).
+- Y-Plore: tabs and their tooltip as before (the tooltip moved to `y-core`).
 
 ## The tab list (the title bar's arrow), built 2026-12-14
 
-As y-plore's: the open tabs (a check on the shown one, a pin on the pinned, a
+As Y-Plore's: the open tabs (a check on the shown one, a pin on the pinned, a
 dot on the unsaved, the folder at the right), then **Recently closed**, the
 files Ctrl+Shift+T can bring back. Over 20 tabs, the rest are under *More*,
 since the menu does not scroll. Live check pending.

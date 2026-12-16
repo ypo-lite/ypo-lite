@@ -17,6 +17,10 @@ pub(crate) const BUILT: bool = false;
 #[derive(Default)]
 pub(crate) struct Page(());
 
+impl Page {
+    pub(crate) fn release(&mut self) {}
+}
+
 /// Where the preview is painted, and how.
 #[allow(dead_code)] // the preview build reads them
 pub(crate) struct Pane<'a> {

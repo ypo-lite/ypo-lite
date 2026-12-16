@@ -343,7 +343,7 @@ fn fallback(_: EngineChoice, _: &str) -> Result<Engine, String> {
 #[cfg(not(feature = "libgit2"))]
 fn fallback(choice: EngineChoice, program: &str) -> Result<Engine, String> {
     if choice == EngineChoice::Libgit2 {
-        return Err("libgit2 is not built into this y-plore (<git engine>)".to_string());
+        return Err("libgit2 is not built into this Y-Plore (<git engine>)".to_string());
     }
     usable_git(program).map(Engine::Git)
 }

@@ -6,7 +6,7 @@
 use std::path::{Path, PathBuf};
 
 use y_text::buffer::{Buffer, Changes};
-use y_text::encoding::{self, Encoding, Format, LineEnding};
+use y_text::encoding::{self, Encoding, Format, LineEnding, Scratch};
 use y_text::lineindex::LineIndex;
 use y_text::save::Stamp;
 
@@ -97,8 +97,13 @@ impl TextView {
     }
 
     /// The document `record` was written from: of the file at `path`, or with
-    /// none. `copy` is the file the host kept of its original bytes.
-    pub fn restore(path: Option<&Path>, record: &[u8], copy: Option<&Path>) -> Restored {
+    /// none. `copy` gives the file the host kept of its original bytes,
+    /// asked only if it is needed, with what deletes it if it is temporary.
+    pub fn restore(
+        path: Option<&Path>,
+        record: &[u8],
+        copy: impl FnOnce() -> Option<(PathBuf, Option<Scratch>)>,
+    ) -> Restored {
         let header = 2 * FORMAT + 16;
         let (Some(format), Some(target), Some((len, time)), Some(changes)) = (
             read_format(record),
@@ -128,9 +133,8 @@ impl TextView {
         let opened = if same {
             encoding::open_as(path, Some(format.encoding))
                 .map(|opened| (opened.buffer, opened.content, opened.binary))
-        } else if let Some(copy) = copy {
-            Buffer::open_skipping(copy, changes.skip, None)
-                .map(|buffer| (buffer, copy.to_path_buf(), false))
+        } else if let Some((copy, scratch)) = copy() {
+            Buffer::open_skipping(&copy, changes.skip, scratch).map(|buffer| (buffer, copy, false))
         } else {
             return lost();
         };
@@ -205,8 +209,12 @@ mod tests {
         (path, copy, view.backup())
     }
 
+    fn given(copy: Option<&Path>) -> impl FnOnce() -> Option<(PathBuf, Option<Scratch>)> {
+        move || copy.map(|copy| (copy.to_path_buf(), None))
+    }
+
     fn restored(path: &Path, record: &[u8], copy: Option<&Path>) -> (TextView, bool) {
-        match TextView::restore(Some(path), record, copy) {
+        match TextView::restore(Some(path), record, given(copy)) {
             Restored::Text { view, file_changed } => (*view, file_changed),
             Restored::Lost { .. } => panic!("lost {path:?} {copy:?}"),
             Restored::Bad => panic!("bad {path:?}"),
@@ -244,7 +252,7 @@ mod tests {
             );
             assert!(view.begin_save().is_err(), "the file changed");
 
-            let Restored::Lost { typed } = TextView::restore(Some(&path), &record, None) else {
+            let Restored::Lost { typed } = TextView::restore(Some(&path), &record, || None) else {
                 panic!("no copy, and another file");
             };
             assert_eq!(typed, b"new ");
@@ -260,13 +268,13 @@ mod tests {
         let record = view.backup();
         let Restored::Text {
             view: mut again, ..
-        } = TextView::restore(None, &record, None)
+        } = TextView::restore(None, &record, || None)
         else {
             panic!("no text");
         };
         assert_eq!(text(&mut again), "notes");
         assert!(matches!(
-            TextView::restore(None, b"junk", None),
+            TextView::restore(None, b"junk", || None),
             Restored::Bad
         ));
     }

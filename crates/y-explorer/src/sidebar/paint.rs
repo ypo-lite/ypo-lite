@@ -357,7 +357,9 @@ impl RowPainter<'_> {
     fn place(&mut self, place: &Place, inner: Rect, state: RowState) {
         let s = |v: f32| (v * self.scale).round();
         let (colors, row_h) = (self.colors, self.row_h);
-        let selected = same_folder(&place.path, self.current);
+        // On the start page the tab has no folder.
+        let selected = same_folder(&place.path, self.current)
+            || (place.kind == Kind::Start && self.current.is_empty());
         let p = &mut *self.p;
         if state.drop_target {
             p.fill(inner, s(4.0), colors.accent.with_alpha(90));

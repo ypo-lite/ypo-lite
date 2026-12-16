@@ -4,7 +4,7 @@ What is built: [`../design/hidden-windows.md`](../design/hidden-windows.md).
 
 ## Crash recovery (deferred, not built)
 
-If y-snap is killed, hidden windows are orphaned: invisible, with no icon to
+If Y-Snap is killed, hidden windows are orphaned: invisible, with no icon to
 restore them. Idea: an opt-in setting enabling a cache file listing the hidden
 windows (`hwnd pid class`, one per line, rewritten on each registry change, deleted
 when empty). At start-up, windows still matching pid + class and not visible would
@@ -19,7 +19,7 @@ Undecided, to settle before building:
   `%TEMP%`. A portable copy should stay portable, which argues for next to the
   exe or the configuration.
 
-## Left click on y-snap's own icon
+## Left click on Y-Snap's own icon
 
 It does nothing today (a double click opens the settings). A left click that pops
 the same menu, or only the hidden-windows list, is the natural follow-up; the

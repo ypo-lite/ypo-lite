@@ -1,6 +1,6 @@
-# y-coustic
+# Y-Coustic
 
-**The volume, one keystroke, one wheel turn away.** y-coustic lives in the
+**The volume, one keystroke, one wheel turn away.** Y-Coustic lives in the
 notification area. It steps or mutes the master volume, the microphone and any
 application's volume from the hotkeys, the mouse wheel and the tray icon you
 choose, and shows where the level went on a small bar, the HUD, on the screen
@@ -69,7 +69,7 @@ position, colours and fade.
 Or change it in the settings app, `y-coustic-config.exe` (*Settings…* in the tray
 menu): one screen each for the general options, the keys and their layers, the
 mouse, the tray icon, the mixer, the HUD (with a preview) and the colours. It
-keeps your comments and saves nothing that y-coustic cannot read.
+keeps your comments and saves nothing that Y-Coustic cannot read.
 
 ![The HUD styles](docs/images/y-coustic_styles_01.png)
 ![Colours per kind](docs/images/y-coustic_colors_01.png)

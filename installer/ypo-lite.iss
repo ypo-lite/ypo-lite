@@ -10,10 +10,10 @@
 #endif
 #define Target "..\target\release"
 
-; The settings apps need this runtime, and windows-reactor 0.100 asks for at
-; least 2.4. Newer releases are at https://aka.ms/windowsappsdk; updating this
+; The settings apps need this runtime, and windows-reactor 0.101 asks for at
+; least 2.6.4. Newer releases are at https://aka.ms/windowsappsdk; updating this
 ; means updating the checksum too. Raise RuntimeMinimum with windows-reactor.
-#define RuntimeMinimum "2.4.0.0"
+#define RuntimeMinimum "2.6.4.0"
 #define RuntimeFile "windowsappruntimeinstall-x64.exe"
 #define RuntimeUrl "https://aka.ms/windowsappsdk/2.6/2.6.4/" + RuntimeFile
 #define RuntimeSha256 "9bf9c28bfa745a5d3c88b3da29b5c7bec0dc88b42fafa3f918ef0b85ea9bba33"
@@ -52,6 +52,8 @@ Name: "coustic"; Description: "Y-Coustic (audio)"; Types: full custom
 Name: "cousticconfig"; Description: "Y-Coustic settings"; Types: full custom
 Name: "plore"; Description: "Y-Plore (file explorer)"; Types: full custom
 Name: "ploreconfig"; Description: "Y-Plore settings"; Types: full custom
+Name: "dit"; Description: "Y-Dit (text editor)"; Types: full custom
+Name: "ditconfig"; Description: "Y-Dit settings"; Types: full custom
 
 [Tasks]
 ; Y-Pop and Y-Coustic have their own "Start with Windows" menu item; Y-Snap has none.
@@ -66,6 +68,8 @@ Source: "{#Target}\y-coustic.exe"; DestDir: "{app}"; Components: coustic; Flags:
 Source: "{#Target}\y-coustic-config.exe"; DestDir: "{app}"; Components: cousticconfig; Flags: ignoreversion
 Source: "{#Target}\y-plore.exe"; DestDir: "{app}"; Components: plore; Flags: ignoreversion
 Source: "{#Target}\y-plore-config.exe"; DestDir: "{app}"; Components: ploreconfig; Flags: ignoreversion
+Source: "{#Target}\y-dit.exe"; DestDir: "{app}"; Components: dit; Flags: ignoreversion
+Source: "{#Target}\y-dit-config.exe"; DestDir: "{app}"; Components: ditconfig; Flags: ignoreversion
 Source: "..\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 ; Y-Snap does nothing without a configuration, and Y-Pop has an empty menu.
 ; An existing file is the user's own: never replace it, never remove it.
@@ -73,6 +77,7 @@ Source: "..\apps\y-snap\rsc\y-snap.xml"; DestDir: "{userappdata}\Ypo-Lite"; Comp
 Source: "..\apps\y-pop\rsc\y-pop.xml"; DestDir: "{userappdata}\Ypo-Lite"; Components: pop; Flags: onlyifdoesntexist uninsneveruninstall
 Source: "..\apps\y-coustic\rsc\y-coustic.xml"; DestDir: "{userappdata}\Ypo-Lite"; Components: coustic; Flags: onlyifdoesntexist uninsneveruninstall
 Source: "..\apps\y-plore\rsc\y-plore.xml"; DestDir: "{userappdata}\Ypo-Lite"; Components: plore; Flags: onlyifdoesntexist uninsneveruninstall
+Source: "..\apps\y-dit\rsc\y-dit.xml"; DestDir: "{userappdata}\Ypo-Lite"; Components: dit; Flags: onlyifdoesntexist uninsneveruninstall
 
 [Icons]
 Name: "{group}\Y-Snap"; Filename: "{app}\y-snap.exe"; Components: snap
@@ -83,19 +88,24 @@ Name: "{group}\Y-Coustic"; Filename: "{app}\y-coustic.exe"; Components: coustic
 Name: "{group}\Y-Coustic settings"; Filename: "{app}\y-coustic-config.exe"; Components: cousticconfig
 Name: "{group}\Y-Plore"; Filename: "{app}\y-plore.exe"; Components: plore
 Name: "{group}\Y-Plore settings"; Filename: "{app}\y-plore-config.exe"; Components: ploreconfig
+Name: "{group}\Y-Dit"; Filename: "{app}\y-dit.exe"; Components: dit
+Name: "{group}\Y-Dit settings"; Filename: "{app}\y-dit-config.exe"; Components: ditconfig
 
 [Run]
 Filename: "{app}\y-snap.exe"; Description: "Start Y-Snap"; Components: snap; Flags: nowait postinstall skipifsilent
 Filename: "{app}\y-pop.exe"; Description: "Start Y-Pop"; Components: pop; Flags: nowait postinstall skipifsilent unchecked
 Filename: "{app}\y-coustic.exe"; Description: "Start Y-Coustic"; Components: coustic; Flags: nowait postinstall skipifsilent unchecked
 Filename: "{app}\y-plore.exe"; Description: "Start Y-Plore"; Components: plore; Flags: nowait postinstall skipifsilent unchecked
+Filename: "{app}\y-dit.exe"; Description: "Start Y-Dit"; Components: dit; Flags: nowait postinstall skipifsilent unchecked
 
 [UninstallRun]
-; Stop the tray apps so their files can be deleted.
+; Stop the apps so their files can be deleted.
 Filename: "{sys}\taskkill.exe"; Parameters: "/F /IM y-snap.exe"; Flags: runhidden; RunOnceId: "KillSnap"
 Filename: "{sys}\taskkill.exe"; Parameters: "/F /IM y-pop.exe"; Flags: runhidden; RunOnceId: "KillPop"
 Filename: "{sys}\taskkill.exe"; Parameters: "/F /IM y-coustic.exe"; Flags: runhidden; RunOnceId: "KillCoustic"
 Filename: "{sys}\taskkill.exe"; Parameters: "/F /IM y-plore.exe"; Flags: runhidden; RunOnceId: "KillPlore"
+; Unsaved text is not lost: Y-Dit keeps a backup as it is typed.
+Filename: "{sys}\taskkill.exe"; Parameters: "/F /IM y-dit.exe"; Flags: runhidden; RunOnceId: "KillDit"
 
 [Registry]
 ; Written by the "Start Y-Snap with Windows" task, in the form y_core::startup uses.
@@ -105,7 +115,8 @@ Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: 
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueName: "Y-Pop"; Flags: dontcreatekey uninsdeletevalue
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueName: "Y-Coustic"; Flags: dontcreatekey uninsdeletevalue
 
-; Settings in %APPDATA%\Ypo-Lite are deliberately left behind on uninstall.
+; Settings in %APPDATA%\Ypo-Lite, and Y-Dit's session and backups in
+; %LOCALAPPDATA%\Ypo-Lite, are deliberately left behind on uninstall.
 
 [Code]
 var
@@ -141,7 +152,8 @@ function RuntimeNeeded: Boolean;
 begin
   Result := (WizardIsComponentSelected('snapconfig') or WizardIsComponentSelected('popconfig')
     or WizardIsComponentSelected('cousticconfig')
-    or WizardIsComponentSelected('ploreconfig'))
+    or WizardIsComponentSelected('ploreconfig')
+    or WizardIsComponentSelected('ditconfig'))
     and not RuntimeInstalled;
 end;
 

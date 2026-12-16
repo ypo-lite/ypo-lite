@@ -1,4 +1,4 @@
-# y-coustic — configuration reference
+# Y-Coustic — configuration reference
 
 Every setting of `y-coustic.xml`. For the idea of it, see the
 [user manual](user-manual.md).
@@ -119,14 +119,14 @@ the key before Windows shows its flyout). Two things follow:
 
 | `plain=` | Bare volume keys | Modifier + volume key |
 | --- | --- | --- |
-| `windows` (default) | Windows, with its flyout | y-coustic |
-| `replace` | y-coustic, with its bar | y-coustic |
+| `windows` (default) | Windows, with its flyout | Y-Coustic |
+| `replace` | Y-Coustic, with its bar | Y-Coustic |
 
 - With `plain="windows"`, the bare keys are left out of the expansion: they are
   Windows'. Taking them over is your decision, not a side effect of installing.
 - The hook is installed only if there is at least one media key to catch. A file
   with no media key has no keyboard hook at all.
-- It fails safely: if y-coustic is not running, or an elevated window has the
+- It fails safely: if Y-Coustic is not running, or an elevated window has the
   focus, the key reaches Windows as usual. Keys that never reach a keyboard hook,
   such as a Bluetooth headset's buttons, are not supported.
 
@@ -179,9 +179,9 @@ of one application in the Windows mixer, on whichever output device it plays:
 
 - `focused` is the application of the window in front, `pointed` the one of the
   window under the mouse pointer (no fallback to the focused one). The taskbar,
-  the desktop, menus and y-coustic's own windows are never applications.
+  the desktop, menus and Y-Coustic's own windows are never applications.
 - The window's process is not always the one playing: a browser plays from a
-  helper, a Store app's window belongs to `ApplicationFrameHost`. y-coustic
+  helper, a Store app's window belongs to `ApplicationFrameHost`. Y-Coustic
   matches by **executable**, so Chrome's audio helper and its main process are one
   application, then by the process tree for a helper with another executable.
   A Store app is resolved through its core window first.
@@ -193,20 +193,20 @@ of one application in the Windows mixer, on whichever output device it plays:
   the application's own and its level is never touched by it.
 - **No audio** (the window's application has not played anything yet, or the
   window is not eligible): a key or a click shows *No audio* and does nothing. A
-  **wheel** scrolls as usual: it was taken before y-coustic could know, and is
+  **wheel** scrolls as usual: it was taken before Y-Coustic could know, and is
   sent back to the window, with the same modifiers, a moment later.
 - The HUD names the application (the executable's *file description*, else its
   file name) and shows its icon.
 - Windows keeps another process's session volume out of reach in principle; in
-  practice setting it works, and y-coustic relies on that. An elevated
+  practice setting it works, and Y-Coustic relies on that. An elevated
   application's executable cannot be read from here, so it is found by process
   alone.
 
 ### `<watch>`
 
-What to do when the volume or the mute changes from **outside** y-coustic: in the
+What to do when the volume or the mute changes from **outside** Y-Coustic: in the
 Windows Sound panel or volume mixer, from a laptop's microphone key, from another
-program. A change y-coustic makes itself is never reported back.
+program. A change Y-Coustic makes itself is never reported back.
 
 | Attribute | Default | Meaning |
 | --- | --- | --- |
@@ -227,7 +227,7 @@ behaves like `off`.
 
 Only the default device of each flow is watched, and the watch follows the
 default when it changes. A communications microphone that differs from the
-default one is muted along with it by y-coustic, but is not watched.
+default one is muted along with it by Y-Coustic, but is not watched.
 
 ### `<mixer>`
 
@@ -361,7 +361,7 @@ answer `Alt+Shift`.
   take over scrolling and clicking everywhere: the binding is dropped with a
   warning. `x1` and `x2` may be bare.
 - **Alt and Win are safe.** Letting go of `Alt` alone after a claimed event would
-  focus the window's menu bar, and `Win` would open Start; y-coustic corrects both
+  focus the window's menu bar, and `Win` would open Start; Y-Coustic corrects both
   at the key-up, as `y-snap` does.
 - Two bindings on the same input and modifiers: the first wins, the other is
   dropped with a warning.

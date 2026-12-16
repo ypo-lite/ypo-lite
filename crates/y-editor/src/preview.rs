@@ -38,6 +38,15 @@ pub(crate) struct Page {
     followed: Option<u64>,
 }
 
+impl Page {
+    /// Gives back the layouts and the pictures; the place is kept.
+    pub(crate) fn release(&mut self) {
+        if let Some(view) = &mut self.view {
+            view.release();
+        }
+    }
+}
+
 /// What a link that was clicked leads to.
 pub(crate) enum Link {
     /// A web or mail address, for the system.

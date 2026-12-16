@@ -167,7 +167,7 @@ pub fn file_list_view(
             "spacing",
             setting(
                 "Spacing",
-                "Compact: as tight as y-plore always was. Normal: more room between the items.",
+                "Compact: as tight as Y-Plore always was. Normal: more room between the items.",
                 choice(context, SPACING, display.spacing, Edit::Spacing),
                 viewport,
             ),
@@ -404,7 +404,7 @@ pub fn problems(settings: &Settings, index: usize, typed: &str) -> Vec<String> {
         ));
     }
     if rule.extensions.is_empty() {
-        problems.push("⚠ No extension yet: y-plore skips this line.".to_owned());
+        problems.push("⚠ No extension yet: Y-Plore skips this line.".to_owned());
     }
     let duplicates = edit::duplicates(types, index);
     if !duplicates.is_empty() {
@@ -418,7 +418,7 @@ pub fn problems(settings: &Settings, index: usize, typed: &str) -> Vec<String> {
         ));
     }
     if rule.look.is_default() {
-        problems.push("⚠ Neither an icon nor a colour: y-plore skips this line.".to_owned());
+        problems.push("⚠ Neither an icon nor a colour: Y-Plore skips this line.".to_owned());
     }
     problems
 }

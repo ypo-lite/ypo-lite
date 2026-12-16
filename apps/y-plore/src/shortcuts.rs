@@ -8,8 +8,8 @@
 //! [`KeyTable`] is the defaults with the file's entries over them.
 
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    VK_ESCAPE, VK_F4, VK_F6, VK_F7, VK_F8, VK_LEFT, VK_NEXT, VK_OEM_COMMA, VK_PRIOR, VK_RIGHT,
-    VK_TAB, VK_UP,
+    VK_ESCAPE, VK_F4, VK_F6, VK_F7, VK_F8, VK_LEFT, VK_NEXT, VK_OEM_COMMA, VK_PRIOR, VK_RETURN,
+    VK_RIGHT, VK_TAB, VK_UP,
 };
 
 use crate::folders::FILE_NAME;
@@ -84,9 +84,13 @@ pub enum Shortcut {
     SplitPair,
     /// *Close second pane*, on the tab shown: no key by default.
     CloseSecond,
+    /// `Alt+Enter`: Windows' *Properties* of the selection, or of the folder
+    /// shown. Not taken from a text box, where `Alt+Enter` may mean something
+    /// (quick jump, the tab picker).
+    Properties,
 }
 
-pub const ALL: [Shortcut; 41] = [
+pub const ALL: [Shortcut; 42] = [
     Shortcut::GoBox,
     Shortcut::Back,
     Shortcut::Forward,
@@ -128,6 +132,7 @@ pub const ALL: [Shortcut; 41] = [
     Shortcut::PairIntoOther,
     Shortcut::SplitPair,
     Shortcut::CloseSecond,
+    Shortcut::Properties,
 ];
 
 impl Shortcut {
@@ -187,6 +192,7 @@ impl Shortcut {
             Shortcut::PairIntoOther => "pair-into-other",
             Shortcut::SplitPair => "split-pair",
             Shortcut::CloseSecond => "close-second",
+            Shortcut::Properties => "properties",
         })
     }
 
@@ -243,6 +249,7 @@ pub const DEFAULTS: &[(Keys, Shortcut)] = &[
     (Keys::ctrl(VK_OEM_COMMA.0), Shortcut::Settings),
     (Keys::plain(VK_F7.0), Shortcut::CopyToOther),
     (Keys::plain(VK_F8.0), Shortcut::MoveToOther),
+    (Keys::alt(VK_RETURN.0), Shortcut::Properties),
     (Keys::ctrl_alt(letter(b'N')), Shortcut::SecondPaneHere),
     (Keys::ctrl_alt(letter(b'P')), Shortcut::PairOtherHere),
     (Keys::ctrl_alt(letter(b'O')), Shortcut::PairIntoOther),
@@ -345,7 +352,7 @@ pub fn favourite_keys(
                 k.label(),
                 favourites[index].name,
                 if ours {
-                    "one of y-plore's own keys"
+                    "one of Y-Plore's own keys"
                 } else {
                     "another favourite's key"
                 }

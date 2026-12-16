@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  y-plore, the light file explorer.
+  Y-Plore, the light file explorer.
 
   Copy this file next to y-plore.exe to keep it portable, or to
   %APPDATA%\Ypo-Lite\y-plore.xml. The one next to the executable wins.
@@ -9,12 +9,12 @@
   changes nothing. A setting you delete takes its default again.
 
   The file is read again as soon as you save it, without a restart, except
-  where a setting says "read at start". y-plore never writes it: y-plore-config
+  where a setting says "read at start". Y-Plore never writes it: Y-Plore-config
   does, or you.
 
   What is said about given folders (the favourites, the looks given to
   folders, where git may run) is in y-plore-folders.xml, next to this file:
-  y-plore and y-plore-config write it as you use them.
+  Y-Plore and Y-Plore-config write it as you use them.
 
   What is wrong (an unknown name, a bad value) is said in the status line and
   the rest still loads. A file that is not valid XML is reported with its line:
@@ -73,7 +73,7 @@
   <session restore="yes" tree="no"/>
 
   <!--
-    Where a folder opens when y-plore is started again while it runs:
+    Where a folder opens when Y-Plore is started again while it runs:
       "auto"    a new tab if there is one window, else a new window
       "tab"     a new tab of the window used last
       "window"  a new window
@@ -258,7 +258,7 @@
       opacity     the fill's opacity, 5 to 60 (%) (20)
       text-color  the name's colour: "accent", a name from <colors>, or "none"
       icon        "normal", "faded" (as Windows fades a cut file) or "own"
-                  (y-plore's own fading)
+                  (Y-Plore's own fading)
 
     The parts add up, as:
       <mark kind="cut" style="tint" bar="dashed" icon="faded"/>
@@ -357,7 +357,7 @@
     program   the full path of git.exe, when it is not the one of the PATH.
               Git 2.38 or later is needed.
     engine    what reads a status: "auto" (git when it is found, else
-              libgit2), "git", "libgit2". libgit2 is there only in a y-plore
+              libgit2), "git", "libgit2". libgit2 is there only in a Y-Plore
               built with it (the libgit2 feature; not by default). The status
               bar says when it is libgit2. It trusts the same folders, runs no
               program, and does not do all git does: a file kept through an external filter (Git

@@ -5,7 +5,7 @@
 use std::io::{self, Write};
 
 use windows::Win32::Globalization::{
-    CP_ACP, CPINFO, GetCPInfo, IsDBCSLeadByteEx, MULTI_BYTE_TO_WIDE_CHAR_FLAGS,
+    CP_ACP, CP_UTF8, CPINFO, GetACP, GetCPInfo, IsDBCSLeadByteEx, MULTI_BYTE_TO_WIDE_CHAR_FLAGS,
     MultiByteToWideChar, WC_NO_BEST_FIT_CHARS, WideCharToMultiByte,
 };
 use windows::core::{BOOL, PCSTR};
@@ -41,10 +41,23 @@ fn ansi_to_utf16(bytes: &[u8]) -> io::Result<Vec<u16>> {
 }
 
 fn utf16_to_ansi(units: &[u16]) -> io::Result<Vec<u8>> {
+    // SAFETY: it only reads a setting of the system.
+    encode(unsafe { GetACP() }, units)
+}
+
+/// `units` in the system's ANSI code page, which is `code_page`.
+fn encode(code_page: u32, units: &[u16]) -> io::Result<Vec<u8>> {
+    let refused = || invalid("text with characters that the ANSI code page does not have");
+    // Windows' "Use Unicode UTF-8": every character has its bytes, and the
+    // call below does not take this code page.
+    if code_page == CP_UTF8 {
+        return String::from_utf16(units)
+            .map(String::into_bytes)
+            .map_err(|_| refused());
+    }
     if units.is_empty() {
         return Ok(Vec::new());
     }
-    let refused = || invalid("text with characters that the ANSI code page does not have");
     let mut replaced = BOOL(0);
     // SAFETY: the slices and the out pointer are valid for the calls.
     let needed = unsafe {
@@ -312,5 +325,17 @@ impl<W: Write> Write for Encoder<W> {
 
     fn flush(&mut self) -> io::Result<()> {
         self.inner.flush()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_utf8_system_code_page_writes_the_text_as_utf8() {
+        let units: Vec<u16> = "é €".encode_utf16().collect();
+        assert_eq!(encode(CP_UTF8, &units).unwrap(), "é €".as_bytes());
+        assert!(encode(CP_UTF8, &[0xD800]).is_err(), "half a pair");
     }
 }

@@ -31,7 +31,7 @@ Everything has a name in the command palette (`Ctrl+Shift+P`).
 
 ## Get it
 
-y-dit runs on Windows 10 and 11. It is not in the installer yet: build it from
+Y-Dit runs on Windows 10 and 11. It is not in the installer yet: build it from
 source.
 
 ```sh
@@ -43,9 +43,9 @@ cargo build --release -p y-dit-config   # the settings app, optional
 
 | | |
 | --- | --- |
-| [User manual](docs/user-manual.md) | how to use y-dit |
+| [User manual](docs/user-manual.md) | how to use Y-Dit |
 | [Configuration reference](docs/configuration.md) | every setting of `y-dit.xml`, and every command |
 | [Settings app](../y-dit-config/docs/user-manual.md) | the same, on screens |
 | [Development](docs/development.md) | how the code is organised; [design notes](docs/design/) |
 
-y-dit is part of [Ypo-Lite](../../README.md).
+Y-Dit is part of [Ypo-Lite](../../README.md).

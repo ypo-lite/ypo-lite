@@ -16,6 +16,8 @@ pub const ID_PASTE: u32 = 3;
 pub const ID_RENAME: u32 = 4;
 pub const ID_DELETE: u32 = 5;
 pub const ID_DELETE_PERMANENT: u32 = 6;
+/// Windows' *Properties* of the selection, or of the folder.
+pub const ID_PROPERTIES: u32 = 7;
 pub const ID_OPEN: u32 = 10;
 pub const ID_COPY_PATH: u32 = 11;
 pub const ID_NEW_FOLDER: u32 = 12;
@@ -364,6 +366,7 @@ pub fn items(
             "Shift+Del",
             false,
         ),
+        properties_entry(),
         Item::Separator,
         entry(ID_MORE, '\u{E712}', "More options…", "", true),
     ]);
@@ -391,9 +394,15 @@ fn background_items(can_paste: bool, favourite: bool, shelved: bool, git: GitMen
     menu.extend(git_entries(git));
     menu.extend([
         Item::Separator,
+        properties_entry(),
         entry(ID_MORE, '\u{E712}', "More options…", "", true),
     ]);
     menu
+}
+
+fn properties_entry() -> Item {
+    let key = key_text(Shortcut::Properties);
+    entry(ID_PROPERTIES, '\u{E946}', "Properties", &key, false)
 }
 
 /// *Add to* or *Remove from favourites*, as the folder is one or not.

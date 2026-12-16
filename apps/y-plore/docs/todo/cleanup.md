@@ -1,4 +1,4 @@
-# y-plore: code cleaning left
+# Y-Plore: code cleaning left
 
 From the code review of 2026-12-06 (every other finding was done: worker threads that fail to start, the `mod.rs` files, the test modules, the big files `ui/sidebar`, `ui/frame`, `ui/app`, `model/tabs.rs`, the helpers written several times, long functions, timer ids in `ui/timers.rs`).
 

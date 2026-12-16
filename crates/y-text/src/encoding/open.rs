@@ -5,39 +5,16 @@ use std::fs::File;
 use std::io::{self, BufWriter, Write};
 use std::os::windows::fs::FileExt;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU32, Ordering};
 
 use super::{
-    Decoder, Encoding, Format, HEAD, LineEnding, bom_len, detect_encoding, detect_line_ending,
-    looks_binary,
+    Decoder, Encoding, Format, HEAD, LineEnding, Scratch, bom_len, detect_encoding,
+    detect_line_ending, looks_binary,
 };
 use crate::buffer::Buffer;
 use crate::source::open_shared;
 
 /// What is read from the file at a time while it is converted.
 const BLOCK: usize = 256 * 1024;
-
-/// A file in the temporary folder that is deleted when this is dropped.
-pub struct Scratch(PathBuf);
-
-impl Scratch {
-    fn new() -> Self {
-        static COUNT: AtomicU32 = AtomicU32::new(0);
-        let n = COUNT.fetch_add(1, Ordering::Relaxed);
-        Self(std::env::temp_dir().join(format!("y-dit-{}-{n}.tmp", std::process::id())))
-    }
-
-    /// Where the file is.
-    pub fn path(&self) -> &Path {
-        &self.0
-    }
-}
-
-impl Drop for Scratch {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_file(&self.0);
-    }
-}
 
 /// A file opened as text.
 pub struct Opened {
@@ -130,7 +107,7 @@ pub fn open_as(path: &Path, chosen: Option<Encoding>) -> io::Result<Opened> {
             binary,
         });
     }
-    let scratch = Scratch::new();
+    let scratch = Scratch::new()?;
     convert(
         &file,
         skip,

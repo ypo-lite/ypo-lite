@@ -1,24 +1,31 @@
-//! The last session: written a moment after the edits and at closing, brought
-//! back at the next start, unsaved text included. Only the first window
-//! keeps it: two would write over each other.
+//! The last session: written a moment after the edits (by a worker) and at
+//! closing, brought back at the next start, unsaved text included. The first
+//! window keeps the last session; another keeps its unsaved text in a folder
+//! of its own (`session::home`), for the first to take in if it is lost.
 
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
-use std::hash::{DefaultHasher, Hash, Hasher};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
+use std::thread::JoinHandle;
 
 use windows::Win32::Foundation::HWND;
 use y_core::window;
+use y_text::encoding::Format;
 use y_textedit::{BinaryView, Language, Restored, TextView};
 
+use super::away;
 use super::content::Content;
 use super::named_sessions::Purpose;
-use super::{App, Document, SESSION_MS, SESSION_TIMER};
+use super::timers::{SESSION_DONE_MS, SESSION_MAX_MS, SESSION_MS};
+use super::{App, Document, SESSION_DONE_TIMER, SESSION_MAX_TIMER, SESSION_TIMER};
 use crate::commands::Command;
 use crate::preview::split::Mode;
-use crate::session::{self, COPIED, Session, Store, Tab};
+use crate::session::home::{self, Home};
+use crate::session::pack;
+use crate::session::writer::{Copy, Job, Record};
+use crate::session::{self, Session, Store, Tab};
 
 /// What the app remembers of the session it keeps.
 #[derive(Default)]
@@ -30,8 +37,16 @@ pub(super) struct Sessions {
     pub(super) typed: Rc<RefCell<String>>,
     /// The session being loaded, while the tabs are closed for it.
     pub(super) loading: Option<Session>,
+    /// Tabs of the last session that could not be opened, by their place.
+    pub(super) away: Vec<(usize, Tab)>,
     /// What each document's backup file holds, not to write it again.
-    written: HashMap<usize, u64>,
+    written: Written,
+    /// The folder of a window that is not the first, once it has something.
+    home: Option<Home>,
+    /// The writing under way, with what will be written once it is done.
+    worker: Option<(JoinHandle<io::Result<()>>, Written)>,
+    /// An edit is waiting to be written.
+    waiting: bool,
     /// The sessions file could not be read: it is left as it is, and so are
     /// the backups.
     broken: bool,
@@ -45,6 +60,10 @@ impl Sessions {
         }
     }
 }
+
+/// Of a document's backup: the text and formats written, and the name of the
+/// copy of the file.
+type Written = HashMap<usize, (((u64, u64), Format, Format), Option<(u64, u64)>)>;
 
 /// The modes written down; the text alone is what a tab is without one.
 const MODES: [(Mode, &str); 2] = [(Mode::Split, "split"), (Mode::Preview, "preview")];
@@ -89,31 +108,126 @@ pub(super) fn tab_of_document(document: &mut Document) -> Option<Tab> {
 }
 
 impl App {
-    /// Something of the session changed: it is written in a moment.
-    pub(super) fn session_changed(&self, hwnd: HWND) {
-        if self.sessions.primary {
-            window::set_timer(hwnd, SESSION_TIMER, SESSION_MS);
+    /// Something of the session changed: it is written in a moment, and at
+    /// the latest a while after the first change still to write.
+    pub(super) fn session_changed(&mut self, hwnd: HWND) {
+        window::set_timer(hwnd, SESSION_TIMER, SESSION_MS);
+        if !self.sessions.waiting {
+            self.sessions.waiting = true;
+            window::set_timer(hwnd, SESSION_MAX_TIMER, SESSION_MAX_MS);
         }
     }
 
-    /// Writes the tabs and the unsaved changes. `false` if they are not safe
-    /// on disk: this window does not keep them, or a write failed.
-    pub(super) fn write_session(&mut self) -> bool {
-        if !self.sessions.primary || self.sessions.broken {
-            return false;
+    /// Writes the tabs and the unsaved changes on a worker.
+    pub(super) fn write_session_later(&mut self, hwnd: HWND) {
+        window::kill_timer(hwnd, SESSION_TIMER);
+        window::kill_timer(hwnd, SESSION_MAX_TIMER);
+        self.sessions.waiting = false;
+        // One at a time: what changed meanwhile is written after.
+        if let Some((worker, _)) = &self.sessions.worker
+            && !worker.is_finished()
+        {
+            self.session_changed(hwnd);
+            return;
         }
-        match self.try_write_session() {
-            Ok(()) => true,
+        self.settle();
+        let started = self.session_job().and_then(|job| {
+            let Some((job, written)) = job else {
+                return Ok(());
+            };
+            let worker = std::thread::Builder::new()
+                .name("session".into())
+                .spawn(move || job.run())?;
+            self.sessions.worker = Some((worker, written));
+            window::set_timer(hwnd, SESSION_DONE_TIMER, SESSION_DONE_MS);
+            Ok(())
+        });
+        if let Err(error) = started {
+            self.say(format!("The session is not kept: {error}"));
+        }
+    }
+
+    pub(super) fn check_written(&mut self, hwnd: HWND) {
+        let running = self.sessions.worker.as_ref();
+        if running.is_some_and(|(worker, _)| !worker.is_finished()) {
+            return;
+        }
+        window::kill_timer(hwnd, SESSION_DONE_TIMER);
+        if !self.settle() {
+            window::invalidate(hwnd, None);
+        }
+    }
+
+    /// Waits for the writing under way; `false` if it failed. To be done
+    /// before the sessions' file is read or written here.
+    pub(super) fn settle(&mut self) -> bool {
+        let Some((worker, written)) = self.sessions.worker.take() else {
+            return true;
+        };
+        let done = worker
+            .join()
+            .unwrap_or_else(|_| Err(io::Error::other("the writing stopped")));
+        match done {
+            Ok(()) => {
+                self.sessions.written = written;
+                true
+            }
             Err(error) => {
-                self.notice = Some(format!("The session is not kept: {error}"));
+                self.say(format!("The session is not kept: {error}"));
                 false
             }
         }
     }
 
-    fn try_write_session(&mut self) -> io::Result<()> {
-        let folder = session::backup_folder();
-        let mut used = HashSet::new();
+    /// Writes the tabs and the unsaved changes now. `false` if they are not
+    /// safe on disk.
+    pub(super) fn write_session(&mut self) -> bool {
+        self.settle();
+        if self.sessions.broken {
+            return false;
+        }
+        let done = self.session_job().and_then(|job| match job {
+            Some((job, written)) => job.run().map(|()| self.sessions.written = written),
+            None => Ok(()),
+        });
+        match done {
+            Ok(()) => true,
+            Err(error) => {
+                self.say(format!("The session is not kept: {error}"));
+                false
+            }
+        }
+    }
+
+    /// Where this window writes: its sessions' file and backup folder.
+    fn places(&mut self) -> io::Result<(PathBuf, PathBuf)> {
+        if self.sessions.primary {
+            return Ok((session::path(), session::backup_folder()));
+        }
+        if self.sessions.home.is_none() {
+            self.sessions.home = Some(Home::new(&home::root())?);
+        }
+        let home = self.sessions.home.as_ref();
+        home.map(|home| (home.sessions_file(), home.backup_folder()))
+            .ok_or_else(|| io::Error::other("no folder"))
+    }
+
+    /// What is to be written, taken from the tabs: copies in memory, no disk
+    /// work but the look at the files. `None`: nothing to write.
+    fn session_job(&mut self) -> io::Result<Option<(Job, Written)>> {
+        if self.sessions.broken {
+            return Ok(None);
+        }
+        let unsaved = self
+            .documents
+            .iter()
+            .any(|d| d.view().is_some_and(TextView::is_modified));
+        // A window that is not the first makes no folder for nothing.
+        if !self.sessions.primary && !unsaved && self.sessions.home.is_none() {
+            return Ok(None);
+        }
+        let (sessions_file, folder) = self.places()?;
+        let (mut records, mut used, mut written) = (Vec::new(), HashSet::new(), Written::new());
         let mut tabs = Vec::with_capacity(self.documents.len());
         let mut active = 0;
         for (index, document) in self.documents.iter_mut().enumerate() {
@@ -127,59 +241,78 @@ impl App {
             }
             if view.is_modified() {
                 let key = id as u64;
-                let record = view.backup();
-                let mut hasher = DefaultHasher::new();
-                record.hash(&mut hasher);
-                let hash = hasher.finish();
+                let version = (view.version(), view.format(), view.target());
                 let file = session::changes_file(&folder, key);
-                if self.sessions.written.get(&id) != Some(&hash) || !file.is_file() {
-                    session::put(&file, &record)?;
-                    self.sessions.written.insert(id, hash);
-                }
-                // The file's bytes, for the day it is changed or removed.
-                if let Some((content, len, time)) = view.original()
-                    && std::fs::metadata(&content).is_ok_and(|m| m.len() <= COPIED)
-                {
-                    let copy = session::copy_file(&folder, key, (len, time));
-                    if !copy.is_file() {
-                        session::put(&copy, &std::fs::read(&content)?)?;
+                let before = self.sessions.written.get(&id);
+                let of = match before.filter(|(v, _)| *v == version && file.is_file()) {
+                    Some(&(_, of)) => of,
+                    None => {
+                        let bytes = view.backup();
+                        let of = TextView::original_of(&bytes);
+                        // The file's bytes, for the day it is changed or
+                        // removed.
+                        let copy = view.original().map(|(from, len, time)| Copy {
+                            to: session::copy_file(&folder, key, (len, time)),
+                            unchanged: (view.path() == Some(&from)).then_some((len, time)),
+                            from,
+                        });
+                        records.push(Record {
+                            file: file.clone(),
+                            bytes,
+                            copy,
+                        });
+                        of
                     }
-                }
-                if let Some(of) = TextView::original_of(&record) {
+                };
+                if let Some(of) = of {
                     used.insert(session::copy_file(&folder, key, of));
                 }
                 used.insert(file);
+                written.insert(id, (version, of));
                 tab.backup = Some(key);
             }
             tabs.push(tab);
         }
-        let last = Session {
-            name: String::new(),
-            tabs,
-            active,
+        away::put_back(&mut tabs, &mut active, &self.sessions.away);
+        let job = Job {
+            sessions_file,
+            folder,
+            records,
+            used,
+            last: Session {
+                name: String::new(),
+                tabs,
+                active,
+            },
+            compress: self.config.compress_backups,
         };
-        self.put_last(last)?;
-        session::clean(&folder, &used);
-        Ok(())
-    }
-
-    /// Replaces the last session in the file, the named ones kept.
-    fn put_last(&mut self, last: Session) -> io::Result<()> {
-        let file = session::path();
-        let mut store = Store::load(&file)?;
-        store.last = last;
-        store.save(&file)
+        Ok(Some((job, written)))
     }
 
     /// The window closes and was asked about every change: nothing is to come
     /// back.
     pub(super) fn forget_session(&mut self) {
+        self.settle();
         if !self.sessions.primary || self.sessions.broken {
             return;
         }
-        match self.put_last(Session::default()) {
+        let file = session::path();
+        let cleared = Store::load(&file).and_then(|mut store| {
+            store.last = Session::default();
+            store.save(&file)
+        });
+        match cleared {
             Ok(()) => session::clean(&session::backup_folder(), &HashSet::new()),
-            Err(error) => self.notice = Some(format!("The session is not cleared: {error}")),
+            Err(error) => self.say(format!("The session is not cleared: {error}")),
+        }
+    }
+
+    /// A window that is not the first closes, its changes saved or given up:
+    /// its folder goes.
+    pub(super) fn leave_home(&mut self) {
+        self.settle();
+        if let Some(home) = self.sessions.home.take() {
+            home.remove();
         }
     }
 
@@ -218,9 +351,12 @@ impl App {
                 if let Some(number) = number {
                     self.next_number = self.next_number.max(number + 1);
                 }
+            } else if away::keeps(tab) {
+                self.sessions.away.push((place, tab.clone()));
             }
         }
         self.active = shown.min(self.documents.len().saturating_sub(1));
+        self.adopt_abandoned();
     }
 
     /// Opens a tab as it was written down; `false` if there is nothing to
@@ -258,6 +394,9 @@ impl App {
         let index = self.documents.len() - 1;
         if !backed {
             self.restore_bookmarks(index);
+        }
+        if let Some(path) = &tab.path {
+            self.note_leftover(path);
         }
         let next = self.next_id;
         if let Some(document) = self.documents.get_mut(index) {
@@ -322,11 +461,13 @@ impl App {
     /// together, what there is being kept aside.
     fn restore_changes(&mut self, tab: &Tab, key: u64, folder: &Path) -> Option<TextView> {
         let file = session::changes_file(folder, key);
-        let record = std::fs::read(&file).unwrap_or_default();
-        let copy = TextView::original_of(&record)
-            .map(|of| session::copy_file(folder, key, of))
-            .filter(|copy| copy.is_file());
-        match TextView::restore(tab.path.as_deref(), &record, copy.as_deref()) {
+        let record = std::fs::read(&file)
+            .ok()
+            .and_then(pack::unpack)
+            .unwrap_or_default();
+        let copy = TextView::original_of(&record).map(|of| session::copy_file(folder, key, of));
+        let unpacked = || copy.as_deref().and_then(pack::unpacked_file);
+        match TextView::restore(tab.path.as_deref(), &record, unpacked) {
             Restored::Text {
                 mut view,
                 file_changed,

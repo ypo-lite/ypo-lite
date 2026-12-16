@@ -30,6 +30,7 @@ mod rows;
 mod save;
 mod status;
 mod transform;
+mod unsaved;
 pub(crate) mod width;
 mod words;
 
@@ -233,6 +234,11 @@ pub struct TextView {
 }
 
 impl TextView {
+    /// Gives back the pages of the file kept for reading it again.
+    pub(crate) fn rest(&mut self) {
+        self.buffer.drop_cache();
+    }
+
     fn with(
         buffer: Buffer,
         index: Option<LineIndex>,

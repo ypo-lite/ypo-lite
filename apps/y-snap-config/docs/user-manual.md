@@ -1,9 +1,9 @@
-# y-snap-config — user manual
+# Y-Snap-config — user manual
 
-y-snap-config is the settings app of [y-snap](../../y-snap/README.md). It edits
+Y-Snap-config is the settings app of [Y-Snap](../../y-snap/README.md). It edits
 `y-snap.xml` for you: hotkeys, mouse gestures and shortcuts, the mouse finder, the
 action overlay and the minimize-button popup, with a live preview where there is
-something to see. When you save, a running y-snap applies the change at once.
+something to see. When you save, a running Y-Snap applies the change at once.
 
 Everything the app edits is also in the file, and the
 [configuration reference](../../y-snap/docs/configuration.md) describes it attribute
@@ -24,9 +24,9 @@ by attribute. This manual is about the app.
 
 ## Opening it
 
-Double-click y-snap's tray icon, or right-click it and choose **Settings…**. The
+Double-click Y-Snap's tray icon, or right-click it and choose **Settings…**. The
 app is `y-snap-config.exe`, in the same folder as `y-snap.exe`; you can also start
-it on its own, with or without y-snap running.
+it on its own, with or without Y-Snap running.
 
 Only one window is ever open: starting it again brings the open one forward, so two
 editors never overwrite each other's saves.
@@ -37,19 +37,19 @@ editors never overwrite each other's saves.
 
 ![The Hotkeys page](images/y-snap-cfg_01_hotkeys.png)
 
-- **The list on the left** has one page for each part of y-snap. Below the list,
+- **The list on the left** has one page for each part of Y-Snap. Below the list,
   *Loaded from* shows which `y-snap.xml` is being edited: the one in
   `%APPDATA%\Ypo-Lite`, or the one next to `y-snap.exe` for a portable copy.
   The list shrinks to icons when the window is narrow.
 - **The status bar at the bottom** says what state the file is in: *Saved*, or
   *Unsaved changes*, with a count of hotkeys and overlay tiles. Its buttons:
-  - **Start with Windows** registers y-snap to start when you sign in. It applies
+  - **Start with Windows** registers Y-Snap to start when you sign in. It applies
     at once, and does not wait for Save.
   - **Reload from disk** reads `y-snap.xml` again.
   - **Save** is available once something has changed.
-- **Warnings.** If the file has things y-snap could not understand, such as an
+- **Warnings.** If the file has things Y-Snap could not understand, such as an
   unknown action or a key that does not parse, a banner above the page lists them.
-  y-snap ignores those entries, and saving removes them from the file. The status
+  Y-Snap ignores those entries, and saving removes them from the file. The status
   bar turns red and says how many before you save.
 
 Rows with a key to set, an action to choose and so on are edited in place. A key
@@ -106,7 +106,7 @@ once, in three groups: **Button** (left, middle, right), **Wheel tilt** (left,
 right) and **Side button** (back, forward), above the **Modifiers**. The trigger you
 chose is the highlighted one.
 
-- A combination that y-snap would refuse, such as one that clashes with the Drag
+- A combination that Y-Snap would refuse, such as one that clashes with the Drag
   or Resize gesture, is flagged in the editor. *Done* stays disabled and Save
   refuses to save until it is fixed.
 - A trigger without a modifier says what it replaces: *Replaces middle click
@@ -127,7 +127,7 @@ As on the Hotkeys page, a `find-mouse` shortcut picks its finder style in the
 A short animation around the pointer, to find it again: on this page you choose the
 looks, and what plays them. Nothing is automatic until a style has a trigger. How
 it behaves, and when it stays quiet, is in
-[the y-snap manual](../../y-snap/docs/user-manual.md#finding-the-pointer).
+[the Y-Snap manual](../../y-snap/docs/user-manual.md#finding-the-pointer).
 
 **General**
 
@@ -151,8 +151,8 @@ edit it, in place:
   active window*, which also moves the pointer), and **Adapt the colour to what is
   behind it**. The **Colour** is a swatch: click it to open the picker, click again
   to close it. A shape that stays up says so, since it lasts four times the duration.
-- **Test** plays the look as it is on screen, saved or not, in the running y-snap,
-  around the pointer. It is disabled, with a line saying so, when y-snap is not
+- **Test** plays the look as it is on screen, saved or not, in the running Y-Snap,
+  around the pointer. It is disabled, with a line saying so, when Y-Snap is not
   running. A test never moves the pointer.
 - **Triggers**: **Add a tap** or **Add a shake**, each a card with a delete button.
   A tap is a **Key** (`Ctrl`, `Shift`, `Alt`, `Win`), a **Side**, a number of **Taps**,
@@ -249,16 +249,16 @@ right-click action.
 
 ## Saving, and what is kept
 
-**Save** writes `y-snap.xml`, then asks a running y-snap to reload it. The status bar
+**Save** writes `y-snap.xml`, then asks a running Y-Snap to reload it. The status bar
 tells you which it was:
 
-- *Saved and applied: y-snap is reloading it*;
-- *Saved: y-snap isn't running; it'll use these settings when it starts*.
+- *Saved and applied: Y-Snap is reloading it*;
+- *Saved: Y-Snap isn't running; it'll use these settings when it starts*.
 
-If y-snap finds a problem in what you saved, it says so in its own notification.
+If Y-Snap finds a problem in what you saved, it says so in its own notification.
 
 **The file is rewritten, not patched.** Comments, indentation and the order of
-attributes in `y-snap.xml` are not kept, and things y-snap could not read are
+attributes in `y-snap.xml` are not kept, and things Y-Snap could not read are
 dropped. If you keep notes in the file, edit it by hand
 (**Configuration → Edit y-snap.xml** in the tray menu) and use *Reload
 configuration* afterwards instead of saving from the app.
@@ -274,9 +274,9 @@ colours it looked like when the file was read.
 tag left open. The message gives the line. Fix it with **Edit y-snap.xml**, or
 delete it: with no file, *Save* creates one.
 
-**I saved and nothing changed in y-snap.** The status bar says whether y-snap was
+**I saved and nothing changed in Y-Snap.** The status bar says whether Y-Snap was
 running. If it was, check its tray menu: a file it could not load shows there.
-y-snap running as administrator does not receive the reload request; restart it.
+Y-Snap running as administrator does not receive the reload request; restart it.
 
 **A combination is refused, or does nothing.** Windows owns most `Win+…`
 combinations. Turn on **Steal from shell** for that row, knowing what it costs.
@@ -285,5 +285,5 @@ Some combinations, such as `Ctrl+Alt+Del`, cannot be taken by any program.
 **My mouse's side buttons or tilt do nothing.** The mouse's own software may be
 using them. Reset them to their default function there.
 
-**A row of my file is gone after saving.** It was one y-snap could not read, listed in
+**A row of my file is gone after saving.** It was one Y-Snap could not read, listed in
 the warnings banner before you saved. Look there before saving next time.

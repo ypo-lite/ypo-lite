@@ -30,11 +30,10 @@ impl Buffer {
         else {
             return;
         };
-        let mut lines = 0i64;
+        let mut lines = -(self.breaks_removed(edits) as i64);
         let mut len_change = 0i64;
         for (from, to, with) in edits {
-            let added = with.iter().filter(|&&b| b == b'\n').count() as i64;
-            lines += added - self.count_breaks_in(*from, *to) as i64;
+            lines += with.iter().filter(|&&b| b == b'\n').count() as i64;
             len_change += with.len() as i64 - (to - from) as i64;
         }
         // The pieces the edits touch, and the one before them, to add to.
@@ -53,7 +52,7 @@ impl Buffer {
         let new = self.pieces_with(&old, base, end, edits);
 
         self.revision += 1;
-        self.redo.clear();
+        self.forget_redo();
         self.typing_end = None;
         // Within the run's own pieces: the step before is made to hold it.
         if join
@@ -88,6 +87,44 @@ impl Buffer {
             },
             new,
         );
+    }
+
+    /// The line breaks in the ranges replaced. The pieces are gone through
+    /// once: a search from the start for each range would cost their square.
+    fn breaks_removed(&mut self, edits: &[(u64, u64, Vec<u8>)]) -> u64 {
+        let (mut i, mut start, mut count) = (0, 0, 0);
+        for &(from, to, _) in edits {
+            while i < self.pieces.len() && start + self.pieces[i].len <= from {
+                start += self.pieces[i].len;
+                i += 1;
+            }
+            let (mut k, mut at) = (i, start);
+            while k < self.pieces.len() && at < to {
+                let piece = self.pieces[k];
+                let (mut lo, hi) = (from.max(at), to.min(at + piece.len));
+                while lo < hi {
+                    let offset = piece.start + (lo - at);
+                    let take = ((hi - lo) as usize).min(64 * 1024);
+                    let read;
+                    let bytes = match (piece.origin, self.source.as_mut()) {
+                        (Origin::Added, _) => &self.added[offset as usize..offset as usize + take],
+                        (Origin::File, Some(source)) => {
+                            read = source.read(offset, take);
+                            &read[..]
+                        }
+                        (Origin::File, None) => break,
+                    };
+                    if bytes.is_empty() {
+                        break;
+                    }
+                    count += bytes.iter().filter(|&&b| b == b'\n').count() as u64;
+                    lo += bytes.len() as u64;
+                }
+                at += piece.len;
+                k += 1;
+            }
+        }
+        count
     }
 
     /// `old` (the text from `base` to `end`) with the edits made.

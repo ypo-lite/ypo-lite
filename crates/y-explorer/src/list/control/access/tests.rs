@@ -545,3 +545,50 @@ fn a_file_cut_or_copied_says_so() {
     assert_eq!(status("beta").as_deref(), Some("Copied"));
     assert_eq!(status("alpha"), None, "the clipboard changed");
 }
+
+/// The list left by a folder with rows, then an empty one: the paint must
+/// cover what was there, in every layout (nothing else erases it).
+#[test]
+fn an_empty_folder_is_painted_over_in_every_layout() {
+    use crate::tab::display::{Display, Layout};
+    use windows::Win32::Foundation::COLORREF;
+    use windows::Win32::Foundation::WPARAM;
+    use windows::Win32::Graphics::Gdi::{GetPixel, SetPixel};
+    use windows::Win32::UI::WindowsAndMessaging::{
+        SWP_NOZORDER, SendMessageW, SetWindowPos, WM_PRINTCLIENT,
+    };
+    use y_core::gdi::{Dib, MemoryDc, Rows as DibRows};
+
+    const LEFT_OVER: COLORREF = COLORREF(0x00FF00FF);
+    for layout in Layout::ALL {
+        let mut setup = Setup::new(&["a"]);
+        let list = setup.list.hwnd();
+        // SAFETY: our own window.
+        let _ = unsafe { SetWindowPos(list, None, 0, 0, 300, 200, SWP_NOZORDER) };
+        let mut display = Display::default();
+        display.layout = layout;
+        setup.list.set_display(display);
+        setup.rows.borrow_mut().listing = Listing::default();
+        setup.list.set_count(0, false);
+
+        let image = Dib::new(300, 200, DibRows::TopDown).expect("a bitmap");
+        let dc = MemoryDc::new(None).expect("a DC");
+        let _selected = dc.select(image.handle());
+        let probe = (150, 100);
+        // SAFETY: our own DC with our bitmap selected.
+        unsafe {
+            SetPixel(dc.handle(), probe.0, probe.1, LEFT_OVER);
+            SendMessageW(
+                list,
+                WM_PRINTCLIENT,
+                Some(WPARAM(dc.handle().0 as usize)),
+                None,
+            );
+            assert_ne!(
+                GetPixel(dc.handle(), probe.0, probe.1),
+                LEFT_OVER,
+                "{layout:?}"
+            );
+        }
+    }
+}

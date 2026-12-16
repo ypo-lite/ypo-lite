@@ -116,8 +116,8 @@ const FONT_FIELD: f64 = 220.0;
 type Switch<'a> = (&'a str, &'a str, &'a str, bool, fn(bool) -> Edit);
 
 /// A card for each of them.
-fn switches(
-    list: [Switch<'_>; 3],
+fn switches<const N: usize>(
+    list: [Switch<'_>; N],
     viewport: Viewport,
     context: &ViewContext<ConfigApp>,
 ) -> Vec<(String, View)> {
@@ -243,6 +243,13 @@ fn shown(settings: &Settings, viewport: Viewport, context: &ViewContext<ConfigAp
                 "In a margin left of the text.",
                 options.line_numbers,
                 Edit::LineNumbers,
+            ),
+            (
+                "changed-lines",
+                "Mark unsaved lines",
+                "A bar in the margin, until the file is saved.",
+                options.changed_lines,
+                Edit::ChangedLines,
             ),
             (
                 "current-line",

@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-	y-pop — application launcher, driven by hotkeys and popup menus.
+	Y-Pop — application launcher, driven by hotkeys and popup menus.
 
 	Copy this file next to y-pop.exe to keep it portable, or to
 	%APPDATA%\Ypo-Lite\y-pop.xml. Either place is read on start-up, after a
-	save in y-pop-config, and on ">Reload configuration" in the search window.
+	save in Y-Pop-config, and on ">Reload configuration" in the search window.
 
 	docs/configuration.md is the full reference for this file;
 	docs/user-manual.md covers <search>.
@@ -14,7 +14,7 @@
 	unthemed OS chrome; "default"/"flat"/"dark" are PortAL's own three
 	built-in skins, reproduced with PortAL's own colours/border/gradient
 	values (except that "default" has readable black hover text);
-	"graphite", "midnight" and "sand" are y-pop's own; "auto" resolves
+	"graphite", "midnight" and "sand" are Y-Pop's own; "auto" resolves
 	live, each time the menu opens, to "default" or
 	"dark" to match Windows' current light/dark setting.
 

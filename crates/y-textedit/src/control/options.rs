@@ -44,6 +44,8 @@ pub struct Options {
     pub colours: bool,
     /// The lines are numbered, in a margin left of the text.
     pub line_numbers: bool,
+    /// The margin marks the lines that are not saved.
+    pub changed_lines: bool,
     /// Long lines go on the next rows rather than off the window.
     pub wrap: bool,
     /// Where those rows start.
@@ -71,6 +73,7 @@ impl Default for Options {
             current_line: true,
             colours: true,
             line_numbers: true,
+            changed_lines: true,
             wrap: false,
             wrap_indent: WrapIndent::Auto,
             show_whitespace: false,
@@ -86,6 +89,7 @@ impl TextEdit {
         self.face = options.face.clone();
         self.fonts = options.fonts.clone();
         self.line_numbers = options.line_numbers;
+        self.changed_lines = options.changed_lines;
         self.current_line = options.current_line;
         self.auto_indent = options.auto_indent;
         self.view.set_layout(options);

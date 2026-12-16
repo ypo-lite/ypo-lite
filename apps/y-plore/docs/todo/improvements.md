@@ -1,11 +1,11 @@
-# y-plore: noted improvements
+# Y-Plore: noted improvements
 
 Ideas to take up later. Improvement 2 (display modes) and 5 (dual pane) are built: [`../design/display-views.md`](../design/display-views.md), [`../design/dual-pane.md`](../design/dual-pane.md); 3 and 4 are in [`display-later.md`](display-later.md). **None is specified or planned yet**: each needs what
 its "The analysis should say" or "Before building" says. Noted by the user on
 2026-11-26. "Decided" is what the user said; "What is known" and the open
 questions are input to the work, not decisions.
 
-**Rule for all of them (user): y-plore never changes how a folder is displayed
+**Rule for all of them (user): Y-Plore never changes how a folder is displayed
 by itself.** Explorer switches to thumbnails when it finds many images in a
 folder; we do not want that. How a folder shows is the user's choice only.
 
@@ -119,12 +119,12 @@ What is known:
 * As for the stored preferences of (2): a drive taken out, or a share or WSL
   distribution that does not answer, is **not** known to be gone. The tool
   should tell "gone" from "not reachable now" and let the user decide.
-* y-plore itself removes no entry on its own.
+* Y-Plore itself removes no entry on its own.
 * A git trust entry left behind **still grants trust** to whatever is later
   put at that path, which is one more reason to list it.
 
 Before building:
 
 * Which paths are covered (settings, and what the state file keeps).
-* Whether y-plore should treat a trust entry whose folder was gone and came
+* Whether Y-Plore should treat a trust entry whose folder was gone and came
   back differently.

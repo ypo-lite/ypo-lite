@@ -7,8 +7,8 @@ use crate::document::width::cell_width;
 
 /// How far a word is looked for, in bytes.
 const WINDOW: u64 = 1024;
-/// The most lines an indent changes at once.
-const MAX_LINES: usize = 100_000;
+/// The most lines an indent changes at once; more are refused.
+const MAX_LINES: usize = 200_000;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Class {
@@ -296,42 +296,34 @@ impl TextView {
         if end > start && last == end && last > first {
             last = self.buffer.prev_line_start(last);
         }
-        let mut lines = vec![first];
-        while *lines.last().unwrap_or(&first) < last && lines.len() < MAX_LINES {
-            let next = self.buffer.next_line_start(lines[lines.len() - 1]);
-            if next <= lines[lines.len() - 1] {
-                break;
-            }
-            lines.push(next);
-        }
+        let Some((lines, indents)) = self.block_lines(first, last) else {
+            self.refuse("Too many lines to indent at once: 200,000 at most");
+            return false;
+        };
         let unit = if self.indent_spaces {
             " ".repeat(self.tab_width)
         } else {
             "\t".to_string()
         };
         // What each line gains or loses (outdent: the bytes taken out).
-        let changes: Vec<usize> = lines
-            .iter()
-            .map(|&at| {
-                if outdent {
-                    self.removable_indent(at)
-                } else {
-                    unit.len()
-                }
-            })
-            .collect();
+        let changes: Vec<usize> = if outdent {
+            indents
+        } else {
+            vec![unit.len(); lines.len()]
+        };
         if changes.iter().all(|&n| n == 0) {
             return false;
         }
-        self.buffer.begin_group();
-        for (&at, &n) in lines.iter().zip(&changes).rev() {
-            if outdent {
-                self.buffer.delete(at, at + n as u64);
-            } else {
-                self.buffer.insert(at, unit.as_bytes());
-            }
-        }
-        self.buffer.end_group();
+        let with = if outdent { "" } else { unit.as_str() };
+        let edits: Vec<(u64, u64, Vec<u8>)> = lines
+            .iter()
+            .zip(&changes)
+            .filter(|&(_, &n)| n > 0)
+            .map(|(&at, &n)| {
+                let to = if outdent { at + n as u64 } else { at };
+                (at, to, with.as_bytes().to_vec())
+            })
+            .collect();
         let sign: i64 = if outdent { -1 } else { 1 };
         let total: i64 = changes.iter().map(|&n| sign * n as i64).sum();
         let before_last: i64 = changes[..changes.len() - 1]
@@ -343,19 +335,50 @@ impl TextView {
         if self.selection().is_some() {
             self.anchor = Some(first);
         }
+        self.buffer
+            .replace_each(&edits, (self.caret, moved_end), false);
         self.caret = moved_end;
         self.want_col = None;
         self.reveal();
         true
     }
 
-    /// The bytes an outdent takes out of the line at `at`.
-    fn removable_indent(&mut self, at: u64) -> usize {
-        let head = self.buffer.read(at, self.tab_width);
-        match head.first() {
-            Some(b'\t') => 1,
-            _ => head.iter().take_while(|&&b| b == b' ').count(),
+    /// Where the lines from `first` to the one at `last` start, and the bytes
+    /// an outdent would take out of each (a tab, or up to an indent of
+    /// spaces): one pass over the block, however cut up the text is. `None`
+    /// if there are more than [`MAX_LINES`].
+    fn block_lines(&mut self, first: u64, last: u64) -> Option<(Vec<u64>, Vec<usize>)> {
+        let (mut lines, mut indents) = (vec![first], vec![0]);
+        let end = (last + self.tab_width as u64).min(self.buffer.len());
+        // Whether the indent of the last line found may go on.
+        let mut open = true;
+        let mut at = first;
+        while at < end {
+            let chunk = self.buffer.read(at, ((end - at) as usize).min(64 * 1024));
+            if chunk.is_empty() {
+                break;
+            }
+            for (i, &byte) in chunk.iter().enumerate() {
+                let next = at + i as u64 + 1;
+                if let Some(indent) = indents.last_mut().filter(|_| open) {
+                    match byte {
+                        b'\t' if *indent == 0 => (*indent, open) = (1, false),
+                        b' ' if *indent < self.tab_width => *indent += 1,
+                        _ => open = false,
+                    }
+                }
+                if byte == b'\n' && next <= last {
+                    if lines.len() >= MAX_LINES {
+                        return None;
+                    }
+                    lines.push(next);
+                    indents.push(0);
+                    open = true;
+                }
+            }
+            at += chunk.len() as u64;
         }
+        Some((lines, indents))
     }
 }
 

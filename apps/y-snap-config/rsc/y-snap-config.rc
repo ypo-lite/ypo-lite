@@ -33,12 +33,12 @@ BEGIN
         BLOCK "040904b0"   // US English, Unicode
         BEGIN
             VALUE "CompanyName",      "ypo-lite"
-            VALUE "FileDescription",  "y-snap-config"
+            VALUE "FileDescription",  "Y-Snap-config"
             VALUE "FileVersion",      "@VERSION@"
             VALUE "InternalName",     "y-snap-config"
             VALUE "LegalCopyright",   "Copyright (C) 2026"
             VALUE "OriginalFilename", "y-snap-config.exe"
-            VALUE "ProductName",      "y-snap-config"
+            VALUE "ProductName",      "Y-Snap-config"
             VALUE "ProductVersion",   "@VERSION@"
         END
     END

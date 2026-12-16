@@ -57,6 +57,7 @@ use crate::shortcuts::KeyEntry;
 pub use kept::Kept;
 pub use write::{save, to_xml};
 
+use crate::arrange::Arrangement;
 use crate::look::{Catalog, ListIcons, ListStyle, Looks};
 use crate::model::display::Display;
 use crate::quickjump::{QuickJump, Sources};
@@ -209,6 +210,8 @@ pub struct Settings {
     /// `<looks>` of `y-plore-folders.xml`: the looks of the folders that are
     /// not favourites.
     pub looks: Looks,
+    /// `<places>` of `y-plore-folders.xml`.
+    pub places: Arrangement,
     /// `<icons>` and `<colors>`: what a folder's look is made of.
     pub catalog: Catalog,
     /// `<list>` and `<file-types>`: how the file list draws its icons.
@@ -258,6 +261,7 @@ impl Default for Settings {
             quick_jump: QuickJump::default(),
             favourites: Vec::new(),
             looks: Looks::default(),
+            places: Arrangement::new(),
             catalog: Catalog::default(),
             list: ListStyle::default(),
             new_tab_display: Display::default(),
@@ -328,6 +332,7 @@ impl Settings {
             loaded.warnings.extend(read.warnings);
             loaded.settings.favourites = read.folders.favourites;
             loaded.settings.looks = read.folders.looks;
+            loaded.settings.places = read.folders.places;
             loaded.settings.git.folders = read.folders.trust;
         }
         catalog::check_favourites(&mut loaded);

@@ -3,8 +3,9 @@
 //! a key means, which keys a favourite can have) is the library's
 //! (`y_plore::shortcuts`); here are the keys held and the window's state.
 
+use windows::Win32::Foundation::HWND;
 use windows::Win32::UI::Input::KeyboardAndMouse::{GetKeyState, VK_CONTROL, VK_MENU, VK_SHIFT};
-use windows::Win32::UI::WindowsAndMessaging::{MSG, WM_KEYDOWN, WM_SYSKEYDOWN};
+use windows::Win32::UI::WindowsAndMessaging::{GetClassNameW, MSG, WM_KEYDOWN, WM_SYSKEYDOWN};
 
 use std::cell::RefCell;
 
@@ -26,7 +27,7 @@ pub fn shortcut_for(msg: &MSG) -> Option<Shortcut> {
     if msg.message != WM_KEYDOWN && msg.message != WM_SYSKEYDOWN {
         return None;
     }
-    KEY_TABLE.with_borrow(|table| {
+    let shortcut = KEY_TABLE.with_borrow(|table| {
         table.decide(
             key_down(VK_CONTROL.0),
             key_down(VK_MENU.0),
@@ -34,7 +35,18 @@ pub fn shortcut_for(msg: &MSG) -> Option<Shortcut> {
             crate::ui::frame::dragging(),
             msg.wParam.0 as u16,
         )
-    })
+    });
+    // *Properties* is for the list: a box being typed in keeps its keys
+    // (`Alt+Enter` in quick jump opens in a new tab).
+    shortcut.filter(|&s| s != Shortcut::Properties || !is_text_box(msg.hwnd))
+}
+
+/// Whether `hwnd` is an edit control.
+fn is_text_box(hwnd: HWND) -> bool {
+    let mut class = [0u16; 8];
+    // SAFETY: a buffer of ours; a dead handle gives nothing.
+    let length = unsafe { GetClassNameW(hwnd, &mut class) }.max(0) as usize;
+    String::from_utf16_lossy(&class[..length]).eq_ignore_ascii_case("edit")
 }
 
 thread_local! {

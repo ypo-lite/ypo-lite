@@ -179,6 +179,15 @@ impl TextView {
     /// Puts `new` in place of `[from, to)` as one step of undo, then selects
     /// from `select.0` to `select.1` (the caret there if they are the same).
     fn splice(&mut self, from: u64, to: u64, new: &str, select: (u64, u64)) {
+        // The commands work on the lines as characters: bytes that are none
+        // would be written back as something else.
+        let line = self.buffer.line_start(from);
+        let end = self.buffer.line_end(to).max(to);
+        let old = self.buffer.read(line, (end - line) as usize);
+        if std::str::from_utf8(&old).is_err() {
+            self.refuse("These lines are not valid UTF-8: left as they are");
+            return;
+        }
         let before = self.caret;
         self.buffer.begin_group();
         self.put(from, to, new.as_bytes());

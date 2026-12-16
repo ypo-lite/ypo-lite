@@ -64,6 +64,15 @@ impl TextDoc {
 }
 
 impl Document {
+    /// Gives back what painting it made, when it goes out of sight: the line's
+    /// bitmap, the file's pages, the preview's layouts and pictures.
+    pub(super) fn rest(&mut self) {
+        if let Content::Text(text) = &mut self.content {
+            text.view.rest();
+            text.page.release();
+        }
+    }
+
     pub(super) fn text(&self) -> Option<&TextDoc> {
         match &self.content {
             Content::Text(text) => Some(text),

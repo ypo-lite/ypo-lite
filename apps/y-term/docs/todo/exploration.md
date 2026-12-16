@@ -1,4 +1,4 @@
-# y-term: exploration of a wider scope (nothing decided)
+# Y-Term: exploration of a wider scope (nothing decided)
 
 `plan.md` describes `y-term` as a **command runner with a memory**:
 processes on plain pipes, no terminal, results kept and browsable. This

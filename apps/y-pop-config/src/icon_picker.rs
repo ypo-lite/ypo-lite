@@ -474,7 +474,7 @@ fn grid(
         text::caption(format!(
             "{} · {} icon{}",
             if internal {
-                "Built into y-pop, written @name"
+                "Built into Y-Pop, written @name"
             } else {
                 &picker.path
             },

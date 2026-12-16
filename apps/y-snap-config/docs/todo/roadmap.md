@@ -1,4 +1,4 @@
-# y-snap-config: left to build
+# Y-Snap-config: left to build
 
 Settings the app does not edit yet; they round-trip through `Settings::save()`
 untouched.

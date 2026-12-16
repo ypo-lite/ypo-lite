@@ -41,12 +41,12 @@ BEGIN
         BLOCK "040904b0"   // US English, Unicode
         BEGIN
             VALUE "CompanyName",      "ypo-lite"
-            VALUE "FileDescription",  "y-snap"
+            VALUE "FileDescription",  "Y-Snap"
             VALUE "FileVersion",      "@VERSION@"
             VALUE "InternalName",     "y-snap"
             VALUE "LegalCopyright",   "Copyright (C) 2026"
             VALUE "OriginalFilename", "y-snap.exe"
-            VALUE "ProductName",      "y-snap"
+            VALUE "ProductName",      "Y-Snap"
             VALUE "ProductVersion",   "@VERSION@"
         END
     END

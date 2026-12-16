@@ -74,7 +74,9 @@ impl Frame {
         // SAFETY: our own window.
         let maximized = unsafe { IsZoomed(hwnd) }.as_bool();
 
+        let mut named = vec![false; labels.len()];
         let mut strip = StripPainter {
+            named: &mut named,
             p: &mut self.painter,
             layout: &layout,
             labels: &labels,
@@ -116,6 +118,7 @@ impl Frame {
         strip.caption_buttons(maximized);
         strip.p.end(hdc);
         self.labels = labels;
+        self.named = named;
         buffer_h
     }
 
@@ -224,6 +227,8 @@ struct StripPainter<'a> {
     hovered_path: Option<String>,
     /// The tab dragged out of the strip.
     gone: Option<usize>,
+    /// Set for each tab drawn with its whole name.
+    named: &'a mut [bool],
 }
 
 impl<'a> StripPainter<'a> {
@@ -472,6 +477,11 @@ impl<'a> StripPainter<'a> {
         };
         let room = (text_right - 4.0 * scale - text_x).max(0.0);
         let p = &mut *self.p;
+        let full = match &label.second {
+            Some(second) => format!("{} | {}", label.title, second.title),
+            None => label.title.clone(),
+        };
+        self.named[index] = p.text_width(&full, Font::Ui, ui) <= room;
         let title = match &label.second {
             Some(second) => pair_title(&label.title, &second.title, room, |t| {
                 p.text_width(t, Font::Ui, ui)

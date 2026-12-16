@@ -28,6 +28,10 @@ use crate::{config, identity};
 pub fn run(ours: &'static Names, mut host: Box<dyn Host>) -> windows::core::Result<()> {
     names::set(ours);
     identity::init();
+    // Before anything reads or writes what is kept.
+    let moved = config::move_old_state();
+    // Temporary copies of the user's text go where they are swept.
+    y_text::encoding::set_scratch_folder(config::state_path("tmp"));
     let class = ours.main_class;
     let mut arguments = std::env::args_os().skip(1);
     let mut argument = arguments.next();
@@ -72,8 +76,11 @@ pub fn run(ours: &'static Names, mut host: Box<dyn Host>) -> windows::core::Resu
     }
     let first_of_folder = first.is_some();
     let mut app = App::new(first.is_some(), argument, host);
+    if let Err(error) = moved {
+        app.say(format!("Old state files were not moved: {error}"));
+    }
     let taken = folder.filter(|folder| app.take_tab(folder.as_ref()));
-    let spec = WindowSpec::new(class, ours.name)
+    let spec = WindowSpec::new(class, ours.title)
         .with_style(WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN, WS_EX_ACCEPTFILES)
         .with_icons(WindowIcons {
             large: Some(app_icon_or_stock(IconSize::Large)),

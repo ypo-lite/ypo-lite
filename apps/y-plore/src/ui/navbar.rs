@@ -80,6 +80,10 @@ pub enum Event {
     Sidebar,
     /// The second pane shown or hidden (dual pane).
     SecondPane,
+    /// The settings button.
+    Settings,
+    /// The button of the other commands: their menu, at this screen point.
+    More((i32, i32)),
     Back,
     Forward,
     Up,

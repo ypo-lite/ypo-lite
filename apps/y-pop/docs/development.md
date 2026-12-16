@@ -1,6 +1,6 @@
-# y-pop — development
+# Y-Pop — development
 
-How y-pop is built. To use it, see the [user manual](user-manual.md) and the
+How Y-Pop is built. To use it, see the [user manual](user-manual.md) and the
 [configuration reference](configuration.md). Building the workspace is on the
 [main page](../../../README.md#build-from-source).
 
@@ -27,7 +27,7 @@ cargo test -p y-pop
 | `internal_icons.rs` | the `@name` icons (stock icons: their places are read, nothing is loaded through the shell's list) |
 | `search/` | search itself, pure Rust but for painting: see its module doc |
 | `settings.rs`, `settings/` | the editable form of `y-pop.xml`, which `y-pop-config` loads and saves |
-| `ipc.rs` | what another process can ask of a running y-pop |
+| `ipc.rs` | what another process can ask of a running Y-Pop |
 
 The first five are the `y-pop` binary, the rest is the `y_pop` library that
 `y-pop-config` shares. Everything Win32 that is not specific to a launcher (the
@@ -45,7 +45,7 @@ that is what records it in the Windows history search reads.
 **Search.** Everything but `look` and `preview` is plain Rust with no window, so
 it runs in tests. The index is one flat list built from the tree at load and
 reload, never per keystroke, with its text folded once. The matcher and the
-hotkey type take no y-pop type, so they can move to `y-core` when y-term needs
+hotkey type take no Y-Pop type, so they can move to `y-core` when Y-Term needs
 them. The history and the `/` files are read on threads of their own.
 
 **Icons.** Both the menu and the search window ask `y_core::icon::IconCache`,
@@ -63,6 +63,6 @@ the rows above the target. That is why it is best effort: see
 [Reveal in menu](user-manual.md#reveal-in-menu).
 
 **Talking to the running app.** `ipc.rs` holds the names both sides derive from:
-a registered window message asks y-pop to reload after `y-pop-config` saves, and
+a registered window message asks Y-Pop to reload after `y-pop-config` saves, and
 a request hands "show this item" or "add this app" to an open `y-pop-config`.
-The design is y-snap's, see `apps/y-snap/src/ipc.rs`.
+The design is Y-Snap's, see `apps/y-snap/src/ipc.rs`.

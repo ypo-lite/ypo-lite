@@ -117,6 +117,8 @@ pub struct TextEdit {
     fonts: Vec<LanguageFont>,
     /// The lines are numbered, left of the text.
     line_numbers: bool,
+    /// The lines not saved are marked in the margin.
+    changed_lines: bool,
     /// The caret's line is marked.
     current_line: bool,
     /// What the margin marks as changed.
@@ -146,6 +148,13 @@ pub struct TextEdit {
 }
 
 impl TextEdit {
+    /// Gives back what painting made (the line's bitmap, the file's pages),
+    /// for an editor that is out of sight.
+    pub fn rest(&mut self) {
+        self.lines = Gdi::new();
+        self.view.rest();
+    }
+
     /// An editor for `view`, with the caret shown and nothing held.
     pub fn new(view: TextView) -> Self {
         Self {
@@ -154,6 +163,7 @@ impl TextEdit {
             face: Face::default(),
             fonts: Vec::new(),
             line_numbers: Options::default().line_numbers,
+            changed_lines: Options::default().changed_lines,
             current_line: Options::default().current_line,
             changes: std::rc::Rc::from([]),
             char_w: 8.0,

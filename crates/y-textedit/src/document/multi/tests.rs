@@ -125,7 +125,7 @@ fn a_column_too_tall_is_refused() {
     column.head.line = view.buffer.len();
     view.take_column(column);
     view.type_text("y");
-    assert!(view.take_refused());
+    assert!(view.take_refused().is_some());
     assert_eq!(
         view.buffer.len(),
         2 * (MAX_CARETS as u64 + 5),

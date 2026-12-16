@@ -1,4 +1,4 @@
-# y-coustic: open questions and unbuilt ideas
+# Y-Coustic: open questions and unbuilt ideas
 
 * **What the user configures per action**: which reactions exist beyond showing
   the state, and how they attach to actions. To decide later.
@@ -18,9 +18,9 @@
   development notes, `docs/images/` is ready. Take them, then uncomment the slots.
 * **Master `tray` in `<watch>`** behaves like `off` (the master has no tray icon
   variant); the alternative is to reject it with a warning.
-* **A mute made outside y-coustic on the communications microphone** is not noticed
+* **A mute made outside Y-Coustic on the communications microphone** is not noticed
   (only the default one is watched).
 * **Hardware mic mute** may not fire `OnNotify`; the fallback in the design is a
   low-rate timer only while `microphone="hud"`.
-* **The main README** does not list y-coustic yet; add it once the live checks pass.
+* **The main README** does not list Y-Coustic yet; add it once the live checks pass.
 * The settings app is `apps/y-coustic-config`.

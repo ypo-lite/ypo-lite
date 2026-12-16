@@ -214,7 +214,7 @@ pub fn general_view(
         .child(
             "instance",
             setting(
-                "A folder opened while y-plore runs",
+                "A folder opened while Y-Plore runs",
                 "Where it opens. Auto: a new tab if there is one window, else a new window.",
                 choice(context, INSTANCE, settings.instance_open, Edit::InstanceOpen),
                 viewport,
@@ -224,8 +224,8 @@ pub fn general_view(
             "restore",
             setting(
                 "What a start brings back",
-                "Started without a folder, y-plore brings back the windows and tabs of last time, the pinned \
-                 tabs only, or nothing. Read when y-plore starts.",
+                "Started without a folder, Y-Plore brings back the windows and tabs of last time, the pinned \
+                 tabs only, or nothing. Read when Y-Plore starts.",
                 choice(context, RESTORE, settings.restore, Edit::Restore),
                 viewport,
             ),
@@ -235,7 +235,7 @@ pub fn general_view(
             switch_setting(
                 "Bring back the open folders of the tree",
                 "Each tab's open folders of the folder tree are kept, and come back with the tab. Read when \
-                 y-plore starts.",
+                 Y-Plore starts.",
                 settings.session_tree,
                 viewport,
                 context,

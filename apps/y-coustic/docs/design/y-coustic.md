@@ -1,4 +1,4 @@
-# y-coustic — plan
+# Y-Coustic — plan
 
 `y-coustic` is the Rust rewrite of GUIPro's **VulCan**, a tray utility that
 changes the system volume from a hotkey or a mouse button/wheel. Its reason
@@ -162,7 +162,7 @@ endpoint path with the data flow as a parameter rather than a second copy.
 * **A laptop's own mic mute key** is one of those outside changes. On the
   development laptop (Phase 0, 2026-11-02) the key flips the capture endpoint's
   mute, as `GetMute` shows, but logs no key in the probe's special-key set and
-  no shell `WM_APPCOMMAND`, so it is not something y-coustic can bind. It needs
+  no shell `WM_APPCOMMAND`, so it is not something Y-Coustic can bind. It needs
   no binding: Windows has the true state, so `GetMute` read-back holds, and
   `y-coustic` mutes the same flag. Its LED follows `SetMute` too, so the LED and
   the HUD agree. That is one laptop; another may mute below
@@ -199,7 +199,7 @@ The documented exceptions remain: an application can put streams in several
 sessions, or share one across processes, and each running instance is a
 session instance of its own.
 
-So y-coustic's unit is the application, and its identity is the **executable
+So Y-Coustic's unit is the application, and its identity is the **executable
 path** (`y_core::process::executable_path` of the session's pid):
 
 | Operation | On all the application's sessions, on every active render endpoint |
@@ -231,7 +231,7 @@ plain COM, and the Phase 0 probe did the same from its own process.
 
 That mod is the closest prior art, and we differ from it on purpose:
 
-| | The mod | y-coustic |
+| | The mod | Y-Coustic |
 | --- | --- | --- |
 | Endpoints | Default only | Every active render endpoint |
 | Matching | Pid, then a Chromium audio child found by reading its command line from the PEB | Executable path, no reading of another process's memory |
@@ -373,7 +373,7 @@ bindings keep it, so a held key cannot flap.
 documented setting to disable, move or replace it. The known tools hide the
 shell's window from the outside (HideVolumeOSD, ModernFlyouts). That is
 undocumented, the hide does not survive a reboot on its own, and reports say it
-stopped working on the newer Windows 11 flyout. **y-coustic does not touch the
+stopped working on the newer Windows 11 flyout. **Y-Coustic does not touch the
 shell's window.**
 
 **Taking the key instead works.** Confirmed in Phase 0 on the development
@@ -393,7 +393,7 @@ It also fails safely, which the hide does not:
 
 | Situation | What happens |
 | --- | --- |
-| y-coustic is not running, or crashed | The key reaches Windows: normal volume, normal flyout |
+| Y-Coustic is not running, or crashed | The key reaches Windows: normal volume, normal flyout |
 | An elevated window has focus | The hook does not see the key: the same, Windows handles it |
 | The keyboard sends something the hook does not see | The same, the key keeps its normal function |
 | A Bluetooth headset's volume buttons | The same: Phase 0 logged neither a key nor a shell `WM_APPCOMMAND`, and Windows showed its flyout |
@@ -409,8 +409,8 @@ toggle:
 
 | `plain=` | Bare volume keys | Modifier + volume key | Hook installed |
 | --- | --- | --- | --- |
-| `windows` (default) | Windows, with its flyout | y-coustic layers | yes |
-| `replace` | y-coustic, with its HUD | y-coustic layers | yes |
+| `windows` (default) | Windows, with its flyout | Y-Coustic layers | yes |
+| `replace` | Y-Coustic, with its HUD | Y-Coustic layers | yes |
 
 Removing the `<keys>` group is the third setting: no media keys at all, no hook.
 Default to `windows`: replacing a key the user relies on is their decision, not
@@ -469,7 +469,7 @@ Differences from VulCan worth fixing in the port:
 
 * VulCan only reacts when the wheel delta is **exactly** `±WHEEL_DELTA`
   (120). Free-spinning and high-resolution wheels and touchpads report
-  smaller deltas and were silently ignored. y-coustic makes the change
+  smaller deltas and were silently ignored. Y-Coustic makes the change
   proportional, `delta × step / 120`, as both Windhawk mods do: a normal notch is
   one step and a fine scroll is a fraction of one, with no accumulator to
   reset. The hook posts deltas and the handler adds up what is queued, so a
@@ -578,7 +578,7 @@ This needs two things in `y_core::tray`: a way to register without
 
 Without `NIF_SHOWTIP` the shell shows no tooltip (confirmed in Phase 0), as
 Microsoft documents. So with hover on, the HUD is the icon's tooltip, and it
-says more than the text did. With `hover-delay="0"` y-coustic keeps
+says more than the text did. With `hover-delay="0"` Y-Coustic keeps
 `NIF_SHOWTIP`: the standard tooltip comes back, and the icon behaves as now.
 
 Unverified: an icon in the overflow area. It was not tried, so hover there may
@@ -647,14 +647,14 @@ Content of the HUD, per kind:
 | application | the application's icon, its name, the level bar, the percentage |
 
 Looks, as a first list of what is customizable (all optional, all with a
-theme-derived default via `y_core::theme`, `theme="auto"` as in y-snap):
+theme-derived default via `y_core::theme`, `theme="auto"` as in Y-Snap):
 
 * **style**: `bar` (horizontal), `vbar` (vertical), `ring`, `text` (percentage
   only), `compact` (icon + number);
 * **position**: anchor (`top-center`, `bottom-center`, `center`, corners…),
   margin, or `follow-cursor`;
 * **size**, corner radius, border, opacity, font and font size;
-* **colours**: panel, bar track, bar fill, muted fill, text. The y-snap
+* **colours**: panel, bar track, bar fill, muted fill, text. The Y-Snap
   overlay colour attributes are the precedent;
 * **timeout** and fade;
 * **separate styles for master, microphone and application**, so a quick glance

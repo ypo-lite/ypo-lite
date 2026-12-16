@@ -1,6 +1,6 @@
-# y-snap — development
+# Y-Snap — development
 
-How y-snap is built. To use it, see the [user manual](user-manual.md) and the
+How Y-Snap is built. To use it, see the [user manual](user-manual.md) and the
 [configuration reference](configuration.md). Building the workspace is on the
 [main page](../../../README.md#build-from-source).
 
@@ -22,9 +22,9 @@ cargo test -p y-snap config::tests::the_default_configuration_is_valid  # one te
 | `about.rs` | the text of the *About* balloon, built to the balloon's size limit |
 | `action.rs` | the action vocabulary, shared by hotkeys and the overlay |
 | `config.rs` | `y-snap.xml`: the settings types, loading and saving, where the file lives; `config/read.rs` reads it, `config/write.rs` writes it |
-| `ipc.rs` | what another process can ask of a running y-snap |
+| `ipc.rs` | what another process can ask of a running Y-Snap |
 | `actions.rs` | action → Win32 call, in one place |
-| `y_core::target` | choosing the window, and refusing the shell's (moved to `y-core`, shared with y-coustic) |
+| `y_core::target` | choosing the window, and refusing the shell's (moved to `y-core`, shared with Y-Coustic) |
 | `window.rs` | what gets done to a window, and how to undo it |
 | `mouse/` | the low-level mouse hook: drag, resize (`gesture`), minimize-button hover (`hover`), mouse shortcuts (`shortcut`, a pure state machine) |
 | `min_overlay.rs` | the minimize-button popup, and turning a click into an action |
@@ -34,7 +34,7 @@ cargo test -p y-snap config::tests::the_default_configuration_is_valid  # one te
 | `finder/capture.rs` | `Capturer`: a reusable copy of a screen region, for the shapes that read the backdrop |
 | `finder/detect.rs` | taps and shakes recognised from key and move events, pure and tested |
 | `finder/input.rs` | the hooks that feed it, and the message posted on a hit |
-| `guard.rs` | when y-snap stays out of the way: confined pointer, full-screen window, excluded application |
+| `guard.rs` | when Y-Snap stays out of the way: confined pointer, full-screen window, excluded application |
 | `config/finder.rs` | `<finder>`: styles, triggers, ranges, the writer |
 
 `action`, `config`, `ipc`, `finder` (with its `detect`, `input` and `overlay`) are the `y_snap` library, so `y-snap-config` reads
@@ -46,7 +46,7 @@ reader, the overlay surface) is in [`y-core`](../../../crates/core/README.md).
 ## How it works
 
 **The mouse hook.** Drag, resize, the minimize button and mouse shortcuts share
-one `WH_MOUSE_LL` hook, installed on y-snap's own thread. HulK needed a DLL
+one `WH_MOUSE_LL` hook, installed on Y-Snap's own thread. HulK needed a DLL
 injected into other processes for this; a low-level hook does not. Windows
 silently removes a hook slower than `LowLevelHooksTimeout` (300 ms), so the hook
 does no drawing or window moves itself: it posts them to the owner window. A
@@ -85,7 +85,7 @@ versions.
 
 **Hidden windows.** A window is minimized, then hidden, so a maximized one comes
 back maximized. A purge runs every five seconds, only while something is hidden.
-If y-snap is killed, hidden windows stay hidden;
+If Y-Snap is killed, hidden windows stay hidden;
 [`todo/hidden-windows.md`](todo/hidden-windows.md) describes the
 opt-in cache file planned for that.
 
@@ -117,10 +117,10 @@ opt-in cache file planned for that.
   never tuned. Detection thresholds are all settings, ranges in `config::finder::range`.
 * *Test button.* `y-snap-config` plays an unsaved look through a second registered
   message, `ipc::finder_test_message`, whose two parameters carry the look
-  (`ipc::pack_look`); y-snap checks the ranges, since any process can post it.
+  (`ipc::pack_look`); Y-Snap checks the ranges, since any process can post it.
 
 **Talking to the running app.** `y-snap-config` asks for a reload with a registered
-window message broadcast to top-level windows, which is why y-snap's main window
+window message broadcast to top-level windows, which is why Y-Snap's main window
 is a hidden top-level window rather than a message-only one. See `ipc.rs`.
 
 **Trying a finder look.** `cargo run -p y-snap --example finder_lab` plays the real

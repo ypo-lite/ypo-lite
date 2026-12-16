@@ -240,6 +240,24 @@ fn a_key_given_twice_stays_with_the_first() {
 }
 
 #[test]
+fn alt_enter_is_properties_and_can_be_changed_in_the_file() {
+    let alt_enter = Keys::alt(VK_RETURN.0);
+    assert_eq!(
+        KeyTable::default().find(alt_enter),
+        Some(Shortcut::Properties)
+    );
+    // As `<keys>` writes it, and reads it back.
+    assert_eq!(y_core::keys::parse_keys(&alt_enter.text()), Some(alt_enter));
+    let f9 = y_core::keys::parse_keys("F9").unwrap();
+    let (table, _) = KeyTable::new(&[KeyEntry {
+        action: Shortcut::Properties,
+        keys: vec![f9],
+    }]);
+    assert_eq!(table.find(f9), Some(Shortcut::Properties));
+    assert_eq!(table.find(alt_enter), None);
+}
+
+#[test]
 fn every_shortcut_survives_the_trip_through_a_message() {
     for shortcut in ALL {
         assert_eq!(Shortcut::from(shortcut as usize), Some(shortcut));

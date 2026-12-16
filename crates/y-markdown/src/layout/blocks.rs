@@ -12,7 +12,7 @@ use super::{BODY, Builder, Code, GAP, Item, Join, Piece, Quote, TextRun, alert};
 /// The text of code blocks, and its line height as a factor.
 const CODE_SIZE: f32 = 0.85;
 const CODE_LINE: f32 = 1.45;
-const CODE_PADDING: f32 = 16.0;
+pub(super) const CODE_PADDING: f32 = 16.0;
 const TAB: &str = "    ";
 
 /// What a list item carries in front of its first line.

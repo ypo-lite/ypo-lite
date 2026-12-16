@@ -8,9 +8,11 @@ use crate::commands::HostCommand;
 
 /// One application's names.
 pub struct Names {
-    /// What messages and dialogs call it, the root element of its settings,
-    /// and what its state files start with.
+    /// Its folder, the root element of its settings, and what its state files
+    /// start with.
     pub name: &'static str,
+    /// What the window, menus and messages call it.
+    pub title: &'static str,
     /// The settings file, next to which the state files are.
     pub settings_file: &'static str,
     /// What is written when the user asks for the settings and has no file:
@@ -71,6 +73,7 @@ pub fn get() -> &'static Names {
 #[cfg(test)]
 static TEST: Names = Names {
     name: "test-editor",
+    title: "Test-Editor",
     settings_file: "test-editor.xml",
     default_settings: "<test-editor/>",
     class_prefix: "YpoLite.TestEditor",

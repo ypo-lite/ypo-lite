@@ -3,6 +3,7 @@
 //! a folder has been read (or could not be).
 
 use super::*;
+use crate::ui::settings_app::Screen;
 
 impl App {
     /// Reads the tab's folder again (or for the first time) and says so.
@@ -205,6 +206,8 @@ impl App {
         match event {
             NavEvent::Sidebar => self.toggle_sidebar(hwnd),
             NavEvent::SecondPane => self.toggle_second(hwnd),
+            NavEvent::More((x, y)) => self.more_menu(hwnd, POINT { x, y }),
+            NavEvent::Settings => self.open_settings(hwnd, Screen::General, ""),
             NavEvent::Back => self.history(hwnd, true),
             NavEvent::Forward => self.history(hwnd, false),
             NavEvent::Up => self.go_up(hwnd),

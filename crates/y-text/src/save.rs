@@ -1,11 +1,14 @@
 //! Writing the text out without ever holding it: the pieces are copied,
 //! block by block, to a temporary file beside the target, which then takes
-//! the target's place in one step. A failure at any point leaves the target as
-//! it was.
+//! the target's place in one step (`replace`, which keeps what was on the
+//! target). A failure at any point leaves the target as it was, but for a file
+//! with several names, written in place.
 
-use std::fs::File;
+mod replace;
+
+use std::fs::{File, OpenOptions};
 use std::io::{self, Write};
-use std::os::windows::fs::FileExt;
+use std::os::windows::fs::{FileExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
@@ -72,11 +75,33 @@ impl Stamp {
     }
 }
 
-/// The temporary file's name: beside the target, on the same volume.
-fn temp_path(target: &Path) -> PathBuf {
+/// The `n`th name a temporary file of `target` may have: beside it, on the
+/// same volume.
+fn temp_name(target: &Path, n: u32) -> PathBuf {
     let mut name = target.file_name().unwrap_or_default().to_os_string();
     name.push(".y-dit-tmp");
+    if n > 1 {
+        name.push(n.to_string());
+    }
     target.with_file_name(name)
+}
+
+/// A name that is free. A file that is there may be the only whole copy of an
+/// interrupted save: it is left alone.
+fn temp_path(target: &Path) -> PathBuf {
+    let mut n = 1;
+    while temp_name(target, n).try_exists().unwrap_or(false) {
+        n += 1;
+    }
+    temp_name(target, n)
+}
+
+/// The temporary file a save of `path` that was interrupted left beside it, if
+/// there is one; not one a save is writing now.
+pub fn leftover(path: &Path) -> Option<PathBuf> {
+    let temp = temp_name(&replace::resolved(path), 1);
+    let alone = OpenOptions::new().read(true).share_mode(0).open(&temp);
+    alone.is_ok().then_some(temp)
 }
 
 /// Writes the text of `plan` over `plan.target`.
@@ -85,17 +110,21 @@ fn temp_path(target: &Path) -> PathBuf {
 ///
 /// The temporary file cannot be written or put in the target's place, or the
 /// text cannot be said in the format asked for (see [`Encoder`]); the target
-/// is then as it was.
+/// is then as it was. A file with several names is the exception: a failure
+/// while it is written leaves the whole text in the temporary file, which the
+/// error names.
 pub fn write_out(plan: &SavePlan) -> io::Result<()> {
-    let temp = temp_path(&plan.target);
-    let written = write_temp(plan, &temp).and_then(|()| std::fs::rename(&temp, &plan.target));
-    if written.is_err() {
+    let target = replace::resolved(&plan.target);
+    let temp = temp_path(&target);
+    let file = File::create_new(&temp)?;
+    if let Err(error) = write_temp(plan, file) {
         let _ = std::fs::remove_file(&temp);
+        return Err(error);
     }
-    written
+    replace::put_in_place(&temp, &target)
 }
 
-fn write_temp(plan: &SavePlan, temp: &Path) -> io::Result<()> {
+fn write_temp(plan: &SavePlan, file: File) -> io::Result<()> {
     let original = match (
         &plan.original,
         plan.pieces.iter().any(|p| p.origin == Origin::File),
@@ -103,7 +132,6 @@ fn write_temp(plan: &SavePlan, temp: &Path) -> io::Result<()> {
         (Some(path), true) => Some(open_shared(path)?),
         _ => None,
     };
-    let file = File::create(temp)?;
     let mut out = Encoder::new(
         file,
         plan.format.encoding,
@@ -146,4 +174,35 @@ fn copy_range(
         done += read as u64;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn what_an_interrupted_save_left_is_told_and_not_written_over() {
+        let target = std::env::temp_dir().join(format!("y-text-left-{}.txt", std::process::id()));
+        std::fs::write(&target, b"old").unwrap();
+        assert_eq!(leftover(&target), None);
+        let left = temp_name(&replace::resolved(&target), 1);
+        std::fs::write(&left, b"left").unwrap();
+        assert_eq!(leftover(&target), Some(left.clone()));
+        let plan = SavePlan {
+            original: None,
+            pieces: vec![Piece {
+                origin: Origin::Added,
+                start: 0,
+                len: 3,
+            }],
+            added: b"new".to_vec(),
+            target: target.clone(),
+            format: SaveFormat::default(),
+        };
+        write_out(&plan).unwrap();
+        assert_eq!(std::fs::read(&target).unwrap(), b"new");
+        assert_eq!(std::fs::read(&left).unwrap(), b"left");
+        std::fs::remove_file(left).unwrap();
+        std::fs::remove_file(target).unwrap();
+    }
 }

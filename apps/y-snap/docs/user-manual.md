@@ -1,6 +1,6 @@
-# y-snap — user manual
+# Y-Snap — user manual
 
-y-snap is a tray utility that manages your windows: move and resize them from
+Y-Snap is a tray utility that manages your windows: move and resize them from
 anywhere inside them, and minimize, roll up, fade, hide or pin them from the
 keyboard or from a popup, on whichever window the pointer is over.
 
@@ -29,7 +29,7 @@ page shows the ones you are likely to want. The design notes are in
 
 ## First steps
 
-Start y-snap and its icon appears in the notification area. With the default
+Start Y-Snap and its icon appears in the notification area. With the default
 configuration, this is what you can do straight away:
 
 | Do this | To get this |
@@ -41,9 +41,9 @@ configuration, this is what you can do straight away:
 | `Win+'` | minimize the window under the pointer. This is the key Windows calls `OEM7`, so it sits elsewhere on some keyboards |
 | `Ctrl+Shift+P` | put the pointer in the middle of the focused window |
 | Rest the pointer on a window's minimize button | a small popup: *Traynize*, *On top* |
-| Right-click a window's minimize button | hide the window in y-snap's tray menu, see [Hidden windows](#hidden-windows) |
+| Right-click a window's minimize button | hide the window in Y-Snap's tray menu, see [Hidden windows](#hidden-windows) |
 
-To start y-snap with Windows, tick *Start Y-Snap with Windows* in the installer.
+To start Y-Snap with Windows, tick *Start Y-Snap with Windows* in the installer.
 With the portable zip, put a shortcut to `y-snap.exe` in your Startup folder
 (`Win+R`, then `shell:startup`).
 
@@ -65,14 +65,14 @@ The menu lists, from the top:
 - how many hotkeys and overlay actions are loaded, or what is wrong with the
   configuration when it did not load;
 - **Configuration**, a submenu with **Settings…**, **Edit y-snap.xml**,
-  **Reload configuration** and **Start with Windows**, checked when y-snap runs at
+  **Reload configuration** and **Start with Windows**, checked when Y-Snap runs at
   logon; click to turn it on or off (the same setting as the installer's start-up
   option, and as the switch at the bottom of the settings app);
 - **About**: a balloon with the version, what is loaded, where the file is and how
-  much memory y-snap uses. Clicking the balloon opens the settings app;
+  much memory Y-Snap uses. Clicking the balloon opens the settings app;
 - **Exit**, which brings every hidden window back first.
 
-Starting y-snap while it is already running opens this menu at the pointer, which
+Starting Y-Snap while it is already running opens this menu at the pointer, which
 is handy when Windows has tucked the icon away in the overflow area.
 
 ---
@@ -92,7 +92,7 @@ fallback: over the desktop or the taskbar the click just passes through.
 
 Actions never apply to Windows itself: the desktop, the taskbar, the Start menu,
 the task switcher, tooltips and menus are all refused. When that is the only thing
-there, nothing happens and y-snap says nothing.
+there, nothing happens and Y-Snap says nothing.
 
 ---
 
@@ -170,7 +170,7 @@ Two things happen on the minimize button of any window, with no hotkey involved:
   under the button. Moving away or moving within the button restarts the wait, so
   it does not flash open as you pass through. Click a tile; the popup has no keys.
 - **Right-click it** to do one action at once, with no popup. By default that is
-  `traynize`, so **the window vanishes into y-snap's tray menu**. If that surprises
+  `traynize`, so **the window vanishes into Y-Snap's tray menu**. If that surprises
   you, see below to turn it off.
 
 The popup's tiles come from the settings too (*Minimize button* page). The
@@ -200,9 +200,9 @@ mouse shortcuts alike. Most are toggles: do it again to undo it.
 | `uniconize` `uniconize-all` | bring back the last hidden window, or all of them | Need no target window |
 | `monitor-move-next` `monitor-move-prev` `monitor-send-next` `monitor-send-prev` | send the window to another monitor | See [Several monitors](#several-monitors) |
 | `overlay` | opens the action overlay | |
-| `reload` `quit` | y-snap itself | |
+| `reload` `quit` | Y-Snap itself | |
 
-Changes stay on the window, not in y-snap: exit or restart y-snap and a borderless
+Changes stay on the window, not in Y-Snap: exit or restart Y-Snap and a borderless
 window stays borderless, and toggling it again later still puts its frame back. They
 last until the window closes.
 
@@ -216,18 +216,18 @@ the taskbar, and comes back as it was: a maximized window comes back maximized.
 | | Where it goes | How to get it back |
 | --- | --- | --- |
 | `iconize` | an icon of its own in the notification area, with its title as tooltip | click the icon; right-click it for *Open* and *Close* |
-| `traynize` | the **Hidden windows** list at the top of y-snap's tray menu | click it in the menu |
+| `traynize` | the **Hidden windows** list at the top of Y-Snap's tray menu | click it in the menu |
 
 Either way, `uniconize` brings back the last one hidden, `uniconize-all` and
-**Restore all hidden windows** bring back all of them, and exiting y-snap does too.
+**Restore all hidden windows** bring back all of them, and exiting Y-Snap does too.
 
 At most 48 windows can be hidden at once. A window running as administrator is
-refused, with a balloon, unless y-snap runs as administrator too.
+refused, with a balloon, unless Y-Snap runs as administrator too.
 
-If the program closes the window, or shows it again by itself, y-snap notices
+If the program closes the window, or shows it again by itself, Y-Snap notices
 within five seconds and drops it from the list.
 
-**If y-snap is killed**, from Task Manager or by a crash, its hidden windows stay
+**If Y-Snap is killed**, from Task Manager or by a crash, its hidden windows stay
 hidden with nothing to bring them back. Starting a program again sometimes shows
 its hidden window; if not, end the program.
 
@@ -260,7 +260,7 @@ you want:
 On an overlay tile, `desktop-next` and `desktop-prev` take the window along. From a
 hotkey they only switch.
 
-Windows has no public interface for any of this, so y-snap uses a private one that
+Windows has no public interface for any of this, so Y-Snap uses a private one that
 can change with a Windows update. See
 [Troubleshooting](#troubleshooting) if these actions stop working.
 
@@ -283,7 +283,7 @@ happens.
 - A maximized window stays maximized, with no flicker, and restores on the new
   monitor.
 - Between screens with different scaling, the program may resize itself as Windows
-  tells it about the change; y-snap then makes sure the result still fits.
+  tells it about the change; Y-Snap then makes sure the result still fits.
 
 The pair is there for `target="pointed"`: after a `send`, the pointer is over
 whatever lies beneath the window's old place, so pressing again moves *that* window.
@@ -330,7 +330,7 @@ the *Mouse shortcuts* page of the settings app, or in the file:
   that button's normal job everywhere**. A plain left or right click cannot be taken.
 - Modifiers must match exactly, as for dragging.
 - The side buttons and tilt must reach Windows as such. Software that came with your
-  mouse may turn them into keystrokes, which y-snap cannot see.
+  mouse may turn them into keystrokes, which Y-Snap cannot see.
 - When the overlay opens from a `Win` shortcut, `Win` is still held, so pressing a
   tile's letter is a `Win` combination that goes to Windows. Let go of `Win` first,
   or click the tile.
@@ -391,7 +391,7 @@ cannot be clicked, takes no focus, and does not appear in screen recordings.
 
 **It stays quiet when you would not want it.**
 
-* In a **game** that holds the pointer in the window, all of y-snap is suspended, not
+* In a **game** that holds the pointer in the window, all of Y-Snap is suspended, not
   only the finder: you cannot drag a window from a game anyway, and a shortcut would
   only get in the way. Hotkeys do nothing there, except `quit` and `reload`.
 * While a **full-screen video or a game's menus** cover the pointer's monitor, the
@@ -416,11 +416,11 @@ settings app has a *Mouse finder* page with a Test button.
 
 **With the settings app.** Double-click the tray icon, or choose **Settings…**. It
 has a page each for *Hotkeys*, *Mouse gestures*, *Mouse shortcuts*, *Mouse finder*,
-*Action overlay* and *Minimize button*, and y-snap applies what you save without being restarted.
+*Action overlay* and *Minimize button*, and Y-Snap applies what you save without being restarted.
 Every page is described in the [settings app's manual](../../y-snap-config/docs/user-manual.md).
 
 **By hand.** Choose **Edit y-snap.xml**, save, then choose **Reload configuration**.
-y-snap does not notice an edit on its own.
+Y-Snap does not notice an edit on its own.
 
 The file is `%APPDATA%\Ypo-Lite\y-snap.xml`, or `y-snap.xml` next to `y-snap.exe` if
 there is one, which is how a portable copy works. *About* shows which one is in use.
@@ -475,7 +475,7 @@ you missed the balloon, choose **Reload configuration** to see it again.
 
 Broken XML, such as a tag left open, or a missing file, is more serious. The balloon
 gives the reason and the line, the tray menu keeps showing it, and until the file
-loads y-snap has **no hotkeys, no gestures and no overlay**, even if it was working a
+loads Y-Snap has **no hotkeys, no gestures and no overlay**, even if it was working a
 moment ago. Windows already hidden can still be brought back from the tray menu.
 
 ---
@@ -484,7 +484,7 @@ moment ago. Windows already hidden can still be brought back from the tray menu.
 
 - **A window switcher**, on the wheel or otherwise: there are
   [options](todo/switcher.md), nothing built;
-- **recovering hidden windows** after y-snap is killed;
+- **recovering hidden windows** after Y-Snap is killed;
 - **choosing how far `transparency` fades.**
 
 ---
@@ -501,18 +501,18 @@ it worked for a moment after an edit, see the end of
 [Changing the configuration](#changing-the-configuration): the tray menu says when
 the file did not load.
 
-**A shortcut stopped working in another program.** y-snap holds it now, in every
+**A shortcut stopped working in another program.** Y-Snap holds it now, in every
 program. The defaults include `Ctrl+Shift+P`, which many editors use, and `Ctrl+Space`.
 Change or remove them on the *Hotkeys* page.
 
 **Nothing happens on one window.** It may be running as administrator: Windows
-keeps y-snap from acting on it unless y-snap runs as administrator too. While such a
+keeps Y-Snap from acting on it unless Y-Snap runs as administrator too. While such a
 window is in front, dragging, resizing and mouse shortcuts do not work at all, on
 any window. Only `iconize` and `traynize` tell you so.
 
 **The finder does nothing.** Only `find-mouse` works until a style declares a `<tap>`
 or a `<shake>`. If one does: the pointer may be confined (a game in play suspends all
-of y-snap), a full-screen window may be on its monitor (`guard="false"` turns that
+of Y-Snap), a full-screen window may be on its monitor (`guard="false"` turns that
 off), or the application may be listed in `<exclude>`. A shake without a modifier
 needs a firm movement; try `mod="Ctrl"`, or lower `speed`.
 
@@ -520,16 +520,16 @@ needs a firm movement; try `mod="Ctrl"`, or lower `speed`.
 `mod`. A tap is set off by a key tapped twice in under half a second: lower `gap`,
 or use `count="3"`.
 
-**The Fade tile does nothing.** That window handles its own transparency, and y-snap
+**The Fade tile does nothing.** That window handles its own transparency, and Y-Snap
 leaves those alone.
 
 **The minimize popup does not appear, or a right click on the button does nothing.**
-y-snap works out where the button should be, then checks with the window. A window
+Y-Snap works out where the button should be, then checks with the window. A window
 that draws its own title bar can fail that check. The popup also needs the pointer
 to keep still for the whole `hover-delay`.
 
 **The overlay opens and closes at once, from a mouse shortcut.** Windows refused it
-the keyboard focus, and without focus you could not close it, so y-snap closes it
+the keyboard focus, and without focus you could not close it, so Y-Snap closes it
 itself. Try again, or open it from a hotkey.
 
 **Pressing a tile's key does something else.** If a `Win` combination opened the
@@ -537,15 +537,15 @@ overlay, `Win` is still down, and `Win`+letter belongs to Windows. Let go of it
 first.
 
 **The virtual desktop actions stopped working.** Most likely a Windows update changed
-the private interface they rely on. Nothing else in y-snap is affected. Please
+the private interface they rely on. Nothing else in Y-Snap is affected. Please
 [open an issue](https://github.com/ypo-lite/ypo-lite/issues) with your Windows build
 number.
 
 **My edits have no effect.** Choose **Reload configuration** after saving by hand.
-If that changes nothing, y-snap may be reading another copy, for instance a
+If that changes nothing, Y-Snap may be reading another copy, for instance a
 `y-snap.xml` next to `y-snap.exe`: *About* shows the path.
 
-**The log.** y-snap writes `y-snap.log`, next to `y-snap.xml`, when it starts and when
+**The log.** Y-Snap writes `y-snap.log`, next to `y-snap.xml`, when it starts and when
 something it asked Windows to do fails and nothing else would tell you: a virtual
 desktop action that stopped working, a balloon or a tray icon that could not be shown,
 an overlay that did not appear. It stays a few lines long; delete it whenever you like.

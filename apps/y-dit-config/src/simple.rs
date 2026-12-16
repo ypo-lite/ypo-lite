@@ -123,6 +123,15 @@ fn starting(settings: &Settings, viewport: Viewport, context: &ViewContext<Confi
             ),
         )
         .child(
+            "compress",
+            setting(
+                "Compress backups",
+                "The copies of unsaved text take less room on the disk.",
+                toggle(context, settings.compress_backups, Edit::CompressBackups),
+                viewport,
+            ),
+        )
+        .child(
             "window",
             setting(
                 "A second start opens in",
@@ -226,7 +235,7 @@ pub fn general_view(
 
     page(
         "General",
-        "How y-dit starts, the recent files, new documents and large ones.",
+        "How Y-Dit starts, the recent files, new documents and large ones.",
         Stack::vertical(space::XL)
             .child(
                 "start",
@@ -311,7 +320,7 @@ pub fn clipboard_view(
         .child(
             "internal",
             setting(
-                "Start with y-dit's own clipboard",
+                "Start with Y-Dit's own clipboard",
                 "Cut, copy and paste use its list instead of the system's.",
                 toggle(context, list.internal, Edit::InternalClipboard),
                 viewport,
@@ -356,12 +365,12 @@ pub fn clipboard_view(
             "system",
             setting(
                 "Text copied in another program",
-                "What y-dit's list does with it.",
+                "What Y-Dit's list does with it.",
                 choose(context, SYSTEM_TEXT, list.system, Edit::SystemText),
                 viewport,
             ),
         );
-    page("Clipboard", "y-dit's own list of what was copied.", cards)
+    page("Clipboard", "Y-Dit's own list of what was copied.", cards)
 }
 
 pub fn tabs_view(

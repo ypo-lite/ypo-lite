@@ -78,6 +78,13 @@ pub struct View {
 }
 
 impl View {
+    /// Gives back what was laid out and decoded, made again when painted. The
+    /// place and the selection stay.
+    pub fn release(&mut self) {
+        self.doc.release();
+        self.tip = None;
+    }
+
     pub fn new(source: &mut dyn TextSource) -> Self {
         Self {
             doc: Doc::new(source),

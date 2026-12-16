@@ -1,20 +1,20 @@
-# y-coustic-config: how it works
+# Y-Coustic-config: how it works
 
 The settings app for `y-coustic.xml`: the third WinUI 3 config app after `y-snap-config`
 and `y-pop-config`, on the same stack (`windows-reactor`, [`ui-kit`](../../../../crates/ui-kit/docs/ui-toolkit.md),
 `y_core`), following [`config-apps.md`](../../../../docs/design/config-apps.md). It is built
 on `y-pop-config`'s model, the better precedent of the two
-([architecture](../../../y-pop-config/docs/design/architecture.md)). What y-coustic does is
+([architecture](../../../y-pop-config/docs/design/architecture.md)). What Y-Coustic does is
 [`y-coustic.md`](../../../y-coustic/docs/design/y-coustic.md). What is left is in
 [`../todo/`](../todo/).
 
 ## Decisions
 
-1. **Nothing in the user's file is lost, and comments are kept.** y-coustic's shipped file
+1. **Nothing in the user's file is lost, and comments are kept.** Y-Coustic's shipped file
    is mostly explanation, so a Save that deleted it would be a poor first thing to do
    (`y-snap-config` rewrites the file and says so). `Settings` keeps comments, unknown
    attributes and rejected elements and writes them back; a banner above every screen lists
-   what y-coustic would warn about. A comment directly above a section, `<keys>`, `<layer>`,
+   what Y-Coustic would warn about. A comment directly above a section, `<keys>`, `<layer>`,
    `<hotkey>`, `<wheel>` or `<button>` is *attached* (it moves with it); any other is a free
    entry keeping its place in its list; comments before the root are file notes. Comments are
    not editable.
@@ -35,12 +35,12 @@ on `y-pop-config`'s model, the better precedent of the two
    preview chooses its theme.
 4. **`y_coustic::ipc`** (`CLASS`, `STARTUP_NAME`, `CONFIG_EXE`, `CONFIG_INSTANCE`,
    `CONFIG_TITLE`, `reload_message`, `is_running`, `request_reload`). Save writes the file and
-   asks a running y-coustic to reload with the same `load` as the tray's *Reload
+   asks a running Y-Coustic to reload with the same `load` as the tray's *Reload
    configuration*; a broken file keeps the old settings and says so. It is not deferred while
    the mixer is open (the mixer takes its settings when it opens). The tray menu has
    *Settings…*, which launches the app from next to the executable, else opens the XML.
 5. The window has no icon (no shipped `.ico`); the crate is its own workspace member and
-   y-coustic stays free of `windows-reactor`. The installer and `scripts/release.ps1` do not
+   Y-Coustic stays free of `windows-reactor`. The installer and `scripts/release.ps1` do not
    list the app yet. There is no mockup: the screens are forms and tables the toolkit shapes.
 
 ## The shell and state
@@ -49,7 +49,7 @@ on `y-pop-config`'s model, the better precedent of the two
 applied, confirming_reload, undo, window width }`; `Screen` has seven variants (General, Keys,
 Mouse, Tray icon, Mixer, HUD, Colours). A `NavigationView` (labelled from 1000 px, an icon
 rail below, the path in the pane footer), the warnings banner, and `shell::action_bar`: Save
-(accent, off when clean) → "Saved and applied" / "Saved — y-coustic isn't running", Reload with
+(accent, off when clean) → "Saved and applied" / "Saved — Y-Coustic isn't running", Reload with
 an inline discard question, one-level Undo, *Start with Windows*. The last screen is kept in
 `y-coustic-config.ini` (`prefs.rs`). Every edit is data and one tested function in `edit.rs`
 (clamped to the reader's ranges; an unchanged value is not an edit, since `NumberBox` and
@@ -71,7 +71,7 @@ warning its place (`Origin`, `Place`, `Problem`; `Settings::expansion`).
   the layers table (four modifier `chip`s, a target combo; add, move, remove with Undo; *Copy the
   layers of group N*), duplicate and delete in the header. `plain` and the *Replace the Windows
   volume indicator* switch show only while a group has a volume key. `<hotkeys>` is a table
-  (key, *Does*, *On*, a *Level %* for set-volume). A read-only *What y-coustic registers: N*
+  (key, *Does*, *On*, a *Level %* for set-volume). A read-only *What Y-Coustic registers: N*
   expansion says where each binding comes from; ⚠ markers with tooltips sit on group headers,
   layer rows and hotkey rows. Keys are picked in `ui_kit::key_picker_with(KeyRules::ANY)` in a
   modal (`key_edit.rs`, a draft until OK; a media key sets `hook_only` as the reader does).
@@ -91,7 +91,7 @@ warning its place (`Origin`, `Place`, `Problem`; `Settings::expansion`).
   preview of master, microphone live, microphone muted and a missing device, light/dark by a
   switch, cached by the settings that change a picture (bounded at 48).
 - **Colours**: four sets (everything, master, microphone, application) of five swatches that
-  read "inherited: #…" from y-coustic's own `Palette` until set, an inline `ColorPicker` (opaque,
+  read "inherited: #…" from Y-Coustic's own `Palette` until set, an inline `ColorPicker` (opaque,
   no alpha), ↺ per colour and *Reset all* per set with Undo; the picker's first report is not an
   edit. The microphone rule is stated: its live bar is red unless an accent is set on its own set.
 

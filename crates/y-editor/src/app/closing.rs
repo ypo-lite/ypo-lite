@@ -4,7 +4,9 @@
 //! save takes a while, so what was asked for goes on when it ends.
 
 use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
+use windows::Win32::System::Shutdown::{ShutdownBlockReasonCreate, ShutdownBlockReasonDestroy};
 use windows::Win32::UI::WindowsAndMessaging::WM_CLOSE;
+use windows::core::w;
 use y_core::dialog::{self, SaveChoice};
 use y_core::frame::StripEvent;
 use y_core::window;
@@ -89,6 +91,26 @@ impl App {
         }
     }
 
+    /// Windows is about to shut down or log off: `false` if unsaved text
+    /// would be lost, the session not keeping it.
+    pub(super) fn may_end_session(&mut self, hwnd: HWND) -> bool {
+        let unsaved = self.documents.iter().any(|d| {
+            d.view().is_some_and(|view| {
+                view.is_modified() && d.closing() != Closing::Discarded(view.revision())
+            })
+        });
+        if !unsaved || self.write_session() {
+            return true;
+        }
+        // SAFETY: the window is ours and the text is a constant.
+        let told = unsafe { ShutdownBlockReasonCreate(hwnd, w!("Unsaved text")) };
+        if let Err(error) = told {
+            self.notice = Some(format!("Windows was not told why: {error}"));
+        }
+        window::invalidate(hwnd, None);
+        false
+    }
+
     /// The window is to be closed: `false` while there is a question to ask
     /// or a save to wait for.
     pub(super) fn may_close(&mut self, hwnd: HWND) -> bool {
@@ -121,6 +143,9 @@ impl App {
         }
         let saving = self.documents.iter().any(Document::is_saving);
         self.quit.going = saving;
+        if !saving && !self.sessions.primary {
+            self.leave_home();
+        }
         if !saving && !self.config.restore_session {
             self.forget_session();
         }
@@ -137,7 +162,7 @@ impl App {
         window::invalidate(hwnd, None);
         window::defer(move || {
             let hwnd = HWND(window as _);
-            let choice = dialog::ask_save(hwnd, &question, crate::identity::names::get().name);
+            let choice = dialog::ask_save(hwnd, &question, crate::identity::names::get().title);
             window::post(hwnd, WM_CLOSE_ANSWER, WPARAM(id), LPARAM(choice as isize));
         });
     }
@@ -217,4 +242,10 @@ impl App {
             self.active = self.active.saturating_sub(1);
         }
     }
+}
+
+/// The shutdown was called off: the reason given for refusing it goes.
+pub(super) fn shutdown_allowed(hwnd: HWND) {
+    // SAFETY: the window is ours. It fails when there was no reason.
+    let _ = unsafe { ShutdownBlockReasonDestroy(hwnd) };
 }

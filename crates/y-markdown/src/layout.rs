@@ -26,6 +26,7 @@ use crate::theme::Theme;
 mod blocks;
 pub(crate) mod html;
 mod inline;
+mod join;
 mod table;
 #[cfg(test)]
 mod tests;
@@ -37,6 +38,8 @@ use table::TableState;
 const BODY: f32 = 16.0;
 const HEADINGS: [f32; 6] = [32.0, 24.0, 20.0, 16.0, 14.0, 13.6];
 /// The space under a paragraph, a list, a box.
+pub(crate) use join::Cut;
+
 const GAP: f32 = 16.0;
 /// How far a list level and a quote level push the text right.
 const LIST_INDENT: f32 = 32.0;
@@ -143,6 +146,14 @@ impl Item {
         match self {
             Item::Text(run) => run.y + run.h,
             Item::Fill { y, h, .. } | Item::Picture { y, h, .. } => y + h,
+        }
+    }
+
+    /// Moves it up by `dy`.
+    fn lift(&mut self, dy: f32) {
+        match self {
+            Item::Text(run) => run.y -= dy,
+            Item::Fill { y, .. } | Item::Picture { y, .. } => *y -= dy,
         }
     }
 

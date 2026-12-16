@@ -41,7 +41,7 @@ impl App {
         let window = hwnd.0 as isize;
         window::defer(move || {
             let hwnd = HWND(window as _);
-            if dialog::confirm_warning(hwnd, &question, crate::identity::names::get().name) {
+            if dialog::confirm_warning(hwnd, &question, crate::identity::names::get().title) {
                 window::post(
                     hwnd,
                     WM_RELOAD_CONFIRMED,

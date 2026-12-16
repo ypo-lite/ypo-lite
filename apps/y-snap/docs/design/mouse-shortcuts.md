@@ -78,14 +78,14 @@ No extra hook: `WM_XBUTTONDOWN/UP` (the button is in the high word of
 
 ## The overlay from a click
 
-A swallowed click does not give y-snap the right to take the foreground, unlike
+A swallowed click does not give Y-Snap the right to take the foreground, unlike
 `WM_HOTKEY`. Probed over three runs: the first attempt after start was refused
 every time with nothing injected beforehand, and focused after a key had been
 injected. So `ActionOverlay::show(window, grant_foreground)` sends
 `absorb_modifier_tap` before `Overlay::activate` for a mouse shortcut, and closes
 the popup if it still is not the foreground (a shortcut that does nothing beats a
 popup that cannot be dismissed; this also protects a hotkey that loses the same
-race). The grant lives in y-snap's shortcut path, not in `activate`, which y-pop's
+race). The grant lives in Y-Snap's shortcut path, not in `activate`, which Y-Pop's
 search also calls. Fallback if refusals come back: `AttachThreadInput` with the
 foreground thread.
 

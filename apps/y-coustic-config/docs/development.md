@@ -1,4 +1,4 @@
-# y-coustic-config: development
+# Y-Coustic-config: development
 
 How the settings app is built. To use it, see the
 [user manual](user-manual.md); how it works, with
@@ -40,7 +40,7 @@ their round trip (`config`, `kept`, `edit`), the key groups and their expansion
 - **Logic first, view second.** What can be tested without a window is: the edits,
   the key dialog, the colour rules, the origin and problem lookups.
 - **Nothing is lost silently.** The library keeps comments and what it cannot use;
-  the banner lists what y-coustic would warn about; removing something offers Undo.
+  the banner lists what Y-Coustic would warn about; removing something offers Undo.
 - **Every action is a real control** (`Button`, `ToggleButton`, `ComboBox`,
   `NumberBox`, `Slider`, `ToggleSwitch`, `TextBox`, `ColorPicker`). Nothing is
   clickable only through a pointer handler, so every one can be reached with Tab
@@ -57,5 +57,5 @@ their round trip (`config`, `kept`, `edit`), the key groups and their expansion
   on a scaled display. It cannot draw an application's icon and name without an
   executable, so there is no application sample with an icon.
 - The warning markers say what `expand` found; they do not check that a key can be
-  registered by Windows (a key another program owns is found only when y-coustic
+  registered by Windows (a key another program owns is found only when Y-Coustic
   runs).

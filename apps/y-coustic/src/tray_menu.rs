@@ -126,7 +126,7 @@ impl YCoustic {
     fn open_settings(&mut self) {
         let Some(app) = self.settings_app() else {
             let message = format!(
-                "{} is not next to y-coustic: opening the file instead.",
+                "{} is not next to Y-Coustic: opening the file instead.",
                 ipc::CONFIG_EXE
             );
             self.notify("Settings", &message, Notify::Info);

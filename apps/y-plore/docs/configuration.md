@@ -1,4 +1,4 @@
-# y-plore — configuration reference
+# Y-Plore — configuration reference
 
 Every element of `y-plore.xml` and of `y-plore-folders.xml`. The shipped
 [`rsc/y-plore.xml`](../rsc/y-plore.xml) writes every setting at its default,
@@ -13,14 +13,14 @@ to use git is in the [user manual](user-manual.md).
 
 | File | Holds | Written by |
 | --- | --- | --- |
-| `y-plore.xml` | the settings: how y-plore behaves and looks | you, or y-plore-config. **Never by y-plore** |
-| `y-plore-folders.xml` | what is said about given folders: the [favourites](#favourites), the [looks](#looks) given to folders, [where git may run](#git-trust--where-git-may-run) | y-plore (`Ctrl+D`, *Folder look…*, the git dialog) and y-plore-config, each change at once |
+| `y-plore.xml` | the settings: how Y-Plore behaves and looks | you, or y-plore-config. **Never by Y-Plore** |
+| `y-plore-folders.xml` | what is said about given folders: the [favourites](#favourites), the [looks](#looks) given to folders, [where git may run](#git-trust--where-git-may-run), how [Places](#places--the-sidebars-groups) is arranged | Y-Plore (`Ctrl+D`, *Folder look…*, the git dialog) and Y-Plore-config, each change at once |
 
 `y-plore.xml` is the one given with `--config <path>`; else the one next to
 the program; else `%APPDATA%\Ypo-Lite\y-plore.xml`. `y-plore-folders.xml` is
 next to it. Both are read again whenever they change.
 
-A `y-plore.xml` that cannot be read as XML changes nothing while y-plore runs;
+A `y-plore.xml` that cannot be read as XML changes nothing while Y-Plore runs;
 at start, the defaults apply. A value that is not understood is reported and
 ignored: the default stays (`program` has rules of its own, below).
 
@@ -39,7 +39,7 @@ ignored: the default stays (`program` has rules of its own, below).
 
 ### `<instance>`
 
-Where a folder opens when y-plore is started again while it runs.
+Where a folder opens when Y-Plore is started again while it runs.
 
 | `open` | |
 | --- | --- |
@@ -182,6 +182,7 @@ are not here.
 | `next-part`, `previous-part` | `F6`, `Shift+F6` | The keyboard to the next part of the window |
 | `favourite`, `shelf` | `Ctrl+D`, `Ctrl+S` | The folder added to the favourites or the shelf, or removed |
 | `quick-jump`, `filter` | `Ctrl+P`, `Ctrl+F` | |
+| `properties` | `Alt+Enter` | Windows' *Properties* of the selection, or of the folder shown; not taken from a text box |
 | `git`, `git-panel` | `Ctrl+G`, `Ctrl+Shift+G` | |
 | `view-menu`, `settings` | `Alt+V`, `Ctrl+,` | |
 | `copy-to-other`, `move-to-other` | `F7`, `F8` | Two panes: the selection copied or moved to the other pane |
@@ -267,7 +268,7 @@ then one value for both themes, or one per theme (both needed):
 | `name-color` | `yes`, `no` | `no` | The name takes its state's colour |
 | `folders` | `yes`, `no` | `yes` | `no`: a folder does not show what changed inside it, only what is its own (a new, untracked folder). A deleted folder's row keeps its mark |
 | `show-deleted` | `yes`, `no` | `yes` | Rows for deleted files and folders |
-| `deleted-fade` | `windows`, `own`, `none` | `windows` | How their icons are faded: as Windows shows a cut file; y-plore's own fading; not at all |
+| `deleted-fade` | `windows`, `own`, `none` | `windows` | How their icons are faded: as Windows shows a cut file; Y-Plore's own fading; not at all |
 
 ### The badges
 
@@ -357,7 +358,7 @@ One `<mark>` for each kind:
 | `background` | `accent`, a name of `<colors>`, `none` | `none` | A see-through fill over the row |
 | `opacity` | 5 to 60 | `20` | The fill's opacity, in % |
 | `text-color` | `accent`, a name of `<colors>`, `none` | `none` | The name's colour; it wins over git's |
-| `icon` | `normal`, `faded`, `own` | `normal` | The icon faded as Windows fades a cut file, or y-plore's own fading |
+| `icon` | `normal`, `faded`, `own` | `normal` | The icon faded as Windows fades a cut file, or Y-Plore's own fading |
 
 The ready-made styles:
 
@@ -384,8 +385,8 @@ the selection's colour, the name keeps its own.
 
 ## `y-plore-folders.xml`
 
-What is said about given folders. y-plore writes it as you use it, and so does
-y-plore-config; each change is made at once, on the file as it is on disk, so
+What is said about given folders. Y-Plore writes it as you use it, and so does
+Y-Plore-config; each change is made at once, on the file as it is on disk, so
 neither loses what the other wrote.
 
 ```xml
@@ -410,7 +411,7 @@ neither loses what the other wrote.
   drop what could not be read. A file that cannot be read as XML gives no
   favourite, no look and no trust.
 * `<favourites>`, or `<folder>` entries inside `<git>`, left in `y-plore.xml`
-  are not read there: y-plore says so. They belong here.
+  are not read there: Y-Plore says so. They belong here.
 
 ### `<favourites>`
 
@@ -451,9 +452,25 @@ own line, and a folder that stops being a favourite keeps its look here.
 | `path` | The folder. Required |
 | `icon`, `color` | As for a favourite; at least one |
 
+### `<places>` — the sidebar's groups
+
+```xml
+<places order="shelf, favourites, this-pc, wsl" hidden="wsl, desktop"/>
+```
+
+| Attribute | Values |
+| --- | --- |
+| `order` | the groups, top to bottom: `favourites`, `this-pc`, `wsl`, `shelf`. One left out follows those named |
+| `hidden` | what is not shown: any group, and of This PC `start-page`, `home`, `desktop`, `documents`, `downloads`, `drives` |
+
+The start page follows it. A folder of This PC that is a favourite is listed
+under Favourites only. Written by Y-Plore (a heading's right-click menu) and by
+y-plore-config's **Places** screen; absent, everything shows in the default
+order.
+
 ### `<git-trust>` — where git may run
 
-**Git runs nowhere unless a `<folder>` here says so.** y-plore writes these
+**Git runs nowhere unless a `<folder>` here says so.** Y-Plore writes these
 entries when you answer its dialog; you can write them too.
 
 ```xml

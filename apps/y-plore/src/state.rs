@@ -316,7 +316,7 @@ pub fn decode(text: &str) -> Result<State, String> {
         Some(other) if other.starts_with("y-plore state ") => {
             return Err(format!("written by another version ({other})"));
         }
-        _ => return Err("not a y-plore state file".into()),
+        _ => return Err("not a Y-Plore state file".into()),
     }
     let mut state = State::default();
     // Which session is being read: false the current one, true the latest

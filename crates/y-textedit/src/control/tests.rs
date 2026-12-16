@@ -239,6 +239,7 @@ fn bytes_are_painted_then_clicked_selected_and_walked() {
         thumb: ink,
         line_numbers: ink,
         bookmark: ink,
+        unsaved: ink,
         whitespace: ink,
         line: ink,
         selection: ink,

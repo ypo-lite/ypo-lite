@@ -199,6 +199,8 @@ pub struct Frame {
     /// A tab of another window is over our strip: the pointer's client x,
     /// and whether that tab is pinned (it goes in the matching group).
     incoming: Option<(f32, bool)>,
+    /// Per tab, as last painted: its name is on it, whole.
+    named: Vec<bool>,
 }
 
 /// What a tab shows and is told apart by.
@@ -307,6 +309,7 @@ impl Frame {
             shifts: Vec::new(),
             animating: false,
             incoming: None,
+            named: Vec::new(),
         }
     }
 
@@ -444,23 +447,13 @@ impl Frame {
         self.pinned_style = style;
     }
 
-    /// The tab under the pointer, and its tooltip: the folder's path (a
-    /// pinned tab may show no title, so its name comes first).
+    /// The tab under the pointer, and its tooltip: the folder's path, after
+    /// its name for a pinned tab that does not show it whole.
     pub fn hovered_tab(&self) -> Option<(usize, String)> {
         match self.hover {
             Hit::Tab(i) | Hit::TabClose(i) => self.labels.get(i).map(|l| {
-                let tip = match (&l.second, l.pinned) {
-                    (Some(second), true) => format!(
-                        "{} | {}\nMain: {}\nSecond: {}",
-                        l.title, second.title, l.path, second.path
-                    ),
-                    (Some(second), false) => {
-                        format!("Main: {}\nSecond: {}", l.path, second.path)
-                    }
-                    (None, true) => format!("{}\n{}", l.title, l.path),
-                    (None, false) => l.path.clone(),
-                };
-                (i, tip)
+                let named = self.named.get(i).copied().unwrap_or(false);
+                (i, tab_tip(l, named))
             }),
             _ => None,
         }
@@ -669,4 +662,48 @@ pub enum CloseButton {
     All,
     /// The active tab and the one under the pointer.
     Active,
+}
+
+/// A tab's tooltip. `named`: the tab shows its name whole.
+fn tab_tip(label: &TabLabel, named: bool) -> String {
+    let (name, paths) = match &label.second {
+        Some(second) => (
+            format!("{} | {}", label.title, second.title),
+            format!("Main: {}\nSecond: {}", label.path, second.path),
+        ),
+        None => (label.title.clone(), label.path.clone()),
+    };
+    // A drive's name is its path: once is enough.
+    if label.pinned && !named && !name.eq_ignore_ascii_case(&paths) {
+        format!("{name}\n{paths}")
+    } else {
+        paths
+    }
+}
+
+#[cfg(test)]
+mod tip_tests {
+    use super::{TabLabel, tab_tip};
+
+    fn pinned(title: &str, path: &str) -> TabLabel {
+        TabLabel {
+            title: title.into(),
+            path: path.into(),
+            pinned: true,
+            full: false,
+            modified: false,
+            icon_key: 0,
+            second: None,
+            second_front: false,
+            paired: false,
+        }
+    }
+
+    #[test]
+    fn a_pinned_tab_says_its_name_only_when_it_does_not_show_it() {
+        let tab = pinned("src", r"C:\Dev\src");
+        assert_eq!(tab_tip(&tab, true), r"C:\Dev\src");
+        assert_eq!(tab_tip(&tab, false), "src\nC:\\Dev\\src");
+        assert_eq!(tab_tip(&pinned(r"C:\", r"C:\"), false), r"C:\");
+    }
 }

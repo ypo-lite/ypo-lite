@@ -162,6 +162,7 @@ impl App {
                 self.push_document(title, path.display().to_string(), view);
                 self.restore_bookmarks(self.active);
                 self.note_recent(path);
+                self.note_leftover(path);
             }
             Err(error) => {
                 self.notice = Some(format!("Cannot open {}: {error}", path.display()));
@@ -169,6 +170,15 @@ impl App {
                     self.add_document();
                 }
             }
+        }
+    }
+
+    /// Says that a save of `path` was interrupted, if its copy is there: it
+    /// is the user's to look at.
+    pub(super) fn note_leftover(&mut self, path: &Path) {
+        if let Some(left) = y_text::save::leftover(path) {
+            let name = left.file_name().unwrap_or_default().to_string_lossy();
+            self.notice = Some(format!("A save was interrupted: {name} is beside the file"));
         }
     }
 

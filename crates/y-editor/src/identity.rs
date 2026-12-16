@@ -86,7 +86,7 @@ pub(crate) fn init() {
 }
 
 fn system_items() -> Vec<(u32, String)> {
-    vec![(SC_EXIT, format!("Exit {}", names::get().name))]
+    vec![(SC_EXIT, format!("Exit {}", names::get().title))]
 }
 
 /// A document's icon: the symbol and colour its label carries (see

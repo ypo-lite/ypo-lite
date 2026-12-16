@@ -848,7 +848,9 @@ fn draw_grid(
     };
     let band = s.rubber_client();
     let mut first = g.shown().start;
-    let mut y = g.top + g.height;
+    // Where the first lane goes, so that with no item at all the whole view
+    // is still filled below: nothing else erases what was there.
+    let mut y = g.row_top(first);
     while first < s.count {
         y = g.row_top(first);
         if y >= dirty.bottom {

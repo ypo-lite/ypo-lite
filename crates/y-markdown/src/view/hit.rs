@@ -41,20 +41,36 @@ fn link_at(layout: &Layout, x: f32, y: f32) -> Option<&String> {
 /// The byte of `run`'s text whose left edge is nearest to `x` (from the
 /// run's own left edge).
 fn index_at(surface: &mut dyn Surface, run: &TextRun, x: f32) -> usize {
-    let mut before = (0, 0.0);
-    for (at, c) in run.text.char_indices() {
-        let end = at + c.len_utf8();
-        let width = surface.text_width(&run.text[..end], run.font, run.size);
-        if width >= x {
-            return if x - before.1 < width - x {
-                before.0
-            } else {
-                end
-            };
+    nearest_edge(&run.text, x, |part| {
+        surface.text_width(part, run.font, run.size)
+    })
+}
+
+/// The end of a character of `text` (or its start) nearest to `x`, found by
+/// halving: a run may be a very long word.
+fn nearest_edge(text: &str, x: f32, mut width_of: impl FnMut(&str) -> f32) -> usize {
+    let ends: Vec<usize> = text
+        .char_indices()
+        .map(|(at, c)| at + c.len_utf8())
+        .collect();
+    let (mut low, mut high) = (0, ends.len());
+    while low < high {
+        let middle = (low + high) / 2;
+        if width_of(&text[..ends[middle]]) < x {
+            low = middle + 1;
+        } else {
+            high = middle;
         }
-        before = (end, width);
     }
-    run.text.len()
+    let Some(&end) = ends.get(low) else {
+        return text.len();
+    };
+    let start = low.checked_sub(1).map_or(0, |before| ends[before]);
+    if x - width_of(&text[..start]) < width_of(&text[..end]) - x {
+        start
+    } else {
+        end
+    }
 }
 
 /// The word of `run` around byte `index` of its text.
@@ -149,5 +165,20 @@ impl View {
             link,
             over_text: d == (0.0, 0.0),
         })
+    }
+}
+
+#[cfg(test)]
+mod edge_tests {
+    use super::*;
+
+    #[test]
+    fn the_nearest_edge_is_found_by_halving() {
+        // Ten pixels a character.
+        let width = |part: &str| 10.0 * part.chars().count() as f32;
+        for (x, at) in [(-5.0, 0), (4.0, 0), (6.0, 1), (24.0, 3), (99.0, 5)] {
+            assert_eq!(nearest_edge("aébc", x, width), at, "{x}");
+        }
+        assert_eq!(nearest_edge("", 3.0, width), 0);
     }
 }

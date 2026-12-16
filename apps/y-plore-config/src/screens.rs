@@ -26,6 +26,7 @@ pub fn title(screen: Screen) -> &'static str {
         Screen::Looks => "Folder looks",
         Screen::GitTrust => "Git trust",
         Screen::Missing => "Missing folders",
+        Screen::Places => "Places",
     }
 }
 
@@ -43,6 +44,7 @@ pub fn symbol(screen: Screen) -> Symbol {
         Screen::Looks => Symbol::Pictures,
         Screen::GitTrust => Symbol::Permissions,
         Screen::Missing => Symbol::Important,
+        Screen::Places => Symbol::AllApps,
     }
 }
 
@@ -50,7 +52,7 @@ pub fn symbol(screen: Screen) -> Symbol {
 pub fn lede(screen: Screen) -> &'static str {
     match screen {
         Screen::General => {
-            "Deleting, a second launch, what y-plore restores, and the folders the start page remembers."
+            "Deleting, a second launch, what Y-Plore restores, and the folders the start page remembers."
         }
         Screen::Tabs => {
             "What a new tab opens, its close button and icons, and the start page's card."
@@ -66,15 +68,16 @@ pub fn lede(screen: Screen) -> &'static str {
             "The icons and colours the other screens, and the favourites, pick from."
         }
         Screen::Git => {
-            "Whether y-plore shows git status, the git it runs, and how each state is drawn."
+            "Whether Y-Plore shows git status, the git it runs, and how each state is drawn."
         }
-        Screen::Keys => "The keys of y-plore's commands: change, add or remove them.",
+        Screen::Places => "What the sidebar lists, and in which order.",
+        Screen::Keys => "The keys of Y-Plore's commands: change, add or remove them.",
         Screen::Favourites => {
             "The folders in the sidebar's favourites: their names, keys, icons and colours."
         }
         Screen::Looks => "The icons and colours given to folders that are not favourites.",
         Screen::GitTrust => {
-            "The folders where y-plore may run git, and what each repository was allowed."
+            "The folders where Y-Plore may run git, and what each repository was allowed."
         }
         Screen::Missing => {
             "Entries of the folders file whose folder is not there, to remove the ones that are gone for good."

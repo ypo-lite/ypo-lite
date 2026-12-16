@@ -1,6 +1,6 @@
-# y-dit — development
+# Y-Dit — development
 
-How y-dit is built. To use it, see the [user manual](user-manual.md) and the
+How Y-Dit is built. To use it, see the [user manual](user-manual.md) and the
 [configuration reference](configuration.md). Building the workspace is on the
 [main page](../../../README.md#build-from-source).
 

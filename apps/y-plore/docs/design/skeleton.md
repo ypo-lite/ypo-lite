@@ -1,7 +1,7 @@
-# y-plore: the skeleton
+# Y-Plore: the skeleton
 
 **Where the code is (since 2026-12-15).** The file list and what it stands on
-are the crate `crates/y-explorer`, shared with y-code. A file these documents
+are the crate `crates/y-explorer`, shared with Y-Code. A file these documents
 name `src/ui/view…`, `src/ui/ownlist…`, `src/listing…`, `src/model…`,
 `src/tree…`, `src/places…` or `src/look…` is there, under `src/` without
 `ui/`.

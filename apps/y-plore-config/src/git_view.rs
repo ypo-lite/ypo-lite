@@ -56,7 +56,7 @@ const TEXTS: &[(bool, &str)] = &[(false, "Symbols"), (true, "Words")];
 
 const FADES: &[(DeletedFade, &str)] = &[
     (DeletedFade::Windows, "As a cut file"),
-    (DeletedFade::Own, "y-plore's"),
+    (DeletedFade::Own, "Y-Plore's"),
     (DeletedFade::None, "None"),
 ];
 
@@ -158,7 +158,7 @@ pub fn program_problem(program: &str) -> Option<&'static str> {
         None
     } else if !is_full_path(program) {
         Some(
-            "⚠ Not a full path: y-plore runs no git until it is one, as C:\\Program Files\\Git\\cmd\\git.exe.",
+            "⚠ Not a full path: Y-Plore runs no git until it is one, as C:\\Program Files\\Git\\cmd\\git.exe.",
         )
     } else if !program.starts_with(r"\\") && !Path::new(program).is_file() {
         // A share is not looked at: it could hang the window.
@@ -179,7 +179,7 @@ pub fn git_view(
         .child(
             "trust",
             note(
-                "Git runs in no folder until Git trust says it may: y-plore asks when you press Ctrl+G in a \
+                "Git runs in no folder until Git trust says it may: Y-Plore asks when you press Ctrl+G in a \
                  repository, because reading a status can run programs that a repository's own configuration \
                  names.",
             ),
@@ -272,7 +272,7 @@ fn running(
             "engine",
             setting(
                 "What reads a status",
-                "Auto: git when it is found, else libgit2. libgit2 is only in a y-plore built with it; it runs \
+                "Auto: git when it is found, else libgit2. libgit2 is only in a Y-Plore built with it; it runs \
                  no program, and does not do all git does (Git LFS files may look modified).",
                 choice(context, ENGINES, git.engine, Edit::GitEngine),
                 viewport,
@@ -384,7 +384,7 @@ fn shows(
             "fade",
             setting(
                 "A deleted row's icon",
-                "Faded as Windows fades a cut file, y-plore's own fading, or as it is.",
+                "Faded as Windows fades a cut file, Y-Plore's own fading, or as it is.",
                 choice(context, FADES, git.deleted_fade, Edit::GitDeletedFade),
                 viewport,
             ),

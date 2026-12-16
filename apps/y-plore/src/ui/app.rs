@@ -38,14 +38,14 @@ use windows::Win32::UI::Input::KeyboardAndMouse::GetFocus;
 use windows::Win32::UI::WindowsAndMessaging::{
     EN_CHANGE, EN_KILLFOCUS, EN_SETFOCUS, HTCLIENT, IDC_SIZEWE, IsChild, LoadCursorW,
     SIZE_MAXIMIZED, SIZE_MINIMIZED, SetCursor, WA_INACTIVE, WM_ACTIVATE, WM_APPCOMMAND,
-    WM_CAPTURECHANGED, WM_CHAR, WM_CLIPBOARDUPDATE, WM_COMMAND, WM_CONTEXTMENU, WM_COPYDATA,
-    WM_CREATE, WM_CTLCOLOREDIT, WM_DESTROY, WM_DEVICECHANGE, WM_DPICHANGED, WM_ENDSESSION,
-    WM_EXITSIZEMOVE, WM_KEYDOWN, WM_KILLFOCUS, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MBUTTONUP,
-    WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_NOTIFY, WM_PAINT, WM_PARENTNOTIFY, WM_RBUTTONUP, WM_SETCURSOR,
-    WM_SETFOCUS, WM_SETTINGCHANGE, WM_SIZE, WM_SYSCOMMAND, WM_TIMER,
+    WM_CAPTURECHANGED, WM_CHAR, WM_CLIPBOARDUPDATE, WM_CLOSE, WM_COMMAND, WM_CONTEXTMENU,
+    WM_COPYDATA, WM_CREATE, WM_CTLCOLOREDIT, WM_DESTROY, WM_DEVICECHANGE, WM_DPICHANGED,
+    WM_ENDSESSION, WM_EXITSIZEMOVE, WM_KEYDOWN, WM_KILLFOCUS, WM_LBUTTONDOWN, WM_LBUTTONUP,
+    WM_MBUTTONUP, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_NOTIFY, WM_PAINT, WM_PARENTNOTIFY, WM_RBUTTONUP,
+    WM_SETCURSOR, WM_SETFOCUS, WM_SETTINGCHANGE, WM_SIZE, WM_SYSCOMMAND, WM_TIMER,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    SW_HIDE, SW_SHOWNA, WM_MBUTTONDOWN, WM_RBUTTONDOWN, WM_XBUTTONDOWN,
+    SW_HIDE, SW_SHOW, SW_SHOWNA, WM_MBUTTONDOWN, WM_RBUTTONDOWN, WM_XBUTTONDOWN,
 };
 use y_core::monitor::cursor_position;
 use y_core::window::{
@@ -203,6 +203,9 @@ pub struct App {
     status: StatusBar,
     /// The file-operations thread, started with the first operation.
     ops: Option<FileOps>,
+    /// Closed while file operations ran: hidden, to be closed when they end
+    /// (see `close_later`).
+    closing: bool,
     /// The drop target of the rest of the window: the strip (see
     /// `on_strip_drag`).
     strip_target: Option<IDropTarget>,
@@ -275,6 +278,7 @@ impl App {
             focus: Side::Main,
             status: StatusBar::new(),
             ops: None,
+            closing: false,
             strip_target: None,
             switch_to: None,
             header_column: None,
@@ -624,6 +628,7 @@ impl App {
             Some(Shortcut::CloseSecond) => self.pair_shortcut(hwnd, TabCommand::CloseSecond),
             Some(Shortcut::PairOtherHere) => self.pick_tab_to_pair(hwnd, false),
             Some(Shortcut::PairIntoOther) => self.pick_tab_to_pair(hwnd, true),
+            Some(Shortcut::Properties) => self.properties_key(hwnd),
             Some(Shortcut::CopyToOther) => self.send_to_other_pane(hwnd, self.focus_side(), false),
             Some(Shortcut::MoveToOther) => self.send_to_other_pane(hwnd, self.focus_side(), true),
             Some(Shortcut::NextTab) | Some(Shortcut::PrevTab) => {
@@ -1140,6 +1145,10 @@ impl WindowHandler for App {
             WM_ACTIVATE => {
                 self.on_activate(hwnd, wparam);
                 None
+            }
+            WM_CLOSE if self.ops.as_ref().is_some_and(FileOps::busy) => {
+                self.close_later(hwnd);
+                Some(LRESULT(0))
             }
             WM_DESTROY => {
                 self.on_destroy(hwnd);

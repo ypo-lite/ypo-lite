@@ -146,7 +146,7 @@ fn broken_note(broken: bool) -> Option<View> {
     broken.then(|| {
         note(
             "y-plore-folders.xml has a mistake (see the banner above): nothing here can be changed until it is \
-             fixed by hand, so that no entry y-plore could not read is lost.",
+             fixed by hand, so that no entry Y-Plore could not read is lost.",
         )
     })
 }
@@ -243,7 +243,7 @@ pub fn favourites_view(
         .collect();
 
     let table: View = if rows.is_empty() {
-        text::body("No favourite yet: Add, or Ctrl+D in y-plore.").into()
+        text::body("No favourite yet: Add, or Ctrl+D in Y-Plore.").into()
     } else {
         table.rows(rows).build(table_viewport)
     };
@@ -444,7 +444,7 @@ fn favourite_editor(
         (Some(keys), None) => (
             text::caption(format!("⚠ {} (not used)", labels(keys).join("+"))).into(),
             key_problem(&KeyTable::new(&with.settings.keys).0, list, &path, keys)
-                .unwrap_or_else(|| "y-plore does not use it".into()),
+                .unwrap_or_else(|| "Y-Plore does not use it".into()),
         ),
         (None, Some(keys)) => (
             text::caption(format!("{} by its place", labels(keys).join("+")))
@@ -596,7 +596,7 @@ pub fn looks_view(
         })
         .collect();
     let table: View = if rows.is_empty() {
-        text::body("No folder has a look of its own: Add, or Folder look… in y-plore.").into()
+        text::body("No folder has a look of its own: Add, or Folder look… in Y-Plore.").into()
     } else {
         table.rows(rows).build(table_viewport)
     };
@@ -732,8 +732,8 @@ fn allows_detail(entry: &Entry, enabled: bool, context: &ViewContext<ConfigApp>)
     let mut list = Stack::vertical(space::S).child(
         "about",
         text::caption(
-            "What this repository's own configuration asks to run, accepted in y-plore's dialog. Removing one \
-             stops git here until y-plore asks again. Only y-plore adds them, from what the repository really \
+            "What this repository's own configuration asks to run, accepted in Y-Plore's dialog. Removing one \
+             stops git here until Y-Plore asks again. Only Y-Plore adds them, from what the repository really \
              says.",
         ),
     );
@@ -764,7 +764,7 @@ fn allows_detail(entry: &Entry, enabled: bool, context: &ViewContext<ConfigApp>)
                     "remove",
                     cell(
                         remove_button(
-                            "Remove: git stops here until y-plore asks again",
+                            "Remove: git stops here until Y-Plore asks again",
                             enabled,
                             FolderEdit::RemoveAllow(entry.path.clone(), allowed.clone()),
                             context,
@@ -861,7 +861,7 @@ pub fn trust_view(
         })
         .collect();
     let table: View = if rows.is_empty() {
-        text::body("Git runs in no folder. Add one, or press Ctrl+G in a repository in y-plore.")
+        text::body("Git runs in no folder. Add one, or press Ctrl+G in a repository in Y-Plore.")
             .into()
     } else {
         table.rows(rows).build(table_viewport)
@@ -1141,7 +1141,7 @@ pub fn trust_modal(
                     "sentence",
                     text::body(
                         "Reading a Git status can run programs that the repository names. Trust only folders whose \
-                         repositories you know: y-plore will then read their status without asking.",
+                         repositories you know: Y-Plore will then read their status without asking.",
                     )
                     .text_wrapping(TextWrapping::Wrap),
                 );

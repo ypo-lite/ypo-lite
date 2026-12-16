@@ -209,6 +209,31 @@ impl App {
         }
     }
 
+    /// `WM_CLOSE` while file operations run or wait: the window goes from the
+    /// screen but stays, with their thread and the shell's dialogs, and is
+    /// closed by [`Self::close_if_done`]. Ending the process would stop a copy
+    /// half way.
+    pub(super) fn close_later(&mut self, hwnd: HWND) {
+        self.closing = true;
+        y_core::window::show(hwnd, SW_HIDE);
+    }
+
+    /// A job ended: a window closed meanwhile goes once none is left.
+    pub(super) fn close_if_done(&mut self, hwnd: HWND) {
+        if self.closing && !self.ops.as_ref().is_some_and(FileOps::busy) {
+            y_core::window::post(hwnd, WM_CLOSE, WPARAM(0), LPARAM(0));
+        }
+    }
+
+    /// y-plore is asked for again while this window waits to close (it was the
+    /// only one left): it comes back.
+    pub(super) fn keep_open(&mut self, hwnd: HWND) {
+        if std::mem::take(&mut self.closing) {
+            toplevel::kept();
+            y_core::window::show(hwnd, SW_SHOW);
+        }
+    }
+
     /// `WM_DESTROY`: the session keeps what the window holds; what was
     /// registered is taken off; the last window ends the process.
     pub(super) fn on_destroy(&mut self, hwnd: HWND) {

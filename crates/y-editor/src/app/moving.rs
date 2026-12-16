@@ -124,7 +124,7 @@ impl App {
                 let original = original
                     .as_ref()
                     .map(|(c, len, time)| (AsRef::<Path>::as_ref(c), (*len, *time)));
-                transfer::write_backup(&folder, &record, original)?;
+                transfer::write_backup(&folder, &record, original, self.config.compress_backups)?;
                 tab.backup = Some(transfer::KEY);
             }
             transfer::write_tab(&folder, tab)
@@ -246,7 +246,7 @@ impl App {
             return false;
         };
         let untouched = self.only_untouched();
-        let Some(backed) = self.restore_tab_from(&tab, folder) else {
+        let Some(backed) = self.adopt_tab(&tab, folder) else {
             return false;
         };
         let last = self.documents.len() - 1;
@@ -256,14 +256,6 @@ impl App {
             self.active = self.active.min(last.saturating_sub(1));
             return false;
         }
-        self.next_id += 1;
-        let id = self.next_id;
-        if tab.path.is_none() && self.documents[..last].iter().any(|d| d.title == tab.title) {
-            let title = format!("Untitled {}", self.next_number);
-            self.next_number += 1;
-            (self.documents[last].title, self.documents[last].path) = (title.clone(), title);
-        }
-        self.documents[last].id = id;
         // The empty one a new window starts with gives way.
         if untouched && last == 1 {
             self.documents.remove(0);

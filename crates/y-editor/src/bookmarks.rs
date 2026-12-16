@@ -1,5 +1,5 @@
 //! Where the bookmarks of each file are kept from one run to the next: a small
-//! file beside the settings, one line per file, `offsets <tab> path`, the file
+//! file of the state folder, one line per file, `offsets <tab> path`, the file
 //! last changed first. No window.
 
 use std::fs;

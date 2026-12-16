@@ -124,7 +124,12 @@ impl TextEdit {
             Vec::new()
         };
         let marked = self.view.row_bookmarks();
-        let changed = self.changed_rows(rows.len());
+        // What the host marks, else what is not saved, in its one colour.
+        let mut changed = self.changed_rows(rows.len());
+        let unsaved = changed.is_empty() && self.changed_lines;
+        if unsaved {
+            changed = self.view.row_unsaved();
+        }
         let caret = self.view.caret_cell();
         let drop = self.view.drop_cell();
         for (i, row) in rows.iter().enumerate() {
@@ -144,8 +149,8 @@ impl TextEdit {
                     _ => (0.0, high),
                 };
                 let x = gutter as f32 + scale.round();
-                self.lines
-                    .fill(Rect::new(x, top, wide, long), 0.0, kind.color());
+                let color = if unsaved { theme.unsaved } else { kind.color() };
+                self.lines.fill(Rect::new(x, top, wide, long), 0.0, color);
             }
             let y = area.top + i as i32 * line_h;
             self.lines.end_at(hdc, area.left, y);

@@ -1,4 +1,4 @@
-# y-dit-config: development
+# Y-Dit-config: development
 
 How the settings app is built. To use it, see the
 [user manual](user-manual.md); the decisions and their reasons are in
@@ -46,7 +46,7 @@ painter).
   takes something away. A row editor's *Cancel* works the same way.
 - **The preview reads no file**: it is given the themes, so it shows what is not
   saved.
-- **A new setting** goes in y-editor (reader, writer) and y-dit (`rsc/y-dit.xml`, its
+- **A new setting** goes in y-editor (reader, writer) and Y-Dit (`rsc/y-dit.xml`, its
   configuration reference), then an `Edit`, a control, and the
   [user manual](user-manual.md). A new command needs nothing here: Keys lists
   `commands::NAMES`.
@@ -60,4 +60,4 @@ painter).
 - A slider moved to another range reports on the way: each kind of pinned width
   has its own control.
 - The font list is the monospaced faces only; a typed font that is not among
-  them is marked, though y-dit may well draw it.
+  them is marked, though Y-Dit may well draw it.

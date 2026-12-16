@@ -28,6 +28,7 @@
 
 mod colours;
 mod colours_view;
+mod disk;
 mod document;
 mod edit;
 mod editor_view;
@@ -94,6 +95,10 @@ struct ConfigApp {
     screen: Screen,
     /// Whether anything has changed since the last load or save.
     dirty: bool,
+    /// The files as they were last read or written.
+    seen: u64,
+    /// Save found them changed by something else: the bar asks first.
+    confirming_overwrite: bool,
     save_error: Option<String>,
     /// Whether the user closed the load-warnings banner. Reset by Reload.
     warnings_dismissed: bool,
@@ -146,6 +151,8 @@ enum Msg {
     Reload,
     ReloadConfirmed,
     ReloadCancelled,
+    SaveConfirmed,
+    SaveCancelled,
     OpenConfigFolder,
     EditConfigXml,
     /// A screen changed a value.
@@ -173,6 +180,8 @@ impl ConfigApp {
     /// Over the file at `path`, with no window yet.
     fn new(path: PathBuf) -> Self {
         let prefs = Prefs::load(&prefs::path_for(&path));
+        // Before reading: a change in between is then seen at Save.
+        let seen = disk::fingerprint(&path);
         let loaded = document::load(&path);
         let themes = themes::Themes::load(folder_of(&path));
         Self {
@@ -183,6 +192,8 @@ impl ConfigApp {
             screen: prefs.last_screen,
             prefs,
             dirty: false,
+            seen,
+            confirming_overwrite: false,
             save_error: None,
             warnings_dismissed: false,
             applied: None,
@@ -227,6 +238,8 @@ impl Component for ConfigApp {
             Msg::Reload | Msg::ReloadConfirmed => self.reload(),
             Msg::ReloadCancelled => self.confirming_reload = false,
             Msg::Save => self.save(),
+            Msg::SaveConfirmed => self.write(),
+            Msg::SaveCancelled => self.confirming_overwrite = false,
             Msg::Edit(edit) => self.apply_edit(edit),
             Msg::AddLanguage => self.add_language(),
             Msg::OpenEditor(at) => self.open_editor(at),
@@ -577,13 +590,26 @@ impl ConfigApp {
         self.prefs.save(&prefs::path_for(&self.path));
     }
 
+    /// Writes, unless the files were changed by something else: then it
+    /// asks.
     fn save(&mut self) {
+        if disk::fingerprint(&self.path) != self.seen {
+            self.confirming_overwrite = true;
+        } else {
+            self.write();
+        }
+    }
+
+    fn write(&mut self) {
+        self.confirming_overwrite = false;
         let Ok(file) = &self.file else {
             return;
         };
-        // Once files are moved, what was there before cannot be put back.
+        // What an open editor would cancel to is not what the files hold any
+        // more. Once files are moved, what was there cannot be put back.
+        self.editing = None;
         if self.themes.dirty() {
-            (self.editing, self.undo) = (None, None);
+            self.undo = None;
         }
         // The themes first: the settings name them.
         let saved = self
@@ -592,6 +618,7 @@ impl ConfigApp {
             .and_then(|()| file.save_to(&self.path));
         match saved {
             Ok(()) => {
+                self.seen = disk::fingerprint(&self.path);
                 self.dirty = false;
                 self.missing = false;
                 self.save_error = None;
@@ -604,6 +631,8 @@ impl ConfigApp {
     }
 
     fn reload(&mut self) {
+        self.seen = disk::fingerprint(&self.path);
+        self.confirming_overwrite = false;
         let loaded = document::load(&self.path);
         self.file = loaded.file;
         self.warnings = loaded.warnings;
@@ -655,9 +684,9 @@ impl ConfigApp {
             Some(error) => (format!("Save failed: {error}"), false),
             None if self.dirty => said("Unsaved changes"),
             None => match self.applied {
-                Some(true) => said("Saved and applied: y-dit is reloading it"),
+                Some(true) => said("Saved and applied: Y-Dit is reloading it"),
                 Some(false) => {
-                    said("Saved. y-dit isn't running; it'll use these settings when it starts")
+                    said("Saved. Y-Dit isn't running; it'll use these settings when it starts")
                 }
                 None if self.missing => said("No y-dit.xml yet: Save creates it"),
                 None => said("No unsaved changes"),
@@ -691,7 +720,33 @@ impl ConfigApp {
                 )
                 .into()
         });
-        let extra = question.or_else(|| {
+        let overwrite: Option<View> = self.confirming_overwrite.then(|| {
+            Stack::horizontal(space::S)
+                .child(
+                    "ask",
+                    text::body("Changed outside this window since it was read. Save over it?"),
+                )
+                .child(
+                    "yes",
+                    button(
+                        "Save over",
+                        true,
+                        true,
+                        context.callback(|()| Msg::SaveConfirmed),
+                    ),
+                )
+                .child(
+                    "no",
+                    button(
+                        "Cancel",
+                        false,
+                        true,
+                        context.callback(|()| Msg::SaveCancelled),
+                    ),
+                )
+                .into()
+        });
+        let extra = question.or(overwrite).or_else(|| {
             self.undo.as_ref().map(|undo| {
                 Stack::horizontal(space::S)
                     .child("what", text::body(undo.label))
@@ -712,7 +767,7 @@ impl ConfigApp {
                 // A file that isn't there yet can be saved as it is.
                 dirty: (self.dirty || self.missing) && self.file.is_ok(),
                 save_tooltip: "Writes the themes you changed and rewrites y-dit.xml from these settings. Comments, unknown attributes and entries \
-                               y-dit can't use are kept; only the layout is regenerated. The first save of a \
+                               Y-Dit can't use are kept; only the layout is regenerated. The first save of a \
                                session keeps the old file as y-dit.xml.bak.",
                 extra,
                 tools: None,
@@ -745,10 +800,10 @@ fn warnings_banner(warnings: &[String], on_close: Callback<()>) -> View {
     let count = warnings.len();
     shell::warnings_banner(
         format!(
-            "y-dit would report {count} problem{}",
+            "Y-Dit would report {count} problem{}",
             if count == 1 { "" } else { "s" }
         ),
-        "What y-dit can't use is kept in y-dit.xml as comments, and unknown attributes are written back, so saving \
+        "What Y-Dit can't use is kept in y-dit.xml as comments, and unknown attributes are written back, so saving \
          loses nothing, but those parts do nothing until they're fixed.",
         warnings,
         on_close,

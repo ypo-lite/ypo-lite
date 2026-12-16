@@ -79,12 +79,14 @@ pub(crate) fn write_backup(
     folder: &Path,
     record: &[u8],
     original: Option<(&Path, (u64, u64))>,
+    compress: bool,
 ) -> io::Result<()> {
-    session::put(&session::changes_file(folder, KEY), record)?;
+    session::put_backup(&session::changes_file(folder, KEY), record, compress)?;
     if let Some((content, of)) = original {
-        session::put(
+        session::put_backup(
             &session::copy_file(folder, KEY, of),
             &std::fs::read(content)?,
+            compress,
         )?;
     }
     Ok(())

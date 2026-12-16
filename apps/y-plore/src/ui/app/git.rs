@@ -636,7 +636,7 @@ impl App {
         window::defer(move || {
             let hwnd = HWND(window as _);
             let chosen = Chosen {
-                answer: trustdialog::ask(hwnd, &question, "y-plore — Git", true),
+                answer: trustdialog::ask(hwnd, &question, "Y-Plore — Git", true),
                 parent: question.parent.clone(),
                 proposal,
             };

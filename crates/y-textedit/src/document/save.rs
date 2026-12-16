@@ -6,7 +6,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc;
 
-use y_text::buffer::Origin;
+use y_text::buffer::{Buffer, Origin};
 use y_text::encoding::{self, Encoding};
 use y_text::lineindex::LineIndex;
 use y_text::save::{Stamp, write_out};
@@ -83,6 +83,8 @@ impl TextView {
             );
         }
         plan.format = self.save_format();
+        // Undo goes on after the save: it must not need the file as it is.
+        self.buffer.detach_history();
         let (sender, receiver) = mpsc::channel();
         std::thread::Builder::new()
             .name("y-dit save".into())
@@ -114,7 +116,14 @@ impl TextView {
             // If it cannot be read back, the edited text stays as it is.
             // A binary file saved under another name is still one.
             let encoding = (!self.is_binary()).then_some(self.target.encoding);
-            let _ = self.reread(encoding);
+            // Breaks of another kind make another text: its history ends.
+            let same = self.target.line_ending == self.format.line_ending
+                && self.target.mixed == self.format.mixed;
+            if let Ok(Some(old)) = self.reread(encoding)
+                && same
+            {
+                self.buffer.carry_history(old);
+            }
         }
         Some(answer)
     }
@@ -133,7 +142,7 @@ impl TextView {
         if self.path.is_none() {
             return Err("This document has no file to reload".to_string());
         }
-        self.reread(None).map_err(|e| e.to_string())
+        self.reread(None).map(drop).map_err(|e| e.to_string())
     }
 
     /// [`TextView::reload`], reading the file in `encoding`: for one the
@@ -149,20 +158,22 @@ impl TextView {
         if self.path.is_none() {
             return Err("This document has no file to reopen".to_string());
         }
-        self.reread(Some(encoding)).map_err(|e| e.to_string())
+        self.reread(Some(encoding))
+            .map(drop)
+            .map_err(|e| e.to_string())
     }
 
-    /// The text is the file again (the history of edits ends here), the lines
-    /// are counted again.
-    pub(super) fn reread(&mut self, encoding: Option<Encoding>) -> io::Result<()> {
+    /// The text is the file again, in a new buffer with no history (the one
+    /// before is given back), and the lines are counted again.
+    pub(super) fn reread(&mut self, encoding: Option<Encoding>) -> io::Result<Option<Buffer>> {
         let Some(path) = self.path.clone() else {
-            return Ok(());
+            return Ok(None);
         };
         // Bytes keep their offsets, text its column.
         let column = (!self.shows_bytes()).then(|| self.caret_column());
         let opened = encoding::open_as(&path, encoding)?;
         self.index = Some(LineIndex::start(&opened.content, opened.buffer.len()));
-        self.buffer = opened.buffer;
+        let old = std::mem::replace(&mut self.buffer, opened.buffer);
         self.content = Some(opened.content);
         self.format = opened.format;
         self.target = opened.format;
@@ -183,7 +194,7 @@ impl TextView {
                 self.single();
             }
         }
-        Ok(())
+        Ok(Some(old))
     }
 
     /// Looks at the file: has another program changed or removed it since it

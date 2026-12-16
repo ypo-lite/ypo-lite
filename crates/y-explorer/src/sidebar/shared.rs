@@ -18,6 +18,8 @@ pub(super) struct Shared {
     pub(super) read_at: Option<Instant>,
     /// The favourites, as the settings give them now.
     pub(super) favourites: Vec<Listed>,
+    /// The groups' order and what is left out.
+    pub(super) arrangement: Arrangement,
 }
 
 thread_local! {
@@ -26,6 +28,7 @@ thread_local! {
         sections: Vec::new(),
         read_at: None,
         favourites: Vec::new(),
+        arrangement: Arrangement::new(),
     }) };
 }
 
@@ -81,7 +84,7 @@ pub unsafe fn received(hwnd: HWND, lparam: LPARAM) {
         // The favourites and the shelf may have changed while they were read.
         s.found.favourites = answered(&s.favourites, &s.found.favourites);
         s.found.shelf = shelf_answered(&answers::shelf(), &s.found.shelf);
-        s.sections = places::sections(&s.found);
+        s.sections = places::sections(&s.found, &s.arrangement);
         s.read_at = Some(Instant::now());
     });
     READING.store(false, Ordering::Release);
@@ -103,7 +106,7 @@ pub fn set_favourites(listed: Vec<Listed>) {
         }
         s.found.favourites = answered(&listed, &s.found.favourites);
         s.favourites = listed;
-        s.sections = places::sections(&s.found);
+        s.sections = places::sections(&s.found, &s.arrangement);
         true
     });
     if changed {
@@ -126,16 +129,66 @@ pub fn drive_info(root: &str) -> Option<(String, Drive)> {
     })
 }
 
-/// The drives, as the sidebar lists them: (name, root).
+/// The drives: (name, root), whether Places lists them or not.
 pub fn drive_places() -> Vec<(String, String)> {
     SHARED.with_borrow(|shared| {
         shared
-            .sections
+            .found
+            .drives
+            .iter()
+            .map(|drive| (places::drive_name(drive), drive.root.clone()))
+            .collect()
+    })
+}
+
+/// The arrangement in use.
+pub fn arrangement() -> Arrangement {
+    SHARED.with_borrow(|s| s.arrangement)
+}
+
+/// Arranges the Places so, at once; every window is told.
+pub fn set_arrangement(arrangement: Arrangement) {
+    let changed = SHARED.with_borrow_mut(|s| {
+        if s.arrangement == arrangement {
+            return false;
+        }
+        s.arrangement = arrangement;
+        s.sections = places::sections(&s.found, &s.arrangement);
+        true
+    });
+    if changed {
+        for window in answers::windows() {
+            y_core::window::post(window, WM_PLACES, WPARAM(0), LPARAM(0));
+        }
+    }
+}
+
+/// The groups that have a heading now.
+pub fn shown_groups() -> Vec<Group> {
+    SHARED.with_borrow(|s| {
+        s.sections
+            .iter()
+            .filter_map(|section| Group::ALL.into_iter().find(|g| g.title() == section.title))
+            .collect()
+    })
+}
+
+/// The entry of *This PC* that shows the folder `path`, if it is one that can
+/// be left out on its own.
+pub fn shown_entry(path: &str) -> Option<Entry> {
+    SHARED.with_borrow(|s| {
+        s.sections
             .iter()
             .flat_map(|section| section.places.iter())
-            .filter(|place| matches!(place.kind, Kind::Drive(_)))
-            .map(|place| (place.name.clone(), place.path.clone()))
-            .collect()
+            .filter(|place| same_folder(&place.path, path))
+            .find_map(|place| match place.kind {
+                Kind::Start => Some(Entry::StartPage),
+                Kind::Home => Some(Entry::Home),
+                Kind::Desktop => Some(Entry::Desktop),
+                Kind::Documents => Some(Entry::Documents),
+                Kind::Downloads => Some(Entry::Downloads),
+                _ => None,
+            })
     })
 }
 
@@ -152,7 +205,7 @@ pub fn shelf_changed(hwnd: HWND) {
 pub fn shelf_reordered() {
     SHARED.with_borrow_mut(|s| {
         s.found.shelf = shelf_answered(&answers::shelf(), &s.found.shelf);
-        s.sections = places::sections(&s.found);
+        s.sections = places::sections(&s.found, &s.arrangement);
     });
     for window in answers::windows() {
         y_core::window::post(window, WM_PLACES, WPARAM(0), LPARAM(0));
@@ -278,7 +331,7 @@ pub(super) fn glyph(kind: Kind) -> &'static str {
         Kind::Favourite => "\u{E734}",
         // An open folder: the word "pin" and its glyph stay for pinned tabs.
         Kind::Shelf => "\u{E838}",
-        Kind::Home => "\u{E80F}",
+        Kind::Start | Kind::Home => "\u{E80F}",
         Kind::Desktop => "\u{E7F4}",
         Kind::Documents => "\u{E8A5}",
         Kind::Downloads => "\u{E896}",

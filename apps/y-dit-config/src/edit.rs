@@ -161,6 +161,7 @@ pub enum Edit {
     WrapIndent(WrapIndent),
     Colours(bool),
     LineNumbers(bool),
+    ChangedLines(bool),
     CurrentLine(bool),
     Whitespace(bool),
     Eol(bool),
@@ -186,6 +187,7 @@ pub enum Edit {
     ResetKeys(Command),
     // General
     Restore(bool),
+    CompressBackups(bool),
     NewWindow(bool),
     RecentFiles(u32),
     Encoding(NewEncoding),
@@ -315,6 +317,7 @@ fn change(settings: &mut Settings, edit: Edit) {
         Edit::WrapIndent(start) => options.wrap_indent = start,
         Edit::Colours(on) => options.colours = on,
         Edit::LineNumbers(on) => options.line_numbers = on,
+        Edit::ChangedLines(on) => options.changed_lines = on,
         Edit::CurrentLine(on) => options.current_line = on,
         Edit::Whitespace(on) => options.show_whitespace = on,
         Edit::Eol(on) => options.show_eol = on,
@@ -337,6 +340,7 @@ fn change(settings: &mut Settings, edit: Edit) {
         | Edit::RemoveKey(..)
         | Edit::ResetKeys(_) => {}
         Edit::Restore(on) => settings.restore_session = on,
+        Edit::CompressBackups(on) => settings.compress_backups = on,
         Edit::NewWindow(on) => settings.new_window = on,
         Edit::RecentFiles(files) => {
             settings.recent_files = (files as usize).min(RECENT_FILES_MAX);

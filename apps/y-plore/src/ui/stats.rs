@@ -34,7 +34,7 @@ impl Stats {
         if let Ok(exe) = std::env::current_exe() {
             let _ = y_core::log::init(&exe.with_extension("log"));
         }
-        y_core::log::line("=== y-plore started (--stats)");
+        y_core::log::line("=== Y-Plore started (--stats)");
         Self { started }
     }
 

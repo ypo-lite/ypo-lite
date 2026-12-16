@@ -37,11 +37,11 @@ BEGIN
         BLOCK "040904b0"   // US English, Unicode
         BEGIN
             VALUE "CompanyName",      "ypo-lite"
-            VALUE "FileDescription",  "y-dit"
+            VALUE "FileDescription",  "Y-Dit"
             VALUE "FileVersion",      "@VERSION@"
             VALUE "InternalName",     "y-dit"
             VALUE "LegalCopyright",   "Copyright (C) 2026"
-            VALUE "ProductName",      "y-dit"
+            VALUE "ProductName",      "Y-Dit"
             VALUE "ProductVersion",   "@VERSION@"
         END
     END

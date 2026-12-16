@@ -18,6 +18,7 @@
 //! drops, keyboard), `layout.rs` (the geometry), `answers.rs`, `pane.rs`.
 
 mod answers;
+pub mod arrange;
 mod folders;
 mod input;
 mod layout;
@@ -44,6 +45,7 @@ use y_core::window::{post_box, take_box};
 
 use crate::look::{ListIcons, Look};
 use crate::tab::complete::{self, Folder, Probe, Subfolders};
+use arrange::{Arrangement, Entry, Group};
 use places::{
     Found, Kind, Listed, Place, Section,
     drives::{Drive, DriveKind},
@@ -69,8 +71,9 @@ use input::{BarPress, Press};
 use rows::{Row, SHELF, Screen};
 use shared::{SHARED, row_icon};
 pub use shared::{
-    drive_info, drive_places, folder_icon, place_icon, received, refresh, refresh_if_stale,
-    set_favourites, shelf_changed, shelf_reordered, with_places,
+    arrangement, drive_info, drive_places, folder_icon, place_icon, received, refresh,
+    refresh_if_stale, set_arrangement, set_favourites, shelf_changed, shelf_reordered, shown_entry,
+    shown_groups, with_places,
 };
 
 /// What the sidebar asks the window to do.
@@ -86,6 +89,8 @@ pub enum Event {
     OpenInTab(String),
     /// Its menu, at this point of the screen.
     Menu(String, POINT),
+    /// A heading's menu: its group, at this point of the screen.
+    HeadingMenu(Group, POINT),
     /// Esc: the focus back to the list.
     ToList,
     /// The width changed (dragged): lay out, and the session.

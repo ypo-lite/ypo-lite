@@ -129,7 +129,7 @@ impl App {
                     let ours = names::get();
                     format!(
                         "{} is not next to {}: this is the settings file",
-                        ours.config_exe, ours.name
+                        ours.config_exe, ours.title
                     )
                 });
             }

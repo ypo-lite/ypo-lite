@@ -16,7 +16,7 @@ use crate::themes::{Origin, Themes};
 pub fn face(faces: &[String], name: &str) -> Option<String> {
     let known = faces.is_empty() || faces.iter().any(|face| face.eq_ignore_ascii_case(name));
     (!known && !name.is_empty()).then(|| {
-        format!("⚠ \"{name}\" is not among the installed monospaced fonts: y-dit may draw another.")
+        format!("⚠ \"{name}\" is not among the installed monospaced fonts: Y-Dit may draw another.")
     })
 }
 

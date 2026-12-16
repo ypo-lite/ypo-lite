@@ -27,7 +27,8 @@ const SAMPLE: &str =
 
 #[test]
 fn segments_cover_the_text_and_cut_only_at_safe_places() {
-    let parts = pieces(&mut buffer_with(SAMPLE), 1);
+    // Small, but no construct of the sample is past the hard limit.
+    let parts = pieces(&mut buffer_with(SAMPLE), 8);
     assert_eq!(parts.concat(), SAMPLE);
     // Never inside the fence, never before the indented continuation.
     assert!(parts.iter().all(|p| p.matches("```").count() % 2 == 0));
@@ -56,11 +57,11 @@ fn a_small_text_is_one_segment_and_an_empty_one_too() {
 }
 
 #[test]
-fn a_line_longer_than_the_scan_keeps_is_still_one_segment() {
+fn a_line_longer_than_the_scan_keeps_is_cut_between_its_pieces() {
     let line = "x".repeat(3 * MAX_LINE + 17);
     let mut buffer = buffer_with(&line);
     let doc = Doc::new(&mut buffer);
-    assert_eq!(doc.segments(), 1);
+    assert!(doc.segments() > 1 && doc.segments() <= 4);
     assert_eq!(doc.size(), line.len() as u64);
 }
 
@@ -139,4 +140,106 @@ fn seeking_past_the_end_stops_at_the_last_page() {
     doc.set_width(600.0, 1.0);
     doc.seek_byte(&mut Fixed, &mut buffer, u64::MAX, 400.0);
     assert_eq!(doc.anchor().0, doc.segments() - 1);
+}
+
+/// The segments of `text` cut for a target of 16 bytes, with what each reads
+/// again.
+fn cuts(text: &str) -> Vec<(String, String)> {
+    let mut source = buffer_with(text);
+    let part = |at: u64, len: u64| text[at as usize..(at + len) as usize].to_string();
+    scan(&mut source, 16)
+        .iter()
+        .map(|seg| {
+            let again = seg.again.map(|a| part(a.at, u64::from(a.len)));
+            (
+                again.unwrap_or_default(),
+                part(seg.start, seg.end - seg.start),
+            )
+        })
+        .collect()
+}
+
+#[test]
+fn a_long_code_block_is_cut_and_opened_again() {
+    let text = format!("~~~~rust\n```\n{}~~~~\ntail\n", "let x;\n".repeat(20));
+    let segments = cuts(&text);
+    assert!(segments.len() > 2);
+    assert!(segments[1..].iter().all(|(again, own)| {
+        (again == "~~~~rust\n" || again.is_empty()) && !own.starts_with("~~~~\n")
+    }));
+    let whole: String = segments.iter().map(|(_, own)| own.as_str()).collect();
+    assert_eq!(whole, text);
+}
+
+#[test]
+fn a_long_table_keeps_its_header_and_a_list_is_cut_at_an_item() {
+    let text = format!("| a | b |\n|---|---|\n{}", "| 1 | 2 |\n".repeat(20));
+    let segments = cuts(&text);
+    assert!(segments.len() > 2);
+    assert!(
+        segments[1..]
+            .iter()
+            .all(|(again, _)| again == "| a | b |\n|---|---|\n")
+    );
+
+    let text = "- item\n      more of it\n".repeat(20);
+    let segments = cuts(&text);
+    assert!(segments.len() > 2);
+    assert!(
+        segments
+            .iter()
+            .all(|(again, own)| again.is_empty() && own.starts_with("- item"))
+    );
+}
+
+#[test]
+fn what_is_read_again_is_not_of_the_segment_and_a_code_box_is_one() {
+    let laid = |text: &str, i: usize| {
+        let mut source = buffer_with(text);
+        let mut doc = Doc::new(&mut source);
+        assert!(doc.segments() > 1);
+        doc.set_width(800.0, 1.0);
+        doc.ensure(&mut Fixed, &mut source, i);
+        let length = doc.segs[i].end - doc.segs[i].start;
+        let layout = doc.layout_of(i).unwrap();
+        let mapped: Vec<(String, u32)> = layout
+            .items
+            .iter()
+            .filter_map(|item| match item {
+                Item::Text(run) => Some((
+                    run.text.clone(),
+                    run.map.first().map_or(u32::MAX, |p| p.src),
+                )),
+                _ => None,
+            })
+            .collect();
+        assert!(
+            mapped
+                .iter()
+                .all(|(_, src)| *src == u32::MAX || u64::from(*src) < length)
+        );
+        let last = layout.items.iter().map(Item::bottom).fold(0.0, f32::max);
+        (mapped, last, layout.height)
+    };
+
+    let table = format!("| head | b |\n|---|---|\n{}", "| 1 | 2 |\n".repeat(9000));
+    let (runs, ..) = laid(&table, 1);
+    assert_eq!(runs[0], ("head".to_string(), u32::MAX));
+    assert!(runs.iter().any(|(text, src)| text == "1" && *src == 2));
+
+    let code = format!("```\n{}```\n", "let x = 1;\n".repeat(9000));
+    // The cut box has no gap under it; the last part keeps the usual one.
+    for (i, gap) in [(0, 0.0), (1, 16.0)] {
+        let (_, bottom, height) = laid(&code, i);
+        assert!(
+            (height - bottom - gap).abs() < 0.5,
+            "segment {i}: {bottom} {height}"
+        );
+    }
+}
+
+#[test]
+fn a_heading_inside_a_code_block_is_no_anchor() {
+    let text = "```\n# Title\n```\n~~~~\n~~~\n# Title\n~~~~\n# Title\n";
+    assert_eq!(find_anchor(text, "title"), Some(text.len() - 8));
 }

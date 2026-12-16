@@ -83,6 +83,11 @@ struct Decoded {
     w: i32,
     h: i32,
     pixels: Vec<u8>,
+}
+
+/// A picture that is shown, in the bitmap it is drawn from at every band.
+struct Shown {
+    held: Held,
     /// Drawn since the last [`Store::drop_unused`].
     used: bool,
 }
@@ -93,7 +98,7 @@ pub(crate) struct Store {
     base: Option<PathBuf>,
     /// The size of each picture asked about; `None` if it cannot be shown.
     sizes: HashMap<String, Option<(u32, u32)>>,
-    decoded: HashMap<(String, i32, i32), Option<Decoded>>,
+    decoded: HashMap<(String, i32, i32), Option<Shown>>,
 }
 
 impl Pictures for Store {
@@ -126,6 +131,11 @@ impl Store {
         let path = local_path(self.base.as_deref()?, src)?;
         let meta = std::fs::metadata(&path).ok()?;
         (meta.is_file() && meta.len() <= MAX_FILE).then_some(path)
+    }
+
+    /// Gives back every decoded picture.
+    pub fn release(&mut self) {
+        self.decoded = HashMap::new();
     }
 
     /// Gives back the pictures that were not drawn since the last call.
@@ -168,12 +178,16 @@ impl Store {
     pub fn draw(&mut self, hdc: HDC, src: &str, (x, y, w, h): (i32, i32, i32, i32)) {
         let key = (src.to_string(), w, h);
         if !self.decoded.contains_key(&key) {
-            let decoded = self.path(src).and_then(|path| decode(&path, w, h).ok());
-            self.decoded.insert(key.clone(), decoded);
+            let shown = self
+                .path(src)
+                .and_then(|path| decode(&path, w, h).ok())
+                .and_then(|decoded| Held::new(hdc, &decoded))
+                .map(|held| Shown { held, used: false });
+            self.decoded.insert(key.clone(), shown);
         }
-        if let Some(Some(decoded)) = self.decoded.get_mut(&key) {
-            decoded.used = true;
-            blend(hdc, decoded, x, y);
+        if let Some(Some(shown)) = self.decoded.get_mut(&key) {
+            shown.used = true;
+            shown.held.draw(hdc, x, y);
         }
     }
 }
@@ -220,18 +234,7 @@ fn decode(path: &Path, w: i32, h: i32) -> Result<Decoded> {
         )?;
         converter.CopyPixels(std::ptr::null(), stride, &mut pixels)?;
     }
-    Ok(Decoded {
-        w,
-        h,
-        pixels,
-        used: false,
-    })
-}
-
-fn blend(hdc: HDC, picture: &Decoded, x: i32, y: i32) {
-    if let Some(held) = Held::new(hdc, picture) {
-        held.draw(hdc, x, y);
-    }
+    Ok(Decoded { w, h, pixels })
 }
 
 /// A decoded picture in a bitmap of its own, to be drawn again and again.

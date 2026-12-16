@@ -242,7 +242,7 @@ mod tests {
         let mut previews = Previews::default();
         let window = previews
             .main(Theme::Native, ThemeOverrides::default(), Scope::Search)
-            .expect("y-pop draws the window");
+            .expect("Y-Pop draws the window");
         let menu = previews
             .main(Theme::Dark, ThemeOverrides::default(), Scope::Menus)
             .expect("drawn");

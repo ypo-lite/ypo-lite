@@ -137,6 +137,8 @@ impl App {
     }
 
     fn named_store(&mut self) -> Option<Store> {
+        // The worker writes the same file.
+        self.settle();
         Store::load(&session::path())
             .map_err(|error| self.notice = Some(format!("Sessions: {error}")))
             .ok()
@@ -226,6 +228,8 @@ impl App {
         let Some(session) = self.sessions.loading.take() else {
             return;
         };
+        // Those of the session before are not part of this one.
+        self.sessions.away.clear();
         // What "close all" left in their place.
         let placeholder = self.only_untouched().then(|| self.documents[0].id);
         let mut shown = None;

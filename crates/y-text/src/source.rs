@@ -161,6 +161,11 @@ impl Source {
         &self.pages[at].data
     }
 
+    /// Gives back the pages kept; they are read again when asked for.
+    pub fn drop_cache(&mut self) {
+        self.pages = Vec::new();
+    }
+
     /// Up to `len` bytes from `offset`.
     pub fn read(&mut self, offset: u64, len: usize) -> Vec<u8> {
         let end = offset.saturating_add(len as u64).min(self.size);

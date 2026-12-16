@@ -1,6 +1,6 @@
-# y-dit — user manual
+# Y-Dit — user manual
 
-y-dit is a text editor with tabs, made to use very little memory. This manual
+Y-Dit is a text editor with tabs, made to use very little memory. This manual
 says what works today. Every setting and command is in the
 [configuration reference](configuration.md).
 
@@ -38,9 +38,9 @@ y-dit main.rs:120:8      # and column 8
 | `Ctrl+S` / `Ctrl+Shift+S` | save / save as |
 | `Ctrl+Shift+P` | the command palette: every command, by name |
 | The icon at the left of the title bar, or `F10` | the menu |
-| `Ctrl+,` | the settings app (`y-dit-config.exe` beside y-dit), else the settings file; saving applies it |
+| `Ctrl+,` | the settings app (`y-dit-config.exe` beside Y-Dit), else the settings file; saving applies it |
 
-A second start of y-dit opens its file in a tab of the running window.
+A second start of Y-Dit opens its file in a tab of the running window.
 
 ### The command palette
 
@@ -52,6 +52,24 @@ first. `Escape` closes it.
 
 ## Files and tabs
 
+If `y-dit` is stopped while saving, your file is as it was and
+`<name>.y-dit-tmp` stays beside it; opening the file says so. `y-dit` never
+deletes or writes over it: look at it, then delete it.
+
+A file that is not UTF-8 (UTF-16, ANSI) is converted to be edited, and read
+again after each save: a very large one holds the window meanwhile.
+
+A tab whose file cannot be reached when `y-dit` starts (a share, a USB stick)
+is not shown, but comes back at a later start; so does a pinned one whose file
+is gone.
+
+**Undo goes on after a save**: you can take back what was done before it (a
+save that changes the line endings starts the history anew).
+
+In the margin, a bar marks each **line that is not saved**, and a short one
+under a line says lines were removed there; saving clears them, as does undoing
+the change. (A new document with no file has none.)
+
 A dot on a tab means it has changes that are not saved; point at it and it turns
 into the close button. A middle click closes a tab. Tabs can be dragged into
 another order.
@@ -62,11 +80,12 @@ in Explorer, move to a new window. A **pinned** tab comes first, has no close bu
 *Close all*.
 
 **Moving a tab to another window.** Choose *Move to new window*, or drag the tab
-out of the tab bar: let go anywhere for a window there, or on another y-dit
+out of the tab bar: let go anywhere for a window there, or on another Y-Dit
 window's tab bar to put it in that one. Unsaved text goes with the tab; its undo
-history does not. A second window keeps no session: closing it asks to save, and
-its tabs do not come back at the next start. A file with unsaved changes is not
-moved into a window that already has it open.
+history does not. A second window's tabs do not come back at the next start
+(closing it asks to save), but its unsaved text is backed up: see
+[Sessions](#sessions). A file with unsaved changes is not moved into a window
+that already has it open.
 
 The **arrow** in the title bar lists the open tabs and the ones closed lately.
 
@@ -80,7 +99,7 @@ The **arrow** in the title bar lists the open tabs and the ones closed lately.
 
 The menu's **Open recent** shows the last ten files that no tab has.
 
-y-dit does not reload a file by itself: when another program changes or deletes
+Y-Dit does not reload a file by itself: when another program changes or deletes
 it, the status bar says so.
 
 ---
@@ -90,6 +109,11 @@ it, the status bar says so.
 The tabs you have open come back at the next start, **unsaved text included**,
 so closing the window asks nothing. Closing a single tab with changes still
 asks. Set `<session restore="false"/>` to be asked at closing instead.
+
+Unsaved text is **backed up while you work**: two seconds after you stop
+typing, and at least every ten seconds while you go on. If Y-Dit or Windows
+stops without closing it, the text is there at the next start, that of other
+windows too (in the first window).
 
 A **named session** is a set of files to come back to: in the menu or the
 palette, *Sessions: Save as…*, *Load…*, *Rename…*, *Delete…*. It holds files
@@ -123,7 +147,7 @@ Double click selects a word, triple click a line.
 
 **A column.** `Alt` + drag, or `Alt+Shift` + arrows. `Alt+Shift` + click makes
 the column from the caret to the click. If another program takes `Alt` + drag
-(y-snap does), use `Shift+Alt` + drag.
+(Y-Snap does), use `Shift+Alt` + drag.
 
 **Several carets.** `Ctrl` + click adds one, or removes it. `Ctrl+Shift+D`
 selects the word, then each next occurrence.
@@ -169,9 +193,9 @@ Bookmarks are kept per file. *Bookmarks: List…* jumps to one.
 
 ## The clipboard
 
-By default y-dit uses Windows' clipboard, as any program.
+By default Y-Dit uses Windows' clipboard, as any program.
 
-Press `Ctrl+Shift+V` (or *Edit → Internal clipboard*) to switch to y-dit's **own
+Press `Ctrl+Shift+V` (or *Edit → Internal clipboard*) to switch to Y-Dit's **own
 list**: cut, copy and paste use it, and Windows' clipboard is left alone. A
 panel on the right shows the entries.
 
@@ -192,7 +216,7 @@ panel on the right shows the entries.
 Arrows move, `Enter` pastes, `Space` picks, `Delete` removes, `Escape` or `Tab`
 goes back to the text.
 
-The list is forgotten when y-dit closes, unless `<clipboard keep="true"/>`: it
+The list is forgotten when Y-Dit closes, unless `<clipboard keep="true"/>`: it
 is then written to disk, **passwords you copied included**.
 
 ---
@@ -286,19 +310,22 @@ and tab icons are set in the [settings app](../../y-dit-config/docs/user-manual.
 
 ## What is kept, and where
 
-Everything is beside the settings file: next to `y-dit.exe` if `y-dit.xml` is
-there, else in `%APPDATA%\Ypo-Lite\`.
+The settings are next to `y-dit.exe` if `y-dit.xml` is there, else in
+`%APPDATA%\Ypo-Lite\`, with your themes. What Y-Dit writes for itself is in
+`%LOCALAPPDATA%\Ypo-Lite\y-dit\` (with a `y-dit.xml` beside the program, in
+`y-dit-data\` there too).
 
-| File | Holds |
+| File or folder there | Holds |
 | --- | --- |
-| `y-dit.xml` | the settings |
-| `y-dit-sessions.xml` | the last session and the named ones |
-| `y-dit-backup\` | unsaved changes |
-| `y-dit-move\` | a tab on its way to another window |
-| `y-dit-recent.txt` | the recent files |
-| `y-dit-bookmarks.txt` | the bookmarks |
-| `y-dit-clipboard.bin` | the clipboard list, only with `keep="true"` |
-| `y-dit-clipboard-panel.txt` | the panel's width, and whether it is folded |
+| `sessions.xml` | the last session and the named ones |
+| `backup\` | unsaved changes, compressed unless `<session compress="false">` |
+| `tmp\` | working copies of files that are not UTF-8, deleted when you close them or `y-dit` ends |
+| `windows\` | unsaved changes of other windows |
+| `move\` | a tab on its way to another window |
+| `recent.txt` | the recent files |
+| `bookmarks.txt` | the bookmarks |
+| `clipboard.bin` | the clipboard list, only with `keep="true"` |
+| `clipboard-panel.txt` | the panel's width, and whether it is folded |
 
 ---
 

@@ -1,6 +1,6 @@
-# y-dit-config — user manual
+# Y-Dit-config — user manual
 
-The settings app of y-dit. What each setting does in `y-dit.xml` is in the
+The settings app of Y-Dit. What each setting does in `y-dit.xml` is in the
 [configuration reference](../../y-dit/docs/configuration.md); this page is about
 the app.
 
@@ -16,13 +16,13 @@ the app.
 The screens are listed on the left; a narrow window shows their icons only. The
 bar at the bottom says where things stand and holds **Reload** and **Save**.
 
-- **Save** writes the themes you changed, then `y-dit.xml`, and asks every y-dit
+- **Save** writes the themes you changed, then `y-dit.xml`, and asks every Y-Dit
   window to read them again. Comments, attributes the app does not know and
-  entries y-dit cannot use are kept.
+  entries Y-Dit cannot use are kept.
 - **Reload** reads the files again. With changes not saved, it asks first.
 - **Undo** appears after something was taken away (a language, a tab icon, a
   key, colours, a theme). It goes back one step.
-- A **banner** above the screens lists what y-dit would report about the files
+- A **banner** above the screens lists what Y-Dit would report about the files
   on disk.
 - A **⚠** after a screen's name says something on it answers to nothing: a font
   or a theme that is not there, a key written twice.
@@ -32,7 +32,8 @@ controls, `Space` and `Enter` use them.
 
 ## General
 
-Whether the last tabs are reopened, where a second start of y-dit opens its
+Whether the last tabs are reopened, whether the backups of unsaved text are
+compressed, where a second start of Y-Dit opens its
 file, how many recent files are listed, the encoding and line endings of a new
 document, and above what size a file opens read-only. **Open folder** shows
 where `y-dit.xml` is; **Edit XML…** opens the file as text.
@@ -97,7 +98,7 @@ scrolls.
 
 ## Clipboard
 
-y-dit's own list of what was copied: whether it starts on, whether it is kept
+Y-Dit's own list of what was copied: whether it starts on, whether it is kept
 between runs (on disk, so it may hold passwords), how much it holds, and what it
 does with text copied in another program.
 

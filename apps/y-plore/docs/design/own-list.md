@@ -1,14 +1,14 @@
-# y-plore: the list of our own
+# Y-Plore: the list of our own
 
-Why y-plore draws its own file list, how it fits in the code, what it matches of the system list, and what each step made (0 to 9, then N1 the cut/copy mark, N1b its settings, N2 the header menu). Ours is the only list; the former `ListView` and `--legacy-list` were removed on 2026-12-05. Memory and screen-reader results are in [`../spikes.md`](../spikes.md) (S19, S20).
+Why Y-Plore draws its own file list, how it fits in the code, what it matches of the system list, and what each step made (0 to 9, then N1 the cut/copy mark, N1b its settings, N2 the header menu). Ours is the only list; the former `ListView` and `--legacy-list` were removed on 2026-12-05. Memory and screen-reader results are in [`../spikes.md`](../spikes.md) (S19, S20).
 
 ## In short
 
 The spikes S18, S19 and S20 were experiments. None of their lists is in the
-app. This plan says how to get **one list of our own into y-plore** in steps
+app. This plan says how to get **one list of our own into Y-Plore** in steps
 that can each be tried.
 
-* **First goal: y-plore looks and works as it does today, with our list
+* **First goal: Y-Plore looks and works as it does today, with our list
   underneath.** Compact details only.
 * The new displays (normal spacing, content, grid, list, grouping) come
   **after**, each with its own detailed plan. This one only outlines them.
@@ -26,7 +26,7 @@ that can each be tried.
 | **S20** | That list can give screen readers what today's gives; Narrator the same; at most 0.19 MB more | Everything selected at 100 000; groups; a list whose rows change |
 
 **S19's list is the base for this plan**, S18 the source for later displays.
-Neither is copied as it is: both allow **one list per process**, while y-plore
+Neither is copied as it is: both allow **one list per process**, while Y-Plore
 has several windows, and both read a listing that **never changes**.
 
 ## Rules for the whole plan
@@ -144,7 +144,7 @@ list's own files.
 
 ### Step 1 — browse with our list
 
-**You see:** with the switch (P1), y-plore shows our list: you can move
+**You see:** with the switch (P1), Y-Plore shows our list: you can move
 around, select, open folders and files, sort and filter. Icons are the types'
 icons. **Actions that change files do nothing yet**, and say so.
 

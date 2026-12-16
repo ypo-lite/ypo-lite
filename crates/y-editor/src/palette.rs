@@ -4,6 +4,7 @@
 //! posted to the window ([`WM_PALETTE_DONE`]), which runs it
 //! (`app/palette_window.rs`). `list` holds what is listed.
 
+mod bar;
 mod list;
 
 use std::cell::RefCell;
@@ -15,13 +16,14 @@ use windows::Win32::Graphics::Gdi::{
 };
 use windows::Win32::UI::Controls::EM_SETCUEBANNER;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    VK_CONTROL, VK_DOWN, VK_ESCAPE, VK_MENU, VK_NEXT, VK_PRIOR, VK_RETURN, VK_SHIFT, VK_TAB, VK_UP,
+    ReleaseCapture, SetCapture, VK_CONTROL, VK_DOWN, VK_ESCAPE, VK_MENU, VK_NEXT, VK_PRIOR,
+    VK_RETURN, VK_SHIFT, VK_TAB, VK_UP,
 };
 use windows::Win32::UI::Shell::{DefSubclassProc, SetWindowSubclass};
 use windows::Win32::UI::WindowsAndMessaging::{
     EN_CHANGE, ES_AUTOHSCROLL, HWND_TOP, SW_SHOWNA, SWP_NOACTIVATE, SendMessageW, SetWindowPos,
-    WINDOW_STYLE, WM_APP, WM_CHAR, WM_COMMAND, WM_CONTEXTMENU, WM_CTLCOLOREDIT, WM_KEYDOWN,
-    WM_KILLFOCUS, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_PAINT,
+    WINDOW_STYLE, WM_APP, WM_CAPTURECHANGED, WM_CHAR, WM_COMMAND, WM_CONTEXTMENU, WM_CTLCOLOREDIT,
+    WM_KEYDOWN, WM_KILLFOCUS, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_PAINT,
     WM_RBUTTONUP, WM_SETCURSOR, WM_SETFONT, WM_SYSKEYDOWN, WS_CHILD, WS_CLIPCHILDREN,
     WS_CLIPSIBLINGS, WS_EX_NOPARENTNOTIFY,
 };
@@ -32,6 +34,7 @@ use y_core::keys::Keys;
 use y_core::paint::{Align, Font, Gdi, Rect, Rgba, colorref};
 use y_core::window::{self, Control, WindowHandler, WindowSpec, hiword, lparam_point};
 
+use bar::{Bar, STRIP};
 use list::VISIBLE;
 pub(crate) use list::{List, Row};
 
@@ -91,6 +94,8 @@ pub(crate) fn open(main: HWND, list: List, look: Look) -> windows::core::Result<
         brush,
         font: HFONT::default(),
         edit: HWND::default(),
+        held: None,
+        over_bar: false,
     };
     let (dpi, cue) = (card.look.dpi, card.look.cue);
     let hwnd = window::create(&spec, Box::new(card))?;
@@ -197,6 +202,10 @@ struct Card {
     brush: HBRUSH,
     font: HFONT,
     edit: HWND,
+    /// The scroll bar's thumb is held, this far from its start.
+    held: Option<f32>,
+    /// The pointer is on the scroll bar.
+    over_bar: bool,
 }
 
 impl Drop for Card {
@@ -256,6 +265,65 @@ impl Card {
         }
         let row = self.list.top + (below / self.px(ROW).max(1)) as usize;
         (row < self.list.shown.len()).then_some(row)
+    }
+
+    /// Where the scroll bar is, in a card `width` wide.
+    fn bar(&self, width: i32) -> Bar {
+        Bar {
+            left: width as f32 - STRIP * self.scale,
+            top: self.list_top() as f32,
+            length: VISIBLE as f32 * self.px(ROW) as f32,
+            scale: self.scale,
+        }
+    }
+
+    fn pointer_moved(&mut self, hwnd: HWND, (x, y): (i32, i32)) {
+        let bar = self.bar(window::client_size(hwnd).0);
+        if let Some(held) = self.held {
+            bar.drag(&mut self.list, y, held);
+        } else {
+            let over = bar.holds(&self.list, x, y);
+            let row = self.row_at(y).filter(|_| !over);
+            let new_row = row.is_some_and(|row| self.list.selected != Some(row));
+            if over == self.over_bar && !new_row {
+                return;
+            }
+            self.over_bar = over;
+            if let Some(row) = row {
+                self.list.select(row);
+            }
+        }
+        window::invalidate(hwnd, None);
+    }
+
+    fn pressed(&mut self, hwnd: HWND, (x, y): (i32, i32)) {
+        let bar = self.bar(window::client_size(hwnd).0);
+        if bar.holds(&self.list, x, y) {
+            self.held = bar.press(&mut self.list, y);
+            if self.held.is_some() {
+                // SAFETY: our own window; it lets go at the button's release.
+                unsafe { SetCapture(hwnd) };
+            }
+            window::invalidate(hwnd, None);
+        }
+    }
+
+    fn released(&mut self, hwnd: HWND, (x, y): (i32, i32)) {
+        if self.held.take().is_some() {
+            // SAFETY: no pointer; it only lets go of what this thread holds.
+            // It fails only if nothing is held.
+            let _ = unsafe { ReleaseCapture() };
+            window::invalidate(hwnd, None);
+        } else if !self
+            .bar(window::client_size(hwnd).0)
+            .holds(&self.list, x, y)
+            && let Some(row) = self.row_at(y)
+        {
+            self.list.select(row);
+            if self.list.selected == Some(row) {
+                self.done(true);
+            }
+        }
     }
 
     /// Tells the window the palette is over, with the command chosen if any.
@@ -336,6 +404,12 @@ impl Card {
                 Align::Left,
             );
         }
+        // The rows stop before the scroll bar.
+        let strip = if Bar::needed(&self.list) {
+            STRIP * self.scale
+        } else {
+            0.0
+        };
         let sight = self
             .list
             .shown
@@ -346,7 +420,7 @@ impl Card {
         for (n, (index, shown)) in sight.enumerate() {
             let row = self.list.row(shown);
             let y = list_top + n as f32 * row_height;
-            let area = Rect::new(pad / 2.0, y, width as f32 - pad, row_height);
+            let area = Rect::new(pad / 2.0, y, width as f32 - pad - strip, row_height);
             if self.list.selected == Some(index) {
                 gdi.fill(area, 4.0 * self.scale, colors.selection);
             }
@@ -373,7 +447,20 @@ impl Card {
                 x += wide;
             }
         }
-        gdi.end_at(hdc, 0, 0);
+        let bar = self.bar(width);
+        if let Some(thumb) = bar.thumb(&self.list) {
+            // Wider under the pointer: it can be taken.
+            let active = self.over_bar || self.held.is_some();
+            let wide = if active { 8.0 } else { 4.0 } * self.scale;
+            let left = width as f32 - edge - 2.0 * self.scale - wide;
+            let ink = if active { colors.accent } else { colors.dim };
+            self.gdi.fill(
+                Rect::new(left, bar.top + thumb.start, wide, thumb.length),
+                wide / 2.0,
+                ink,
+            );
+        }
+        self.gdi.end_at(hdc, 0, 0);
     }
 }
 
@@ -416,21 +503,20 @@ impl WindowHandler for Card {
                 Some(LRESULT(0))
             }
             WM_MOUSEMOVE => {
-                if let Some(row) = self.row_at(lparam_point(lparam).1)
-                    && self.list.selected != Some(row)
-                {
-                    self.list.select(row);
-                    window::invalidate(hwnd, None);
-                }
+                self.pointer_moved(hwnd, lparam_point(lparam));
+                Some(LRESULT(0))
+            }
+            WM_LBUTTONDOWN => {
+                self.pressed(hwnd, lparam_point(lparam));
                 Some(LRESULT(0))
             }
             WM_LBUTTONUP => {
-                if let Some(row) = self.row_at(lparam_point(lparam).1) {
-                    self.list.select(row);
-                    if self.list.selected == Some(row) {
-                        self.done(true);
-                    }
-                }
+                self.released(hwnd, lparam_point(lparam));
+                Some(LRESULT(0))
+            }
+            // Taken away: the drag is over.
+            WM_CAPTURECHANGED => {
+                self.held = None;
                 Some(LRESULT(0))
             }
             WM_MOUSEWHEEL => {
@@ -449,7 +535,7 @@ impl WindowHandler for Card {
                 Some(LRESULT(self.brush.0 as isize))
             }
             // Not the editor's menu under the card.
-            WM_LBUTTONDOWN | WM_RBUTTONUP | WM_CONTEXTMENU => Some(LRESULT(0)),
+            WM_RBUTTONUP | WM_CONTEXTMENU => Some(LRESULT(0)),
             WM_SETCURSOR if wparam.0 == hwnd.0 as usize => {
                 window::set_arrow_cursor();
                 Some(LRESULT(1))

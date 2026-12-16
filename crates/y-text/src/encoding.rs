@@ -16,9 +16,11 @@
 
 mod convert;
 mod open;
+mod scratch;
 
 pub use convert::{Decoder, Encoder};
-pub use open::{Opened, Scratch, open_as, open_text};
+pub use open::{Opened, open_as, open_text};
+pub use scratch::{Scratch, set_scratch_folder};
 
 /// How much of the file's start the detection looks at.
 pub const HEAD: usize = 64 * 1024;

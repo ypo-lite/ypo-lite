@@ -847,7 +847,7 @@ fn main() -> ! {
     // Next to y-snap.xml, like y-pop's: where the user already looks. A
     // read-only folder is no reason not to start: `line` then writes nowhere.
     let _ = y_core::log::init(&config::path().with_file_name("y-snap.log"));
-    y_core::log::line("y-snap starting");
+    y_core::log::line("Y-Snap starting");
 
     y_core::app::start(&APP, || YSnap::new().into_handler(&APP))
 }

@@ -49,6 +49,8 @@ pub fn groups(sections: &[Section], drives: &[Drive], recent: &[String]) -> Vec<
             tiles: section
                 .places
                 .iter()
+                // The sidebar's way to this page is no tile of it.
+                .filter(|place| place.kind != Kind::Start)
                 .map(|place| {
                     let drive = match place.kind {
                         Kind::Drive(_) => drives.iter().find(|d| d.root == place.path),

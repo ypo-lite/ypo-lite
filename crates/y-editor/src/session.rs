@@ -1,12 +1,15 @@
 //! What is kept from one run to the next: the tabs there were (`<last>`), the
-//! named sessions, and the unsaved changes, all beside the settings. The
-//! sessions are in `<name>-sessions.xml`; each document with unsaved changes
-//! has `<key>.changes` in `<name>-backup`, and, for a file up to [`COPIED`],
+//! named sessions, and the unsaved changes, all in the state folder. The
+//! sessions are in `sessions.xml`; each document with unsaved changes has
+//! `<key>.changes` in `backup`, and, for a file up to [`COPIED`],
 //! a copy of the file the changes are over. No window.
 
+pub(crate) mod home;
+pub(crate) mod pack;
 pub(crate) mod recent;
 pub(crate) mod transfer;
 pub(crate) mod workspace;
+pub(crate) mod writer;
 
 use std::collections::HashSet;
 use std::fs;
@@ -224,6 +227,15 @@ pub(crate) fn put(file: &Path, bytes: &[u8]) -> io::Result<()> {
     let draft = file.with_extension("tmp");
     fs::write(&draft, bytes)?;
     fs::rename(&draft, file)
+}
+
+/// [`put`] for the backup's files, compressed (`pack`) if `compress`.
+///
+/// # Errors
+///
+/// It cannot be written.
+pub(crate) fn put_backup(file: &Path, bytes: &[u8], compress: bool) -> io::Result<()> {
+    put(file, &pack::pack(bytes, compress))
 }
 
 pub(crate) fn changes_file(folder: &Path, key: u64) -> PathBuf {

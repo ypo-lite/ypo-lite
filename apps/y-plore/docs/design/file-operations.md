@@ -1,4 +1,4 @@
-# y-plore: file operations
+# Y-Plore: file operations
 
 Design: [`docs/design/file-explorer.md`](../../../../docs/design/file-explorer.md)
 (phases). The pieces were proven by spikes S4 (`shell/fileops`, `clipfiles`,

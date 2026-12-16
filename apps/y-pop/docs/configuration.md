@@ -1,4 +1,4 @@
-# y-pop — configuration reference
+# Y-Pop — configuration reference
 
 Every setting of `y-pop.xml` outside `<search>`: tray icons, items, hotkeys,
 browsed folders, icons, variables, themes and skins. `<search>` is in the
@@ -21,10 +21,10 @@ browsed folders, icons, variables, themes and skins. `<search>` is in the
 
 ## The configuration file
 
-y-pop reads `y-pop.xml`:
+Y-Pop reads `y-pop.xml`:
 
 1. from the path after `-config` or `--config` on the command line, as written
-   (`%VARIABLES%` are not expanded here, unlike in y-snap);
+   (`%VARIABLES%` are not expanded here, unlike in Y-Snap);
 2. else next to `y-pop.exe` if there is one, so a portable copy stays portable;
 3. else from `%APPDATA%\Ypo-Lite\y-pop.xml`.
 
@@ -40,9 +40,9 @@ Anything recognised but wrong (an unknown attribute, a key combination that does
 not parse) is a warning: a balloon lists up to six, and the rest of the file
 still loads. Everything is also written to `y-pop.log`, next to `y-pop.xml`.
 
-A file that is missing or malformed is different. y-pop keeps running with **no
+A file that is missing or malformed is different. Y-Pop keeps running with **no
 tray icon and no hotkey**, and the reason, with the line number for malformed
-XML, is only in `y-pop.log`. Starting y-pop again does nothing, as one is still
+XML, is only in `y-pop.log`. Starting Y-Pop again does nothing, as one is still
 running: fix the file, end `y-pop.exe` in Task Manager and start it again.
 
 ## The shape of the file
@@ -97,9 +97,9 @@ The extras are **Open Search** when the file has a `<search>`, a **Configuration
 submenu (**Settings…**, **Edit y-pop.xml**, **Reload configuration** and **Start with
 Windows**), then **About** and **Quit**, each unless that menu already holds one at
 its top level (a `<settings/>` for **Configuration**). The same submenu is in the
-tray menu of y-snap and y-coustic.
+tray menu of Y-Snap and Y-Coustic.
 
-Every tray icon shows y-pop's own icon, whatever `icon` says; `icon` is for rows
+Every tray icon shows Y-Pop's own icon, whatever `icon` says; `icon` is for rows
 in a menu. Its tooltip is its `name`.
 
 ## Items
@@ -121,7 +121,7 @@ Attributes all of them share, except `<break/>`:
 | `<break/>` | starts a new column in the menu. Takes no attributes |
 | `<about/>` | the *About* balloon |
 | `<settings/>` | opens `y-pop-config`, which must sit next to `y-pop.exe`; without it, opens `y-pop.xml` |
-| `<quit/>` | quits y-pop |
+| `<quit/>` | quits Y-Pop |
 
 ## `<app>`
 
@@ -137,9 +137,9 @@ Attributes all of them share, except `<break/>`:
 | `app-id` | a Store app's id, instead of `exe`. With both, `app-id` wins and warns |
 | `param` | the arguments |
 | `path` | the working directory |
-| `shell` | `true` always goes through the Windows shell, `false` never does, left out lets y-pop choose. See below |
+| `shell` | `true` always goes through the Windows shell, `false` never does, left out lets Y-Pop choose. See below |
 | `elevate` | `true` runs as administrator, with the usual prompt |
-| `events` | `start`, `exit` or `start,exit`: also run this when y-pop starts or quits |
+| `events` | `start`, `exit` or `start,exit`: also run this when Y-Pop starts or quits |
 | `show-shortcuts` | overrides the one on `<y-pop>` for this row only. On a `<group>` too, where it is not passed down to the items inside |
 | `browse` `filter` `depth` `open-folder` `index` | see [Browsed folders](#browsed-folders) |
 
@@ -172,7 +172,7 @@ One or more `<hotkey>` children on an item:
 
 | Attribute | |
 | --- | --- |
-| `key` | required. The same combinations as [y-snap's](../../y-snap/docs/configuration.md#keys): `Win+Alt+Left`, any order, any case |
+| `key` | required. The same combinations as [Y-Snap's](../../y-snap/docs/configuration.md#keys): `Win+Alt+Left`, any order, any case |
 | `override` | `true` takes the combination with a low-level keyboard hook, if another program holds it |
 
 A hotkey on a group opens its menu at the pointer; on anything else it does what

@@ -1,6 +1,6 @@
-# y-coustic — user manual
+# Y-Coustic — user manual
 
-How to use y-coustic. Every setting is in the
+How to use Y-Coustic. Every setting is in the
 [configuration reference](configuration.md); how it is built is in the
 [development notes](development.md).
 
@@ -31,7 +31,7 @@ The default keys, VulCan's:
 - Holding **louder** or **quieter** keeps stepping. Holding **mute** toggles once.
 - A step is 5% of the full range by default (`<volume step>`).
 - The keys act on the **default output device** at the moment you press them. If
-  you change it in Windows, y-coustic follows at the next press.
+  you change it in Windows, Y-Coustic follows at the next press.
 
 Change the keys, add a fixed-level key (`set-volume`) or move to a laptop-friendly
 set in the [configuration](configuration.md#hotkeys).
@@ -52,11 +52,11 @@ So `Shift` + volume up raises the microphone, `Ctrl` + volume up raises the
 application you are working in, and `Ctrl` + `Shift` + volume up the one under
 the pointer. `Win` + the same modifiers do it from the numpad group.
 
-**Taking over the bare volume keys.** If you would rather have y-coustic's HUD
+**Taking over the bare volume keys.** If you would rather have Y-Coustic's HUD
 than the Windows flyout, choose **Replace the Windows volume indicator** in the
-tray menu. y-coustic then handles the bare volume keys, and Windows' own volume
-keeps working only when y-coustic is not running or an elevated window has the
-focus. Choose it again to give them back. It is a deliberate choice: y-coustic
+tray menu. Y-Coustic then handles the bare volume keys, and Windows' own volume
+keeps working only when Y-Coustic is not running or an elevated window has the
+focus. Choose it again to give them back. It is a deliberate choice: Y-Coustic
 never takes a key you rely on by itself.
 
 The volume keys are caught by a keyboard hook, which exists only if the file has
@@ -102,8 +102,8 @@ With the default configuration, holding `Alt`:
 
 - On a touchpad or a free-spinning wheel the change is proportional: a small
   scroll moves a fraction of a step.
-- Over a window with no audio, `Ctrl` + `Shift` + wheel just scrolls: y-coustic gives
-  the wheel back. A plain wheel, and every click without the modifier, work as ever: y-coustic
+- Over a window with no audio, `Ctrl` + `Shift` + wheel just scrolls: Y-Coustic gives
+  the wheel back. A plain wheel, and every click without the modifier, work as ever: Y-Coustic
   never takes a bare wheel or main button.
 - The middle click acts when you **release** the button.
 - Letting go of `Alt` afterwards does not focus the window's menu bar.
@@ -136,7 +136,7 @@ microphone*; the key is still consumed.
 
 ## Changes made elsewhere
 
-y-coustic can notice a volume or mute changed from outside: in the Windows Sound
+Y-Coustic can notice a volume or mute changed from outside: in the Windows Sound
 panel or mixer, by a laptop's microphone key, by another program. `<watch>` says
 what to do about it (see the [configuration](configuration.md#watch)):
 
@@ -254,15 +254,15 @@ under the pointer, else the master).
 | Resting the pointer on it | shows the master volume next to the icon, after 600 ms (see below) |
 | Right | the menu below |
 
-The menu, with the items below under *Configuration* (the same submenu as in y-snap and y-pop):
+The menu, with the items below under *Configuration* (the same submenu as in Y-Snap and Y-Pop):
 
 | Menu item | Does |
 | --- | --- |
 | *Settings…* | opens `y-coustic-config.exe` from next to `y-coustic.exe` (one window at a time); without it, opens the file and says so |
 | *Edit y-coustic.xml* | opens the file; creates it from the defaults first if it does not exist |
 | *Reload configuration* | reads `y-coustic.xml` again and re-registers the hotkeys |
-| *Replace the Windows volume indicator* | shown when the file has volume keys: gives the bare volume keys to y-coustic or back to Windows, saves the file and reloads |
-| *Start with Windows* | adds or removes y-coustic from the current user's start-up |
+| *Replace the Windows volume indicator* | shown when the file has volume keys: gives the bare volume keys to Y-Coustic or back to Windows, saves the file and reloads |
+| *Start with Windows* | adds or removes Y-Coustic from the current user's start-up |
 | *About* | version, memory use and the path of the configuration file in use |
 | *Exit* | quits and gives the keys back |
 
@@ -296,10 +296,10 @@ a second click brings the open one forward. Its own
 | Mouse | the wheel and button bindings |
 | Tray icon | resting on the icon, its clicks, the wheel over it, what the icon itself shows |
 | Mixer | where it opens, how many rows, system sounds |
-| HUD | style, place, size, look, how long it stays, the fade, with a preview drawn by y-coustic itself |
+| HUD | style, place, size, look, how long it stays, the fade, with a preview drawn by Y-Coustic itself |
 | Colours | the colours of the HUD and the mixer, for everything and for each kind, with a preview |
 
-**Save** writes the file and asks a running y-coustic to reload it, so the change
+**Save** writes the file and asks a running Y-Coustic to reload it, so the change
 applies at once; **Reload from disk** reads it again, after asking if there is
 something unsaved. Deleting a group, a layer, a hotkey or a mouse binding offers
 **Undo** in the bar.
@@ -307,7 +307,7 @@ something unsaved. Deleting a group, a layer, a hotkey or a mouse binding offers
 **Nothing in your file is lost.** Comments, attributes it does not know and
 entries it cannot use are kept (the last as comments, with a warning that says
 why), and the first save of a run keeps the old file as `y-coustic.xml.bak`. A
-banner above every screen lists what y-coustic would warn about. Warning glyphs
+banner above every screen lists what Y-Coustic would warn about. Warning glyphs
 beside a key or a layer say when a combination is used twice, a layer uses `Alt`
 or a group controls nothing; they never stop you.
 

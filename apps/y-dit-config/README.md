@@ -1,18 +1,18 @@
 # Y-Dit-config
 
 The settings app of [Y-Dit](../y-dit/README.md): a WinUI 3 editor for
-`y-dit.xml` and y-dit's theme files. Change what you like, **Save**, and every
-y-dit window applies it.
+`y-dit.xml` and Y-Dit's theme files. Change what you like, **Save**, and every
+Y-Dit window applies it.
 
 - **Every setting** of the file, on nine screens.
-- **A preview drawn by y-dit's own painter**: what you see is what y-dit draws,
+- **A preview drawn by Y-Dit's own painter**: what you see is what Y-Dit draws,
   before anything is saved.
 - **Themes of your own**: duplicate a shipped one, rename it, change its colours.
 - **Your file stays yours**: comments and what the app does not know are kept.
 
 ## Use it
 
-Press `Ctrl+,` in y-dit. `y-dit-config.exe` sits next to `y-dit.exe`; without
+Press `Ctrl+,` in Y-Dit. `y-dit-config.exe` sits next to `y-dit.exe`; without
 it, `Ctrl+,` opens `y-dit.xml` instead. Only one window opens at a time, and a
 second launch brings the open one forward.
 
@@ -37,6 +37,6 @@ cargo run -p y-dit-config
 ```
 
 Needs the [Windows App Runtime](https://learn.microsoft.com/windows/apps/windows-app-sdk/downloads)
-2.4 or later; y-dit itself does not. Built on
+2.6.4 or later; Y-Dit itself does not. Built on
 [`windows-reactor`](../../docs/design/windows-reactor.md) and `ui-kit`, part of
 [Ypo-Lite](../../README.md).

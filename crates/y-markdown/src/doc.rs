@@ -3,7 +3,9 @@
 //! The text is cut once, by a scan that keeps only offsets, into segments of
 //! about 16 KB at a blank line outside a code fence, before a line that
 //! starts at the margin (so a list item or an indented block is never cut
-//! from its continuation). A segment is read, parsed and laid out when the
+//! from its continuation). A text with no such place for long is cut anyway,
+//! the next segment reading its code fence or table header again (`scan`).
+//! A segment is read, parsed and laid out when the
 //! view comes near it; a few stay in a cache. The view is anchored to a
 //! segment and an offset inside it, so laying out a neighbour never moves
 //! what is on screen. The scrollbar uses the heights known so far and, for
@@ -23,11 +25,16 @@ use std::path::PathBuf;
 
 use y_text::TextSource;
 
-use crate::layout::{self, Item, Layout, Measure, Page};
+use crate::layout::{self, Cut, Item, Layout, Measure, Page};
 use crate::picture;
 use crate::theme::Theme;
 
+#[cfg(test)]
+use scan::MAX_LINE;
+use scan::{Seg, scan};
+
 mod copy;
+mod scan;
 #[cfg(test)]
 mod tests;
 
@@ -38,18 +45,6 @@ const KEPT: usize = 5;
 /// Pixels of height per byte of Markdown, before any segment is measured
 /// (at 100% scale).
 const FIRST_GUESS: f32 = 0.6;
-/// How much the scan reads at a time, and the longest line it keeps whole:
-/// a longer one is treated as several (a minified file on one line).
-const CHUNK: usize = 64 * 1024;
-const MAX_LINE: usize = 1 << 20;
-
-struct Seg {
-    start: u64,
-    end: u64,
-    /// Known once laid out at the current width.
-    height: Option<f32>,
-}
-
 pub struct Doc {
     size: u64,
     revision: u64,
@@ -112,6 +107,12 @@ impl Doc {
     pub fn set_base(&mut self, base: Option<PathBuf>) {
         self.pictures.set_base(base);
         self.forget_layouts();
+    }
+
+    /// Drops the layouts and the pictures, keeping the heights and the place.
+    pub fn release(&mut self) {
+        self.cache = Vec::new();
+        self.pictures.release();
     }
 
     fn forget_layouts(&mut self) {
@@ -245,9 +246,7 @@ impl Doc {
                 .unwrap_or(0);
             self.cache.swap_remove(far);
         }
-        let (start, end) = (self.segs[i].start, self.segs[i].end);
-        let bytes = source.read(start, (end - start) as usize);
-        let text = String::from_utf8_lossy(&bytes);
+        let (text, cut) = self.text_of(source, i);
         let began = std::time::Instant::now();
         let page = Page {
             theme: &self.theme,
@@ -255,10 +254,30 @@ impl Doc {
             scale: self.scale,
             height: self.view_h,
         };
-        let layout = layout::build(measure, &mut self.pictures, &text, page);
+        let mut layout = layout::build(measure, &mut self.pictures, &text, page);
+        layout.join(cut, self.scale);
         self.layout_ms = began.elapsed().as_secs_f64() * 1000.0;
         self.segs[i].height = Some(layout.height.max(1.0));
         self.cache.push((i, layout));
+    }
+
+    /// The Markdown segment `i` is laid out from: what it has to read again,
+    /// then its own.
+    fn text_of(&self, source: &mut dyn TextSource, i: usize) -> (String, Cut) {
+        let seg = &self.segs[i];
+        let mut bytes = seg
+            .again
+            .map_or_else(Vec::new, |again| source.read(again.at, again.len as usize));
+        let cut = Cut {
+            again: bytes.len() as u32,
+            code_above: seg.again.is_some_and(|again| again.code),
+            code_below: self
+                .segs
+                .get(i + 1)
+                .is_some_and(|next| next.again.is_some_and(|again| again.code)),
+        };
+        bytes.extend(source.read(seg.start, (seg.end - seg.start) as usize));
+        (String::from_utf8_lossy(&bytes).into_owned(), cut)
     }
 
     fn height(&mut self, measure: &mut dyn Measure, source: &mut dyn TextSource, i: usize) -> f32 {
@@ -390,9 +409,10 @@ impl Doc {
         view_h: f32,
     ) -> bool {
         for i in 0..self.segs.len() {
-            let (start, end) = (self.segs[i].start, self.segs[i].end);
-            let bytes = source.read(start, (end - start) as usize);
-            if let Some(at) = find_anchor(&String::from_utf8_lossy(&bytes), slug) {
+            let (text, cut) = self.text_of(source, i);
+            let found = find_anchor(&text, slug).and_then(|at| at.checked_sub(cut.again as usize));
+            if let Some(at) = found {
+                let start = self.segs[i].start;
                 self.seek_byte(measure, source, start + at as u64, view_h);
                 return true;
             }
@@ -425,8 +445,27 @@ impl Doc {
 fn find_anchor(text: &str, slug: &str) -> Option<usize> {
     let footnote = slug.strip_prefix("fn-").map(|name| format!("[^{name}]:"));
     let mut at = 0;
+    // The fence of the code block being passed: nothing in it is a heading.
+    let mut fence: Option<&str> = None;
     for line in text.split_inclusive('\n') {
         let trimmed = line.trim();
+        let mark = trimmed.chars().next().filter(|&c| c == '`' || c == '~');
+        let run = mark.map_or(0, |mark| {
+            trimmed.len() - trimmed.trim_start_matches(mark).len()
+        });
+        let run = &trimmed[..run];
+        if let Some(open) = fence {
+            if run.starts_with(open) && run.len() == trimmed.len() {
+                fence = None;
+            }
+            at += line.len();
+            continue;
+        }
+        if run.len() >= 3 {
+            fence = Some(run);
+            at += line.len();
+            continue;
+        }
         if footnote.as_deref().is_some_and(|f| trimmed.starts_with(f)) {
             return Some(at);
         }
@@ -455,80 +494,4 @@ fn anchor_of(title: &str) -> String {
             _ => None,
         })
         .collect()
-}
-
-/// What the scan knows between two lines.
-struct Scanner {
-    target: u64,
-    segs: Vec<Seg>,
-    start: u64,
-    at: u64,
-    in_fence: bool,
-    prev_blank: bool,
-}
-
-impl Scanner {
-    /// One line (or the piece of a very long one), line break included.
-    fn line(&mut self, line: &[u8]) {
-        let content = line.trim_ascii_end();
-        let blank = content.is_empty();
-        let at_margin = content.first().is_some_and(|b| !b.is_ascii_whitespace());
-        if !self.in_fence && self.prev_blank && at_margin && self.at - self.start >= self.target {
-            self.segs.push(Seg {
-                start: self.start,
-                end: self.at,
-                height: None,
-            });
-            self.start = self.at;
-        }
-        let indent = content.len() - content.trim_ascii_start().len();
-        let rest = content.trim_ascii_start();
-        if indent < 4 && (rest.starts_with(b"```") || rest.starts_with(b"~~~")) {
-            self.in_fence = !self.in_fence;
-        }
-        self.prev_blank = blank;
-        self.at += line.len() as u64;
-    }
-}
-
-/// Cuts the text into segments; keeps offsets only.
-fn scan(source: &mut dyn TextSource, target: u64) -> Vec<Seg> {
-    let size = source.len();
-    let mut scanner = Scanner {
-        target,
-        segs: Vec::new(),
-        start: 0,
-        at: 0,
-        in_fence: false,
-        prev_blank: false,
-    };
-    let (mut offset, mut carry) = (0u64, Vec::<u8>::new());
-    while offset < size {
-        let chunk = source.read(offset, CHUNK);
-        if chunk.is_empty() {
-            break;
-        }
-        offset += chunk.len() as u64;
-        carry.extend_from_slice(&chunk);
-        let mut from = 0;
-        while let Some(nl) = carry[from..].iter().position(|&b| b == b'\n') {
-            let end = from + nl + 1;
-            scanner.line(&carry[from..end]);
-            from = end;
-        }
-        carry.drain(..from);
-        if carry.len() > MAX_LINE {
-            scanner.line(&carry);
-            carry.clear();
-        }
-    }
-    if !carry.is_empty() {
-        scanner.line(&carry);
-    }
-    scanner.segs.push(Seg {
-        start: scanner.start,
-        end: scanner.at.max(size),
-        height: None,
-    });
-    scanner.segs
 }

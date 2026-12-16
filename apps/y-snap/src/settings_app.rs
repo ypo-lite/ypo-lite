@@ -23,7 +23,7 @@ impl YSnap {
     pub(crate) fn open_settings(&mut self) {
         let Some(app) = self.settings_app() else {
             let message = format!(
-                "{} isn't installed next to y-snap — opening the file instead.",
+                "{} isn't installed next to Y-Snap — opening the file instead.",
                 ipc::CONFIG_EXE
             );
             self.notify("Settings", &message, Notify::Info);

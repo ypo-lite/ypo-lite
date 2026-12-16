@@ -31,7 +31,7 @@ impl App {
         } else {
             self.tabs.active().title()
         };
-        y_core::window::set_text(hwnd, &format!("{title} — y-plore"));
+        y_core::window::set_text(hwnd, &format!("{title} — Y-Plore"));
         // Every change of the tabs, and every navigation, comes through here.
         self.session_changed(hwnd);
     }
@@ -362,6 +362,15 @@ impl App {
     /// new window beside this one (`<instance open>`), which comes to the
     /// front. This is the most recently active window.
     pub(super) fn on_instance_open(&mut self, hwnd: HWND, folder: Option<String>) {
+        // A window waiting to close gets this only when no other is shown.
+        // With no folder asked for, showing it again answers the request.
+        if self.closing {
+            self.keep_open(hwnd);
+            if folder.is_none() {
+                y_core::window::set_foreground(hwnd);
+                return;
+            }
+        }
         let place = instance::where_to(
             self.settings.instance_open,
             toplevel::count(),

@@ -1,4 +1,4 @@
-# y-plore: what is left, sorted
+# Y-Plore: what is left, sorted
 
 From the product review of 2026-12-05 (no live check was made for it): what to close, what to finish, what is planned and not started, the first version's documents, the gaps for a daily driver, new ideas and the questions for the user. Items marked done by later work may remain; check against the code before taking one up.
 
@@ -23,7 +23,7 @@ From the product review of 2026-12-05 (no live check was made for it): what to c
 | --- | --- |
 | Start page (slice 14) | Drops, type-ahead, `<start-page sections>`, a scroll bar |
 | Hidden files toggle | Keep the choice; then improvement 1 (look hidden) |
-| Properties | Only via breadcrumb, sidebar, "More options…": add it to the list's menu and `Alt+Enter` |
+| Properties | In the list's menu and `Alt+Enter` since 2026-12-16 |
 | Paste | Select what was pasted |
 | Header menu | `Shift+F10` on the header |
 | Own menu | Tooltips on the icon buttons |
@@ -59,7 +59,7 @@ is something one reaches for in the first hour of use.
 
 | Gap | Today | Proposal |
 | --- | --- | --- |
-| **Undo** (`Ctrl+Z`) | Operations go to Explorer's undo stack (`FOF_ALLOWUNDO`), but nothing in y-plore undoes | Our own record of the last jobs (rename, move, copy, new folder, delete to bin) and `Ctrl+Z`; simpler and more predictable than Explorer's stack |
+| **Undo** (`Ctrl+Z`) | Operations go to Explorer's undo stack (`FOF_ALLOWUNDO`), but nothing in Y-Plore undoes | Our own record of the last jobs (rename, move, copy, new folder, delete to bin) and `Ctrl+Z`; simpler and more predictable than Explorer's stack |
 | **New file** | Only new folder | A short `<new-file>` list (`.txt`, `.md`, a few by the user), named in place as for a new folder |
 | **Open with** | Designed, not built | As designed |
 | **Open terminal / an editor here** | None (WSL's is planned) | See "user commands" in §5: one mechanism covers both |
@@ -86,7 +86,7 @@ touches the disk, nothing runs unless asked. **Fit**: how well it keeps them.
 | **Zip as a folder** | Browse a `.zip` read-only, extract by drag | Medium | Medium–high | Partial: it reads a file, but only when opened by the user |
 | **Workspaces** | Named sets of tabs (the previous sessions, given a name and kept), opened from quick jump or the start page | Medium | Low: sessions exist | Full |
 | **Tab per-folder memory** | A folder always opens in the layout and sort chosen for it the last time | Medium | Already improvement 2 | Full |
-| **Suite links** | `y-snap` hotkey to bring y-plore up at a folder; `y-pop` search results opened in y-plore; y-plore's "open in `y-code`" | Medium | Low each | Full |
+| **Suite links** | `y-snap` hotkey to bring Y-Plore up at a folder; `y-pop` search results opened in Y-Plore; Y-Plore's "open in `y-code`" | Medium | Low each | Full |
 | **Portable mode** | Settings next to the `.exe` when a marker file is there | Low–medium | Low | Full |
 
 ### Proposed order for new work

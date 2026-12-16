@@ -1,4 +1,4 @@
-# y-pop-config: editing comments
+# Y-Pop-config: editing comments
 
 Comments already load, save and show read-only (attached comments stay with their
 item, file notes are one box on General). Making them editable (spec §2.8) is not built.

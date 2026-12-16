@@ -32,12 +32,12 @@ BEGIN
         BLOCK "040904b0"   // US English, Unicode
         BEGIN
             VALUE "CompanyName",      "ypo-lite"
-            VALUE "FileDescription",  "y-dit-config"
+            VALUE "FileDescription",  "Y-Dit-config"
             VALUE "FileVersion",      "@VERSION@"
             VALUE "InternalName",     "y-dit-config"
             VALUE "LegalCopyright",   "Copyright (C) 2026"
             VALUE "OriginalFilename", "y-dit-config.exe"
-            VALUE "ProductName",      "y-dit-config"
+            VALUE "ProductName",      "Y-Dit-config"
             VALUE "ProductVersion",   "@VERSION@"
         END
     END

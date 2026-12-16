@@ -14,7 +14,7 @@ use super::attributes::Attributes;
 
 /// The attributes of `<colors>`: first what is written in, which takes a style
 /// too, then what is only a colour.
-pub const NAMES: [&str; 21] = [
+pub const NAMES: [&str; 22] = [
     "keyword",
     "string",
     "comment",
@@ -36,6 +36,7 @@ pub const NAMES: [&str; 21] = [
     "scrollbar",
     "scrollbar-thumb",
     "bookmark",
+    "unsaved",
 ];
 /// How many of [`NAMES`], the first ones, take a style.
 pub const STYLED: usize = 9;
@@ -342,6 +343,7 @@ pub fn editor_theme(chosen: &Chosen, dark: bool, window: Window) -> Theme {
         thumb: color("scrollbar-thumb").map_or(if own { window.thumb } else { grey }, solid),
         line_numbers: color("line-numbers").map_or(grey, solid),
         bookmark: color("bookmark").map_or(window.accent, solid),
+        unsaved: color("unsaved").map_or(Rgba(224, 138, 30, 255), solid),
         whitespace: color("whitespace").map_or(grey, solid),
         line: color("current-line").unwrap_or(pick(Rgba(255, 255, 255, 14), Rgba(0, 0, 0, 10))),
         selection: color("selection")
@@ -383,6 +385,7 @@ pub fn painted(theme: &Theme, at: usize) -> (Rgba, Marks) {
         Some("scrollbar") => theme.track,
         Some("scrollbar-thumb") => theme.thumb,
         Some("bookmark") => theme.bookmark,
+        Some("unsaved") => theme.unsaved,
         _ => theme.text,
     };
     (color, [false; 3])

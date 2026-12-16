@@ -1,10 +1,10 @@
-# y-dit — configuration reference
+# Y-Dit — configuration reference
 
 `y-dit.xml` is read from next to `y-dit.exe` if it is there, else from
 `%APPDATA%\Ypo-Lite\y-dit.xml`. The command `settings-file` (*Edit settings
 file*, in the command palette) opens it, writing the commented defaults first
 if there is none; `Ctrl+,` starts `y-dit-config.exe` from next to `y-dit.exe`,
-and opens the file if it is not there. **Saving it in y-dit applies it.** The
+and opens the file if it is not there. **Saving it in Y-Dit applies it.** The
 [settings app](../../y-dit-config/docs/user-manual.md) edits the same file on
 screens.
 
@@ -68,7 +68,7 @@ status bar) keeps Windows' colours.
 
 | Takes a colour, a style or both | Takes a colour only |
 | --- | --- |
-| `keyword`, `string`, `comment`, `number`, `heading`, `link`, `code`, `strong`, `emphasis` | `background`, `text`, `caret`, `line-numbers`, `whitespace`, `selection`, `found`, `current-line`, `bracket`, `scrollbar`, `scrollbar-thumb`, `bookmark` |
+| `keyword`, `string`, `comment`, `number`, `heading`, `link`, `code`, `strong`, `emphasis` | `background`, `text`, `caret`, `line-numbers`, `whitespace`, `selection`, `found`, `current-line`, `bracket`, `scrollbar`, `scrollbar-thumb`, `bookmark`, `unsaved` |
 
 A colour is `#RRGGBB`, or `#RRGGBBAA` where the page shows through. A style is
 `bold`, `italic`, `underline`, or `normal` for none.
@@ -78,6 +78,7 @@ A colour is `#RRGGBB`, or `#RRGGBBAA` where the page shows through. A style is
 | Attribute | Default | Shows |
 | --- | --- | --- |
 | `line-numbers` | `true` | the line numbers |
+| `changed-lines` | `true` | a bar in the margin of the lines that are not saved |
 | `whitespace` | `false` | spaces and tabs |
 | `eol` | `false` | line breaks |
 | `control` | `false` | control and invisible characters |
@@ -147,7 +148,7 @@ Colours: `red`, `orange`, `yellow`, `green`, `teal`, `blue`, `purple`, `pink`,
 
 | Attribute | Default | Values |
 | --- | --- | --- |
-| `internal` | `false` | y-dit starts with its own clipboard on |
+| `internal` | `false` | Y-Dit starts with its own clipboard on |
 | `keep` | `false` | the list is written to disk and back at the next start. It may hold passwords |
 | `entries` | `50` | 1 to 500 |
 | `max-size` | `16MB` | the most all entries take together |
@@ -158,6 +159,7 @@ Colours: `red`, `orange`, `yellow`, `green`, `teal`, `blue`, `purple`, `pink`,
 | Setting | Default | Values |
 | --- | --- | --- |
 | `<session restore>` | `true` | the tabs come back at the next start, unsaved text included; `false` asks to save at closing |
+| `<session compress>` | `true` | the backups of unsaved text are compressed; `false` writes them as they are. Both are read back |
 | `<window open-in>` | `tab` | where a second start opens its file: `tab`, or `window` (a window of its own, which keeps no session) |
 
 ## `<keys>`

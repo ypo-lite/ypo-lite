@@ -1,4 +1,4 @@
-# y-plore
+# Y-Plore
 
 **A light file explorer for Windows**, part of Ypo-Lite: tabs, two panes side
 by side (`F7`/`F8` copy and move between them), a sidebar with your places and
@@ -12,13 +12,13 @@ list. Unlike the other Ypo-Lite apps, it has no GUIPro ancestor.
 
 Two files, next to each other:
 
-- **`y-plore.xml`**: how y-plore behaves and looks. y-plore only reads it, and
+- **`y-plore.xml`**: how Y-Plore behaves and looks. Y-Plore only reads it, and
   applies a change as soon as the file is saved.
 - **`y-plore-folders.xml`**: what was said about given folders: the favourites,
-  the looks given to folders, and where git may run. y-plore writes it as you
+  the looks given to folders, and where git may run. Y-Plore writes it as you
   use it (`Ctrl+D`, *Folder look…*, the git question).
 
-The settings app, **y-plore-config**, edits both: *Settings…* in the window
+The settings app, **Y-Plore-config**, edits both: *Settings…* in the window
 menu or `Ctrl+,` opens it (see its [manual](../y-plore-config/docs/user-manual.md)).
 Without it, every setting is in the [configuration reference](docs/configuration.md),
 and the shipped [`rsc/y-plore.xml`](rsc/y-plore.xml) explains each one in its

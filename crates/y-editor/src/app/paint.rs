@@ -4,7 +4,7 @@
 use crate::config::theme::{Chosen, Window, choose, editor_theme};
 use crate::preview::Pane;
 use windows::Win32::Foundation::{HWND, RECT};
-use windows::Win32::Graphics::Gdi::{ExcludeClipRect, HDC, RestoreDC, SaveDC};
+use windows::Win32::Graphics::Gdi::{ExcludeClipRect, HDC, RectVisible, RestoreDC, SaveDC};
 use y_core::paint::fill_dc;
 use y_core::window::{self, client_size};
 use y_textedit::{Area, Language};
@@ -60,6 +60,10 @@ impl App {
 
     /// Paints the caret's cell again, and nothing else.
     pub(super) fn invalidate_caret(&mut self, hwnd: HWND) {
+        // The preview alone shows no caret: its last place is in the page.
+        if self.mode() == Mode::Preview {
+            return;
+        }
         let scale = self.frame.scale();
         if let Some((x, y, height)) = self.editor().and_then(|e| e.caret_point()) {
             let width = (scale * 1.5).round().max(1.0) as i32 + 2;
@@ -97,9 +101,6 @@ impl App {
             .and_then(|e| e.caret_point())
         {
             window::set_caret_position(hwnd, x, y, h);
-        }
-        if let Some(ms) = self.preview_pane.preview.idle_after_ms() {
-            window::set_timer(hwnd, IDLE_TIMER, ms);
         }
     }
 
@@ -177,8 +178,17 @@ impl App {
             && self.focus == Focus::Document
             && !self.preview_focused();
         let shown = self.documents.get(self.active).map_or(0, |d| d.id);
+        if self.painted != shown {
+            if let Some(left) = self.documents.iter_mut().find(|d| d.id == self.painted) {
+                left.rest();
+            }
+            self.painted = shown;
+        }
         match text_at_mut(&mut self.documents, self.active) {
             Some(text) => {
+                if places.preview.is_none() {
+                    text.page.release();
+                }
                 let language = text.view.view().language();
                 let (dark, chosen) = choose(theme, &self.config.colors, window, language);
                 if let Some(editor_area) = places.editor
@@ -198,7 +208,9 @@ impl App {
                         text.view.paint(hdc, editor_area, scale, &painted);
                     }
                 }
-                if let Some(preview_area) = places.preview {
+                // Not rendered to be clipped away: a caret's blink would
+                // redo the whole page.
+                if let Some(preview_area) = places.preview.filter(|&area| visible(hdc, area)) {
                     // The page keeps the window's side: a theme of the other
                     // one has nothing to say of it.
                     let (side, chosen) =
@@ -218,6 +230,11 @@ impl App {
                     self.preview_pane
                         .preview
                         .paint(&mut text.page, &mut text.view, hdc, pane);
+                    // Counted from the last paint of the page: a caret's
+                    // blink is none.
+                    if let Some(ms) = self.preview_pane.preview.idle_after_ms() {
+                        window::set_timer(hwnd, IDLE_TIMER, ms);
+                    }
                 }
             }
             // Nothing is filled under it first: it would flash.
@@ -254,4 +271,16 @@ impl App {
             .places(mode, self.area(hwnd), self.frame.scale());
         places.editor.filter(|_| mode != Mode::Preview)
     }
+}
+
+/// Whether anything of `area` is to be painted on `hdc`.
+fn visible(hdc: HDC, area: Area) -> bool {
+    let rect = RECT {
+        left: area.left,
+        top: area.top,
+        right: area.right,
+        bottom: area.bottom,
+    };
+    // SAFETY: the DC being painted, and a rectangle of ours.
+    unsafe { RectVisible(hdc, &rect) }.as_bool()
 }

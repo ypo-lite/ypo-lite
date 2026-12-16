@@ -19,6 +19,7 @@ use crate::identity::names;
 mod attributes;
 pub mod clipboard;
 mod file;
+mod moved;
 mod settings;
 pub mod tabicons;
 pub mod theme;
@@ -122,9 +123,33 @@ pub fn path() -> PathBuf {
     }
 }
 
-/// A state file, or folder, beside the settings file: `<name>-<suffix>`.
+/// Where the application keeps what it writes for itself: with a settings
+/// file beside the program, `<name>-data` there too; else
+/// `%LOCALAPPDATA%\Ypo-Lite\<name>\`, which does not follow a roaming
+/// profile.
+fn state_folder() -> PathBuf {
+    let (name, settings) = (names::get().name, path());
+    let beside_program = std::env::current_exe()
+        .is_ok_and(|exe| exe.parent() == settings.parent() && settings.is_file());
+    match std::env::var_os("LOCALAPPDATA") {
+        Some(local) if !beside_program => PathBuf::from(local).join("Ypo-Lite").join(name),
+        _ => settings.with_file_name(format!("{name}-data")),
+    }
+}
+
+/// A state file, or folder, of the state folder.
 pub fn state_path(suffix: &str) -> PathBuf {
-    path().with_file_name(format!("{}-{suffix}", names::get().name))
+    state_folder().join(suffix)
+}
+
+/// Brings what earlier versions kept beside the settings into the state
+/// folder.
+///
+/// # Errors
+///
+/// Something could not be moved; it is left where it was.
+pub(crate) fn move_old_state() -> std::io::Result<()> {
+    moved::move_from(&path(), names::get().name, &state_folder())
 }
 
 #[derive(Default)]
@@ -348,7 +373,8 @@ impl Reader {
     }
 
     fn session(&mut self, element: Element<'_>, settings: &mut Settings) {
-        self.check(element, &["restore"]);
+        self.check(element, &["restore", "compress"]);
+        settings.compress_backups = self.flag(element, "compress", true);
         match element.attr("restore") {
             None => {}
             Some("true") => settings.restore_session = true,
@@ -464,9 +490,11 @@ impl Reader {
                 "eol",
                 "control",
                 "current-line",
+                "changed-lines",
             ],
         );
         options.current_line = self.flag(element, "current-line", true);
+        options.changed_lines = self.flag(element, "changed-lines", true);
         options.line_numbers = self.flag(element, "line-numbers", true);
         options.show_whitespace = self.flag(element, "whitespace", false);
         options.show_eol = self.flag(element, "eol", false);

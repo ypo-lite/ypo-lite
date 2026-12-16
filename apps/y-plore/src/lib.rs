@@ -23,6 +23,7 @@ pub use y_explorer::icons::imagecache;
 pub use y_explorer::list::read as listing;
 pub use y_explorer::process_memory as metrics;
 pub use y_explorer::process_window;
+pub use y_explorer::sidebar::arrange;
 pub use y_explorer::sidebar::places;
 pub use y_explorer::sidebar::tree;
 pub use y_explorer::tab as model;

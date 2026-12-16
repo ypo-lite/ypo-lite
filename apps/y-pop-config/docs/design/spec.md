@@ -1,4 +1,4 @@
-# y-pop-config — specification
+# Y-Pop-config — specification
 
 A WinUI 3 settings app for `y-pop.xml`, built the way `y-snap-config` is:
 `windows-reactor` plus the `ui/` toolkit (`crates/ui-kit/docs/ui-toolkit.md`).
@@ -120,7 +120,7 @@ Priority: **M** must (first usable build) · **S** should · **C** could
 | S2 | Nav sections: **Settings** (General, Skin, Variables), then **Tray menus**, with one entry per root node (group or root app) and its icon, then **+ New tray menu**. | M |
 | S3 | Load warnings banner above every screen (`y-snap-config` roadmap 1.1). | M |
 | S4 | Save regenerates the file, keeping comments and blank lines between items (§2.8). Save and apply through `y_pop::ipc`. | M |
-| S5 | Single instance (`YpoLite.YPopConfig`); the y-pop tray gets "Settings…" (as `y-snap` roadmap 2.2). | S |
+| S5 | Single instance (`YpoLite.YPopConfig`); the Y-Pop tray gets "Settings…" (as `y-snap` roadmap 2.2). | S |
 | S6 | Undo for destructive tree edits (delete, move). At least one level ("Item deleted — Undo" in the status bar). | S |
 
 ### 2.2 General
@@ -193,8 +193,8 @@ Shared header: kind badge, name, and the T7 actions.
   `key_picker` (move it to a shared toolkit place), and an `override` switch
   per binding.
 - *Behaviour*: Default item (bold), Show shortcut (inherit/on/off), Run at
-  y-pop start / exit (`events`).
-- *Test*: "Run now" launches the item as y-pop would (expanded, current
+  Y-Pop start / exit (`events`).
+- *Test*: "Run now" launches the item as Y-Pop would (expanded, current
   clipboard).
 
 **Group**: Name, Icon (default folder), Tooltip, Hotkeys, Default, Show
@@ -214,7 +214,7 @@ Inline under the Icon field, like the emoji picker in `y-snap-config`.
 | I1 | Current icon at 32px plus the resulting attribute value (`%win%\explorer.exe,3`), or "From target" when unset. | M |
 | I2 | **From target** (clear the attribute), the default. | M |
 | I3 | Every icon in the current source file in a grid (`ExtractIconExW` count, then each index), so an icon is picked by sight, not by index. | M |
-| I4 | **Other file…**: `IFileOpenDialog` for `.ico`/`.exe`/`.dll`/`.lnk`/`.png`? (`.png` only if y-pop learns to load it, otherwise filtered out). | M |
+| I4 | **Other file…**: `IFileOpenDialog` for `.ico`/`.exe`/`.dll`/`.lnk`/`.png`? (`.png` only if Y-Pop learns to load it, otherwise filtered out). | M |
 | I5 | Quick sources: `shell32.dll`, `imageres.dll`, `explorer.exe`, `ddores.dll`, each opening into I3. | S |
 | I6 | Icons render through `Image::source_data(EncodedImage)`: `y_core::icon::Icon` → 32bpp DIB → PNG (WIC encoder) in a new `y-core` helper, cached by `(path, index)`. | M (plumbing) |
 
@@ -327,7 +327,7 @@ Closed in phase 0.1.
    path into the package folder (it holds the version and goes stale). The
    `icon` attribute decides:
    - **empty**: the generic icon (A);
-   - **`icon="@app"`** (decided in 8.8): y-pop resolves the app's own logo
+   - **`icon="@app"`** (decided in 8.8): Y-Pop resolves the app's own logo
      from its `app-id` at load time through the shell (C). On anything that is
      not a Store app it means nothing, and the item gets its default icon.
    It stays a single attribute and the schema gains no new one. The picker

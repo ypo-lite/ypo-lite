@@ -55,7 +55,7 @@ pub fn sections(
             "Test",
             Stack::vertical(space::S)
                 .child("run", button("Run now", false, true, context.callback(move |()| Msg::Menu(MenuMsg::RunNow(id)))))
-                .child("note", text::caption("Starts it exactly as y-pop would, with what is on the clipboard now. The result shows in the status bar.")),
+                .child("note", text::caption("Starts it exactly as Y-Pop would, with what is on the clipboard now. The result shows in the status bar.")),
         ),
     );
     form.into()
@@ -337,14 +337,14 @@ fn launch(
         .child(
             "on-start",
             flag(
-                "Also run when y-pop starts",
+                "Also run when Y-Pop starts",
                 FlagField::OnStart,
                 app.on_start,
             ),
         )
         .child(
             "on-exit",
-            flag("Also run when y-pop exits", FlagField::OnExit, app.on_exit),
+            flag("Also run when Y-Pop exits", FlagField::OnExit, app.on_exit),
         )
         .into()
 }

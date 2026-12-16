@@ -34,12 +34,12 @@ BEGIN
         BLOCK "040904b0"   // US English, Unicode
         BEGIN
             VALUE "CompanyName",      "ypo-lite"
-            VALUE "FileDescription",  "y-plore-config"
+            VALUE "FileDescription",  "Y-Plore-config"
             VALUE "FileVersion",      "@VERSION@"
             VALUE "InternalName",     "y-plore-config"
             VALUE "LegalCopyright",   "Copyright (C) 2026"
             VALUE "OriginalFilename", "y-plore-config.exe"
-            VALUE "ProductName",      "y-plore-config"
+            VALUE "ProductName",      "Y-Plore-config"
             VALUE "ProductVersion",   "@VERSION@"
         END
     END

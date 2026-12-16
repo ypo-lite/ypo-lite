@@ -1,10 +1,11 @@
-//! What makes the editor y-dit: the names of its files, windows and settings
+//! What makes the editor Y-Dit: the names of its files, windows and settings
 //! app, which `y-editor` is given at start and `y-dit-config` takes too.
 
 use y_editor::identity::names::Names;
 
 pub static NAMES: Names = Names {
     name: "y-dit",
+    title: "Y-Dit",
     settings_file: "y-dit.xml",
     default_settings: include_str!("../rsc/y-dit.xml"),
     class_prefix: "YpoLite.YDit",
@@ -14,7 +15,7 @@ pub static NAMES: Names = Names {
     carry_magic: 0x5944_4954,
     config_exe: "y-dit-config.exe",
     config_instance: "YpoLite.YDitConfig",
-    config_title: "y-dit \u{2014} Configuration",
+    config_title: "Y-Dit \u{2014} Configuration",
     // y-dit is the editor alone.
     commands: &[],
     host_sections: &[],
@@ -37,8 +38,11 @@ mod tests {
         assert_eq!(ours.class("Main"), ours.main_class);
         assert_eq!(ours.class("TabGhost"), ours.ghost_class);
         y_editor::identity::names::set(ours);
+        // In a folder of its own name, apart from the other applications'.
         let state = y_editor::config::state_path("sessions.xml");
-        assert_eq!(state.file_name().unwrap(), "y-dit-sessions.xml");
+        assert_eq!(state.file_name().unwrap(), "sessions.xml");
+        let folder = state.parent().and_then(|folder| folder.file_name());
+        assert_eq!(folder.unwrap(), ours.name);
     }
 
     /// Every comment of a document, its lines trimmed.

@@ -29,6 +29,11 @@ impl TextView {
         self.buffer.revision()
     }
 
+    /// A value that differs whenever the text does, a file read again too.
+    pub fn version(&self) -> (u64, u64) {
+        (self.buffer.id(), self.buffer.revision())
+    }
+
     /// The caret's place in the text.
     pub fn caret_offset(&self) -> u64 {
         self.caret

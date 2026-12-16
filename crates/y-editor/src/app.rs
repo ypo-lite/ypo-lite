@@ -35,6 +35,7 @@ use std::rc::Rc;
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::UI::Controls::WM_MOUSELEAVE;
 use windows::Win32::UI::Input::KeyboardAndMouse::VK_ESCAPE;
+use windows::Win32::UI::WindowsAndMessaging::WM_QUERYENDSESSION;
 use windows::Win32::UI::WindowsAndMessaging::{
     HTCLIENT, SC_KEYMENU, WM_ACTIVATE, WM_CAPTURECHANGED, WM_CHAR, WM_CLOSE, WM_CONTEXTMENU,
     WM_COPYDATA, WM_CREATE, WM_DESTROY, WM_DROPFILES, WM_ENDSESSION, WM_KEYDOWN, WM_KEYUP,
@@ -53,17 +54,20 @@ use crate::identity::{
 };
 use crate::preview::split::{Mode, Viewing};
 use crate::startup::location;
+use closing::shutdown_allowed;
 use content::Document;
 use content::text_at_mut;
 use focus::{Focus, Grab};
 use preview_window::previewable;
 use timers::{
     BLINK_TIMER, FOLLOW_MS, FOLLOW_TIMER, IDLE_TIMER, INDEX_MS, INDEX_TIMER, MOVE_MS, MOVE_TIMER,
-    PREVIEW_MS, PREVIEW_TIMER, RELEASE_MS, RELEASE_TIMER, SAVE_MS, SAVE_TIMER, SESSION_MS,
-    SESSION_TIMER,
+    PREVIEW_MS, PREVIEW_TIMER, RELEASE_MS, RELEASE_TIMER, SAVE_MS, SAVE_TIMER, SESSION_DONE_TIMER,
+    SESSION_MAX_TIMER, SESSION_TIMER,
 };
 
 mod access;
+mod adopt;
+mod away;
 #[cfg_attr(not(feature = "bookmarks"), path = "app/bookmarks_window/off.rs")]
 mod bookmarks_window;
 mod clipboard_window;
@@ -138,6 +142,8 @@ pub(crate) struct App {
     sessions: session_window::Sessions,
     /// A stretch to select in a document at its next paint.
     selecting: Option<(usize, (u64, u64))>,
+    /// The id of the document last painted.
+    painted: usize,
     asked: instance_window::Asked,
     quit: closing::Quit,
     /// A tab given to a window that is starting.
@@ -183,6 +189,7 @@ impl App {
             clipboard: clipboard_window::Clipboard::default(),
             sessions: session_window::Sessions::new(first),
             selecting: None,
+            painted: 0,
             asked: Default::default(),
             quit: Default::default(),
             moving: None,
@@ -244,8 +251,8 @@ impl App {
     /// its tab says it was changed.
     fn changed(&mut self, hwnd: HWND) {
         self.keep_edited_preview(hwnd);
-        if self.editor().is_some_and(|e| e.view_mut().take_refused()) {
-            self.notice = Some("Too many carets: 10,000 at most".to_string());
+        if let Some(why) = self.editor().and_then(|e| e.view_mut().take_refused()) {
+            self.notice = Some(why.to_string());
         }
         // Its language may have changed to one the preview shows.
         self.close_hidden_find(hwnd);
@@ -290,10 +297,8 @@ impl App {
             }
             SAVE_TIMER => self.poll_saves(hwnd),
             RELEASE_TIMER => self.release_find(hwnd),
-            SESSION_TIMER => {
-                window::kill_timer(hwnd, SESSION_TIMER);
-                self.write_session();
-            }
+            SESSION_TIMER | SESSION_MAX_TIMER => self.write_session_later(hwnd),
+            SESSION_DONE_TIMER => self.check_written(hwnd),
             FOLLOW_TIMER => self.poll_followed(hwnd),
             MOVE_TIMER => self.check_moving(hwnd),
             id if HOST_TIMERS.contains(&id) => self.with_host(hwnd, |host, cx| host.timer(cx, id)),
@@ -477,6 +482,13 @@ impl WindowHandler for App {
             ))),
             m if HOST_MESSAGES.contains(&m) || SHARED_MESSAGES.contains(&m) => {
                 self.with_host(hwnd, |host, cx| host.message(cx, m, wparam.0, lparam.0));
+                handled
+            }
+            // Windows asks before shutting down: unsaved text that no backup
+            // holds refuses it, and Windows shows why.
+            WM_QUERYENDSESSION => Some(LRESULT(isize::from(self.may_end_session(hwnd)))),
+            WM_ENDSESSION if wparam.0 == 0 => {
+                shutdown_allowed(hwnd);
                 handled
             }
             // Windows is shutting down: nothing can be asked any more.
