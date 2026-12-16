@@ -1,41 +1,90 @@
 # Y-Plore
 
-**A light file explorer for Windows**, part of Ypo-Lite: tabs, two panes side
-by side (`F7`/`F8` copy and move between them), a sidebar with your places and
-a folder tree, quick jump (`Ctrl+P`), the start page, and git in the file
-list. Unlike the other Ypo-Lite apps, it has no GUIPro ancestor.
+**Your files, without the weight.** A light file explorer for Windows, with
+tabs, two panes side by side, your places in a sidebar, and git in the file
+list.
 
-> **In development.** How it works is in [`docs/design/`](docs/design/); what is left is in
-> [`docs/todo/`](docs/todo/).
+> **Preview**, since version 0.6.0-rc1. It is usable, but still changing.
 
-## Settings
+![Y-Plore showing a folder of a git repository](docs/images/y-plore_main.png)
 
-Two files, next to each other:
+## Why Y-Plore
 
-- **`y-plore.xml`**: how Y-Plore behaves and looks. Y-Plore only reads it, and
-  applies a change as soon as the file is saved.
-- **`y-plore-folders.xml`**: what was said about given folders: the favourites,
-  the looks given to folders, and where git may run. Y-Plore writes it as you
-  use it (`Ctrl+D`, *Folder look…*, the git question).
+- **Light.** One native executable. No runtime, no background service, and under
+  7 MB of private memory.
+- **Quick from the keyboard, fine with the mouse.** Jump to a folder by typing a
+  few letters, and change the keys that do not suit you.
+- **Careful with your files.** It asks before deleting, and only reads your git
+  repositories.
+- **Portable.** Drop `y-plore.xml` next to `y-plore.exe` and take it with you.
+- **Yours.** Layouts, icons, colours, keys and the sidebar are all settings.
 
-The settings app, **Y-Plore-config**, edits both: *Settings…* in the window
-menu or `Ctrl+,` opens it (see its [manual](../y-plore-config/docs/user-manual.md)).
-Without it, every setting is in the [configuration reference](docs/configuration.md),
-and the shipped [`rsc/y-plore.xml`](rsc/y-plore.xml) explains each one in its
+## Get around
+
+- **Tabs** you can pin and drag to another window, and that come back at the next
+  start.
+- **Quick jump** (`Ctrl+P`) finds a tab, a favourite, a recent folder, a drive or
+  something you closed.
+- **A sidebar** with your favourites, this PC, WSL and a shelf, or a folder tree.
+- **A start page**, and a filter box (`Ctrl+F`) for the folder shown.
+
+## See a folder your way
+
+Four layouts, *Details*, *Content*, *Grid* and *List*, each with its own picture
+size and compact or normal spacing. Every tab keeps its own display. A folder
+can also be given its own icon and colour.
+
+## Two panes
+
+A tab can show a second one beside it, each with its folder, history and sort.
+`F7` copies the selection into the other pane, `F8` moves it there. Two panes are
+off until you switch them on. See the [user manual](docs/user-manual.md#two-panes).
+
+## Git in the file list
+
+Badges on the icons and a Git column show what changed, the status bar shows the
+branch, and a panel (`Ctrl+Shift+G`) lists the changes of the whole repository.
+Y-Plore does not stage, commit or restore.
+
+Git is off until you switch it on, needs Git 2.38 or later and a repository on a
+local drive, and reads no repository until you say you trust it. See the
+[user manual](docs/user-manual.md#git).
+
+## Set it up your way
+
+Use **Y-Plore-config**, the settings app (`Ctrl+,`), and Y-Plore applies what you
+save at once. Or edit the two files, which sit next to each other:
+
+- **`y-plore.xml`**: how Y-Plore behaves and looks. Y-Plore only reads it.
+- **`y-plore-folders.xml`**: what was said about given folders: favourites, folder
+  looks and where git may run. Y-Plore writes it as you use it.
+
+The shipped [`rsc/y-plore.xml`](rsc/y-plore.xml) explains every setting in its
 comments.
+
+## Get it
+
+Y-Plore runs on Windows 10 and 11 (x64). It is in preview: from version
+0.6.0-rc1 it comes with Ypo-Lite's installer and portable zip, on the
+[releases page](https://github.com/ypo-lite/ypo-lite/releases). See
+[Install](../../README.md#install). The settings app also needs the Windows App
+Runtime.
+
+Or build it from source:
+
+```sh
+cargo build --release -p y-plore
+cargo build --release -p y-plore-config   # the settings app, optional
+```
 
 ## Documentation
 
 | | |
 | --- | --- |
-| [User manual](docs/user-manual.md) | the settings, choosing the display, git |
-| [Configuration reference](docs/configuration.md) | every element of both files |
-| [Development notes](docs/development.md) | how the code is laid out |
-| [Design](../../docs/design/file-explorer.md) | the design of the whole app |
+| [User manual](docs/user-manual.md) | settings, keys, the display, two panes, copying and moving, git |
+| [Configuration reference](docs/configuration.md) | every setting of both files |
+| [Settings app](../y-plore-config/docs/user-manual.md) | the same, on screens |
+| [Development](docs/development.md) | how the code is organised; [design notes](docs/design/), the [design of the whole app](../../docs/design/file-explorer.md) and [what is left to build](docs/todo/) |
 
-## Building
-
-```sh
-cargo run -p y-plore
-cargo build --release -p y-plore
-```
+Y-Plore is part of [Ypo-Lite](../../README.md). Unlike most of its tools, it has
+no GUIPro ancestor.

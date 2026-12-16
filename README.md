@@ -16,6 +16,8 @@ your other programs.**
 | **Y-Pop**: light launcher with popup menus | **Y-Pop**: launch anything from tray menus, or by typing a few letters |
 | ![Y-Snap's action overlay](apps/y-snap/docs/images/y-snap_overlay_01.png) | ![Y-Plore's window](apps/y-plore/docs/images/y-plore_main.png) |
 | **Y-Snap**: move, resize, roll up, fade or pin the window under your pointer | **Y-Plore**: explore your files |
+| ![Y-Dit's window](apps/y-dit/docs/images/y-dit_main.png) | |
+| **Y-Dit**: edit code, notes and logs, whatever their size | |
 
 <!-- Replace with a short GIF of Y-Snap once recorded, see docs/todo/media-shots.md -->
 
@@ -23,8 +25,9 @@ your other programs.**
 
 - **Light.** Each tool is one `.exe`, from half a megabyte to a few. The tray
   tools sit in the notification area and do their job. While running, Y-Snap holds about 2.1 MB
-  of private memory, Y-Pop 2.3 MB and Y-Coustic 1.7 MB; even the file explorer,
-  Y-Plore, stays under 7 MB ([measured](#memory)).
+  of private memory, Y-Pop 2.3 MB and Y-Coustic 1.7 MB; the text editor, Y-Dit,
+  holds about 2.7 MB, and even the file explorer, Y-Plore, stays under 7 MB
+  ([measured](#memory)).
 - **Nothing to carry around.** No installer is required: drop the executable and
   its one XML file on a USB stick and go. Settings are plain text you can read,
   diff and version.
@@ -61,6 +64,9 @@ PowerToys' Command Palette, a launcher with a comparable job to Y-Pop's search:
 | --- | --- |
 | ![Y-Snap, Y-Pop, Y-Coustic and Y-Plore in Process Explorer](docs/images/ypo-lite_memory.png) | ![PowerToys Command Palette, 190 MB private](docs/images/powertoys-palette_memory.png) |
 | **Ypo-Lite**, private bytes / working set: Y-Snap 2.1 / 6.6 MB, Y-Pop 2.3 / 4.8 MB, Y-Coustic 1.7 / 3.4 MB, Y-Plore 6.7 / 29.8 MB | **PowerToys**: Command Palette (`Microsoft.CmdPal.UI.exe`) 190.3 / 270.6 MB |
+
+Y-Dit, which is not in that picture, holds 2760 K (about 2.7 MB) of private
+memory.
 
 These are the private bytes and working set Windows reports on one machine,
 not a benchmark. Private bytes are what a tool alone costs; the working set also

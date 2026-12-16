@@ -4,9 +4,12 @@
 Markdown and binary files, in tabs, without loading a file into memory to show
 it.
 
+![Y-Dit editing a Rust file](docs/images/y-dit_main.png)
+
 ## Why Y-Dit
 
-- **Small.** One native executable. No runtime, no background service.
+- **Small.** One native executable. No runtime, no background service. It holds
+  about 2.7 MB of private memory.
 - **Large files.** Only what is on screen is read. A file over 10 MB opens
   read-only, one click from being editable.
 - **Never loses text.** Close it with unsaved tabs: they come back, untitled
@@ -29,10 +32,17 @@ it.
 
 Everything has a name in the command palette (`Ctrl+Shift+P`).
 
+![A Markdown file in Y-Dit, the source beside its preview](docs/images/y-dit_markdown.png)
+
 ## Get it
 
-Y-Dit runs on Windows 10 and 11. It is not in the installer yet: build it from
-source.
+Y-Dit runs on Windows 10 and 11. From version 0.6.0-rc2, a pre-release, it comes
+with Ypo-Lite's installer and portable zip, on the
+[releases page](https://github.com/ypo-lite/ypo-lite/releases). See
+[Install](../../README.md#install). The settings app also needs the Windows App
+Runtime.
+
+Or build it from source:
 
 ```sh
 cargo build --release -p y-dit
