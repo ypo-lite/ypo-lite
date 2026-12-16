@@ -23,6 +23,13 @@ AppId={{B3C1F0E2-6D4A-4E0B-9A57-0C4E7A1D2F68}
 AppName=Ypo-Lite
 AppVersion={#AppVersion}
 AppPublisher=Ypo-Lite
+AppPublisherURL=https://github.com/ypo-lite
+AppSupportURL=https://github.com/ypo-lite/ypo-lite/issues
+AppUpdatesURL=https://github.com/ypo-lite/ypo-lite/releases
+; The version in the setup file's own properties.
+VersionInfoVersion={#AppVersion}
+; Windows 10 1809, the oldest the Windows App Runtime supports.
+MinVersion=10.0.17763
 DefaultDirName={autopf}\Ypo-Lite
 DefaultGroupName=Ypo-Lite
 PrivilegesRequired=lowest
@@ -34,7 +41,13 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 WizardStyle=modern
 UninstallDisplayName=Ypo-Lite
-; Tray apps keep their exe locked: close them before replacing files.
+; The suite's icon, on the setup and (through it) the uninstaller.
+SetupIconFile=ypo-lite.ico
+; The same look on the wizard's pages, at 100% and 200%.
+WizardImageFile=wizard-164.bmp,wizard-328.bmp
+WizardSmallImageFile=wizard-small-55.bmp,wizard-small-110.bmp
+; Tray apps keep their exe locked: close them before replacing files. [Code]
+; starts them again: the apps do not register for the Restart Manager's restart.
 CloseApplications=force
 RestartApplications=no
 ; Signs the setup and uninstaller when release.ps1 defines the `signtool` command.
@@ -44,32 +57,55 @@ SignedUninstaller=yes
 #endif
 
 [Components]
-Name: "snap"; Description: "Y-Snap (window management)"; Types: full custom
-Name: "snapconfig"; Description: "Y-Snap settings"; Types: full custom
-Name: "pop"; Description: "Y-Pop"; Types: full custom
-Name: "popconfig"; Description: "Y-Pop settings"; Types: full custom
-Name: "coustic"; Description: "Y-Coustic (audio)"; Types: full custom
-Name: "cousticconfig"; Description: "Y-Coustic settings"; Types: full custom
-Name: "plore"; Description: "Y-Plore (file explorer)"; Types: full custom
-Name: "ploreconfig"; Description: "Y-Plore settings"; Types: full custom
-Name: "dit"; Description: "Y-Dit (text editor)"; Types: full custom
-Name: "ditconfig"; Description: "Y-Dit settings"; Types: full custom
+Name: "snap"; Description: "Y-Snap (window management)"; Types: full custom; Flags: checkablealone
+Name: "snap\config"; Description: "Y-Snap settings"; Types: full custom
+Name: "pop"; Description: "Y-Pop"; Types: full custom; Flags: checkablealone
+Name: "pop\config"; Description: "Y-Pop settings"; Types: full custom
+Name: "coustic"; Description: "Y-Coustic (audio)"; Types: full custom; Flags: checkablealone
+Name: "coustic\config"; Description: "Y-Coustic settings"; Types: full custom
+Name: "plore"; Description: "Y-Plore (file explorer)"; Types: full custom; Flags: checkablealone
+Name: "plore\config"; Description: "Y-Plore settings"; Types: full custom
+Name: "dit"; Description: "Y-Dit (text editor)"; Types: full custom; Flags: checkablealone
+Name: "dit\config"; Description: "Y-Dit settings"; Types: full custom
 
 [Tasks]
-; Y-Pop and Y-Coustic have their own "Start with Windows" menu item; Y-Snap has none.
+; The apps also have their own "Start with Windows" menu item.
 Name: "snapstartup"; Description: "Start Y-Snap with Windows"; Components: snap; Flags: unchecked
+
+; What is no longer ticked goes. The configurations stay: they are the user's.
+[InstallDelete]
+Type: files; Name: "{app}\y-snap.exe"; Components: not snap
+Type: files; Name: "{group}\Y-Snap.lnk"; Components: not snap
+Type: files; Name: "{app}\y-snap-config.exe"; Components: not snap\config
+Type: files; Name: "{group}\Y-Snap settings.lnk"; Components: not snap\config
+Type: files; Name: "{app}\y-pop.exe"; Components: not pop
+Type: files; Name: "{group}\Y-Pop.lnk"; Components: not pop
+Type: files; Name: "{app}\y-pop-config.exe"; Components: not pop\config
+Type: files; Name: "{group}\Y-Pop settings.lnk"; Components: not pop\config
+Type: files; Name: "{app}\y-coustic.exe"; Components: not coustic
+Type: files; Name: "{group}\Y-Coustic.lnk"; Components: not coustic
+Type: files; Name: "{app}\y-coustic-config.exe"; Components: not coustic\config
+Type: files; Name: "{group}\Y-Coustic settings.lnk"; Components: not coustic\config
+Type: files; Name: "{app}\y-plore.exe"; Components: not plore
+Type: files; Name: "{group}\Y-Plore.lnk"; Components: not plore
+Type: files; Name: "{app}\y-plore-config.exe"; Components: not plore\config
+Type: files; Name: "{group}\Y-Plore settings.lnk"; Components: not plore\config
+Type: files; Name: "{app}\y-dit.exe"; Components: not dit
+Type: files; Name: "{group}\Y-Dit.lnk"; Components: not dit
+Type: files; Name: "{app}\y-dit-config.exe"; Components: not dit\config
+Type: files; Name: "{group}\Y-Dit settings.lnk"; Components: not dit\config
 
 [Files]
 Source: "{#Target}\y-snap.exe"; DestDir: "{app}"; Components: snap; Flags: ignoreversion
-Source: "{#Target}\y-snap-config.exe"; DestDir: "{app}"; Components: snapconfig; Flags: ignoreversion
+Source: "{#Target}\y-snap-config.exe"; DestDir: "{app}"; Components: snap\config; Flags: ignoreversion
 Source: "{#Target}\y-pop.exe"; DestDir: "{app}"; Components: pop; Flags: ignoreversion
-Source: "{#Target}\y-pop-config.exe"; DestDir: "{app}"; Components: popconfig; Flags: ignoreversion
+Source: "{#Target}\y-pop-config.exe"; DestDir: "{app}"; Components: pop\config; Flags: ignoreversion
 Source: "{#Target}\y-coustic.exe"; DestDir: "{app}"; Components: coustic; Flags: ignoreversion
-Source: "{#Target}\y-coustic-config.exe"; DestDir: "{app}"; Components: cousticconfig; Flags: ignoreversion
+Source: "{#Target}\y-coustic-config.exe"; DestDir: "{app}"; Components: coustic\config; Flags: ignoreversion
 Source: "{#Target}\y-plore.exe"; DestDir: "{app}"; Components: plore; Flags: ignoreversion
-Source: "{#Target}\y-plore-config.exe"; DestDir: "{app}"; Components: ploreconfig; Flags: ignoreversion
+Source: "{#Target}\y-plore-config.exe"; DestDir: "{app}"; Components: plore\config; Flags: ignoreversion
 Source: "{#Target}\y-dit.exe"; DestDir: "{app}"; Components: dit; Flags: ignoreversion
-Source: "{#Target}\y-dit-config.exe"; DestDir: "{app}"; Components: ditconfig; Flags: ignoreversion
+Source: "{#Target}\y-dit-config.exe"; DestDir: "{app}"; Components: dit\config; Flags: ignoreversion
 Source: "..\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 ; Y-Snap does nothing without a configuration, and Y-Pop has an empty menu.
 ; An existing file is the user's own: never replace it, never remove it.
@@ -81,22 +117,24 @@ Source: "..\apps\y-dit\rsc\y-dit.xml"; DestDir: "{userappdata}\Ypo-Lite"; Compon
 
 [Icons]
 Name: "{group}\Y-Snap"; Filename: "{app}\y-snap.exe"; Components: snap
-Name: "{group}\Y-Snap settings"; Filename: "{app}\y-snap-config.exe"; Components: snapconfig
+Name: "{group}\Y-Snap settings"; Filename: "{app}\y-snap-config.exe"; Components: snap\config
 Name: "{group}\Y-Pop"; Filename: "{app}\y-pop.exe"; Components: pop
-Name: "{group}\Y-Pop settings"; Filename: "{app}\y-pop-config.exe"; Components: popconfig
+Name: "{group}\Y-Pop settings"; Filename: "{app}\y-pop-config.exe"; Components: pop\config
 Name: "{group}\Y-Coustic"; Filename: "{app}\y-coustic.exe"; Components: coustic
-Name: "{group}\Y-Coustic settings"; Filename: "{app}\y-coustic-config.exe"; Components: cousticconfig
+Name: "{group}\Y-Coustic settings"; Filename: "{app}\y-coustic-config.exe"; Components: coustic\config
 Name: "{group}\Y-Plore"; Filename: "{app}\y-plore.exe"; Components: plore
-Name: "{group}\Y-Plore settings"; Filename: "{app}\y-plore-config.exe"; Components: ploreconfig
+Name: "{group}\Y-Plore settings"; Filename: "{app}\y-plore-config.exe"; Components: plore\config
 Name: "{group}\Y-Dit"; Filename: "{app}\y-dit.exe"; Components: dit
-Name: "{group}\Y-Dit settings"; Filename: "{app}\y-dit-config.exe"; Components: ditconfig
+Name: "{group}\Y-Dit settings"; Filename: "{app}\y-dit-config.exe"; Components: dit\config
 
 [Run]
-Filename: "{app}\y-snap.exe"; Description: "Start Y-Snap"; Components: snap; Flags: nowait postinstall skipifsilent
-Filename: "{app}\y-pop.exe"; Description: "Start Y-Pop"; Components: pop; Flags: nowait postinstall skipifsilent unchecked
-Filename: "{app}\y-coustic.exe"; Description: "Start Y-Coustic"; Components: coustic; Flags: nowait postinstall skipifsilent unchecked
-Filename: "{app}\y-plore.exe"; Description: "Start Y-Plore"; Components: plore; Flags: nowait postinstall skipifsilent unchecked
-Filename: "{app}\y-dit.exe"; Description: "Start Y-Dit"; Components: dit; Flags: nowait postinstall skipifsilent unchecked
+; Not offered when Setup runs elevated ("Run as administrator"): the apps would
+; inherit the administrator rights. Nor is an app that [Code] has restarted.
+Filename: "{app}\y-snap.exe"; Description: "Start Y-Snap"; Components: snap; Check: OfferLaunch('y-snap.exe'); Flags: nowait postinstall skipifsilent
+Filename: "{app}\y-pop.exe"; Description: "Start Y-Pop"; Components: pop; Check: OfferLaunch('y-pop.exe'); Flags: nowait postinstall skipifsilent unchecked
+Filename: "{app}\y-coustic.exe"; Description: "Start Y-Coustic"; Components: coustic; Check: OfferLaunch('y-coustic.exe'); Flags: nowait postinstall skipifsilent unchecked
+Filename: "{app}\y-plore.exe"; Description: "Start Y-Plore"; Components: plore; Check: OfferLaunch('y-plore.exe'); Flags: nowait postinstall skipifsilent unchecked
+Filename: "{app}\y-dit.exe"; Description: "Start Y-Dit"; Components: dit; Check: OfferLaunch('y-dit.exe'); Flags: nowait postinstall skipifsilent unchecked
 
 [UninstallRun]
 ; Stop the apps so their files can be deleted.
@@ -106,12 +144,18 @@ Filename: "{sys}\taskkill.exe"; Parameters: "/F /IM y-coustic.exe"; Flags: runhi
 Filename: "{sys}\taskkill.exe"; Parameters: "/F /IM y-plore.exe"; Flags: runhidden; RunOnceId: "KillPlore"
 ; Unsaved text is not lost: Y-Dit keeps a backup as it is typed.
 Filename: "{sys}\taskkill.exe"; Parameters: "/F /IM y-dit.exe"; Flags: runhidden; RunOnceId: "KillDit"
+Filename: "{sys}\taskkill.exe"; Parameters: "/F /IM y-snap-config.exe"; Flags: runhidden; RunOnceId: "KillSnapConfig"
+Filename: "{sys}\taskkill.exe"; Parameters: "/F /IM y-pop-config.exe"; Flags: runhidden; RunOnceId: "KillPopConfig"
+Filename: "{sys}\taskkill.exe"; Parameters: "/F /IM y-coustic-config.exe"; Flags: runhidden; RunOnceId: "KillCousticConfig"
+Filename: "{sys}\taskkill.exe"; Parameters: "/F /IM y-plore-config.exe"; Flags: runhidden; RunOnceId: "KillPloreConfig"
+Filename: "{sys}\taskkill.exe"; Parameters: "/F /IM y-dit-config.exe"; Flags: runhidden; RunOnceId: "KillDitConfig"
 
 [Registry]
 ; Written by the "Start Y-Snap with Windows" task, in the form y_core::startup uses.
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "Y-Snap"; ValueData: """{app}\y-snap.exe"""; Tasks: snapstartup; Flags: uninsdeletevalue
-; Y-Pop's own "Start with Windows" writes this value (ipc::STARTUP_NAME); remove
-; it on uninstall so the Run key does not keep pointing at a deleted file.
+; The apps' own "Start with Windows" writes these values (ipc::STARTUP_NAME); remove
+; them on uninstall so the Run key does not keep pointing at a deleted file.
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueName: "Y-Snap"; Flags: dontcreatekey uninsdeletevalue
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueName: "Y-Pop"; Flags: dontcreatekey uninsdeletevalue
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueName: "Y-Coustic"; Flags: dontcreatekey uninsdeletevalue
 
@@ -122,6 +166,170 @@ Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueName: 
 var
   DownloadPage: TDownloadWizardPage;
   RuntimeDownloaded: Boolean;
+  // Which of the MainApp programs ran from {app} before the files were replaced.
+  WasRunning: array[0..4] of Boolean;
+
+// What the previous install recorded, comma-separated; empty on a first one.
+function Previous(const Name: String): String;
+var
+  Value: String;
+begin
+  Value := '';
+  // The key is AppId followed by _is1.
+  RegQueryStringValue(HKA, 'Software\Microsoft\Windows\CurrentVersion\Uninstall\' +
+    '{B3C1F0E2-6D4A-4E0B-9A57-0C4E7A1D2F68}_is1', 'Inno Setup: ' + Name, Value);
+  Result := ',' + Value + ',';
+end;
+
+function Listed(const List, Name: String): Boolean;
+begin
+  Result := Pos(',' + Name + ',', List) > 0;
+end;
+
+// Up to 0.5.x the settings were components of their own ("snapconfig"): carry
+// that choice over to "snap\config". A /COMPONENTS on the command line wins.
+procedure MigrateComponents;
+var
+  Selected, Deselected, App: String;
+  I: Integer;
+begin
+  if ExpandConstant('{param:COMPONENTS|}') <> '' then
+    exit;
+  Selected := Previous('Selected Components');
+  Deselected := Previous('Deselected Components');
+  for I := 0 to 4 do
+  begin
+    case I of
+      0: App := 'snap';
+      1: App := 'pop';
+      2: App := 'coustic';
+      3: App := 'plore';
+      4: App := 'dit';
+    end;
+    // Selecting the settings also selects their app.
+    if Listed(Selected, App + 'config') then
+      WizardSelectComponents(App + '\config')
+    else if Listed(Deselected, App + 'config') then
+      WizardSelectComponents('!' + App + '\config');
+  end;
+end;
+
+// A "Start with Windows" entry that points at a program of this install.
+procedure RemoveStartup(const ValueName, Exe: String);
+var
+  Value: String;
+begin
+  if RegQueryStringValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Run', ValueName, Value)
+    and (Pos(Lowercase(ExpandConstant('{app}\') + Exe), Lowercase(Value)) > 0) then
+    RegDeleteValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Run', ValueName);
+end;
+
+procedure RemoveUnwantedStartups;
+begin
+  if not WizardIsComponentSelected('snap') then
+    RemoveStartup('Y-Snap', 'y-snap.exe');
+  if not WizardIsComponentSelected('pop') then
+    RemoveStartup('Y-Pop', 'y-pop.exe');
+  if not WizardIsComponentSelected('coustic') then
+    RemoveStartup('Y-Coustic', 'y-coustic.exe');
+  // Only a task that was ticked and no longer is: an entry made from Y-Snap's
+  // own menu stays.
+  if Listed(Previous('Selected Tasks'), 'snapstartup') and not WizardIsTaskSelected('snapstartup') then
+    RemoveStartup('Y-Snap', 'y-snap.exe');
+end;
+
+// The programs that are started again after an upgrade (not the settings apps).
+function MainApp(Index: Integer): String;
+begin
+  case Index of
+    0: Result := 'y-snap.exe';
+    1: Result := 'y-pop.exe';
+    2: Result := 'y-coustic.exe';
+    3: Result := 'y-plore.exe';
+    4: Result := 'y-dit.exe';
+  end;
+end;
+
+// False for an app that this run removes: it is not started again.
+function StillSelected(Index: Integer): Boolean;
+begin
+  case Index of
+    0: Result := WizardIsComponentSelected('snap');
+    1: Result := WizardIsComponentSelected('pop');
+    2: Result := WizardIsComponentSelected('coustic');
+    3: Result := WizardIsComponentSelected('plore');
+    4: Result := WizardIsComponentSelected('dit');
+  end;
+end;
+
+// Only the copy installed here counts: a portable one is not ours to restart.
+// If WMI cannot answer, the app counts as not running.
+function IsRunning(const Name: String): Boolean;
+var
+  Locator, Service, Processes, Path: Variant;
+  Wanted, Found: String;
+  I: Integer;
+begin
+  Result := False;
+  Wanted := ExpandConstant('{app}\') + Name;
+  try
+    Locator := CreateOleObject('WbemScripting.SWbemLocator');
+    Service := Locator.ConnectServer('.', 'root\cimv2');
+    Processes := Service.ExecQuery(
+      'SELECT ExecutablePath FROM Win32_Process WHERE Name = ''' + Name + '''');
+    for I := 0 to Processes.Count - 1 do
+    begin
+      Path := Processes.ItemIndex(I).ExecutablePath;
+      // Null for a process of another user.
+      if not VarIsNull(Path) then
+      begin
+        Found := Path;
+        if CompareText(Found, Wanted) = 0 then
+          Result := True;
+      end;
+    end;
+  except
+    Log('Could not list processes: ' + GetExceptionMessage);
+  end;
+end;
+
+// Runs before Setup closes the applications, in silent installs too.
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  I: Integer;
+begin
+  Result := '';
+  // Here, while the previous install's record is still the old one.
+  RemoveUnwantedStartups;
+  for I := 0 to 4 do
+    WasRunning[I] := IsRunning(MainApp(I)) and StillSelected(I);
+end;
+
+// Elevated, nothing is started: the app would inherit the administrator rights.
+// An app still running was not closed, so a second copy is not wanted.
+procedure RestartApps;
+var
+  I, ResultCode: Integer;
+begin
+  if IsAdmin then
+    exit;
+  for I := 0 to 4 do
+    if WasRunning[I] and not IsRunning(MainApp(I)) then
+      if not Exec(ExpandConstant('{app}\') + MainApp(I), '', ExpandConstant('{app}'),
+        SW_SHOWNORMAL, ewNoWait, ResultCode) then
+        Log('Could not restart ' + MainApp(I) + ': ' + SysErrorMessage(ResultCode));
+end;
+
+// The Finished page's "Start ..." boxes.
+function OfferLaunch(const Name: String): Boolean;
+var
+  I: Integer;
+begin
+  Result := not IsAdmin;
+  for I := 0 to 4 do
+    if (MainApp(I) = Name) and WasRunning[I] then
+      Result := False;
+end;
 
 function OnDownloadProgress(const Url, FileName: String; const Progress, ProgressMax: Int64): Boolean;
 begin
@@ -132,6 +340,7 @@ procedure InitializeWizard;
 begin
   DownloadPage := CreateDownloadPage('Windows App Runtime',
     'Downloading the runtime the settings apps need...', @OnDownloadProgress);
+  MigrateComponents;
 end;
 
 // Asks the package manager, the same source the settings apps resolve the
@@ -150,10 +359,10 @@ end;
 
 function RuntimeNeeded: Boolean;
 begin
-  Result := (WizardIsComponentSelected('snapconfig') or WizardIsComponentSelected('popconfig')
-    or WizardIsComponentSelected('cousticconfig')
-    or WizardIsComponentSelected('ploreconfig')
-    or WizardIsComponentSelected('ditconfig'))
+  Result := (WizardIsComponentSelected('snap\config') or WizardIsComponentSelected('pop\config')
+    or WizardIsComponentSelected('coustic\config')
+    or WizardIsComponentSelected('plore\config')
+    or WizardIsComponentSelected('dit\config'))
     and not RuntimeInstalled;
 end;
 
@@ -184,17 +393,23 @@ begin
   end;
 end;
 
-procedure CurStepChanged(CurStep: TSetupStep);
+procedure InstallRuntime;
 var
   ResultCode: Integer;
 begin
-  if (CurStep <> ssPostInstall) or not RuntimeDownloaded then
-    exit;
-
   WizardForm.StatusLabel.Caption := 'Installing the Windows App Runtime...';
   if not Exec(ExpandConstant('{tmp}\{#RuntimeFile}'), '--quiet', '', SW_HIDE,
     ewWaitUntilTerminated, ResultCode) or (ResultCode <> 0) then
     SuppressibleMsgBox(Format('The Windows App Runtime could not be installed (code 0x%x). ' +
       'The settings apps will offer to get it when they start.', [ResultCode]),
       mbError, MB_OK, IDOK);
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+begin
+  if CurStep <> ssPostInstall then
+    exit;
+  if RuntimeDownloaded then
+    InstallRuntime;
+  RestartApps;
 end;
