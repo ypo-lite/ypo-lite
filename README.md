@@ -4,6 +4,8 @@
 executable, with no runtime, no background service and nothing injected into
 your other programs.**
 
+[![release](https://github.com/ypo-lite/ypo-lite/actions/workflows/release.yml/badge.svg)](https://github.com/ypo-lite/ypo-lite/actions/workflows/release.yml)
+
 <p align="center">
     <picture>
         <img src="./docs/ypo-lite_logo.png" />

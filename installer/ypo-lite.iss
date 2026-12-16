@@ -9,6 +9,12 @@
   #define AppVersion "0.0.0"
 #endif
 #define Target "..\target\release"
+; A file version is numbers only: "0.6.0-rc2" gives "0.6.0".
+#if Pos("-", AppVersion) > 0
+  #define NumericVersion Copy(AppVersion, 1, Pos("-", AppVersion) - 1)
+#else
+  #define NumericVersion AppVersion
+#endif
 
 ; The settings apps need this runtime, and windows-reactor 0.101 asks for at
 ; least 2.6.4. Newer releases are at https://aka.ms/windowsappsdk; updating this
@@ -27,7 +33,8 @@ AppPublisherURL=https://github.com/ypo-lite
 AppSupportURL=https://github.com/ypo-lite/ypo-lite/issues
 AppUpdatesURL=https://github.com/ypo-lite/ypo-lite/releases
 ; The version in the setup file's own properties.
-VersionInfoVersion={#AppVersion}
+VersionInfoVersion={#NumericVersion}
+VersionInfoProductTextVersion={#AppVersion}
 ; Windows 10 1809, the oldest the Windows App Runtime supports.
 MinVersion=10.0.17763
 DefaultDirName={autopf}\Ypo-Lite
