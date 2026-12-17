@@ -32,6 +32,10 @@ use y_plore::model::Tab;
 use super::pane::Side;
 use super::{App, CLIP_TIMER, STATUS_TIMER, count};
 
+/// A quiet re-reading of the folder waits this long after the last turn of the
+/// wheel.
+const WHEEL_QUIET: std::time::Duration = std::time::Duration::from_millis(1000);
+
 /// The header's menu needs nothing of the menu while it is open.
 struct Plain;
 
@@ -107,7 +111,11 @@ impl App {
             window::kill_timer(hwnd, timer);
             return;
         };
-        if view.is_loading() || view.is_editing() {
+        // Nor while the wheel is turning: the list would jump under the hand.
+        if view.is_loading()
+            || view.is_editing()
+            || y_explorer::list::control::wheeled_within(WHEEL_QUIET)
+        {
             return; // the timer fires again
         }
         window::kill_timer(hwnd, timer);
