@@ -9,6 +9,9 @@ pub use y_core::frame::tip::TabTip;
 /// What [`TabTip::hover`] is given for the View button, as its "tab".
 pub const VIEW_BUTTON: usize = usize::MAX;
 
+/// What [`TabTip::hover`] is given for the other pane's path in the split bar.
+pub const OTHER_PATH: usize = usize::MAX - 1;
+
 /// The tooltip follows the system's dark or light look.
 pub fn apply_theme(tip: &mut TabTip, ux: &UxDark, dark: bool) {
     ux.allow_for_window(tip.window(), dark);

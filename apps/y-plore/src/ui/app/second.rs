@@ -333,6 +333,7 @@ impl App {
             // Its repository, if no other pane shows it, stops being watched.
             self.git_rows(hwnd);
             self.layout(hwnd);
+            self.sync_bar();
             self.update_status(hwnd);
             self.repaint_lists(hwnd);
             return;
@@ -389,6 +390,7 @@ impl App {
         self.sync_focus_look();
         self.git_look(hwnd, Side::Second);
         self.sync_display(hwnd);
+        self.sync_bar();
         self.update_status(hwnd);
         self.repaint_lists(hwnd);
     }
@@ -477,6 +479,10 @@ impl App {
         self.focus = side;
         self.sync_focus_look();
         self.sync_filter_box();
+        // The bar, the buttons and the tree follow the focus pane, if said.
+        if self.settings.second_pane_address != y_plore::settings::AddressBar::Main {
+            self.sync_bar();
+        }
         // The View button shows the focus pane's display; Esc in the bar
         // gives the keyboard back to its list.
         self.sync_display(hwnd);

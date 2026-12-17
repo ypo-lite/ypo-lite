@@ -212,6 +212,12 @@ keys only say so in the status bar.
   …*: choosing it shows the pair, with the focus on the second pane.
 - **The *Second pane* button** of the navbar, next to the sidebar's, hides
   and shows the second pane; the pair stays, and keeps that choice.
+- **The address bar and the buttons** follow the pane that has the focus:
+  click in the second pane and the path, ◀ ▶ ↑ and the sidebar are its.
+  `<second-pane address-bar>` (or *Two panes* in the settings app) can make
+  them follow the first pane always (`main`), or show both paths in the bar
+  (`split`): the focused pane's in full, the other's shortened (`C:\…\src`),
+  a click on it gives it the focus and opens its path for editing, and hovering it shows the whole path. `address-min` sets the least share of the bar it keeps.
 - **A narrow window** hides the sidebar first, then the second pane, and
   brings them back when it is wide again. `<second-pane narrow>` in
   `y-plore.xml` (or *Two panes* in the settings app) chooses what gives way.

@@ -324,6 +324,24 @@ pub(super) fn read_second_pane(second: Element<'_>, loaded: &mut Loaded) {
                     second.line()
                 )),
             },
+            "address-min" => match value.trim().trim_end_matches('%').parse::<u8>() {
+                Ok(min) if ADDRESS_MIN.contains(&min) => {
+                    loaded.settings.second_pane_address_min = min;
+                }
+                _ => loaded.warnings.push(format!(
+                    "{FILE_NAME}: address-min is a percentage from 10 to 50, not \"{value}\" (line {})",
+                    second.line()
+                )),
+            },
+            "address-bar" => match value.trim() {
+                "main" => loaded.settings.second_pane_address = AddressBar::Main,
+                "focus" => loaded.settings.second_pane_address = AddressBar::Focus,
+                "split" => loaded.settings.second_pane_address = AddressBar::Split,
+                _ => loaded.warnings.push(format!(
+                    "{FILE_NAME}: address-bar is \"main\", \"focus\" or \"split\", not \"{value}\" (line {})",
+                    second.line()
+                )),
+            },
             _ => loaded.warnings.push(format!(
                 "{FILE_NAME}: unknown setting \"{name}\" in <second-pane> (line {})",
                 second.line()

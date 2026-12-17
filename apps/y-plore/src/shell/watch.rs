@@ -275,11 +275,7 @@ fn parse(buffer: &[u32], len: usize, into: &mut Changes) {
     let mut at = 0usize; // in words
     // A record: next offset (bytes), action, name length (bytes), the name.
     while at + 3 <= words {
-        let (next, action, bytes) = (
-            buffer[at] as usize,
-            buffer[at + 1],
-            buffer[at + 2] as usize,
-        );
+        let (next, action, bytes) = (buffer[at] as usize, buffer[at + 1], buffer[at + 2] as usize);
         let name_words = bytes.div_ceil(4);
         if at + 3 + name_words > buffer.len() {
             into.everything = true;

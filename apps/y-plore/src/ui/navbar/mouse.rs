@@ -61,6 +61,7 @@ impl NavBar {
                 None
             }
             Hit::Overflow => self.overflow_menu(),
+            Hit::OtherPane => Some(Event::OtherPane),
             Hit::Empty => {
                 self.open_from_location();
                 None

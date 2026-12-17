@@ -576,7 +576,7 @@ impl App {
         if folder.eq_ignore_ascii_case(self.tabs.active().location()) {
             self.show(hwnd);
         } else {
-            self.navigate(hwnd, &folder);
+            self.navigate_main(hwnd, &folder);
         }
         self.focus_list();
     }

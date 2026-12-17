@@ -25,7 +25,7 @@ use super::git::{GIT_ATTRS, GitView};
 use super::kept::{Kept, SECTIONS};
 use super::keys::{KEY_ATTRS, key_list_text};
 use super::marks::{Bar, MARK_ATTRS, MarkColor, MarkIcon, MarkStyle, STYLES};
-use super::{CloseButton, InstanceOpen, Narrow, NewTab, Restore, Settings};
+use super::{AddressBar, CloseButton, InstanceOpen, Narrow, NewTab, Restore, Settings};
 use crate::look::{ListIcons, Source};
 use crate::quickjump::Sources;
 use crate::tree::Reveal;
@@ -75,7 +75,7 @@ pub(super) fn attributes(section: &str) -> &'static [&'static str] {
             "folders-first",
         ],
         "git" => GIT_ATTRS,
-        "second-pane" => &["enabled", "narrow"],
+        "second-pane" => &["enabled", "narrow", "address-bar", "address-min"],
         _ => &[],
     }
 }
@@ -252,6 +252,13 @@ fn values(s: &Settings, name: &str) -> Vec<(&'static str, String)> {
             };
             out.push(("enabled", yes(s.second_pane_enabled)));
             out.push(("narrow", narrow.to_string()));
+            let address = match s.second_pane_address {
+                AddressBar::Main => "main",
+                AddressBar::Focus => "focus",
+                AddressBar::Split => "split",
+            };
+            out.push(("address-bar", address.to_string()));
+            out.push(("address-min", s.second_pane_address_min.to_string()));
         }
         "list" => {
             let display = &s.new_tab_display;

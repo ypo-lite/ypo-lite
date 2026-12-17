@@ -139,6 +139,8 @@ Two panes side by side (a tab with a second pane).
 | Attribute | Values | Default |
 | --- | --- | --- |
 | `enabled` | `yes` or `no`: whether a tab can have a second pane (the tab menu's pair entries, *Open in second pane*). Off, the pairs of a session, or of a tab dragged in from another window, are split into tabs | `no` |
+| `address-bar` | which pane the address bar, the back, forward and up buttons and the sidebar act on: `focus` (the pane with the focus), `split` (the same, and the bar shows both paths: the focus pane's in full, the other's shortened, a click on it focuses that pane) or `main` (always the main pane) | `focus` |
+| `address-min` | with `split`: the least share of the address box the other pane's path keeps, in % from 10 to 50. It takes more when the focus pane's path is short | `20` |
 | `narrow` | what gives way first when the window is too narrow for the sidebar and both panes: `sidebar` (it hides; then the second pane, if that is not enough), `second` (the second pane hides; the sidebar only shrinks), or `nothing` (both panes stop at their least) | `sidebar` |
 
 Only for lack of room: when the window is wide again, what hid is back. The

@@ -51,6 +51,7 @@ mod jump;
 mod mouse;
 mod paint;
 mod shortcut;
+mod split;
 mod worker;
 
 use shortcut::key_down;
@@ -92,6 +93,9 @@ pub enum Event {
     OpenInTab(String),
     /// A right click on a segment: its menu, at this screen point.
     Menu(String, (i32, i32)),
+    /// A click on the other pane's path (split bar): that pane gets the focus
+    /// and its path is edited.
+    OtherPane,
 }
 
 pub struct NavBar {
@@ -131,6 +135,12 @@ pub struct NavBar {
     jump: Option<JumpBox>,
     /// What quick jump chose, until the window takes it.
     chosen: Option<(JumpItem, bool)>,
+    /// The other pane's path beside the acting one (split bar), and how wide
+    /// its field is.
+    split: Option<split::Split>,
+    other_w: f32,
+    /// The least share (in %) of the address box the other path keeps.
+    least_share: u8,
 }
 
 /// An open quick-jump box.
@@ -209,6 +219,9 @@ impl NavBar {
             refocus: HWND::default(),
             jump: None,
             chosen: None,
+            split: None,
+            other_w: 0.0,
+            least_share: 20,
         })
     }
 
@@ -241,7 +254,7 @@ impl NavBar {
         {
             self.location = location.to_string();
             (self.can_back, self.can_forward, self.can_up) = (back, forward, up);
-            self.invalidate();
+            self.relayout();
         }
     }
 
@@ -259,6 +272,7 @@ impl NavBar {
     pub fn place(&mut self, top: i32, width: i32) {
         self.top = top;
         self.width = width;
+        self.other_w = self.other_width();
         let boxed = self.crumb_box();
         let h = self.s(20.0);
         // SAFETY: our own child.

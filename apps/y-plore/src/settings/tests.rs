@@ -26,6 +26,38 @@ fn the_second_pane_gives_way_as_said_and_the_sidebar_by_default() {
 }
 
 #[test]
+fn the_address_bar_follows_the_focus_unless_said() {
+    assert_eq!(Settings::default().second_pane_address, AddressBar::Focus);
+    for (word, mode) in [
+        ("main", AddressBar::Main),
+        ("focus", AddressBar::Focus),
+        ("split", AddressBar::Split),
+    ] {
+        let xml = format!(r#"<y-plore><second-pane address-bar="{word}"/></y-plore>"#);
+        let loaded = Settings::parse(&xml);
+        assert_eq!(loaded.settings.second_pane_address, mode);
+        assert!(loaded.warnings.is_empty());
+    }
+    let loaded = Settings::parse(r#"<y-plore><second-pane address-bar="both"/></y-plore>"#);
+    assert_eq!(loaded.settings.second_pane_address, AddressBar::Focus);
+    assert_eq!(loaded.warnings.len(), 1);
+}
+
+#[test]
+fn the_other_path_keeps_a_share_of_the_bar() {
+    assert_eq!(Settings::default().second_pane_address_min, 20);
+    let loaded = Settings::parse(r#"<y-plore><second-pane address-min="30"/></y-plore>"#);
+    assert_eq!(loaded.settings.second_pane_address_min, 30);
+    assert!(loaded.warnings.is_empty());
+    for bad in ["5", "80", "lots"] {
+        let xml = format!(r#"<y-plore><second-pane address-min="{bad}"/></y-plore>"#);
+        let loaded = Settings::parse(&xml);
+        assert_eq!(loaded.settings.second_pane_address_min, 20);
+        assert_eq!(loaded.warnings.len(), 1, "{bad}");
+    }
+}
+
+#[test]
 fn the_shipped_file_is_the_defaults() {
     let loaded = Settings::parse(SHIPPED);
     assert!(loaded.warnings.is_empty(), "{:?}", loaded.warnings);

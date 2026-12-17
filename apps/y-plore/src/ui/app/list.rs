@@ -370,7 +370,7 @@ impl App {
         };
         match id {
             menu::ID_START_OPEN if self.start_menu_second => self.navigate_second(hwnd, &path),
-            menu::ID_START_OPEN => self.navigate(hwnd, &path),
+            menu::ID_START_OPEN => self.navigate_main(hwnd, &path),
             menu::ID_START_OPEN_TAB => self.open_in_tab(hwnd, &path, false),
             menu::ID_RECENT_REMOVE => {
                 toplevel::forget_recent(&path);
@@ -493,7 +493,7 @@ impl App {
                 } else if side == Side::Second {
                     self.navigate_second(hwnd, &path);
                 } else {
-                    self.navigate(hwnd, &path);
+                    self.navigate_main(hwnd, &path);
                 }
                 return;
             }
@@ -533,7 +533,7 @@ impl App {
             Event::HeaderMenu { column, at } => self.on_header_menu(hwnd, side, column, at),
             Event::Open(row) => self.open_row(hwnd, side, row),
             Event::Up if side == Side::Second => self.second_moves(hwnd, Tab::up),
-            Event::Up => self.go_up(hwnd),
+            Event::Up => self.go_up_main(hwnd),
             Event::Refresh if side == Side::Second => {
                 if let Some(view) = self.view_of(side) {
                     view.reload_icons();
@@ -610,7 +610,7 @@ impl App {
         } else if side == Side::Second {
             self.navigate_second(hwnd, &path);
         } else {
-            self.navigate(hwnd, &path);
+            self.navigate_main(hwnd, &path);
         }
     }
 
