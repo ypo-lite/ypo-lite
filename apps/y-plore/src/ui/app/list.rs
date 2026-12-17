@@ -14,6 +14,7 @@ use y_plore::msgs::{WM_DRAGDONE, WM_FILEOP, WM_MENU_DONE};
 use y_plore::shell::fileops::{self, FileOps, Job};
 use y_plore::shell::menuhost::{self, MenuResult, SpawnArgs};
 use y_plore::shell::properties;
+use y_plore::shell::watch::Watcher;
 use y_plore::shell::{clipfiles, dragdrop};
 
 use crate::ui::clipmarks::{self, Refresh};
@@ -120,6 +121,12 @@ impl App {
         }
         window::kill_timer(hwnd, timer);
         pane.dirty = None;
+        // Only writes to files the list does not show (hidden ones, those the
+        // filter leaves out): nothing it shows can be different.
+        let changes = pane.watcher.as_mut().map(Watcher::take);
+        if changes.is_some_and(|changes| !changes.matter(|name| view.shows_name(name))) {
+            return;
+        }
         // A listing that began after the change already shows it.
         if view.requested() > since {
             return;

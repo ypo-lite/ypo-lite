@@ -337,6 +337,15 @@ impl View {
         self.show(&dir, self.sort);
     }
 
+    /// Whether the entry called `name` is a row of the list now. A name the
+    /// folder does not have yet counts as shown (the read will tell).
+    pub fn shows_name(&self, name: &str) -> bool {
+        let rows = self.model.borrow();
+        rows.listing
+            .find_name(name)
+            .is_none_or(|index| rows.listing.row_of(index).is_some())
+    }
+
     /// Lists `dir` (on the lister's thread; a newer call cancels an older
     /// one) sorted as `sort` says.
     pub fn show(&mut self, dir: &str, sort: (SortKey, bool)) {
