@@ -26,6 +26,8 @@ pub(super) struct Greys {
     pub back: u8,
     ink: u8,
     status: u8,
+    /// A thumbnail not read yet.
+    hollow: u8,
 }
 
 pub(super) fn greys(dark: bool) -> Greys {
@@ -34,12 +36,14 @@ pub(super) fn greys(dark: bool) -> Greys {
             back: 0x20,
             ink: 0xC8,
             status: 0x2C,
+            hollow: 0x3A,
         }
     } else {
         Greys {
             back: 0xF3,
             ink: 0x40,
             status: 0xE5,
+            hollow: 0xD8,
         }
     }
 }
@@ -54,12 +58,33 @@ pub(super) struct Placed<'a> {
     pub smooth: bool,
 }
 
+/// A thumbnail's place.
+pub(super) struct Cell<'a> {
+    pub x: i32,
+    pub y: i32,
+    pub side: i32,
+    pub pad: i32,
+    /// None until it is read.
+    pub picture: Option<&'a Picture>,
+    /// The file the window is on: framed.
+    pub current: bool,
+}
+
+/// The thumbnails seen, and the area that is theirs.
+pub(super) struct Shelf<'a> {
+    pub area: (i32, i32, i32, i32),
+    /// It takes the window; else it is the strip under the picture.
+    pub grid: bool,
+    pub cells: Vec<Cell<'a>>,
+}
+
 /// What the window shows.
 pub(super) struct Scene<'a> {
     pub dark: bool,
     pub picture: Option<Placed<'a>>,
     /// Shown when there is no picture.
     pub lines: &'a [String],
+    pub shelf: Option<Shelf<'a>>,
     /// The status bar's text; none, no bar.
     pub status: Option<&'a str>,
 }
@@ -116,13 +141,29 @@ pub(super) fn draw(hwnd: HWND, hdc: HDC, scene: &Scene) {
         SetTextColor(hdc, grey(greys.ink));
         SelectObject(hdc, font.into())
     };
+    let grid = scene.shelf.as_ref().is_some_and(|shelf| shelf.grid);
+    let above = match &scene.shelf {
+        Some(shelf) if !shelf.grid => shelf.area.1,
+        _ => bottom,
+    };
     match &scene.picture {
-        Some(placed) => draw_picture(hdc, placed, (width, bottom), greys.back),
-        None => {
-            let area = rect(0, 0, width, bottom);
+        Some(placed) if !grid => draw_picture(hdc, placed, (width, above), greys.back),
+        // A grid with something in it needs no words.
+        _ if scene
+            .shelf
+            .as_ref()
+            .is_some_and(|s| s.grid && !s.cells.is_empty()) => {}
+        _ => {
+            let area = rect(0, 0, width, above);
             fill(hdc, &[area], greys.back);
             draw_lines(hdc, scene.lines, area, font::scale(LINE, dpi));
         }
+    }
+    if let Some(shelf) = &scene.shelf
+        && !(shelf.grid && shelf.cells.is_empty())
+    {
+        let back = if shelf.grid { greys.back } else { greys.status };
+        draw_shelf(hdc, shelf, back, greys.hollow);
     }
     if let Some(status) = scene.status {
         fill(hdc, &[rect(0, bottom, width, height)], greys.status);
@@ -133,6 +174,48 @@ pub(super) fn draw(hwnd: HWND, hdc: HDC, scene: &Scene) {
     unsafe {
         SelectObject(hdc, old);
         let _ = DeleteObject(font.into());
+    }
+}
+
+/// The colour that frames the current thumbnail (BGR).
+const FRAME: COLORREF = COLORREF(0x00D4_7800);
+
+/// The thumbnails, then what is left of their area around them: each pixel
+/// once.
+fn draw_shelf(hdc: HDC, shelf: &Shelf, back: u8, hollow: u8) {
+    let (left, top, width, height) = shelf.area;
+    let area = rect(left, top, left + width, top + height);
+    // SAFETY: the clipping is undone by the restore; the brush is ours.
+    unsafe {
+        let saved = SaveDC(hdc);
+        IntersectClipRect(hdc, area.left, area.top, area.right, area.bottom);
+        let frame = CreateSolidBrush(FRAME);
+        for cell in &shelf.cells {
+            let (x, y, side, pad) = (cell.x, cell.y, cell.side, cell.pad);
+            let inner = rect(x + pad, y + pad, x + side - pad, y + side - pad);
+            let shown = match cell.picture {
+                Some(picture) => {
+                    let (w, h) = (picture.size.0 as i32, picture.size.1 as i32);
+                    let (px, py) = (x + (side - w) / 2, y + (side - h) / 2);
+                    stretch(hdc, picture, (px, py, w, h), COLORONCOLOR);
+                    rect(px, py, px + w, py + h)
+                }
+                None => {
+                    fill(hdc, &[inner], hollow);
+                    inner
+                }
+            };
+            ExcludeClipRect(hdc, shown.left, shown.top, shown.right, shown.bottom);
+            if cell.current {
+                let ring = pad / 2;
+                let framed = rect(x + ring, y + ring, x + side - ring, y + side - ring);
+                FillRect(hdc, &framed, frame);
+                ExcludeClipRect(hdc, framed.left, framed.top, framed.right, framed.bottom);
+            }
+        }
+        fill(hdc, &[area], back);
+        let _ = DeleteObject(frame.into());
+        let _ = RestoreDC(hdc, saved);
     }
 }
 

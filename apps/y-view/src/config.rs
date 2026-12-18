@@ -99,6 +99,8 @@ impl Underlay {
 pub struct Config {
     pub background: Background,
     pub status_bar: bool,
+    /// The thumbnails under the picture.
+    pub strip: bool,
     pub transparency: Transparency,
     pub sort: Sort,
     pub ahead: ReadAhead,
@@ -116,6 +118,7 @@ impl Default for Config {
         Config {
             background: Background::default(),
             status_bar: true,
+            strip: false,
             transparency: Transparency::default(),
             sort: Sort::default(),
             ahead: ReadAhead::default(),
@@ -176,6 +179,8 @@ fn window(element: &Element, config: &mut Config, warnings: &mut Vec<String>) {
             ("background", "light") => config.background = Background::Light,
             ("status-bar", "yes") => config.status_bar = true,
             ("status-bar", "no") => config.status_bar = false,
+            ("strip", "yes") => config.strip = true,
+            ("strip", "no") => config.strip = false,
             _ => warnings.push(unknown(element, &format!("{name}=\"{value}\""))),
         }
     }

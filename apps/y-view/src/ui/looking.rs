@@ -86,7 +86,9 @@ impl App {
         let notches = f64::from(window::hiword(wparam.0) as i16) / NOTCH;
         let (x, y) = window::lparam_point(lparam);
         let at = window::to_client(hwnd, POINT { x, y });
-        self.zoom(hwnd, STEP.powf(notches), Some(at));
+        if !self.scroll_tiles(hwnd, at.y, notches) {
+            self.zoom(hwnd, STEP.powf(notches), Some(at));
+        }
     }
 
     fn pan(&mut self, hwnd: HWND, by: (i32, i32)) {
@@ -101,6 +103,10 @@ impl App {
     /// An arrow key: moves over a picture that does not fit, else goes to
     /// the neighbour (left and right).
     pub(super) fn arrow(&mut self, hwnd: HWND, (dx, dy): (i32, i32)) {
+        if self.gallery.browsing {
+            self.select(hwnd, (dx, dy));
+            return;
+        }
         let room = self.room(hwnd);
         let over = self
             .natural()
@@ -136,10 +142,15 @@ impl App {
         let again = self.pointer.clicked.take().is_some_and(|(when, was)| {
             when.elapsed() <= soon && (was.0 - at.0).abs() < 4 && (was.1 - at.1).abs() < 4
         });
+        if !again {
+            self.pointer.clicked = Some((Instant::now(), at));
+        }
+        if self.click_tiles(hwnd, at, again) {
+            return;
+        }
         if again {
             self.toggle_full_screen(hwnd);
         } else {
-            self.pointer.clicked = Some((Instant::now(), at));
             self.pointer.drag = Some(at);
             window::capture_mouse(hwnd);
         }

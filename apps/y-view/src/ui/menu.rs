@@ -3,7 +3,8 @@
 use windows::Win32::Foundation::{HWND, POINT};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     VIRTUAL_KEY, VK_ADD, VK_BACK, VK_CONTROL, VK_DOWN, VK_END, VK_ESCAPE, VK_F11, VK_HOME, VK_LEFT,
-    VK_NEXT, VK_OEM_MINUS, VK_OEM_PLUS, VK_PRIOR, VK_RIGHT, VK_SPACE, VK_SUBTRACT, VK_UP,
+    VK_NEXT, VK_OEM_MINUS, VK_OEM_PLUS, VK_PRIOR, VK_RETURN, VK_RIGHT, VK_SPACE, VK_SUBTRACT,
+    VK_TAB, VK_UP,
 };
 use y_core::keyboard;
 use y_core::menu::PopupMenu;
@@ -27,6 +28,11 @@ pub(super) enum Command {
     Smooth,
     Turn(Orientation),
     FullScreen,
+    /// A screen back or forth: a picture when viewing.
+    Page(i32),
+    /// Between the picture and the grid.
+    Browse,
+    Strip,
     SortBy(SortKey),
     Descending,
     ReadAhead(ReadAhead),
@@ -40,7 +46,7 @@ pub(super) enum Command {
 }
 
 /// The commands of the menu, their ids being their places here.
-const IN_MENU: [Command; 34] = [
+const IN_MENU: [Command; 36] = [
     Command::Open,
     Command::Go(Step::Previous),
     Command::Go(Step::Next),
@@ -59,6 +65,8 @@ const IN_MENU: [Command; 34] = [
     Command::Turn(Orientation::MIRROR),
     Command::Turn(Orientation::FLIP),
     Command::FullScreen,
+    Command::Browse,
+    Command::Strip,
     Command::SortBy(SortKey::Name),
     Command::SortBy(SortKey::Date),
     Command::SortBy(SortKey::Size),
@@ -100,8 +108,11 @@ impl Command {
         }
         let command = match VIRTUAL_KEY(key) {
             VK_ESCAPE => Command::Escape,
-            VK_PRIOR | VK_BACK => Command::Go(Step::Previous),
-            VK_NEXT | VK_SPACE => Command::Go(Step::Next),
+            VK_PRIOR => Command::Page(-1),
+            VK_NEXT => Command::Page(1),
+            VK_BACK => Command::Go(Step::Previous),
+            VK_SPACE => Command::Go(Step::Next),
+            VK_TAB | VK_RETURN => Command::Browse,
             VK_HOME => Command::Go(Step::First),
             VK_END => Command::Go(Step::Last),
             VK_LEFT => Command::Arrow(-1, 0),
@@ -117,6 +128,7 @@ impl Command {
                 0x31 | 0x61 => Command::Look(Mode::Zoom(1.0)),
                 0x32 | 0x62 => Command::Look(Mode::Width),
                 0x33 | 0x63 => Command::Look(Mode::Fill),
+                0x54 /* T */ => Command::Strip,
                 0x52 /* R */ => Command::Turn(Orientation::RIGHT),
                 0x4C /* L */ => Command::Turn(Orientation::LEFT),
                 0x48 /* H */ => Command::Turn(Orientation::MIRROR),
@@ -140,6 +152,8 @@ pub(super) struct Checked {
     pub smooth: bool,
     pub full: bool,
     pub status_bar: bool,
+    pub strip: bool,
+    pub browsing: bool,
 }
 
 /// An entry: the command, its text, its key, and whether it is ticked.
@@ -254,7 +268,11 @@ fn build(c: Checked) -> Option<PopupMenu> {
     menu.add_submenu("&Turn", turn_menu()?).ok()?;
     fill(
         &menu,
-        &[(Command::FullScreen, "F&ull screen", "F11", c.full)],
+        &[
+            (Command::Browse, "Bro&wse the folder", "Tab", c.browsing),
+            (Command::Strip, "Thumbnail stri&p", "T", c.strip),
+            (Command::FullScreen, "F&ull screen", "F11", c.full),
+        ],
     )?;
     menu.add_separator().ok()?;
     menu.add_submenu("Sort &by", sort_menu(c)?).ok()?;

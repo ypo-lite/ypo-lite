@@ -20,6 +20,9 @@ use crate::view::{self, Rect};
 
 use super::{Depth, Setting, pack};
 
+/// The largest room that is taken for a thumbnail's.
+const THUMBNAIL: u32 = 320;
+
 /// The pixels of a decoded file.
 pub(super) struct Decoded {
     pub pixels: Vec<u8>,
@@ -90,6 +93,12 @@ pub(super) fn decode(
         }
     };
     let scaled_to = total.turned(size);
+    if part.is_none()
+        && room.0.max(room.1) <= THUMBNAIL
+        && let Some(preview) = preview(&frame, stored, scaled_to)
+    {
+        source = preview;
+    }
     let mut pixels = scaled(factory, &source, scaled_to, is_jpeg)?;
     backdrop.put_under(&mut pixels, scaled_to.0);
     let mut pixels = total.apply(pixels, scaled_to);
@@ -102,6 +111,25 @@ pub(super) fn decode(
         natural,
         rect,
     })
+}
+
+/// The preview stored in the file, if it is as large as `needed` and of the
+/// picture's shape (some are padded with black bars).
+fn preview(
+    frame: &IWICBitmapFrameDecode,
+    stored: (u32, u32),
+    needed: (u32, u32),
+) -> Option<IWICBitmapSource> {
+    // SAFETY: a frame just read, and two out values.
+    let (preview, w, h) = unsafe {
+        let preview = frame.GetThumbnail().ok()?;
+        let (mut w, mut h) = (0, 0);
+        preview.GetSize(&mut w, &mut h).ok()?;
+        (preview, w, h)
+    };
+    let shape = |w: u32, h: u32| f64::from(w) / f64::from(h.max(1));
+    let alike = (shape(w, h) / shape(stored.0, stored.1) - 1.0).abs() < 0.02;
+    (alike && w >= needed.0 && h >= needed.1).then_some(preview)
 }
 
 /// `rect` of `source`.

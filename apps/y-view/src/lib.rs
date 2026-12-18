@@ -9,5 +9,7 @@ pub mod formats;
 pub mod lister;
 pub mod orientation;
 pub mod status;
+pub mod thumbs;
+pub mod tiles;
 pub mod view;
 pub mod walk;

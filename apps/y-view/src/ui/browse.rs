@@ -17,7 +17,13 @@ impl App {
     pub(super) fn open(&mut self, hwnd: HWND, file: &Path) {
         self.warnings.clear();
         let file = std::path::absolute(file).unwrap_or_else(|_| file.into());
-        self.walk.open(file);
+        // A folder is browsed; a file is shown.
+        self.gallery.browsing = file.is_dir();
+        if self.gallery.browsing {
+            self.walk.open_dir(file);
+        } else {
+            self.walk.open(file);
+        }
         self.look_afresh();
         self.list_folder(hwnd);
         self.arrive(hwnd);
@@ -48,6 +54,7 @@ impl App {
         let before = self.walk.current().map(Path::to_path_buf);
         for file in self.walk.list(entries) {
             self.shown.ahead.forget(&file);
+            self.forget_thumb(&file);
         }
         if self.walk.current() != before.as_deref() {
             self.look_afresh();
@@ -104,18 +111,27 @@ impl App {
     }
 
     /// The current file has changed, or what surrounds it.
-    fn arrive(&mut self, hwnd: HWND) {
+    pub(super) fn arrive(&mut self, hwnd: HWND) {
         let title = match self.walk.current().and_then(Path::file_name) {
             Some(name) => format!("{} \u{2014} {TITLE}", name.to_string_lossy()),
             None => TITLE.to_string(),
         };
         window::set_text(hwnd, &title);
+        self.follow(hwnd);
         self.request(hwnd);
     }
 
     /// Asks for what is to be seen at the window's present size; what is
     /// there already is not decoded again.
     pub(super) fn request(&mut self, hwnd: HWND) {
+        self.request_thumbs(hwnd);
+        // Browsing, no picture is held.
+        if self.gallery.browsing {
+            let none = Vec::new();
+            self.shown.want(hwnd, WM_DECODED, none);
+            window::invalidate(hwnd, None);
+            return;
+        }
         let fitted = self.setting(hwnd);
         // Minimized: there is nothing to fit it to.
         if fitted.room.0 == 0 || fitted.room.1 == 0 {

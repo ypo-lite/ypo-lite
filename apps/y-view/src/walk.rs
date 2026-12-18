@@ -117,6 +117,42 @@ impl Walk {
         self.find();
     }
 
+    /// Takes a folder with no file of it chosen yet.
+    pub fn open_dir(&mut self, dir: PathBuf) {
+        self.entries.clear();
+        self.dir = Some(dir);
+        self.current = None;
+        self.index = None;
+    }
+
+    pub fn len(&self) -> usize {
+        self.entries.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.entries.is_empty()
+    }
+
+    /// Of the current file in the folder.
+    pub fn index(&self) -> Option<usize> {
+        self.index
+    }
+
+    /// Goes to a file of the folder; false if it is the current one already.
+    pub fn go_to(&mut self, to: usize) -> bool {
+        if self.index == Some(to) || to >= self.entries.len() {
+            return false;
+        }
+        self.backwards = self.index.is_some_and(|index| to < index);
+        self.current = self.at(to);
+        self.index = Some(to);
+        true
+    }
+
+    pub fn file(&self, index: usize) -> Option<PathBuf> {
+        self.at(index)
+    }
+
     fn at(&self, index: usize) -> Option<PathBuf> {
         Some(self.dir()?.join(&self.entries.get(index)?.name))
     }

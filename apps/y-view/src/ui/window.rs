@@ -24,10 +24,11 @@ use y_view::folder::{Entry, Sort};
 use y_view::lister::Lister;
 use y_view::orientation::Orientation;
 use y_view::view::{Part, View};
-use y_view::walk::Walk;
+use y_view::walk::{Step, Walk};
 use y_view::{formats, status};
 
 use super::fullscreen::Before;
+use super::gallery::Gallery;
 use super::looking::Pointer;
 use super::menu::{self, Checked, Command};
 use super::paint::{self, Placed, Scene};
@@ -45,6 +46,8 @@ const WM_CHOSEN: u32 = WM_APP_FIRST + 1;
 pub(super) const WM_DECODED: u32 = WM_APP_FIRST + 2;
 /// A folder's pictures: a boxed `(PathBuf, Vec<Entry>)` in `lParam`.
 pub(super) const WM_LISTED: u32 = WM_APP_FIRST + 3;
+/// A thumbnail: a boxed [`Reply`] in `lParam`.
+pub(super) const WM_THUMB: u32 = WM_APP_FIRST + 4;
 
 pub(super) struct App {
     pub(super) config: Config,
@@ -66,6 +69,7 @@ pub(super) struct App {
     pub(super) pointer: Pointer,
     /// While the window covers the screen: where it was.
     pub(super) full: Option<Before>,
+    pub(super) gallery: Gallery,
 }
 
 /// Opens the window, with `file` if one was given, until it is closed.
@@ -88,6 +92,7 @@ pub fn run(file: Option<PathBuf>) -> windows::core::Result<()> {
         part: None,
         pointer: Pointer::default(),
         full: None,
+        gallery: Gallery::default(),
     };
     let dark = app.dark;
     let spec = WindowSpec::new(CLASS, TITLE)
@@ -134,13 +139,15 @@ fn set_title_bar(hwnd: HWND, dark: bool) {
 
 impl App {
     /// The status bar is part of the frame a full screen is without.
-    fn bar(&self) -> bool {
+    pub(super) fn bar(&self) -> bool {
         self.config.status_bar && self.full.is_none()
     }
 
     /// The pixels there are for a picture.
     pub(super) fn room(&self, hwnd: HWND) -> (u32, u32) {
-        paint::room(hwnd, self.bar())
+        let (width, height) = paint::room(hwnd, self.bar());
+        let strip = self.strip_height(hwnd) as u32;
+        (width, height.saturating_sub(strip))
     }
 
     /// What a picture fitted in the window is decoded for.
@@ -187,6 +194,8 @@ impl App {
     fn draw(&self, hwnd: HWND, hdc: HDC) {
         let mut lines = vec![match &self.shown.ahead.error {
             Some(error) => error.clone(),
+            None if self.gallery.browsing => "No pictures in this folder".to_string(),
+            None if self.walk.current().is_some() => "Reading\u{2026}".to_string(),
             None => "Open a picture: Ctrl+O, or drop one here".to_string(),
         }];
         lines.extend(self.warnings.iter().cloned());
@@ -194,6 +203,7 @@ impl App {
         let scene = Scene {
             dark: self.dark,
             picture: self.placed(hwnd),
+            shelf: self.shelf(hwnd),
             lines: &lines,
             status: status.as_deref(),
         };
@@ -202,6 +212,13 @@ impl App {
 
     fn status(&self, hwnd: HWND) -> String {
         let place = self.walk.position();
+        if self.gallery.browsing {
+            let name = self.walk.current().and_then(|file| file.file_name());
+            let name = name.unwrap_or_default().to_string_lossy();
+            return place.map_or_else(String::new, |(at, of)| {
+                format!("{name}  \u{b7}  {at} / {of}")
+            });
+        }
         let Some(placed) = self.placed(hwnd) else {
             return place.map_or_else(String::new, |(at, of)| format!("{at} / {of}"));
         };
@@ -248,6 +265,22 @@ impl App {
             }
             Command::Turn(by) => self.turn(hwnd, by),
             Command::FullScreen => self.toggle_full_screen(hwnd),
+            Command::Browse => self.toggle_browse(hwnd),
+            Command::Strip => {
+                self.config.strip = !self.config.strip;
+                let value = if self.config.strip { "yes" } else { "no" };
+                self.remember(hwnd, "window", "strip", value);
+                self.follow(hwnd);
+                self.request_thumbs(hwnd);
+            }
+            Command::Page(by) if self.gallery.browsing => self.select_page(hwnd, by),
+            Command::Page(by) => {
+                let step = if by < 0 { Step::Previous } else { Step::Next };
+                self.go(hwnd, step);
+            }
+            Command::Escape if self.gallery.browsing && self.walk.current().is_some() => {
+                self.toggle_browse(hwnd);
+            }
             Command::Escape if self.full.is_some() => self.toggle_full_screen(hwnd),
             Command::SortBy(key) => {
                 let sort = self.walk.sort();
@@ -309,6 +342,8 @@ impl App {
             underlay: self.config.underlay,
             full: self.full.is_some(),
             status_bar: self.config.status_bar,
+            strip: self.config.strip,
+            browsing: self.gallery.browsing,
         };
         window::defer(move || {
             if let Some(command) = menu::track(hwnd, at, checked) {
@@ -416,6 +451,11 @@ impl WindowHandler for App {
                     // Its size is known now: a kept zoom can be asked for.
                     self.request(hwnd);
                 }
+            }
+            WM_THUMB => {
+                // SAFETY: posted by the thumbnails' decoder, taken once.
+                let reply = unsafe { window::take_box::<Reply>(lparam) };
+                self.thumb_read(hwnd, *reply);
             }
             WM_LISTED => {
                 // SAFETY: posted by the lister with a listing, taken once.

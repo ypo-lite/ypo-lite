@@ -3,8 +3,9 @@
      Read when Y-View starts. -->
 <y-view>
   <!-- background: system (follows Windows), dark or light
-       status-bar: yes or no (Ctrl+B shows or hides it) -->
-  <window background="system" status-bar="yes"/>
+       status-bar: yes or no (Ctrl+B shows or hides it)
+       strip: yes or no, the thumbnails under the picture (T) -->
+  <window background="system" status-bar="yes" strip="no"/>
   <!-- transparency: checkerboard or plain (the background's colour)
        bits: 24 or 32 for each pixel held; 24 takes a quarter less memory,
        32 spares a conversion (menu: Memory)

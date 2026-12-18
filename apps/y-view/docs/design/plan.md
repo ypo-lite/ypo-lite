@@ -111,6 +111,8 @@ Step 4, by the user: memory acceptable; rotation and flip work. Two things to
 do: areas blink while a zoomed picture is dragged; **later**, the wheel's zoom
 is to go through fixed stops, 100 % among them, as in `y-plore`.
 
+Step 7, first part (2026-12-18): strip and grid built, both off until asked for; their memory is not measured. The folder sidebar is still to do.
+
 ## Risks
 
 - **2 MB** may not hold with the frame and the menus of `y-core`: seen at step
