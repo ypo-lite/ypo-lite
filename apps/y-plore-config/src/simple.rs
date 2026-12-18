@@ -43,7 +43,7 @@ fn number(
 }
 
 /// A bounded number as a slider and a box, in a wide setting card.
-fn number_setting(
+pub(crate) fn number_setting(
     title: &str,
     description: &str,
     value: usize,

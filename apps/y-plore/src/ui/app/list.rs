@@ -14,6 +14,7 @@ use y_plore::msgs::{WM_DRAGDONE, WM_FILEOP, WM_MENU_DONE};
 use y_plore::shell::fileops::{self, FileOps, Job};
 use y_plore::shell::menuhost::{self, MenuResult, SpawnArgs};
 use y_plore::shell::properties;
+use y_plore::shell::watch::Watcher;
 use y_plore::shell::{clipfiles, dragdrop};
 
 use crate::ui::clipmarks::{self, Refresh};
@@ -31,6 +32,10 @@ use y_plore::model::Tab;
 
 use super::pane::Side;
 use super::{App, CLIP_TIMER, STATUS_TIMER, count};
+
+/// A quiet re-reading of the folder waits this long after the last turn of the
+/// wheel.
+const WHEEL_QUIET: std::time::Duration = std::time::Duration::from_millis(1000);
 
 /// The header's menu needs nothing of the menu while it is open.
 struct Plain;
@@ -107,11 +112,21 @@ impl App {
             window::kill_timer(hwnd, timer);
             return;
         };
-        if view.is_loading() || view.is_editing() {
+        // Nor while the wheel is turning: the list would jump under the hand.
+        if view.is_loading()
+            || view.is_editing()
+            || y_explorer::list::control::wheeled_within(WHEEL_QUIET)
+        {
             return; // the timer fires again
         }
         window::kill_timer(hwnd, timer);
         pane.dirty = None;
+        // Only writes to files the list does not show (hidden ones, those the
+        // filter leaves out): nothing it shows can be different.
+        let changes = pane.watcher.as_mut().map(Watcher::take);
+        if changes.is_some_and(|changes| !changes.matter(|name| view.shows_name(name))) {
+            return;
+        }
         // A listing that began after the change already shows it.
         if view.requested() > since {
             return;
@@ -355,7 +370,7 @@ impl App {
         };
         match id {
             menu::ID_START_OPEN if self.start_menu_second => self.navigate_second(hwnd, &path),
-            menu::ID_START_OPEN => self.navigate(hwnd, &path),
+            menu::ID_START_OPEN => self.navigate_main(hwnd, &path),
             menu::ID_START_OPEN_TAB => self.open_in_tab(hwnd, &path, false),
             menu::ID_RECENT_REMOVE => {
                 toplevel::forget_recent(&path);
@@ -478,7 +493,7 @@ impl App {
                 } else if side == Side::Second {
                     self.navigate_second(hwnd, &path);
                 } else {
-                    self.navigate(hwnd, &path);
+                    self.navigate_main(hwnd, &path);
                 }
                 return;
             }
@@ -518,7 +533,7 @@ impl App {
             Event::HeaderMenu { column, at } => self.on_header_menu(hwnd, side, column, at),
             Event::Open(row) => self.open_row(hwnd, side, row),
             Event::Up if side == Side::Second => self.second_moves(hwnd, Tab::up),
-            Event::Up => self.go_up(hwnd),
+            Event::Up => self.go_up_main(hwnd),
             Event::Refresh if side == Side::Second => {
                 if let Some(view) = self.view_of(side) {
                     view.reload_icons();
@@ -595,7 +610,7 @@ impl App {
         } else if side == Side::Second {
             self.navigate_second(hwnd, &path);
         } else {
-            self.navigate(hwnd, &path);
+            self.navigate_main(hwnd, &path);
         }
     }
 

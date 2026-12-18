@@ -93,6 +93,7 @@ use columns::Columns;
 use geometry::{Cells, Geometry, key_target};
 use gesture::{Gesture, between};
 use handler::Handler;
+pub use handler::wheeled_within;
 use input::{DoubleClick, Typed};
 use place::Arrow;
 use select::{Keys, Order, Picker};

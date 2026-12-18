@@ -173,7 +173,44 @@ impl App {
         }
     }
 
+    /// The pane the address bar, the buttons and the sidebar act on:
+    /// the focus pane if `<second-pane address-bar>` says so and there are
+    /// two panes, else the main one.
+    pub(super) fn acting_side(&self) -> Side {
+        if self.settings.second_pane_address != AddressBar::Main {
+            self.focus_side()
+        } else {
+            Side::Main
+        }
+    }
+
+    /// The acting pane goes to `path`.
     pub(super) fn navigate(&mut self, hwnd: HWND, path: &str) {
+        match self.acting_side() {
+            Side::Main => self.navigate_main(hwnd, path),
+            Side::Second => self.navigate_second(hwnd, path),
+        }
+    }
+
+    /// The acting pane goes back or forward.
+    pub(super) fn history(&mut self, hwnd: HWND, back: bool) {
+        match self.acting_side() {
+            Side::Main => self.history_main(hwnd, back),
+            Side::Second if back => self.second_moves(hwnd, Tab::go_back),
+            Side::Second => self.second_moves(hwnd, Tab::go_forward),
+        }
+    }
+
+    /// The acting pane goes up.
+    pub(super) fn go_up(&mut self, hwnd: HWND) {
+        match self.acting_side() {
+            Side::Main => self.go_up_main(hwnd),
+            Side::Second => self.second_moves(hwnd, Tab::up),
+        }
+    }
+
+    /// The main pane's tab goes to `path`, for what is about that pane.
+    pub(super) fn navigate_main(&mut self, hwnd: HWND, path: &str) {
         let before = self.tabs.active().clone();
         if self.tabs.active_mut().go_to(path) {
             self.begin_navigation(before);
@@ -181,7 +218,7 @@ impl App {
         }
     }
 
-    pub(super) fn history(&mut self, hwnd: HWND, back: bool) {
+    pub(super) fn history_main(&mut self, hwnd: HWND, back: bool) {
         let before = self.tabs.active().clone();
         let moved = if back {
             self.tabs.active_mut().go_back()
@@ -194,7 +231,7 @@ impl App {
         }
     }
 
-    pub(super) fn go_up(&mut self, hwnd: HWND) {
+    pub(super) fn go_up_main(&mut self, hwnd: HWND) {
         let before = self.tabs.active().clone();
         if self.tabs.active_mut().up() {
             self.begin_navigation(before);
@@ -219,6 +256,12 @@ impl App {
                     sidebar.go_to_listed(navbar.take_listings());
                 }
                 self.navigate(hwnd, &path);
+            }
+            NavEvent::OtherPane => {
+                self.focus_pane_keyboard(hwnd, self.focus.other());
+                if let Some(navbar) = &mut self.navbar {
+                    navbar.open_from_location();
+                }
             }
             NavEvent::OpenInTab(path) => self.open_in_tab(hwnd, &path, false),
             NavEvent::Menu(path, (x, y)) => self.crumb_menu(hwnd, path, POINT { x, y }),

@@ -51,13 +51,18 @@ impl App {
         self.frame.mouse_move(hwnd, x, y);
         self.take_strip_event(hwnd);
         let button = self.view_button_tip(hwnd, x, y);
+        let other_path = self
+            .navbar
+            .as_mut()
+            .and_then(|bar| bar.other_path_tip(x, y));
         if let Some(tip) = &mut self.tip {
-            let (area, tab, text) = match (button, self.frame.hovered_tab()) {
-                (Some((area, text)), _) => (area, Some(VIEW_BUTTON), text),
-                (None, Some((tab, tip))) => {
+            let (area, tab, text) = match (button, other_path, self.frame.hovered_tab()) {
+                (Some((area, text)), _, _) => (area, Some(VIEW_BUTTON), text),
+                (None, Some((area, text)), _) => (area, Some(OTHER_PATH), text),
+                (None, None, Some((tab, tip))) => {
                     (self.frame.tabs_area(hwnd), Some(tab), named_start(&tip))
                 }
-                (None, None) => (self.frame.tabs_area(hwnd), None, String::new()),
+                (None, None, None) => (self.frame.tabs_area(hwnd), None, String::new()),
             };
             tip.set_area(area);
             tip.hover(tab, &text);

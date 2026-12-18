@@ -23,6 +23,8 @@ pub enum Hit {
     /// The settings button, right of it.
     Settings,
     Overflow,
+    /// The other pane's path, in the split address bar.
+    OtherPane,
     Segment(usize),
     Chevron(usize),
     Empty,

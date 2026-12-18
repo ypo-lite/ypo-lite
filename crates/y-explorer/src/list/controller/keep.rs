@@ -148,7 +148,13 @@ impl View {
             (found, listing.rows())
         };
         let Some(&first) = found.first() else {
-            // Hidden, or gone: nothing to select.
+            // Nothing to select (nothing was, or it is hidden or gone), but a
+            // list read again quietly still goes back where it was scrolled:
+            // reading starts it at the top, and a folder that changes often
+            // (a home folder) would throw the user back there mid-scroll.
+            if let Some(top) = pending.top {
+                self.list.scroll_to_top(top, count);
+            }
             return;
         };
         self.list.clear_selection();

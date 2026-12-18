@@ -15,15 +15,15 @@ use std::sync::Arc;
 use y_plore::look::{ColorDef, FileType, IconDef, ListIcons, Look, OTHERS, Source};
 use y_plore::model::display::{Layout, Spacing};
 use y_plore::settings::edit::{
-    Draft, GIT_TIMEOUT, List, MARK_OPACITY, QUICK_JUMP_MAX, RECENT_KEEP, TREE_MAX_FOLDERS,
-    free_name, glyph_of,
+    ADDRESS_MIN, Draft, GIT_TIMEOUT, List, MARK_OPACITY, QUICK_JUMP_MAX, RECENT_KEEP,
+    TREE_MAX_FOLDERS, free_name, glyph_of,
 };
 use y_plore::settings::favourites::Keys;
 use y_plore::settings::git::GitView;
 use y_plore::settings::marks::{Bar, MarkColor, MarkIcon, MarkStyle};
 use y_plore::settings::{
-    CloseButton, InstanceOpen, Narrow, NewTab, PINNED_PIXELS, PINNED_SHARE, PinnedMark, PinnedShow,
-    PinnedWidth, Restore, Settings,
+    AddressBar, CloseButton, InstanceOpen, Narrow, NewTab, PINNED_PIXELS, PINNED_SHARE, PinnedMark,
+    PinnedShow, PinnedWidth, Restore, Settings,
 };
 use y_plore::shortcuts::Shortcut;
 use y_plore::tree::Reveal;
@@ -269,6 +269,11 @@ pub enum Edit {
     ResetKeys(Shortcut),
     /// `<second-pane narrow>`: what gives way in a narrow window.
     SecondPaneNarrow(Narrow),
+    /// `<second-pane address-bar>`: the pane the address bar and the buttons
+    /// follow.
+    SecondPaneAddress(AddressBar),
+    /// `<second-pane address-min>`, in %.
+    SecondPaneAddressMin(usize),
     /// A file type's extensions, as typed (see [`extensions`]).
     TypeExtensions(usize, String),
     TypeIcon(usize, Option<Arc<str>>),
@@ -835,6 +840,13 @@ fn apply_to(settings: &mut Settings, edit: Edit) -> bool {
         }
         Edit::SecondPaneEnabled(on) => set(&mut settings.second_pane_enabled, on),
         Edit::SecondPaneNarrow(narrow) => set(&mut settings.second_pane_narrow, narrow),
+        Edit::SecondPaneAddress(mode) => set(&mut settings.second_pane_address, mode),
+        Edit::SecondPaneAddressMin(min) => set(
+            &mut settings.second_pane_address_min,
+            u8::try_from(min).map_or(*ADDRESS_MIN.end(), |m| {
+                m.clamp(*ADDRESS_MIN.start(), *ADDRESS_MIN.end())
+            }),
+        ),
         Edit::TypeExtensions(index, text) => match settings.list.types.get_mut(index) {
             Some(rule) => set(&mut rule.extensions, extensions(&text).0),
             None => false,
@@ -903,6 +915,8 @@ mod tests {
         let mut draft = shipped();
         assert!(apply(&mut draft, Edit::RecentKeep(5000)));
         assert_eq!(draft.settings.recent_keep, *RECENT_KEEP.end());
+        assert!(apply(&mut draft, Edit::SecondPaneAddressMin(99)));
+        assert_eq!(draft.settings.second_pane_address_min, *ADDRESS_MIN.end());
         assert!(apply(&mut draft, Edit::JumpMax(0)));
         assert_eq!(draft.settings.quick_jump.max, *QUICK_JUMP_MAX.start());
         assert!(apply(&mut draft, Edit::TreeMaxFolders(usize::MAX)));
@@ -1069,6 +1083,8 @@ mod tests {
             Edit::RemoveKey(Shortcut::Settings, Keys::ctrl(0xBC)),
             Edit::ResetKeys(Shortcut::CopyToOther),
             Edit::SecondPaneNarrow(Narrow::Nothing),
+            Edit::SecondPaneAddress(AddressBar::Split),
+            Edit::SecondPaneAddressMin(35),
             Edit::AddType,
             Edit::TypeExtensions(7, "log .out".into()),
             Edit::TypeIcon(7, Some("code".into())),

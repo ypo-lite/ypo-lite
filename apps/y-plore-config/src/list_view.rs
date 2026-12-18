@@ -16,15 +16,16 @@ use windows_reactor::*;
 use y_plore::ipc::Screen;
 use y_plore::look::ListIcons;
 use y_plore::model::display::{Layout, Spacing};
-use y_plore::settings::{Narrow, Settings};
+use y_plore::settings::{AddressBar, Narrow, Settings};
 
 use crate::edit::{self, Edit, TextField, Typing, shown};
 use crate::pickers::{
     Pick, Pictures, color_choices, color_field_button, icon_choices, icon_field_button,
 };
-use crate::simple::{ICONS, choice, switch_setting};
+use crate::simple::{ICONS, choice, number_setting, switch_setting};
 use crate::ui::prelude::*;
 use crate::{ConfigApp, Msg};
+use y_plore::settings::edit::ADDRESS_MIN;
 
 /// What the screen reads besides the settings.
 pub struct ListContext<'a> {
@@ -40,6 +41,12 @@ const NARROW: &[(Narrow, &str)] = &[
     (Narrow::Sidebar, "The sidebar"),
     (Narrow::Second, "The second pane"),
     (Narrow::Nothing, "Nothing"),
+];
+
+const ADDRESS_BAR: &[(AddressBar, &str)] = &[
+    (AddressBar::Focus, "The pane with the focus"),
+    (AddressBar::Split, "Both: split the bar"),
+    (AddressBar::Main, "The first pane"),
 ];
 
 /// Extensions, icon, colour, then ↑ ↓ ✕.
@@ -217,6 +224,31 @@ pub fn file_list_view(
              stop at their least. Only for lack of room: wide again, it is back.",
             choice(context, NARROW, settings.second_pane_narrow, Edit::SecondPaneNarrow),
             viewport,
+        ),
+    )
+    .child(
+        "address-bar",
+        setting(
+            "The address bar and the buttons follow",
+            "Which pane the address bar, the back, forward and up buttons and the sidebar act on. The \
+             pane with the focus: they follow your clicks. Both: the same, and the bar shows the two \
+             paths, the focused one in full and the other shortened. The first pane: always the first, \
+             whatever pane you work in.",
+            choice(context, ADDRESS_BAR, settings.second_pane_address, Edit::SecondPaneAddress),
+            viewport,
+        ),
+    )
+    .child(
+        "address-min",
+        number_setting(
+            "Least room for the other path (%)",
+            "With the split bar: the least share of the address box the other pane's path keeps, so it \
+             stays readable. It takes more when the focused path is short. Hover it to see its whole path.",
+            usize::from(settings.second_pane_address_min),
+            &(usize::from(*ADDRESS_MIN.start())..=usize::from(*ADDRESS_MIN.end())),
+            1.0,
+            context,
+            Edit::SecondPaneAddressMin,
         ),
     );
 

@@ -33,8 +33,25 @@ impl NavBar {
         self.s(6.0 + 32.0 + 2.0 + 32.0 + 6.0)
     }
 
-    /// The address box: everything right of the buttons.
+    /// The address box: the acting pane's path, with the other pane's field
+    /// beside it when the bar is split.
     pub(super) fn crumb_box(&self) -> Rect {
+        let whole = self.whole_box();
+        let Some(other) = self.other_box() else {
+            return whole;
+        };
+        let taken = other.w + self.s(6.0);
+        let left = self.split.as_ref().is_some_and(|s| s.left);
+        Rect::new(
+            if left { whole.x + taken } else { whole.x },
+            whole.y,
+            (whole.w - taken).max(0.0),
+            whole.h,
+        )
+    }
+
+    /// Everything right of the buttons and left of the filter box.
+    pub(super) fn whole_box(&self) -> Rect {
         let count = if self.pair { 5.0 } else { 4.0 };
         let x = self.s(6.0) + count * self.s(34.0) + self.s(6.0);
         // The filter box takes the right end, and a gap, when there is one.
@@ -96,6 +113,9 @@ impl NavBar {
         if self.is_open() {
             return Hit::None;
         }
+        if self.other_box().is_some_and(|r| r.contains(x, y)) {
+            return Hit::OtherPane;
+        }
         if let Some((hit, _)) = self.crumbs().into_iter().find(|(_, r)| r.contains(x, y)) {
             return hit;
         }
@@ -113,6 +133,7 @@ impl NavBar {
         let bar_h = self.bar_h();
         let crumbs = self.crumbs();
         let boxed = self.crumb_box();
+        let other = self.other_box().zip(self.other_text());
         let buttons = self.buttons();
         let labels: Vec<String> = segments(&self.location)
             .into_iter()
@@ -142,6 +163,25 @@ impl NavBar {
         p.clear(colors.body);
         paint_buttons(p, &buttons, &states, hovered, &colors, &sizes);
         field(p, boxed, s5, colors.border, colors.field);
+        // The other pane's path: a field of the same look, its text dim.
+        if let Some((rect, text)) = other {
+            field(p, rect, s5, colors.border, colors.field);
+            if hovered == Hit::OtherPane {
+                p.fill(rect, s5, colors.hover);
+            }
+            p.text(
+                Rect::new(rect.x + s6, rect.y, rect.w - 2.0 * s6, rect.h),
+                &text,
+                Font::Ui,
+                sizes.ui,
+                if hovered == Hit::OtherPane {
+                    colors.text
+                } else {
+                    colors.dim
+                },
+                Align::Left,
+            );
+        }
         // The filter box: a field with a magnifier, lit when it has the focus.
         if filter.w > 0.0 {
             field(p, filter, s5, filter_edge, colors.field);

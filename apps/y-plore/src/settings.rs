@@ -76,6 +76,9 @@ pub const DEFAULT_XML: &str = include_str!("../rsc/y-plore.xml");
 
 /// `<quick-jump max>`: how many rows.
 pub const QUICK_JUMP_MAX: std::ops::RangeInclusive<usize> = 1..=100;
+/// `<second-pane address-min>`: the least share of the address box the other
+/// pane's path keeps in the split bar, in %.
+pub const ADDRESS_MIN: std::ops::RangeInclusive<u8> = 10..=50;
 /// `<git timeout>`, in seconds.
 pub const GIT_TIMEOUT: std::ops::RangeInclusive<u16> = 1..=600;
 /// `<mark opacity>`, in %.
@@ -129,6 +132,19 @@ pub enum Narrow {
     Second,
     /// Nothing hides: the panes stop at their least.
     Nothing,
+}
+
+/// What the address bar, the history buttons and the sidebar act on while a
+/// tab has two panes (`<second-pane address-bar>`, focus bar plan).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum AddressBar {
+    /// The main pane, whatever pane has the focus.
+    Main,
+    /// The pane that has the focus.
+    #[default]
+    Focus,
+    /// As `Focus` for the buttons and the sidebar; the bar shows both paths.
+    Split,
 }
 
 pub use y_core::frame::{
@@ -231,6 +247,12 @@ pub struct Settings {
     pub second_pane_enabled: bool,
     /// `<second-pane narrow>`: what hides first in a narrow window.
     pub second_pane_narrow: Narrow,
+    /// `<second-pane address-bar>`: the pane the address bar, the history
+    /// buttons and the sidebar act on.
+    pub second_pane_address: AddressBar,
+    /// `<second-pane address-min>`: in `split`, the least share of the address
+    /// box (in %) the other pane's path keeps.
+    pub second_pane_address_min: u8,
     /// `<keys>`: the actions whose keys the file gives, in its order
     /// (`shortcuts::KeyTable::new` lays them over the defaults).
     pub keys: Vec<KeyEntry>,
@@ -270,6 +292,8 @@ impl Default for Settings {
             marks: MarkStyles::default(),
             second_pane_enabled: false,
             second_pane_narrow: Narrow::Sidebar,
+            second_pane_address: AddressBar::Focus,
+            second_pane_address_min: 20,
             keys: Vec::new(),
         }
     }

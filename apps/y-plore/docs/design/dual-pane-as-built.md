@@ -272,6 +272,23 @@ folderA*; choosing it shows the owner, focus on the second pane (DP6).
 3. `y-plore-config`: the setting on its screen (with a problem marker if
    wrong), following `docs/design/config-apps.md`.
 
+## After step 11 — the focus bar
+
+Feedback of a user (2026-12-18): the toolbar should act on the focus pane.
+Spec: [dual-pane.md](dual-pane.md#the-focus-bar); plan, steps 1-7:
+[focus-bar-plan.md](focus-bar-plan.md).
+
+1. `y_explorer::pathfit::fit_path`: a path shortened to a width, no window.
+2. `App::acting_side()`; `navigate`, `history` and `go_up` go to it, and
+   `navigate_main`, `history_main`, `go_up_main` are for what is about the
+   main pane (a row opened in its list).
+3. `sync_bar` shows the acting pane's tab to the bar and the sidebar; it runs
+   when the focus pane changes and when the second pane shows or hides.
+4. `<second-pane address-bar>` (`settings::AddressBar`): read, written, tested.
+5. The split bar: `ui/navbar/split.rs`, `Hit::OtherPane`, `Event::OtherPane`.
+6. The `y-plore-config` choice (*File list*, *Two panes*).
+7. Docs.
+
 ## Step 11 — docs
 
 User manual (a *Two panes* section), configuration reference (the setting),

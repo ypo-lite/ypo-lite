@@ -120,7 +120,10 @@ picks it up once it is fixed.
 - **Two panes**: whether a tab can show a second tab beside it (off by
   default; switched off, Y-Plore splits every pair into two tabs), and what
   hides first when the window is too narrow for the sidebar and both panes:
-  the sidebar, the second pane, or nothing.
+  the sidebar, the second pane, or nothing; and which pane the address bar,
+  the back, forward and up buttons and the sidebar follow: the pane with the
+  focus (the default), both (the same, and the bar shows the two paths, the
+  focused one in full and the other shortened), or always the first pane; with the split bar, the least share of it (in %) the other pane's path keeps.
 - **Icons**: the usual Windows icons or glyphs in the list; with glyphs, the
   colour of a folder that has no look of its own (greyed with Windows icons);
   whether programs, icons and shortcuts show their own icon. The colour is

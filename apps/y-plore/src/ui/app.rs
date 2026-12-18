@@ -63,7 +63,7 @@ use y_plore::msgs::{
     WM_LISTED_SECOND, WM_MENU_DONE, WM_SHELF_DROP, WM_SHELF_TAB, WM_SIDEBAR_COMMAND, WM_STRIP_DRAG,
     WM_STRIP_OPEN, WM_SWITCH_TAB, WM_TAB_COMMAND, WM_TAB_HOVER, WM_TAB_PICKED,
 };
-use y_plore::settings::{Loaded, Settings};
+use y_plore::settings::{AddressBar, Loaded, Settings};
 use y_plore::shell::dragdrop::{self, DragQuery, RoutedTarget};
 use y_plore::shell::fileops::FileOps;
 use y_plore::state::{Pane, WindowState, history};
@@ -87,7 +87,7 @@ use crate::ui::startpage::{StartPage, TileMenu, WM_START_MENU, WM_START_OPEN};
 use crate::ui::stats::{Stats, listing_line};
 use crate::ui::statusbar::{Piece, Section, StatusBar};
 use crate::ui::tabmenu::{Picked, TabCommand};
-use crate::ui::tabtip::{self, TabTip, VIEW_BUTTON};
+use crate::ui::tabtip::{self, OTHER_PATH, TabTip, VIEW_BUTTON};
 use crate::ui::timers::{
     ANIM_TIMER, CLIP_TIMER, DRIVE_TIP_TIMER, GIT_TIMER, LOADING_TIMER, STATS_TIMER, STATUS_TIMER,
     SWITCH_TIMER, WATCH_TIMER, WATCH_TIMER_SECOND,
@@ -405,16 +405,33 @@ impl App {
     }
 
     fn sync_bar(&mut self) {
+        // What the bar, the buttons and the tree show is the acting pane's.
+        let active = self.tabs.active_index();
+        let entry = match self.acting_side() {
+            Side::Second => self.tabs.partner(active),
+            Side::Main => None,
+        }
+        .unwrap_or(&self.tabs.entries()[active]);
         if let Some(sidebar) = &mut self.sidebar {
-            let entry = &self.tabs.entries()[self.tabs.active_index()];
             sidebar.set_tab(entry.id, folder_of(entry.tab.location()), &entry.tree);
         }
+        // Split bar: the other pane's path beside the acting one's.
+        let acting = self.acting_side();
+        let other = (self.settings.second_pane_address == AddressBar::Split)
+            .then(|| {
+                self.tab_of(acting.other())
+                    .filter(|_| self.divider.is_some())
+            })
+            .flatten()
+            .map(|tab| (tab.location().to_string(), acting == Side::Second));
         if let Some(navbar) = &mut self.navbar {
+            navbar.set_least_share(self.settings.second_pane_address_min);
+            navbar.set_split(other.as_ref().map(|(path, left)| (path.as_str(), *left)));
             navbar.sync(
-                self.tabs.active().location(),
-                self.tabs.active().can_go_back(),
-                self.tabs.active().can_go_forward(),
-                self.tabs.active().can_go_up(),
+                entry.tab.location(),
+                entry.tab.can_go_back(),
+                entry.tab.can_go_forward(),
+                entry.tab.can_go_up(),
             );
         }
     }
@@ -571,6 +588,8 @@ impl App {
                 sidebar.set_tree_options(options);
             }
             self.sync_strip(hwnd);
+            // `<second-pane address-bar>` may have changed.
+            self.sync_bar();
             // `<git view>` may have taken the panel, or given it back.
             self.layout(hwnd);
         }

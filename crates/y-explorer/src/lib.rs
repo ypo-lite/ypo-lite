@@ -24,6 +24,7 @@ pub mod icons;
 pub mod list;
 pub mod look;
 pub mod pathbar;
+pub mod pathfit;
 pub mod process_memory;
 pub mod process_window;
 pub mod sidebar;

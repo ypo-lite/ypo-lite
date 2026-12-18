@@ -220,8 +220,19 @@
 
     Only for lack of room: when the window is wide again, it is back. The
     navbar's Second pane button hides and shows a pair's second pane by hand.
+
+    address-bar: which pane the address bar, the back/forward/up buttons and
+    the sidebar act on, while there are two panes:
+               "focus"  the pane that has the focus (the default)
+               "main"   always the first pane, as before
+               "split"  as "focus", the bar showing both paths (the focus
+                        pane's in full, the other's shortened)
+
+    address-min: with "split", the least share of the address box (10 to 50,
+    in %) the other pane's path keeps, so it stays readable; it takes more
+    when the focus pane's path is short.
   -->
-  <second-pane enabled="no" narrow="sidebar"/>
+  <second-pane enabled="no" narrow="sidebar" address-bar="focus" address-min="20"/>
 
   <!--
     Keys: a <key> gives an action other keys than its own.

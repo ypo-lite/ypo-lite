@@ -25,7 +25,7 @@ special case is invented for the second pane.
 
 | Word | What it says |
 | --- | --- |
-| **Main pane** | The list of the tab shown, where it is today. The address bar, the sidebar and navigation act on it |
+| **Main pane** | The list of the tab shown, where it is today. Navigation acts on it, or on the focus pane (see [the focus bar](#the-focus-bar)) |
 | **Second pane** | The other list, beside it. It shows **another tab**, the *partner* |
 | **Pair** | A tab (the *owner*) and the tab its second pane shows (the *partner*) |
 | **Displayed** | The partner keeps its own tab in the strip (*Display as second pane*) |
@@ -173,7 +173,7 @@ An action of the shortcut table with no default key.
 
 ```
  ┌──────────┬─────────────────────────┬─────────────────────────┐
- │          │ ◀ ▶ ↑  C:\Work\src      (address bar: main only)  │
+ │          │ ◀ ▶ ↑  C:\Work\src      (address bar: acting pane)  │
  │ sidebar  ├─────────────────────────┬─────────────────────────┤
  │ (main)   │ main pane               ║ second pane             │
  │          │                         ║  (border: focus pane)   │
@@ -221,17 +221,37 @@ what acts on selected items, and the tools to come, act on the focus pane's.
 * A new pair starts with the focus on the **main** pane, except when it is
   reached through a hidden partner (list of tabs, quick jump), then the second.
 
+## The focus bar
+
+Added 2026-12-18 on a user's feedback (plan and decisions:
+[`focus-bar-plan.md`](focus-bar-plan.md)). It replaces "navigation acts on
+the main pane only". `<second-pane address-bar>`:
+
+| Value | The address bar, ◀ ▶ ↑ and the sidebar act on |
+| --- | --- |
+| `focus` (default) | the pane that has the focus; the bar shows its path |
+| `split` | the same, and the bar shows both paths (below) |
+| `main` | the main pane, whatever pane has the focus (the former rule) |
+
+In `split` the address box holds two fields, each on its pane's side. The
+acting pane's keeps the whole breadcrumb and the room it needs; the other
+pane's is a small field (at least `address-min`, 20% by default, at most half) with its path
+shortened by whole folders (`C:\…\src\ui`, `y_explorer::pathfit`). A click on
+it focuses that pane and opens its path for editing; hovering it shows its whole path in a tooltip. The widths swap with
+the focus. The acting pane is `App::acting_side()`; `sync_bar` feeds the bar,
+the buttons and the sidebar from it.
+
 ## What acts on which pane
 
 ### Decided (user)
 
 | What | Acts on |
 | --- | --- |
-| Navigation (address bar, sidebar, buttons) | the **main pane** only |
-| The address bar | the main pane only |
-| The sidebar, folder tree included | the main pane only |
+| Navigation (address bar, sidebar, buttons) | the **acting pane**: the focus pane by default, the main pane with `address-bar="main"` (see [the focus bar](#the-focus-bar)) |
+| The address bar | the acting pane's path; in `split`, both paths |
+| The sidebar, folder tree included | the acting pane |
 | The filter box | the **focus pane** (it shows and changes that tab's filter) |
-| A toolbar, if one is added | the focus pane |
+| The toolbar buttons (◀ ▶ ↑) | the acting pane; never duplicated |
 | The status bar | **both** |
 | Inside the second pane's list | `Enter` or double click opens a folder **there**, `Backspace` goes up. Its own tab changes too (it is the same tab) |
 

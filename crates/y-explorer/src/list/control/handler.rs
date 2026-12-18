@@ -3,6 +3,7 @@
 //! something the view should hear of, the notice. **No borrow of the state is
 //! held across any of the last two.**
 
+use std::cell::Cell;
 use std::time::{Duration, Instant};
 
 use crate::win_msgs::{WM_LIST_MIDDLE, WM_LIST_ROW_REDRAW, WM_LIST_ROW_SHOWN};
@@ -420,7 +421,19 @@ fn moved(core: &Core, hwnd: HWND, x: i32, y: i32, flags: usize) {
     }
 }
 
+thread_local! {
+    /// When a list's wheel last turned (the window's thread is the only one).
+    static LAST_WHEEL: Cell<Option<Instant>> = const { Cell::new(None) };
+}
+
+/// Whether a list's wheel turned within `span` (a quiet re-reading of the
+/// folder waits for the user to stop scrolling).
+pub fn wheeled_within(span: Duration) -> bool {
+    LAST_WHEEL.get().is_some_and(|at| at.elapsed() < span)
+}
+
 fn wheel(core: &Core, delta: i32) {
+    LAST_WHEEL.set(Some(Instant::now()));
     let mut lines: u32 = 3;
     // SAFETY: the setting is one `u32`.
     let _ = unsafe {
