@@ -16,6 +16,14 @@ const STRIP: i32 = 96;
 const GRID: i32 = 168;
 const PAD: i32 = 6;
 
+impl Gallery {
+    /// The thumbnails are of another tab: from their start.
+    pub fn rewind(&mut self) {
+        self.strip_scroll = 0;
+        self.grid_scroll = 0;
+    }
+}
+
 #[derive(Default)]
 pub(super) struct Gallery {
     /// The grid has the window.
@@ -28,6 +36,12 @@ pub(super) struct Gallery {
 }
 
 impl App {
+    /// The file of the thumbnail at a point of what is under the title bar.
+    pub(super) fn tile_file(&self, hwnd: HWND, (x, y): (i32, i32)) -> Option<std::path::PathBuf> {
+        let tiles = self.tiles(hwnd)?;
+        self.walk.file(tiles.hit(x, y, self.scroll(tiles))?)
+    }
+
     /// The height of the strip, 0 when there is none.
     pub(super) fn strip_height(&self, hwnd: HWND) -> i32 {
         let shown = self.config.strip
@@ -44,7 +58,7 @@ impl App {
     /// Where the thumbnails are now, if they are shown.
     fn tiles(&self, hwnd: HWND) -> Option<Tiles> {
         let (width, height) = window::client_size(hwnd);
-        let bottom = height - paint::status_height(hwnd, self.bar());
+        let bottom = height - self.top() - paint::status_height(hwnd, self.bar());
         let count = self.walk.len();
         if self.gallery.browsing {
             return Some(Tiles {

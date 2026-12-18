@@ -335,6 +335,24 @@ impl Frame {
         (STRIP_H * self.scale()).round() as i32
     }
 
+    /// The rows of the client area the strip paints: itself, and the foot of
+    /// the active tab under it. A window that paints right below the strip
+    /// starts here, so that neither covers the other.
+    pub fn chrome_height(&self) -> i32 {
+        let foot = (TAB_RADIUS * self.scale()).ceil() as i32 + 1;
+        self.strip_height() + foot
+    }
+
+    /// The look of an application whose settings may differ from Windows'.
+    /// A change of Windows' theme puts Windows' back: call this after it.
+    pub fn set_dark(&mut self, hwnd: HWND, dark: bool) {
+        if dark != self.dark {
+            self.dark = dark;
+            invalidate(hwnd);
+        }
+        self.apply_theme(hwnd);
+    }
+
     /// Call once the window exists (`WM_CREATE`): reads the DPI, tells Windows
     /// about the theme, and makes it compute the non-client area again now
     /// that we handle it.

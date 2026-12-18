@@ -1,32 +1,36 @@
 //! The main window: its state and its messages. No codec is loaded before a
 //! picture is asked for, so that an empty window stays small.
 
+use std::ffi::OsString;
 use std::path::PathBuf;
 
-use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
-use windows::Win32::Graphics::Dwm::{DWMWA_USE_IMMERSIVE_DARK_MODE, DwmSetWindowAttribute};
+use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, WPARAM};
 use windows::Win32::Graphics::Gdi::HDC;
 use windows::Win32::UI::WindowsAndMessaging::{
-    CW_USEDEFAULT, DestroyWindow, SW_SHOW, SWP_NOACTIVATE, SWP_NOZORDER, SetWindowPos,
-    WM_CAPTURECHANGED, WM_CONTEXTMENU, WM_DESTROY, WM_DPICHANGED, WM_DROPFILES, WM_ENTERSIZEMOVE,
-    WM_ERASEBKGND, WM_EXITSIZEMOVE, WM_KEYDOWN, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE,
-    WM_MOUSEWHEEL, WM_PAINT, WM_SETTINGCHANGE, WM_SIZE, WS_EX_ACCEPTFILES, WS_OVERLAPPEDWINDOW,
+    CW_USEDEFAULT, DestroyWindow, SW_SHOW, WM_CAPTURECHANGED, WM_CONTEXTMENU, WM_DESTROY,
+    WM_DROPFILES, WM_ENTERSIZEMOVE, WM_ERASEBKGND, WM_EXITSIZEMOVE, WM_KEYDOWN, WM_LBUTTONDOWN,
+    WM_LBUTTONUP, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_PAINT, WM_SETTINGCHANGE, WM_SIZE,
+    WS_EX_ACCEPTFILES, WS_OVERLAPPEDWINDOW,
 };
 use y_core::dialog::{self, OpenOptions};
+use y_core::frame::Frame;
+use y_core::frame::tip::TabTip;
 use y_core::ids::WM_APP_FIRST;
 use y_core::resources::{IconSize, app_icon_or_stock};
 use y_core::window::{self, WindowHandler, WindowIcons, WindowSpec};
 use y_core::{clipboard, font, memory, shell, theme};
 use y_view::backdrop::Backdrop;
-use y_view::config::{self, Background, Config, Transparency};
+use y_view::config::{self, Background, Config, TabMode, Transparency};
 use y_view::decode::{Reply, Setting};
 use y_view::folder::{Entry, Sort};
 use y_view::lister::Lister;
 use y_view::orientation::Orientation;
+use y_view::pages::{Page, Pages};
 use y_view::view::{Part, View};
 use y_view::walk::{Step, Walk};
 use y_view::{formats, status};
 
+use super::chrome;
 use super::fullscreen::Before;
 use super::gallery::Gallery;
 use super::looking::Pointer;
@@ -35,7 +39,7 @@ use super::paint::{self, Placed, Scene};
 use super::shown::Shown;
 
 pub(super) const TITLE: &str = "Y-View";
-const CLASS: &str = "YpoLite.YView";
+pub(super) const CLASS: &str = "YpoLite.YView";
 /// Side of a square of the checkerboard, at 96 DPI.
 const SQUARE: i32 = 8;
 /// A file chosen in the Open dialog: a boxed `PathBuf` in `lParam`.
@@ -48,10 +52,44 @@ pub(super) const WM_DECODED: u32 = WM_APP_FIRST + 2;
 pub(super) const WM_LISTED: u32 = WM_APP_FIRST + 3;
 /// A thumbnail: a boxed [`Reply`] in `lParam`.
 pub(super) const WM_THUMB: u32 = WM_APP_FIRST + 4;
+/// A tab of another window over the strip (see the frame's identity).
+pub(super) const WM_TAB_HOVER: u32 = WM_APP_FIRST + 5;
+/// What was chosen for a tab, in `wParam`.
+pub(super) const WM_TAB_CHOSEN: u32 = WM_APP_FIRST + 6;
+/// A path another process handed over: a boxed `PathBuf` in `lParam`.
+pub(super) const WM_OPEN_TAB: u32 = WM_APP_FIRST + 7;
+/// The tab the window is started with: a boxed [`Page`] in `lParam`.
+const WM_TAKE_TAB: u32 = WM_APP_FIRST + 8;
+
+/// What the program was started for.
+pub enum Start {
+    Empty,
+    Open(PathBuf),
+    /// A tab moved out of another window, and where to put this one: left,
+    /// top, width, height.
+    Tab(Box<Page>, [i32; 4]),
+}
+
+impl Start {
+    pub fn from_args(args: impl Iterator<Item = OsString>) -> Start {
+        let args: Vec<OsString> = args.collect();
+        match args.as_slice() {
+            [] => Start::Empty,
+            [flag, tab, place @ ..] if flag == "--tab" => {
+                let number = |i: usize| place.get(i)?.to_str()?.parse().ok();
+                let page = tab.to_str().and_then(Page::decode).unwrap_or_default();
+                let area = (|| Some([number(0)?, number(1)?, number(2)?, number(3)?]))();
+                let area = area.unwrap_or([CW_USEDEFAULT, CW_USEDEFAULT, 1100, 720]);
+                Start::Tab(Box::new(page), area)
+            }
+            [file, ..] => Start::Open(file.into()),
+        }
+    }
+}
 
 pub(super) struct App {
     pub(super) config: Config,
-    dark: bool,
+    pub(super) dark: bool,
     pub(super) shown: Shown,
     pub(super) walk: Walk,
     /// Follows the folder of the current file.
@@ -70,19 +108,34 @@ pub(super) struct App {
     /// While the window covers the screen: where it was.
     pub(super) full: Option<Before>,
     pub(super) gallery: Gallery,
+    /// The title bar, with its tabs.
+    pub(super) frame: Frame,
+    pub(super) pages: Pages,
+    pub(super) tip: Option<TabTip>,
 }
 
-/// Opens the window, with `file` if one was given, until it is closed.
+/// Opens the window for `start`, until it is closed; or hands the file to the
+/// window already open, if the settings say so.
 ///
 /// # Errors
 ///
 /// The window cannot be made, or its message loop fails.
-pub fn run(file: Option<PathBuf>) -> windows::core::Result<()> {
+pub fn run(start: Start) -> windows::core::Result<()> {
     let (config, warnings) = config::load();
+    if let Start::Open(path) = &start
+        && config.open_in_tab
+        && chrome::hand_over(path)
+    {
+        return Ok(());
+    }
+    chrome::init();
     let app = App {
         walk: Walk::new(config.sort),
         lister: None,
         dark: is_dark(config.background),
+        frame: Frame::new(),
+        pages: Pages::default(),
+        tip: None,
         config,
         shown: Shown::default(),
         warnings,
@@ -94,20 +147,29 @@ pub fn run(file: Option<PathBuf>) -> windows::core::Result<()> {
         full: None,
         gallery: Gallery::default(),
     };
-    let dark = app.dark;
+    let (position, size) = match &start {
+        Start::Tab(_, [x, y, w, h]) => ((*x, *y), (*w, *h)),
+        _ => ((CW_USEDEFAULT, CW_USEDEFAULT), (1100, 720)),
+    };
     let spec = WindowSpec::new(CLASS, TITLE)
         .with_style(WS_OVERLAPPEDWINDOW, WS_EX_ACCEPTFILES)
         .with_icons(WindowIcons {
             large: Some(app_icon_or_stock(IconSize::Large)),
             small: Some(app_icon_or_stock(IconSize::Small)),
         })
-        .with_bounds((CW_USEDEFAULT, CW_USEDEFAULT), (1100, 720));
+        .with_bounds(position, size);
     let hwnd = window::create(&spec, Box::new(app))?;
-    set_title_bar(hwnd, dark);
     window::show(hwnd, SW_SHOW);
-    if let Some(file) = file {
-        // As if picked in the dialog, once the window has its size.
-        let _ = window::post_box(hwnd, WM_OPEN_PICKED, WPARAM(0), file);
+    // Once the window has its size.
+    match start {
+        Start::Empty => {}
+        // As if picked in the dialog.
+        Start::Open(file) => {
+            let _ = window::post_box(hwnd, WM_OPEN_PICKED, WPARAM(0), file);
+        }
+        Start::Tab(page, _) => {
+            let _ = window::post_box(hwnd, WM_TAKE_TAB, WPARAM(0), *page);
+        }
     }
     // Once, as `y_core::app` does: the pages of start-up are not read again.
     // A failure only leaves them resident.
@@ -123,20 +185,6 @@ fn is_dark(background: Background) -> bool {
     }
 }
 
-fn set_title_bar(hwnd: HWND, dark: bool) {
-    let dark = windows::core::BOOL::from(dark);
-    // A Windows without the attribute keeps its light title bar.
-    // SAFETY: our own window, a value of the size given.
-    let _ = unsafe {
-        DwmSetWindowAttribute(
-            hwnd,
-            DWMWA_USE_IMMERSIVE_DARK_MODE,
-            (&raw const dark).cast(),
-            size_of_val(&dark) as u32,
-        )
-    };
-}
-
 impl App {
     /// The status bar is part of the frame a full screen is without.
     pub(super) fn bar(&self) -> bool {
@@ -145,7 +193,7 @@ impl App {
 
     /// The pixels there are for a picture.
     pub(super) fn room(&self, hwnd: HWND) -> (u32, u32) {
-        let (width, height) = paint::room(hwnd, self.bar());
+        let (width, height) = paint::room(hwnd, self.top(), self.bar());
         let strip = self.strip_height(hwnd) as u32;
         (width, height.saturating_sub(strip))
     }
@@ -191,7 +239,11 @@ impl App {
         })
     }
 
-    fn draw(&self, hwnd: HWND, hdc: HDC) {
+    fn draw(&mut self, hwnd: HWND, hdc: HDC) {
+        if self.full.is_none() {
+            let (width, _) = window::client_size(hwnd);
+            self.frame.paint_strip(hwnd, hdc, width);
+        }
         let mut lines = vec![match &self.shown.ahead.error {
             Some(error) => error.clone(),
             None if self.gallery.browsing => "No pictures in this folder".to_string(),
@@ -207,7 +259,7 @@ impl App {
             lines: &lines,
             status: status.as_deref(),
         };
-        paint::draw(hwnd, hdc, &scene);
+        paint::draw(hwnd, hdc, self.top(), &scene);
     }
 
     fn status(&self, hwnd: HWND) -> String {
@@ -300,6 +352,25 @@ impl App {
                 self.remember(hwnd, "window", "status-bar", value);
             }
             Command::Settings => self.open_settings(hwnd),
+            Command::NewTab => self.add_tab(hwnd, Page::default(), true),
+            Command::CloseTab => self.close_tab(hwnd, self.pages.active()),
+            Command::NextTab(by) => self.next_tab(hwnd, by),
+            Command::OwnGrid => {
+                self.config.tabs = match self.config.tabs {
+                    TabMode::Folder => TabMode::Picture,
+                    TabMode::Picture => TabMode::Folder,
+                };
+                self.remember(hwnd, "window", "tabs", self.config.tabs.name());
+            }
+            Command::OpenInTab => {
+                self.config.open_in_tab = !self.config.open_in_tab;
+                let value = if self.config.open_in_tab {
+                    "tab"
+                } else {
+                    "window"
+                };
+                self.remember(hwnd, "window", "open", value);
+            }
             // SAFETY: our own window.
             Command::Close | Command::Escape => window::defer(move || unsafe {
                 let _ = DestroyWindow(hwnd);
@@ -332,6 +403,11 @@ impl App {
         } else {
             POINT { x, y }
         };
+        self.menu_at(hwnd, at);
+    }
+
+    /// The menu, at a point of the screen.
+    pub(super) fn menu_at(&self, hwnd: HWND, at: POINT) {
         let checked = Checked {
             sort: self.walk.sort(),
             ahead: self.config.ahead,
@@ -344,6 +420,8 @@ impl App {
             status_bar: self.config.status_bar,
             strip: self.config.strip,
             browsing: self.gallery.browsing,
+            own_grid: self.config.tabs == TabMode::Folder,
+            open_in_tab: self.config.open_in_tab,
         };
         window::defer(move || {
             if let Some(command) = menu::track(hwnd, at, checked) {
@@ -355,9 +433,10 @@ impl App {
 
     fn follow_system_theme(&mut self, hwnd: HWND) {
         let dark = is_dark(self.config.background);
+        // The frame has taken Windows' look: ours may be another.
+        self.frame.set_dark(hwnd, dark);
         if dark != self.dark {
             self.dark = dark;
-            set_title_bar(hwnd, dark);
             // What shows through a picture may have changed with it.
             self.request(hwnd);
             window::invalidate(hwnd, None);
@@ -382,23 +461,6 @@ fn ask_for_file(hwnd: HWND) {
     });
 }
 
-/// Moves to the place Windows proposes on a monitor of another DPI.
-fn move_to(hwnd: HWND, lparam: LPARAM) {
-    // SAFETY: `WM_DPICHANGED` gives a RECT in `lparam`, valid for the message.
-    unsafe {
-        let area = *(lparam.0 as *const RECT);
-        let _ = SetWindowPos(
-            hwnd,
-            None,
-            area.left,
-            area.top,
-            area.right - area.left,
-            area.bottom - area.top,
-            SWP_NOZORDER | SWP_NOACTIVATE,
-        );
-    }
-}
-
 impl WindowHandler for App {
     fn handle_message(
         &mut self,
@@ -407,6 +469,9 @@ impl WindowHandler for App {
         wparam: WPARAM,
         lparam: LPARAM,
     ) -> Option<LRESULT> {
+        if let Some(result) = self.chrome_message(hwnd, msg, wparam, lparam) {
+            return Some(result);
+        }
         match msg {
             WM_PAINT => window::paint(hwnd, |hdc| self.draw(hwnd, hdc)),
             // All of it is painted: erasing first would blink.
@@ -422,7 +487,6 @@ impl WindowHandler for App {
                 self.sizing = false;
                 self.request(hwnd);
             }
-            WM_DPICHANGED => move_to(hwnd, lparam),
             WM_SETTINGCHANGE => self.follow_system_theme(hwnd),
             WM_KEYDOWN => self.run_command(hwnd, Command::of_key(wparam.0 as u16)?),
             WM_CONTEXTMENU => self.context_menu(hwnd, lparam),
@@ -435,9 +499,14 @@ impl WindowHandler for App {
                 self.run_command(hwnd, Command::of_id(wparam.0 as u32)?);
             }
             WM_DROPFILES => {
-                if let Some(file) = clipboard::dropped_files(wparam.0).first() {
-                    self.open(hwnd, file);
-                }
+                let files = clipboard::dropped_files(wparam.0);
+                self.open_files(hwnd, &files);
+            }
+            WM_TAB_CHOSEN => self.tab_chosen(hwnd, wparam.0),
+            WM_TAKE_TAB => {
+                // SAFETY: posted by `run` with a `Page`, taken once.
+                let page = unsafe { window::take_box::<Page>(lparam) };
+                self.take_page(hwnd, *page);
             }
             WM_OPEN_PICKED => {
                 // SAFETY: posted by `ask_for_file` with a `PathBuf`, taken once.

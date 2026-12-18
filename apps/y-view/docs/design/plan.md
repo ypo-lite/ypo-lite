@@ -113,6 +113,8 @@ is to go through fixed stops, 100 % among them, as in `y-plore`.
 
 Step 7, first part (2026-12-18): strip and grid built, both off until asked for; their memory is not measured. The folder sidebar is still to do.
 
+Tabs (2026-12-19): the shared title bar (`y_core::frame`). A tab is a record (`pages.rs`): place, view, turn, grid. No picture or listing is kept for a tab not shown; both are read again. Settings `<window tabs="folder|picture" open="window|tab">`. Memory not measured.
+
 ## Risks
 
 - **2 MB** may not hold with the frame and the menus of `y-core`: seen at step

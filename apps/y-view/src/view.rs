@@ -94,6 +94,28 @@ impl Default for View {
     }
 }
 
+impl View {
+    /// The point in the middle of the window.
+    pub fn centre(self) -> (f64, f64) {
+        self.centre
+    }
+
+    /// A view told by another window.
+    pub fn at(mode: Mode, (x, y): (f64, f64)) -> View {
+        let within = |v: f64| {
+            if v.is_finite() {
+                v.clamp(0.0, 1.0)
+            } else {
+                0.5
+            }
+        };
+        View {
+            mode,
+            centre: (within(x), within(y)),
+        }
+    }
+}
+
 /// Where a picture of a size lands in a window of a size.
 #[derive(Clone, Copy, Debug)]
 pub struct Layout {

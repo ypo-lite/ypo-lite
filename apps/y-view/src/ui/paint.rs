@@ -2,13 +2,13 @@
 //! bar. Each pixel is painted once, so nothing blinks and no second buffer of
 //! the window is kept.
 
-use windows::Win32::Foundation::{COLORREF, HWND, RECT};
+use windows::Win32::Foundation::{COLORREF, HWND, POINT, RECT};
 use windows::Win32::Graphics::Gdi::{
     BI_RGB, BITMAPINFO, BITMAPINFOHEADER, COLORONCOLOR, CreateSolidBrush, DIB_RGB_COLORS,
     DRAW_TEXT_FORMAT, DT_CENTER, DT_END_ELLIPSIS, DT_NOPREFIX, DT_SINGLELINE, DT_VCENTER,
     DeleteObject, DrawTextW, ExcludeClipRect, FillRect, HALFTONE, HDC, IntersectClipRect,
     RestoreDC, SRCCOPY, STRETCH_BLT_MODE, SaveDC, SelectObject, SetBkMode, SetBrushOrgEx,
-    SetStretchBltMode, SetTextColor, StretchDIBits, TRANSPARENT,
+    SetStretchBltMode, SetTextColor, SetViewportOrgEx, StretchDIBits, TRANSPARENT,
 };
 use y_core::{font, window};
 use y_view::decode::Picture;
@@ -99,9 +99,9 @@ pub(super) fn status_height(hwnd: HWND, shown: bool) -> i32 {
 }
 
 /// The pixels there are for a picture.
-pub(super) fn room(hwnd: HWND, status_bar: bool) -> (u32, u32) {
+pub(super) fn room(hwnd: HWND, top: i32, status_bar: bool) -> (u32, u32) {
     let (width, height) = window::client_size(hwnd);
-    let height = height - status_height(hwnd, status_bar);
+    let height = height - top - status_height(hwnd, status_bar);
     (width.max(0) as u32, height.max(0) as u32)
 }
 
@@ -129,8 +129,14 @@ fn fill(hdc: HDC, areas: &[RECT], level: u8) {
     }
 }
 
-pub(super) fn draw(hwnd: HWND, hdc: HDC, scene: &Scene) {
+/// Paints what is under the title bar, `top` rows down the window.
+pub(super) fn draw(hwnd: HWND, hdc: HDC, top: i32, scene: &Scene) {
     let (width, height) = window::client_size(hwnd);
+    let height = height - top;
+    let mut was = POINT::default();
+    // Everything is placed from under the title bar; put back below.
+    // SAFETY: the DC of this paint.
+    let _ = unsafe { SetViewportOrgEx(hdc, 0, top, Some(&mut was)) };
     let dpi = window::dpi(hwnd);
     let greys = greys(scene.dark);
     let bottom = height - status_height(hwnd, scene.status.is_some());
@@ -174,6 +180,7 @@ pub(super) fn draw(hwnd: HWND, hdc: HDC, scene: &Scene) {
     unsafe {
         SelectObject(hdc, old);
         let _ = DeleteObject(font.into());
+        let _ = SetViewportOrgEx(hdc, was.x, was.y, None);
     }
 }
 

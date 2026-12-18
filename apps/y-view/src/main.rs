@@ -7,6 +7,5 @@
 mod ui;
 
 fn main() -> windows::core::Result<()> {
-    let file = std::env::args_os().nth(1).map(std::path::PathBuf::from);
-    ui::run(file)
+    ui::run(ui::Start::from_args(std::env::args_os().skip(1)))
 }

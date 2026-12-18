@@ -46,6 +46,18 @@ impl Orientation {
         quarters: 0,
     };
     /// Top and bottom changed over.
+    /// Whether it is mirrored, and its quarter turns.
+    pub fn code(self) -> (bool, u8) {
+        (self.mirrored, self.quarters)
+    }
+
+    pub fn from_code(mirrored: bool, quarters: u8) -> Orientation {
+        Orientation {
+            mirrored,
+            quarters: quarters % 4,
+        }
+    }
+
     pub const FLIP: Orientation = Orientation {
         mirrored: true,
         quarters: 2,

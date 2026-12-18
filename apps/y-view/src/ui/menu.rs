@@ -3,8 +3,8 @@
 use windows::Win32::Foundation::{HWND, POINT};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     VIRTUAL_KEY, VK_ADD, VK_BACK, VK_CONTROL, VK_DOWN, VK_END, VK_ESCAPE, VK_F11, VK_HOME, VK_LEFT,
-    VK_NEXT, VK_OEM_MINUS, VK_OEM_PLUS, VK_PRIOR, VK_RETURN, VK_RIGHT, VK_SPACE, VK_SUBTRACT,
-    VK_TAB, VK_UP,
+    VK_NEXT, VK_OEM_MINUS, VK_OEM_PLUS, VK_PRIOR, VK_RETURN, VK_RIGHT, VK_SHIFT, VK_SPACE,
+    VK_SUBTRACT, VK_TAB, VK_UP,
 };
 use y_core::keyboard;
 use y_core::menu::PopupMenu;
@@ -40,13 +40,21 @@ pub(super) enum Command {
     Underlay(Underlay),
     StatusBar,
     Settings,
+    NewTab,
+    CloseTab,
+    /// The tab after, or before.
+    NextTab(i32),
+    /// Whether each tab keeps the grid to itself.
+    OwnGrid,
+    /// Whether a file opened from outside goes to a tab here.
+    OpenInTab,
     /// Leaves the full screen first.
     Escape,
     Close,
 }
 
 /// The commands of the menu, their ids being their places here.
-const IN_MENU: [Command; 36] = [
+const IN_MENU: [Command; 40] = [
     Command::Open,
     Command::Go(Step::Previous),
     Command::Go(Step::Next),
@@ -82,6 +90,10 @@ const IN_MENU: [Command; 36] = [
     Command::Underlay(Underlay::Full),
     Command::StatusBar,
     Command::Settings,
+    Command::NewTab,
+    Command::CloseTab,
+    Command::OwnGrid,
+    Command::OpenInTab,
     Command::Close,
 ];
 
@@ -99,8 +111,15 @@ impl Command {
     /// The command of `key` pressed, with what is held down.
     pub(super) fn of_key(key: u16) -> Option<Command> {
         if keyboard::is_down(VK_CONTROL) {
+            match VIRTUAL_KEY(key) {
+                VK_TAB if keyboard::is_down(VK_SHIFT) => return Some(Command::NextTab(-1)),
+                VK_TAB | VK_NEXT => return Some(Command::NextTab(1)),
+                VK_PRIOR => return Some(Command::NextTab(-1)),
+                _ => {}
+            }
             return match u8::try_from(key).ok()? {
-                b'W' => Some(Command::Close),
+                b'T' => Some(Command::NewTab),
+                b'W' => Some(Command::CloseTab),
                 b'O' => Some(Command::Open),
                 b'B' => Some(Command::StatusBar),
                 _ => None,
@@ -154,6 +173,8 @@ pub(super) struct Checked {
     pub status_bar: bool,
     pub strip: bool,
     pub browsing: bool,
+    pub own_grid: bool,
+    pub open_in_tab: bool,
 }
 
 /// An entry: the command, its text, its key, and whether it is ticked.
@@ -253,6 +274,29 @@ fn memory_menu(c: Checked) -> Option<PopupMenu> {
     ])
 }
 
+fn tab_menu(c: Checked) -> Option<PopupMenu> {
+    submenu(&[
+        &[
+            (Command::NewTab, "&New tab", "Ctrl+T", false),
+            (Command::CloseTab, "&Close the tab", "Ctrl+W", false),
+        ],
+        &[
+            (
+                Command::OwnGrid,
+                "Each tab keeps its own &grid",
+                "",
+                c.own_grid,
+            ),
+            (
+                Command::OpenInTab,
+                "&Open files from Explorer in a tab",
+                "",
+                c.open_in_tab,
+            ),
+        ],
+    ])
+}
+
 fn build(c: Checked) -> Option<PopupMenu> {
     let mut menu = submenu(&[
         &[(Command::Open, "&Open\u{2026}", "Ctrl+O", false)],
@@ -263,6 +307,7 @@ fn build(c: Checked) -> Option<PopupMenu> {
             (Command::Go(Step::Last), "&Last", "End", false),
         ],
     ])?;
+    menu.add_submenu("Ta&bs", tab_menu(c)?).ok()?;
     menu.add_separator().ok()?;
     menu.add_submenu("&Zoom", zoom_menu(c)?).ok()?;
     menu.add_submenu("&Turn", turn_menu()?).ok()?;
@@ -285,7 +330,10 @@ fn build(c: Checked) -> Option<PopupMenu> {
         ],
     )?;
     menu.add_separator().ok()?;
-    fill(&menu, &[(Command::Close, "&Close", "Esc", false)])?;
+    fill(
+        &menu,
+        &[(Command::Close, "&Close the window", "Esc", false)],
+    )?;
     Some(menu)
 }
 

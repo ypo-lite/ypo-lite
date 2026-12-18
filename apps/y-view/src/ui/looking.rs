@@ -85,7 +85,8 @@ impl App {
     pub(super) fn wheel(&mut self, hwnd: HWND, wparam: WPARAM, lparam: LPARAM) {
         let notches = f64::from(window::hiword(wparam.0) as i16) / NOTCH;
         let (x, y) = window::lparam_point(lparam);
-        let at = window::to_client(hwnd, POINT { x, y });
+        let mut at = window::to_client(hwnd, POINT { x, y });
+        at.y -= self.top();
         if !self.scroll_tiles(hwnd, at.y, notches) {
             self.zoom(hwnd, STEP.powf(notches), Some(at));
         }
@@ -137,7 +138,7 @@ impl App {
     }
 
     pub(super) fn button_down(&mut self, hwnd: HWND, lparam: LPARAM) {
-        let at = window::lparam_point(lparam);
+        let at = self.content_point(lparam);
         let soon = Duration::from_millis(window::double_click_ms().into());
         let again = self.pointer.clicked.take().is_some_and(|(when, was)| {
             when.elapsed() <= soon && (was.0 - at.0).abs() < 4 && (was.1 - at.1).abs() < 4
@@ -160,7 +161,7 @@ impl App {
         let Some(from) = self.pointer.drag else {
             return;
         };
-        let at = window::lparam_point(lparam);
+        let at = self.content_point(lparam);
         if at != from {
             self.pointer.drag = Some(at);
             self.pan(hwnd, (at.0 - from.0, at.1 - from.1));

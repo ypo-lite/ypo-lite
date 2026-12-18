@@ -30,7 +30,7 @@ impl App {
     }
 
     /// Follows the folder of the current file, unless it is followed already.
-    fn list_folder(&mut self, hwnd: HWND) {
+    pub(super) fn list_folder(&mut self, hwnd: HWND) {
         let Some(dir) = self.walk.dir() else {
             self.lister = None;
             return;
@@ -124,6 +124,7 @@ impl App {
     /// Asks for what is to be seen at the window's present size; what is
     /// there already is not decoded again.
     pub(super) fn request(&mut self, hwnd: HWND) {
+        self.sync_tabs(hwnd);
         self.request_thumbs(hwnd);
         // Browsing, no picture is held.
         if self.gallery.browsing {

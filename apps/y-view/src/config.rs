@@ -94,6 +94,26 @@ impl Underlay {
     }
 }
 
+/// What a tab keeps of its own.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum TabMode {
+    /// Its picture, how it is looked at, and whether it shows the grid.
+    #[default]
+    Folder,
+    /// Its picture and how it is looked at: the grid is the window's.
+    Picture,
+}
+
+impl TabMode {
+    /// As written in the file.
+    pub fn name(self) -> &'static str {
+        match self {
+            TabMode::Folder => "folder",
+            TabMode::Picture => "picture",
+        }
+    }
+}
+
 /// The settings.
 #[derive(Debug, PartialEq, Eq)]
 pub struct Config {
@@ -101,6 +121,9 @@ pub struct Config {
     pub status_bar: bool,
     /// The thumbnails under the picture.
     pub strip: bool,
+    pub tabs: TabMode,
+    /// A file opened from outside goes to a tab of the window already open.
+    pub open_in_tab: bool,
     pub transparency: Transparency,
     pub sort: Sort,
     pub ahead: ReadAhead,
@@ -119,6 +142,8 @@ impl Default for Config {
             background: Background::default(),
             status_bar: true,
             strip: false,
+            tabs: TabMode::default(),
+            open_in_tab: false,
             transparency: Transparency::default(),
             sort: Sort::default(),
             ahead: ReadAhead::default(),
@@ -181,6 +206,10 @@ fn window(element: &Element, config: &mut Config, warnings: &mut Vec<String>) {
             ("status-bar", "no") => config.status_bar = false,
             ("strip", "yes") => config.strip = true,
             ("strip", "no") => config.strip = false,
+            ("tabs", "folder") => config.tabs = TabMode::Folder,
+            ("tabs", "picture") => config.tabs = TabMode::Picture,
+            ("open", "window") => config.open_in_tab = false,
+            ("open", "tab") => config.open_in_tab = true,
             _ => warnings.push(unknown(element, &format!("{name}=\"{value}\""))),
         }
     }
