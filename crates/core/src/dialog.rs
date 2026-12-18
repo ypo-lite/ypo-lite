@@ -148,6 +148,75 @@ pub fn confirm_warning(owner: HWND, text: &str, title: &str) -> bool {
     answer == IDYES
 }
 
+/// The answer to [`ask_open_with`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum OpenChoice {
+    /// Open it with the program proposed.
+    Open,
+    /// Let the user pick the program (Windows' own chooser).
+    Choose,
+    Cancel,
+}
+
+/// Asks whether to open a file with the program proposed: **Open** (the
+/// default), **Choose program…** or **Cancel** (also Escape). A modal loop:
+/// call it from [`crate::window::defer`]. Without the task dialog, a
+/// Yes/No/Cancel box (Yes opens, No chooses).
+pub fn ask_open_with(owner: HWND, question: &str, title: &str) -> OpenChoice {
+    let (question, title) = (HSTRING::from(question), HSTRING::from(title));
+    let answer = task_dialog().and_then(|dialog| {
+        const OPEN: i32 = 100;
+        const CHOOSE: i32 = 101;
+        let buttons = [
+            TASKDIALOG_BUTTON {
+                nButtonID: OPEN,
+                pszButtonText: w!("&Open"),
+            },
+            TASKDIALOG_BUTTON {
+                nButtonID: CHOOSE,
+                pszButtonText: w!("&Choose program…"),
+            },
+        ];
+        let config = TASKDIALOGCONFIG {
+            cbSize: size_of::<TASKDIALOGCONFIG>() as u32,
+            hwndParent: owner,
+            dwFlags: TDF_ALLOW_DIALOG_CANCELLATION | TDF_POSITION_RELATIVE_TO_WINDOW,
+            dwCommonButtons: TDCBF_CANCEL_BUTTON,
+            pszWindowTitle: PCWSTR(title.as_ptr()),
+            pszMainInstruction: PCWSTR(question.as_ptr()),
+            cButtons: buttons.len() as u32,
+            pButtons: buttons.as_ptr(),
+            nDefaultButton: OPEN,
+            ..Default::default()
+        };
+        let mut button = 0;
+        // SAFETY: every pointer of the configuration lives until it returns.
+        let shown = unsafe {
+            dialog(
+                &config,
+                &mut button,
+                std::ptr::null_mut(),
+                std::ptr::null_mut(),
+            )
+        };
+        shown.is_ok().then_some(match button {
+            OPEN => OpenChoice::Open,
+            CHOOSE => OpenChoice::Choose,
+            _ => OpenChoice::Cancel,
+        })
+    });
+    answer.unwrap_or_else(|| {
+        // SAFETY: the strings outlive the call.
+        let box_answer =
+            unsafe { MessageBoxW(Some(owner), &question, &title, MB_YESNOCANCEL) };
+        match box_answer {
+            IDYES => OpenChoice::Open,
+            IDNO => OpenChoice::Choose,
+            _ => OpenChoice::Cancel,
+        }
+    })
+}
+
 /// What to ask for. All optional.
 #[derive(Default)]
 pub struct OpenOptions<'a> {

@@ -6,6 +6,7 @@ use std::path::Path;
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, WPARAM};
 use windows::Win32::UI::Controls::{NMHDR, TTN_GETDISPINFOW};
 use windows::Win32::UI::Input::KeyboardAndMouse::{GetKeyState, VK_ESCAPE, VK_SHIFT};
+use y_core::dialog::{self, OpenChoice};
 use y_core::monitor::cursor_position;
 use y_core::window::{self, lparam_point, post_box, take_box};
 use y_plore::controls::popmenu::{self, Close, Controller, Outcome};
@@ -13,6 +14,8 @@ use y_plore::listing::lister;
 use y_plore::msgs::{WM_DRAGDONE, WM_FILEOP, WM_MENU_DONE};
 use y_plore::shell::fileops::{self, FileOps, Job};
 use y_plore::shell::menuhost::{self, MenuResult, SpawnArgs};
+use y_plore::settings::Program;
+use y_plore::settings::open_with::{self, Way};
 use y_plore::shell::properties;
 use y_plore::shell::watch::Watcher;
 use y_plore::shell::{clipfiles, dragdrop};
@@ -217,6 +220,9 @@ impl App {
         }
         if !deleted && !paths.is_empty() && self.shows_folder(side.other()) {
             menu::add_other_pane(&mut items);
+        }
+        if !deleted && !view.first_selected_is_dir() && self.has_own_program(paths.first()) {
+            menu::add_open_system(&mut items);
         }
         let dark = self.frame.is_dark();
         // Shift with a mouse click goes straight to the shell menu; Shift+F10
@@ -472,6 +478,16 @@ impl App {
                 self.send_to_other_pane(hwnd, side, id == menu::ID_MOVE_OTHER);
                 return;
             }
+            menu::ID_OPEN_SYSTEM => {
+                let Some(path) = self
+                    .view_of(side)
+                    .and_then(|view| view.selected_paths().into_iter().next())
+                else {
+                    return;
+                };
+                y_core::shell::open(Path::new(&path));
+                return;
+            }
             menu::ID_OPEN_SECOND => {
                 let Some(view) = self.view_of(side) else {
                     return;
@@ -489,7 +505,7 @@ impl App {
                     return;
                 };
                 if !view.first_selected_is_dir() {
-                    y_core::shell::open(Path::new(&path));
+                    self.open_file(hwnd, &path);
                 } else if side == Side::Second {
                     self.navigate_second(hwnd, &path);
                 } else {
@@ -606,12 +622,59 @@ impl App {
             return;
         };
         if !is_dir {
-            y_core::shell::open(Path::new(&path));
+            self.open_file(hwnd, &path);
         } else if side == Side::Second {
             self.navigate_second(hwnd, &path);
         } else {
             self.navigate_main(hwnd, &path);
         }
+    }
+
+    /// How the file at `path` opens under `<open-with>`.
+    fn way_of(&self, path: &str) -> Way<'_> {
+        let name = Path::new(path)
+            .file_name()
+            .map(|name| name.to_string_lossy())
+            .unwrap_or_default();
+        open_with::resolve(
+            &self.settings.open_with,
+            &name,
+            y_core::shell::has_association,
+        )
+    }
+
+    /// Whether `<open-with>` opens the file `path` with a program of its own
+    /// (the menu then offers the system's too).
+    fn has_own_program(&self, path: Option<&String>) -> bool {
+        path.is_some_and(|path| self.way_of(path) != Way::System)
+    }
+
+    /// Opens the file at `path`: with the program `<open-with>` gives it
+    /// (after asking, if it says so), or as Windows says.
+    fn open_file(&mut self, hwnd: HWND, path: &str) {
+        let file = Path::new(path);
+        let Way::Program { program, confirm } = self.way_of(path) else {
+            y_core::shell::open(file);
+            return;
+        };
+        let program = program.clone();
+        if !confirm {
+            run_program(hwnd, &program, file);
+            return;
+        }
+        let (window, file) = (hwnd.0 as isize, file.to_path_buf());
+        window::defer(move || {
+            let hwnd = HWND(window as _);
+            let name = file
+                .file_name()
+                .map_or_else(String::new, |n| n.to_string_lossy().into_owned());
+            let question = format!("Open {name} with {}?", program_name(&program));
+            match dialog::ask_open_with(hwnd, &question, "Y-Plore") {
+                OpenChoice::Open => run_program(hwnd, &program, &file),
+                OpenChoice::Choose => y_core::shell::choose_program(&file),
+                OpenChoice::Cancel => {}
+            }
+        });
     }
 
     /// F5 in the main pane: the folder, its icons and the tree read again.
@@ -910,5 +973,31 @@ impl App {
             self.on_event(hwnd, side, event);
         }
         Some(result)
+    }
+}
+
+/// What to call `program` in a question: its file's name, without the
+/// folder and the `.exe`.
+fn program_name(program: &Program) -> String {
+    let name = program.path.rsplit(['\\', '/']).next().unwrap_or_default();
+    name.strip_suffix(".exe").unwrap_or(name).to_string()
+}
+
+/// Starts `program` on `file`. A program that cannot be started leaves the
+/// file to Windows rather than doing nothing.
+fn run_program(hwnd: HWND, program: &Program, file: &Path) {
+    let (target, arguments) = program.command(file);
+    let started = y_core::shell::execute(
+        hwnd,
+        &y_core::shell::Execute {
+            target: &target,
+            arguments: Some(&arguments),
+            directory: None,
+            elevate: false,
+            usage: y_core::shell::Usage::Logged,
+        },
+    );
+    if started.is_err() {
+        y_core::shell::open(file);
     }
 }

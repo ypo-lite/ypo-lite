@@ -59,6 +59,7 @@ mod git_view;
 mod keys_view;
 mod list_view;
 mod marks_view;
+mod open_with_view;
 mod pickers;
 mod places_view;
 mod prefs;
@@ -733,6 +734,15 @@ impl ConfigApp {
                     typing: &self.typing,
                     ui: &self.catalog_ui,
                     pictures: self.pictures(),
+                },
+                viewport,
+                context,
+            ),
+            Screen::OpenWith => open_with_view::open_with_view(
+                settings,
+                open_with_view::OpenWithContext {
+                    problems: &self.problems,
+                    typing: &self.typing,
                 },
                 viewport,
                 context,

@@ -30,6 +30,7 @@ pub enum Screen {
     Tabs,
     Sidebar,
     FileList,
+    OpenWith,
     Marks,
     Catalog,
     Git,
@@ -42,13 +43,14 @@ pub enum Screen {
 }
 
 impl Screen {
-    /// In the navigation pane's order: the eight of `y-plore.xml`, then the
+    /// In the navigation pane's order: the nine of `y-plore.xml`, then the
     /// five of `y-plore-folders.xml`.
-    pub const ALL: [Screen; 13] = [
+    pub const ALL: [Screen; 14] = [
         Screen::General,
         Screen::Tabs,
         Screen::Sidebar,
         Screen::FileList,
+        Screen::OpenWith,
         Screen::Marks,
         Screen::Catalog,
         Screen::Git,
@@ -67,6 +69,7 @@ impl Screen {
             Screen::Tabs => "tabs",
             Screen::Sidebar => "sidebar",
             Screen::FileList => "file-list",
+            Screen::OpenWith => "open-with",
             Screen::Marks => "marks",
             Screen::Catalog => "icons",
             Screen::Git => "git",

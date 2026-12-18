@@ -38,6 +38,7 @@ pub const SECTIONS: &[&str] = &[
     "file-types",
     "second-pane",
     "keys",
+    "open-with",
     "marks",
     "icons",
     "colors",
@@ -46,7 +47,7 @@ pub const SECTIONS: &[&str] = &[
 
 /// The sections whose children are entries: their comments go with the
 /// entries, the rest is the section's tail.
-pub const LISTS: &[&str] = &["file-types", "keys", "marks", "icons", "colors", "git"];
+pub const LISTS: &[&str] = &["file-types", "keys", "open-with", "marks", "icons", "colors", "git"];
 
 /// Everything a save gives back that is not a value.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -65,6 +66,8 @@ pub struct Kept {
     pub file_types: Vec<Part>,
     /// Parallel to `keys`.
     pub keys: Vec<Part>,
+    /// Parallel to `open_with`.
+    pub open_with: Vec<Part>,
     /// `<mark>`: true for the cut one.
     pub marks: Vec<(bool, Part)>,
     /// `<state>`, by its state.
@@ -118,6 +121,7 @@ impl Kept {
             + parts(&mut self.colors.iter())
             + parts(&mut self.file_types.iter())
             + parts(&mut self.keys.iter())
+            + parts(&mut self.open_with.iter())
             + parts(&mut self.marks.iter().map(|(_, p)| p))
             + parts(&mut self.states.iter().map(|(_, p)| p))
     }

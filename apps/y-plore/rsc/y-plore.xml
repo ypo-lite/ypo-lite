@@ -249,6 +249,36 @@
   </keys>
 
   <!--
+    Programs that open files in place of the ones Windows has registered
+    (Enter, double-click, "Open"). When one applies, the file's menu offers
+    "Open with system choice" under "Open": the program Windows has.
+
+      <program extensions="rs toml md" path="y-dit"/>
+          these extensions (case does not matter, no dot needed), always
+      <no-extension path="y-dit" confirm="yes"/>
+          a file whose name has no extension (Makefile, LICENSE)
+      <unknown path="y-dit" confirm="yes"/>
+          an extension Windows has no program for (never one it has)
+
+      path     a program's path, or a bare name: "y-dit" is looked for next to
+               y-plore.exe first, then where Windows looks (the PATH)
+      args     the command line, %1 being the file (quoted); empty: the file
+      confirm  "yes" (the default): ask first, "Open with y-dit?" with Open,
+               Choose program... (Windows' own chooser) and Cancel; "no": open
+               at once. Not for <program>, which names the files it wants.
+
+    A <program> with the extension is used first. Only the first
+    <no-extension> and the first <unknown> count. Without any entry, Windows
+    decides, as in Explorer.
+
+      <program extensions="rs toml md txt" path="y-dit"/>
+      <no-extension path="y-dit" confirm="no"/>
+      <unknown path="y-dit" confirm="yes"/>
+  -->
+  <open-with>
+  </open-with>
+
+  <!--
     How the file list marks the files cut (Ctrl+X) or copied (Ctrl+C) while
     the clipboard holds them, wherever they were put there (Explorer too).
     Esc in the list cancels a cut. One <mark> per kind, "cut" or "copy":

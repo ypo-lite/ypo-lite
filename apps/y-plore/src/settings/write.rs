@@ -432,6 +432,7 @@ fn push_if(
 fn entries(w: &mut Writer, s: &Settings, kept: &Kept, name: &str) {
     match name {
         "keys" => key_entries(w, s, kept),
+        "open-with" => open_with_entries(w, s, kept),
         "file-types" => file_type_entries(w, s, kept),
         "icons" => icon_entries(w, s, kept),
         "colors" => color_entries(w, s, kept),
@@ -448,6 +449,26 @@ fn key_entries(w: &mut Writer, s: &Settings, kept: &Kept) {
         open_entry(w, "key", part);
         w.attr(KEY_ATTRS[0], entry.action.name().unwrap_or_default());
         w.attr(KEY_ATTRS[1], &key_list_text(&entry.keys));
+        write_extra(w, part);
+        w.close();
+    }
+}
+
+/// `<open-with>`: a `<program>`, `<no-extension>` or `<unknown>` per rule.
+fn open_with_entries(w: &mut Writer, s: &Settings, kept: &Kept) {
+    for (at, rule) in s.open_with.iter().enumerate() {
+        let part = kept.open_with.get(at);
+        open_entry(w, rule.target.element(), part);
+        if let super::Target::Extensions(list) = &rule.target {
+            w.attr("extensions", &list.join(" "));
+        }
+        w.attr("path", &rule.program.path);
+        if !rule.program.args.is_empty() {
+            w.attr("args", &rule.program.args);
+        }
+        if !rule.confirm {
+            w.attr("confirm", "no");
+        }
         write_extra(w, part);
         w.close();
     }

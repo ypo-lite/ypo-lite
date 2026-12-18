@@ -27,7 +27,7 @@ Only one window opens at a time: a second launch brings the open one forward
 The navigation pane has two groups, one per file.
 
 - **Settings** (`y-plore.xml`): General, Tabs, Sidebar and navigation, File list,
-  Cut and copy, Icons and colours, Git, Keys. Changes wait for **Save**.
+  Open with, Cut and copy, Icons and colours, Git, Keys. Changes wait for **Save**.
 - **Folders** (`y-plore-folders.xml`): Places, Favourites, Folder looks, Git trust,
   Missing folders. Changes are written at once, since Y-Plore writes this file
   too.
@@ -302,6 +302,25 @@ the ones that are gone for good. Nothing is ever removed on its own.
   removal). A favourite removed here goes with its look: its folder is gone.
 - *Select every one not found* ticks the first list. The second is never
   ticked for you: plug the disk in or wait for the share, then *Check again*.
+
+## Open with
+
+Which program opens a file, in place of the one Windows has registered
+(`<open-with>`; the reference is Y-Plore's own).
+
+- **Programs by extension.** One line per program: the extensions (written
+  without the dot, separated by spaces), the program and its arguments (`%1` is
+  the file; empty, just the file). A bare name such as `y-dit` is looked for
+  next to Y-Plore first. These files open at once, without asking. Of two lines
+  with one extension, the first counts: ↑ ↓ change the order. Under a line,
+  what Y-Plore would skip or ignore.
+- **Files without an extension** and **extensions Windows has no program
+  for**: a switch each gives them a program (Y-Dit to start with). *Ask before
+  opening* shows *Open*, *Choose program…* and *Cancel* first; off, they open
+  at once. An extension Windows has a program for is never in the second kind.
+- A file one of these applies to has *Open with system choice* in its menu,
+  under *Open*.
+- ✕ and switching a kind off offer Undo.
 
 ## Cut and copy
 

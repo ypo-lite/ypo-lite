@@ -43,6 +43,7 @@ pub mod git;
 pub mod kept;
 pub mod keys;
 mod list;
+pub mod open_with;
 pub mod marks;
 pub mod problems;
 mod sections;
@@ -66,6 +67,7 @@ use crate::tree::Reveal;
 pub use favourites::{Favourite, Keys};
 pub use git::GitSettings;
 pub use marks::MarkStyles;
+pub use open_with::{OpenRule, Program, Target, Way};
 
 pub const FILE_NAME: &str = "y-plore.xml";
 
@@ -256,6 +258,9 @@ pub struct Settings {
     /// `<keys>`: the actions whose keys the file gives, in its order
     /// (`shortcuts::KeyTable::new` lays them over the defaults).
     pub keys: Vec<KeyEntry>,
+    /// `<open-with>`: the programs that replace the registered ones, in the
+    /// file's order (see `open_with::resolve`).
+    pub open_with: Vec<OpenRule>,
 }
 
 impl Default for Settings {
@@ -295,6 +300,7 @@ impl Default for Settings {
             second_pane_address: AddressBar::Focus,
             second_pane_address_min: 20,
             keys: Vec::new(),
+            open_with: Vec::new(),
         }
     }
 }
@@ -434,6 +440,9 @@ impl Settings {
         }
         if let Some(element) = root.child("git") {
             git::read(element, &mut loaded);
+        }
+        if let Some(element) = root.child("open-with") {
+            open_with::read(element, &mut loaded);
         }
         if let Some(element) = root.child("marks") {
             marks::read(element, &mut loaded);

@@ -209,6 +209,35 @@ A line needs an icon, a colour or both. **The list is the whole list**:
 without `<file-types>`, the shipped lines are used. An extension in two lines
 takes the first.
 
+### `<open-with>`
+
+Programs that open files in place of the ones Windows has registered (Enter,
+double-click, *Open*). When one applies, the file's menu offers *Open with
+system choice* under *Open*. Design: [`design/open-with.md`](design/open-with.md).
+
+```xml
+<open-with>
+  <program extensions="rs toml md" path="y-dit"/>
+  <no-extension path="y-dit" confirm="no"/>
+  <unknown path="y-dit" confirm="yes"/>
+</open-with>
+```
+
+| Element | Files |
+| --- | --- |
+| `<program extensions>` | these extensions, separated by spaces, without the dot (case does not matter); always, whatever Windows has |
+| `<no-extension>` | a name with no extension (`Makefile`, `LICENSE`) |
+| `<unknown>` | an extension Windows has no program for; never one it has |
+
+| Attribute | |
+| --- | --- |
+| `path` | a program's path, or a bare name: `y-dit` is looked for next to `y-plore.exe`, then where Windows looks (the `PATH`, the registered applications) |
+| `args` | the command line, `%1` being the file (quoted); empty: the file alone |
+| `confirm` | `yes` (default): ask first — *Open*, *Choose program…* (Windows' own chooser), *Cancel*; `no`: open at once. Not read for `<program>`, which names the files it wants |
+
+Only the first `<no-extension>` and the first `<unknown>` count. A program
+that cannot be started leaves the file to Windows.
+
 ## Icons and colours
 
 ### `<icons>`

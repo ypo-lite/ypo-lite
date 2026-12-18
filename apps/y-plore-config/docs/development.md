@@ -21,6 +21,7 @@ cargo test -p y-plore-config     # the shell's logic, no window needed
 | `src/edit.rs` | every edit the screens make, as plain data (`Edit`) and one function (`apply` on the `Draft`, so a file type keeps its comments), clamped to the reader's ranges; an unchanged value is not an edit; `undo_label` says which edits are worth an Undo; how extensions are read and which repeat an earlier line |
 | `src/simple.rs` | General, Tabs, and Sidebar and navigation; the helpers the other screens share (`choice`, `switch_setting`, `name_combo`) |
 | `src/list_view.rs` | File list: `<list>`, a new tab's display, the file types' table and what each line would do |
+| `src/open_with_view.rs` | Open with: the programs by extension and the two fallbacks (no extension, unknown), what each line would do |
 | `src/marks_view.rs` | Cut and copy: a card per mark, its preview drawn by WinUI (D5's approximation) |
 | `src/catalog_view.rs` | Icons and colours: the two tables, their uses and problems, the glyph grid (`ui-kit`'s), a file's icons, the inline `ColorPicker`; `CatalogUi`, the open editors |
 | `src/git_view.rs` | Git: running, where it shows, the states' table in the order of urgency; `program_problem` |

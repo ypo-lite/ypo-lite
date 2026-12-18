@@ -21,6 +21,7 @@ use y_plore::settings::edit::{
 use y_plore::settings::favourites::Keys;
 use y_plore::settings::git::GitView;
 use y_plore::settings::marks::{Bar, MarkColor, MarkIcon, MarkStyle};
+use y_plore::settings::{OpenRule, Program, Target};
 use y_plore::settings::{
     AddressBar, CloseButton, InstanceOpen, Narrow, NewTab, PINNED_PIXELS, PINNED_SHARE, PinnedMark,
     PinnedShow, PinnedWidth, Restore, Settings,
@@ -167,6 +168,11 @@ pub enum TextField {
     IconCode(usize),
     IconFile(usize),
     ColorName(usize),
+    /// `<open-with>`: a program's extensions, and its path (kept as typed:
+    /// the model's is trimmed).
+    ProgramExtensions(usize),
+    ProgramPath(usize),
+    FallbackPath(Fallback),
     GitProgram,
     /// A favourite's name, on the Favourites screen (written at once).
     FavouriteName(usize),
@@ -206,6 +212,39 @@ pub enum Shade {
     Light,
     Dark,
     Both,
+}
+
+/// The two rules of `<open-with>` that are for a kind of file rather than
+/// for extensions.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Fallback {
+    /// A name with no extension.
+    NoExtension,
+    /// An extension Windows has no program for.
+    Unknown,
+}
+
+impl Fallback {
+    pub fn target(self) -> Target {
+        match self {
+            Fallback::NoExtension => Target::NoExtension,
+            Fallback::Unknown => Target::Unknown,
+        }
+    }
+}
+
+/// The program a new rule of `<open-with>` starts with: Y-Dit, which comes
+/// with Y-Plore.
+pub const NEW_PROGRAM: &str = "y-dit";
+
+/// The extensions of a `<program>` as typed: [`extensions`] without `*`
+/// (which `<file-types>` uses for the other files and `<open-with>` has no
+/// use for: `<unknown>` is that).
+pub fn program_extensions(text: &str) -> (Vec<String>, Vec<String>) {
+    let (good, mut bad) = extensions(text);
+    let (good, stars): (Vec<String>, Vec<String>) = good.into_iter().partition(|e| e != OTHERS);
+    bad.extend(stars);
+    (good, bad)
 }
 
 /// The glyph a new icon, or an icon turned into a glyph, starts as: the star.
@@ -283,6 +322,23 @@ pub enum Edit {
     RemoveType(usize),
     /// A file type one place down (`true`) or up.
     MoveType(usize, bool),
+    /// `<open-with>`: a new `<program>`, after the others.
+    AddProgram,
+    /// The rule at this index of `settings.open_with`.
+    RemoveProgram(usize),
+    /// A program past the next one (`true`) or the previous one.
+    MoveProgram(usize, bool),
+    /// A program's extensions, as typed (see [`program_extensions`]).
+    ProgramExtensions(usize, String),
+    /// A program's path, as typed (kept trimmed).
+    ProgramPath(usize, String),
+    ProgramArgs(usize, String),
+    /// Gives `<no-extension>` or `<unknown>` a program (Y-Dit), or takes it
+    /// away.
+    UseFallback(Fallback, bool),
+    FallbackPath(Fallback, String),
+    FallbackArgs(Fallback, String),
+    FallbackConfirm(Fallback, bool),
     /// A ready-made style, replacing the mark's parts.
     MarkPreset(MarkKind, &'static str),
     MarkBar(MarkKind, Bar),
@@ -356,6 +412,9 @@ impl Edit {
             Edit::IconFile(index, text) => (TextField::IconFile(*index), text),
             Edit::ColorName(index, text) => (TextField::ColorName(*index), text),
             Edit::GitProgram(text) => (TextField::GitProgram, text),
+            Edit::ProgramExtensions(index, text) => (TextField::ProgramExtensions(*index), text),
+            Edit::ProgramPath(index, text) => (TextField::ProgramPath(*index), text),
+            Edit::FallbackPath(which, text) => (TextField::FallbackPath(*which), text),
             _ => return None,
         };
         Some((field, text.clone()))
@@ -369,6 +428,10 @@ impl Edit {
             Edit::AddType
                 | Edit::RemoveType(_)
                 | Edit::MoveType(..)
+                | Edit::AddProgram
+                | Edit::RemoveProgram(_)
+                | Edit::MoveProgram(..)
+                | Edit::UseFallback(..)
                 | Edit::AddIcon
                 | Edit::RemoveIcon(_)
                 | Edit::MoveIcon(..)
@@ -408,6 +471,21 @@ impl Edit {
                     format!("Removed the file type {}", shorten(&extensions))
                 }
             }),
+            Edit::RemoveProgram(index) => settings.open_with.get(*index).map(|rule| match &rule.target {
+                Target::Extensions(list) if !list.is_empty() => {
+                    format!("Removed the program for {}", shorten(&list.join(" ")))
+                }
+                _ => "Removed a program".to_owned(),
+            }),
+            Edit::UseFallback(which, false) => settings
+                .open_with
+                .iter()
+                .any(|rule| rule.target == which.target())
+                .then(|| match which {
+                    Fallback::NoExtension => "Removed the program for files without extension",
+                    Fallback::Unknown => "Removed the program for unknown extensions",
+                }
+                .to_owned()),
             Edit::RemoveIcon(index) => settings
                 .catalog
                 .icons
@@ -542,6 +620,54 @@ pub fn apply(draft: &mut Draft, edit: Edit) -> bool {
         }
         Edit::RemoveType(index) => draft.remove_entry(List::FileTypes, index),
         Edit::MoveType(index, down) => draft.move_entry(List::FileTypes, index, down).is_some(),
+        Edit::AddProgram => {
+            let at = draft
+                .settings
+                .open_with
+                .iter()
+                .rposition(|rule| matches!(rule.target, Target::Extensions(_)))
+                .map_or(0, |last| last + 1);
+            draft.insert_open_rule(
+                at,
+                OpenRule {
+                    target: Target::Extensions(Vec::new()),
+                    program: Program {
+                        path: NEW_PROGRAM.to_owned(),
+                        args: String::new(),
+                    },
+                    confirm: false,
+                },
+            );
+            true
+        }
+        Edit::RemoveProgram(index) => draft.remove_open_rule(index),
+        Edit::MoveProgram(index, down) => draft.move_open_program(index, down).is_some(),
+        Edit::UseFallback(which, on) => {
+            let at = draft
+                .settings
+                .open_with
+                .iter()
+                .position(|rule| rule.target == which.target());
+            match (at, on) {
+                (None, true) => {
+                    let end = draft.settings.open_with.len();
+                    draft.insert_open_rule(
+                        end,
+                        OpenRule {
+                            target: which.target(),
+                            program: Program {
+                                path: NEW_PROGRAM.to_owned(),
+                                args: String::new(),
+                            },
+                            confirm: true,
+                        },
+                    );
+                    true
+                }
+                (Some(at), false) => draft.remove_open_rule(at),
+                _ => false,
+            }
+        }
         Edit::AddIcon => {
             let names = draft.settings.catalog.icons.iter().map(|i| &*i.name);
             let name = free("icon", names);
@@ -652,6 +778,21 @@ fn color(settings: &mut Settings, index: usize, change: impl FnOnce(&mut ColorDe
     set(slot, color)
 }
 
+/// `change` made to the rule of `which`, if there is one.
+fn fallback(
+    settings: &mut Settings,
+    which: Fallback,
+    change: impl FnOnce(&mut OpenRule) -> bool,
+) -> bool {
+    match settings
+        .open_with
+        .iter_mut()
+        .find(|rule| rule.target == which.target())
+    {
+        Some(rule) => change(rule),
+        None => false,
+    }
+}
 /// A file type's look with `icon` or `color` changed.
 fn type_look(settings: &mut Settings, index: usize, change: impl FnOnce(&mut Look)) -> bool {
     let Some(rule) = settings.list.types.get_mut(index) else {
@@ -680,6 +821,10 @@ fn apply_to(settings: &mut Settings, edit: Edit) -> bool {
         | Edit::AddType
         | Edit::RemoveType(_)
         | Edit::MoveType(..)
+        | Edit::AddProgram
+        | Edit::RemoveProgram(_)
+        | Edit::MoveProgram(..)
+        | Edit::UseFallback(..)
         | Edit::AddIcon
         | Edit::RemoveIcon(_)
         | Edit::MoveIcon(..)
@@ -851,6 +996,30 @@ fn apply_to(settings: &mut Settings, edit: Edit) -> bool {
             Some(rule) => set(&mut rule.extensions, extensions(&text).0),
             None => false,
         },
+        Edit::ProgramExtensions(index, text) => match settings.open_with.get_mut(index) {
+            Some(OpenRule {
+                target: Target::Extensions(list),
+                ..
+            }) => set(list, program_extensions(&text).0),
+            _ => false,
+        },
+        Edit::ProgramPath(index, text) => match settings.open_with.get_mut(index) {
+            Some(rule) => set(&mut rule.program.path, text.trim().to_owned()),
+            None => false,
+        },
+        Edit::ProgramArgs(index, text) => match settings.open_with.get_mut(index) {
+            Some(rule) => set(&mut rule.program.args, text),
+            None => false,
+        },
+        Edit::FallbackPath(which, text) => {
+            fallback(settings, which, |rule| set(&mut rule.program.path, text.trim().to_owned()))
+        }
+        Edit::FallbackArgs(which, text) => {
+            fallback(settings, which, |rule| set(&mut rule.program.args, text))
+        }
+        Edit::FallbackConfirm(which, on) => {
+            fallback(settings, which, |rule| set(&mut rule.confirm, on))
+        }
         Edit::TypeIcon(index, icon) => type_look(settings, index, |look| look.icon = icon),
         Edit::TypeColor(index, color) => type_look(settings, index, |look| look.color = color),
         Edit::MarkPreset(kind, name) => match MarkStyle::preset(name, kind.is_cut()) {

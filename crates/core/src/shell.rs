@@ -12,7 +12,7 @@ use windows::Win32::System::Threading::{
     STARTUPINFOW,
 };
 use windows::Win32::UI::Shell::{
-    SEE_MASK_FLAG_LOG_USAGE, SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW, ShellExecuteExW,
+    ASSOCF_INIT_IGNOREUNKNOWN, ASSOCSTR_EXECUTABLE, AssocQueryStringW, SEE_MASK_FLAG_LOG_USAGE, SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW, ShellExecuteExW,
     ShellExecuteW,
 };
 use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
@@ -43,6 +43,37 @@ pub fn reveal(path: &Path) {
             SW_SHOWNORMAL,
         )
     };
+}
+
+/// Shows Windows' own "How do you want to open this file?" chooser for
+/// `path` (the `openas` verb). Fire and forget, like [`open`].
+pub fn choose_program(path: &Path) {
+    let file = HSTRING::from(path.as_os_str());
+    // SAFETY: as in `open`.
+    unsafe { ShellExecuteW(None, w!("openas"), &file, None, None, SW_SHOWNORMAL) };
+}
+
+/// Whether Windows has a program registered for the extension `extension`
+/// (written without its dot): what `open` would run rather than ask about.
+pub fn has_association(extension: &str) -> bool {
+    let name = HSTRING::from(format!(".{extension}"));
+    let mut length = 0u32;
+    // SAFETY: only the length is asked for (no buffer); `name` is a valid,
+    // NUL-terminated wide string.
+    let sized = unsafe {
+        AssocQueryStringW(
+            ASSOCF_INIT_IGNOREUNKNOWN,
+            ASSOCSTR_EXECUTABLE,
+            &name,
+            PCWSTR::null(),
+            None,
+            &mut length,
+        )
+    };
+    // Without the flag Windows answers `OpenWith.exe` (its chooser) for an
+    // extension it has no program for. S_FALSE is "this is the length
+    // needed"; an error is no association.
+    sized.is_ok() && length > 1
 }
 
 /// Whether Windows is told that the user started a program.
@@ -235,5 +266,16 @@ mod tests {
     #[test]
     fn a_program_that_does_not_exist_is_not_found() {
         assert_eq!(find_program("no-such-program-ypo-lite.exe"), None);
+    }
+}
+
+#[cfg(test)]
+mod association_tests {
+    use super::has_association;
+
+    #[test]
+    fn windows_has_a_program_for_txt_and_none_for_an_invented_extension() {
+        assert!(has_association("txt"));
+        assert!(!has_association("no-such-extension-ypo-lite"));
     }
 }

@@ -39,6 +39,7 @@ fn screen_of(place: &[Step]) -> Screen {
         (Some("sidebar" | "quick-jump" | "path-bar"), _) => Screen::Sidebar,
         (Some("list" | "file-types" | "second-pane"), _) => Screen::FileList,
         (Some("marks"), _) => Screen::Marks,
+        (Some("open-with"), _) => Screen::OpenWith,
         (Some("icons" | "colors"), _) => Screen::Catalog,
         (Some("keys"), _) => Screen::Keys,
         (Some("git"), Some("folder")) => Screen::GitTrust,
