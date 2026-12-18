@@ -3,23 +3,28 @@
 
 use std::ffi::OsString;
 use std::path::PathBuf;
+use std::rc::Rc;
 
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, WPARAM};
 use windows::Win32::Graphics::Gdi::HDC;
+use windows::Win32::UI::Controls::WM_MOUSELEAVE;
 use windows::Win32::UI::WindowsAndMessaging::{
     CW_USEDEFAULT, DestroyWindow, SW_SHOW, WM_CAPTURECHANGED, WM_CONTEXTMENU, WM_DESTROY,
     WM_DROPFILES, WM_ENTERSIZEMOVE, WM_ERASEBKGND, WM_EXITSIZEMOVE, WM_KEYDOWN, WM_LBUTTONDOWN,
-    WM_LBUTTONUP, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_PAINT, WM_SETTINGCHANGE, WM_SIZE,
+    WM_LBUTTONUP, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_PAINT, WM_SETTINGCHANGE, WM_SIZE, WM_SYSKEYDOWN,
     WS_EX_ACCEPTFILES, WS_OVERLAPPEDWINDOW,
 };
 use y_core::dialog::{self, OpenOptions};
 use y_core::frame::Frame;
 use y_core::frame::tip::TabTip;
 use y_core::ids::WM_APP_FIRST;
+use y_core::keys::KeyTable;
 use y_core::resources::{IconSize, app_icon_or_stock};
 use y_core::window::{self, WindowHandler, WindowIcons, WindowSpec};
 use y_core::{clipboard, font, memory, shell, theme};
+use y_explorer::sidebar::Sidebar;
 use y_view::backdrop::Backdrop;
+use y_view::command::{self, Command};
 use y_view::config::{self, Background, Config, TabMode, Transparency};
 use y_view::decode::{Reply, Setting};
 use y_view::folder::{Entry, Sort};
@@ -34,7 +39,7 @@ use super::chrome;
 use super::fullscreen::Before;
 use super::gallery::Gallery;
 use super::looking::Pointer;
-use super::menu::{self, Checked, Command};
+use super::menu::{self, Checked};
 use super::paint::{self, Placed, Scene};
 use super::shown::Shown;
 
@@ -60,6 +65,9 @@ pub(super) const WM_TAB_CHOSEN: u32 = WM_APP_FIRST + 6;
 pub(super) const WM_OPEN_TAB: u32 = WM_APP_FIRST + 7;
 /// The tab the window is started with: a boxed [`Page`] in `lParam`.
 const WM_TAKE_TAB: u32 = WM_APP_FIRST + 8;
+
+/// A folder of the sidebar to open in a tab: a boxed `String` in `lParam`.
+pub(super) const WM_SIDE_OPEN_TAB: u32 = WM_APP_FIRST + 9;
 
 /// What the program was started for.
 pub enum Start {
@@ -112,6 +120,9 @@ pub(super) struct App {
     pub(super) frame: Frame,
     pub(super) pages: Pages,
     pub(super) tip: Option<TabTip>,
+    /// Beside the grid, from the first time it shows one.
+    pub(super) side: Option<Sidebar>,
+    keys: Rc<KeyTable<Command>>,
 }
 
 /// Opens the window for `start`, until it is closed; or hands the file to the
@@ -136,6 +147,8 @@ pub fn run(start: Start) -> windows::core::Result<()> {
         frame: Frame::new(),
         pages: Pages::default(),
         tip: None,
+        side: None,
+        keys: Rc::new(command::key_table(&config.keys).0),
         config,
         shown: Shown::default(),
         warnings,
@@ -259,7 +272,11 @@ impl App {
             lines: &lines,
             status: status.as_deref(),
         };
-        paint::draw(hwnd, hdc, self.top(), &scene);
+        let left = self.side_width(hwnd);
+        paint::draw(hwnd, hdc, (left, self.top()), &scene);
+        if let Some(side) = self.side.as_mut().filter(|_| left > 0) {
+            side.paint(hdc);
+        }
     }
 
     fn status(&self, hwnd: HWND) -> String {
@@ -351,6 +368,16 @@ impl App {
                 let value = if self.config.status_bar { "yes" } else { "no" };
                 self.remember(hwnd, "window", "status-bar", value);
             }
+            Command::Sidebar => {
+                // It is only beside the grid: nothing to see elsewhere.
+                if self.gallery.browsing {
+                    self.config.sidebar = !self.config.sidebar;
+                    let value = if self.config.sidebar { "yes" } else { "no" };
+                    self.remember(hwnd, "window", "sidebar", value);
+                    self.follow(hwnd);
+                    self.request_thumbs(hwnd);
+                }
+            }
             Command::Settings => self.open_settings(hwnd),
             Command::NewTab => self.add_tab(hwnd, Page::default(), true),
             Command::CloseTab => self.close_tab(hwnd, self.pages.active()),
@@ -409,6 +436,8 @@ impl App {
     /// The menu, at a point of the screen.
     pub(super) fn menu_at(&self, hwnd: HWND, at: POINT) {
         let checked = Checked {
+            keys: Rc::clone(&self.keys),
+            sidebar: self.config.sidebar,
             sort: self.walk.sort(),
             ahead: self.config.ahead,
             depth: self.config.depth,
@@ -425,7 +454,7 @@ impl App {
         };
         window::defer(move || {
             if let Some(command) = menu::track(hwnd, at, checked) {
-                let id = command.id() as usize;
+                let id = menu::id(command) as usize;
                 window::post(hwnd, WM_CHOSEN, WPARAM(id), LPARAM(0));
             }
         });
@@ -435,6 +464,7 @@ impl App {
         let dark = is_dark(self.config.background);
         // The frame has taken Windows' look: ours may be another.
         self.frame.set_dark(hwnd, dark);
+        self.recolour_side();
         if dark != self.dark {
             self.dark = dark;
             // What shows through a picture may have changed with it.
@@ -469,6 +499,9 @@ impl WindowHandler for App {
         wparam: WPARAM,
         lparam: LPARAM,
     ) -> Option<LRESULT> {
+        if let Some(result) = self.side_message(hwnd, msg, wparam, lparam) {
+            return Some(result);
+        }
         if let Some(result) = self.chrome_message(hwnd, msg, wparam, lparam) {
             return Some(result);
         }
@@ -477,7 +510,10 @@ impl WindowHandler for App {
             // All of it is painted: erasing first would blink.
             WM_ERASEBKGND => return Some(LRESULT(1)),
             // While sized by hand the picture is only stretched.
-            WM_SIZE if self.sizing => window::invalidate(hwnd, None),
+            WM_SIZE if self.sizing => {
+                self.sync_side(hwnd);
+                window::invalidate(hwnd, None);
+            }
             WM_SIZE => {
                 self.request(hwnd);
                 window::invalidate(hwnd, None);
@@ -488,21 +524,35 @@ impl WindowHandler for App {
                 self.request(hwnd);
             }
             WM_SETTINGCHANGE => self.follow_system_theme(hwnd),
-            WM_KEYDOWN => self.run_command(hwnd, Command::of_key(wparam.0 as u16)?),
+            WM_KEYDOWN => {
+                let command = menu::of_key(&self.keys, wparam.0 as u16)?;
+                self.run_command(hwnd, command);
+            }
+            // A key with Alt: ours only if `<keys>` gives it to a command.
+            WM_SYSKEYDOWN => {
+                let command = menu::of_key(&self.keys, wparam.0 as u16)?;
+                self.run_command(hwnd, command);
+            }
             WM_CONTEXTMENU => self.context_menu(hwnd, lparam),
             WM_MOUSEWHEEL => self.wheel(hwnd, wparam, lparam),
             WM_LBUTTONDOWN => self.button_down(hwnd, lparam),
             WM_MOUSEMOVE => self.mouse_move(hwnd, lparam),
-            WM_LBUTTONUP => self.button_up(),
-            WM_CAPTURECHANGED => self.capture_lost(),
+            WM_LBUTTONUP => self.button_up(hwnd),
+            WM_CAPTURECHANGED => self.capture_lost(hwnd),
+            WM_MOUSELEAVE => self.leave_bar(hwnd),
             WM_CHOSEN => {
-                self.run_command(hwnd, Command::of_id(wparam.0 as u32)?);
+                self.run_command(hwnd, menu::of_id(wparam.0 as u32)?);
             }
             WM_DROPFILES => {
                 let files = clipboard::dropped_files(wparam.0);
                 self.open_files(hwnd, &files);
             }
             WM_TAB_CHOSEN => self.tab_chosen(hwnd, wparam.0),
+            WM_SIDE_OPEN_TAB => {
+                // SAFETY: posted by the sidebar's menu with a `String`.
+                let path = unsafe { window::take_box::<String>(lparam) };
+                self.open_folder_tab(hwnd, *path);
+            }
             WM_TAKE_TAB => {
                 // SAFETY: posted by `run` with a `Page`, taken once.
                 let page = unsafe { window::take_box::<Page>(lparam) };

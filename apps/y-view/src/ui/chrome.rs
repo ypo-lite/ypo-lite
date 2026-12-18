@@ -73,9 +73,9 @@ impl App {
     }
 
     /// A mouse message's point, from the top of what is under the title bar.
-    pub(super) fn content_point(&self, lparam: LPARAM) -> (i32, i32) {
+    pub(super) fn content_point(&self, hwnd: HWND, lparam: LPARAM) -> (i32, i32) {
         let (x, y) = window::lparam_point(lparam);
-        (x, y - self.top())
+        (x - self.side_width(hwnd), y - self.top())
     }
 
     /// The messages of the title bar and of other processes; `None` leaves
@@ -178,7 +178,7 @@ impl App {
                 if y < self.top() {
                     self.frame.middle_up(hwnd, x, y);
                     self.take_strip_event(hwnd);
-                } else if let Some(file) = self.tile_file(hwnd, (x, y - self.top())) {
+                } else if let Some(file) = self.tile_file(hwnd, self.content_point(hwnd, lparam)) {
                     self.add_tab(hwnd, Page::of(file), false);
                 }
                 Some(LRESULT(0))

@@ -3,10 +3,12 @@
 
 mod edit;
 
+use crate::command::{self, Command};
 use crate::decode::Depth;
 use crate::folder::{Sort, SortKey};
 use std::path::PathBuf;
 
+use y_core::keys::{KeyEntry, parse_key_list};
 use y_core::xml::{Document, Element};
 
 /// The file written when the settings are first asked for.
@@ -115,12 +117,20 @@ impl TabMode {
 }
 
 /// The settings.
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, PartialEq)]
 pub struct Config {
     pub background: Background,
     pub status_bar: bool,
     /// The thumbnails under the picture.
     pub strip: bool,
+    /// The places and folders beside the grid.
+    pub sidebar: bool,
+    /// Its width at 96 DPI.
+    pub sidebar_width: u16,
+    /// It shows the folder tree rather than the places.
+    pub sidebar_folders: bool,
+    /// The commands given other keys than their own.
+    pub keys: Vec<KeyEntry<Command>>,
     pub tabs: TabMode,
     /// A file opened from outside goes to a tab of the window already open.
     pub open_in_tab: bool,
@@ -142,6 +152,10 @@ impl Default for Config {
             background: Background::default(),
             status_bar: true,
             strip: false,
+            sidebar: true,
+            sidebar_width: 220,
+            sidebar_folders: false,
+            keys: Vec::new(),
             tabs: TabMode::default(),
             open_in_tab: false,
             transparency: Transparency::default(),
@@ -190,6 +204,7 @@ fn parse(text: &str) -> (Config, Vec<String>) {
             "window" => window(&element, &mut config, &mut warnings),
             "picture" => picture(&element, &mut config, &mut warnings),
             "folder" => folder(&element, &mut config, &mut warnings),
+            "keys" => keys(&element, &mut config, &mut warnings),
             name => warnings.push(unknown(&element, &format!("element <{name}>"))),
         }
     }
@@ -210,6 +225,13 @@ fn window(element: &Element, config: &mut Config, warnings: &mut Vec<String>) {
             ("tabs", "picture") => config.tabs = TabMode::Picture,
             ("open", "window") => config.open_in_tab = false,
             ("open", "tab") => config.open_in_tab = true,
+            ("sidebar", "yes") => config.sidebar = true,
+            ("sidebar", "no") => config.sidebar = false,
+            ("sidebar-view", "places") => config.sidebar_folders = false,
+            ("sidebar-view", "folders") => config.sidebar_folders = true,
+            ("sidebar-width", width) if width.parse::<u16>().is_ok() => {
+                config.sidebar_width = width.parse().unwrap_or(config.sidebar_width);
+            }
             _ => warnings.push(unknown(element, &format!("{name}=\"{value}\""))),
         }
     }
@@ -248,6 +270,55 @@ fn picture(element: &Element, config: &mut Config, warnings: &mut Vec<String>) {
             ("underlay", "full") => config.underlay = Underlay::Full,
             _ => warnings.push(unknown(element, &format!("{name}=\"{value}\""))),
         }
+    }
+}
+
+/// `<keys>`: what is wrong warns and leaves the command its own keys.
+fn keys(list: &Element, config: &mut Config, warnings: &mut Vec<String>) {
+    for element in list.children() {
+        let line = element.line();
+        let mut warn = |what: String| warnings.push(format!("{FILE_NAME} line {line}: {what}"));
+        if element.name() != "key" {
+            warn(format!("unknown element <{}>", element.name()));
+            continue;
+        }
+        let (mut action, mut written) = (None, None);
+        for (name, value) in element.attributes() {
+            match name {
+                "action" => action = Some(value),
+                "keys" => written = Some(value),
+                _ => warn(format!("unknown {name}=\"{value}\"")),
+            }
+        }
+        let (Some(action), Some(written)) = (action, written) else {
+            warn("a <key> needs an action and keys (keys=\"\" for none)".to_string());
+            continue;
+        };
+        let Some(command) = Command::from_name(action) else {
+            warn(format!("\"{action}\" is not an action"));
+            continue;
+        };
+        if config.keys.iter().any(|entry| entry.action == command) {
+            warn(format!("{action} has a <key> already"));
+            continue;
+        }
+        match parse_key_list(written) {
+            Ok(keys) => config.keys.push(KeyEntry {
+                action: command,
+                keys,
+            }),
+            Err(part) => warn(format!("\"{part}\" is not a key")),
+        }
+    }
+    let (_, clashes) = command::key_table(&config.keys);
+    for clash in clashes {
+        let name = |c: Command| c.name().unwrap_or_default();
+        warnings.push(format!(
+            "{FILE_NAME}: {} is the key of {} already: {} goes without it",
+            clash.keys.label(),
+            name(clash.kept),
+            name(clash.lost)
+        ));
     }
 }
 

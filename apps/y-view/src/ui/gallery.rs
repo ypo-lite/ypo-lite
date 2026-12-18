@@ -2,12 +2,14 @@
 //! window when browsing the folder.
 
 use windows::Win32::Foundation::{HWND, WPARAM};
+use windows::Win32::UI::Input::KeyboardAndMouse::{TME_LEAVE, TRACKMOUSEEVENT, TrackMouseEvent};
+use y_core::scrollbar::TrackHit;
 use y_core::{font, window};
 use y_view::decode::{Reply, Setting, Worker};
 use y_view::thumbs::Thumbs;
 use y_view::tiles::Tiles;
 
-use super::paint::{self, Cell, Shelf};
+use super::paint::{self, Bar, Cell, Shelf};
 use super::window::{App, WM_THUMB};
 
 /// Sides at 96 DPI: a cell of the strip, of the grid, and the space kept
@@ -15,6 +17,9 @@ use super::window::{App, WM_THUMB};
 const STRIP: i32 = 96;
 const GRID: i32 = 168;
 const PAD: i32 = 6;
+/// The grid's scroll bar: its width and the shortest thumb.
+const BAR: i32 = 12;
+const THUMB: i32 = 28;
 
 impl Gallery {
     /// The thumbnails are of another tab: from their start.
@@ -30,6 +35,10 @@ pub(super) struct Gallery {
     pub browsing: bool,
     strip_scroll: i32,
     grid_scroll: i32,
+    /// While the thumb is dragged: how far from its start it is held.
+    held: Option<f32>,
+    /// The pointer is on the scroll bar.
+    lit: bool,
     thumbs: Thumbs,
     /// Its own thread, so that the picture never waits for a thumbnail.
     worker: Option<Worker>,
@@ -61,12 +70,7 @@ impl App {
         let bottom = height - self.top() - paint::status_height(hwnd, self.bar());
         let count = self.walk.len();
         if self.gallery.browsing {
-            return Some(Tiles {
-                cell: font::scale(GRID, window::dpi(hwnd)),
-                area: (0, 0, width, bottom),
-                count,
-                strip: false,
-            });
+            return Some(self.grid(hwnd).0);
         }
         let strip = self.strip_height(hwnd);
         (strip > 0).then_some(Tiles {
@@ -75,6 +79,20 @@ impl App {
             count,
             strip: true,
         })
+    }
+
+    /// The grid, and the lane of its scroll bar if it has one.
+    fn grid(&self, hwnd: HWND) -> (Tiles, Option<(i32, i32, i32, i32)>) {
+        let (width, height) = window::client_size(hwnd);
+        let dpi = window::dpi(hwnd);
+        let bottom = height - self.top() - paint::status_height(hwnd, self.bar());
+        let tiles = Tiles {
+            cell: font::scale(GRID, dpi),
+            area: (0, 0, width - self.side_width(hwnd), bottom),
+            count: self.walk.len(),
+            strip: false,
+        };
+        tiles.beside_bar(font::scale(BAR, dpi))
     }
 
     fn scroll(&self, tiles: Tiles) -> i32 {
@@ -95,6 +113,8 @@ impl App {
 
     /// Brings the current file's thumbnail into view.
     pub(super) fn follow(&mut self, hwnd: HWND) {
+        // The sidebar takes its width first: it decides the columns.
+        self.sync_side(hwnd);
         let (Some(tiles), Some(index)) = (self.tiles(hwnd), self.walk.index()) else {
             return;
         };
@@ -174,7 +194,22 @@ impl App {
                 }
             })
             .collect();
+        let bar = self
+            .gallery
+            .browsing
+            .then(|| self.grid(hwnd).1)
+            .flatten()
+            .and_then(|area| {
+                let min = font::scale(THUMB, window::dpi(hwnd)) as f32;
+                let thumb = tiles.bar(scroll).thumb(area.3 as f32, min)?;
+                Some(Bar {
+                    area,
+                    thumb: (thumb.start as i32, thumb.length as i32),
+                    lit: self.gallery.lit || self.gallery.held.is_some(),
+                })
+            });
         Some(Shelf {
+            bar,
             area: tiles.area,
             grid: !tiles.strip,
             cells,
@@ -239,6 +274,96 @@ impl App {
             }
             None => self.gallery.browsing,
         }
+    }
+
+    /// A press on the scroll bar: the thumb is taken, or the track pages.
+    /// False elsewhere.
+    pub(super) fn press_bar(&mut self, hwnd: HWND, (x, y): (i32, i32)) -> bool {
+        if !self.on_bar(hwnd, (x, y)) {
+            return false;
+        }
+        let (tiles, Some(area)) = self.grid(hwnd) else {
+            return false;
+        };
+        let scroll = self.scroll(tiles);
+        let min = font::scale(THUMB, window::dpi(hwnd)) as f32;
+        let page = (tiles.area.3 - tiles.cell).max(tiles.cell);
+        match tiles
+            .bar(scroll)
+            .hit((y - area.1) as f32, area.3 as f32, min)
+        {
+            Some(TrackHit::Thumb(offset)) => {
+                self.gallery.held = Some(offset);
+                window::capture_mouse(hwnd);
+                window::invalidate(hwnd, None);
+            }
+            Some(TrackHit::Before) => self.scroll_grid(hwnd, scroll - page),
+            Some(TrackHit::After) => self.scroll_grid(hwnd, scroll + page),
+            None => {}
+        }
+        true
+    }
+
+    fn on_bar(&self, hwnd: HWND, (x, y): (i32, i32)) -> bool {
+        self.gallery.browsing
+            && self.grid(hwnd).1.is_some_and(|(left, top, width, height)| {
+                (left..left + width).contains(&x) && (top..top + height).contains(&y)
+            })
+    }
+
+    /// The pointer moved: the thumb follows while held, and the bar is lit
+    /// under the pointer. True while the thumb is held.
+    pub(super) fn move_bar(&mut self, hwnd: HWND, at: (i32, i32)) -> bool {
+        if let Some(offset) = self.gallery.held {
+            if let (tiles, Some(area)) = self.grid(hwnd) {
+                let min = font::scale(THUMB, window::dpi(hwnd)) as f32;
+                let start = (at.1 - area.1) as f32 - offset;
+                let to = tiles
+                    .bar(self.scroll(tiles))
+                    .first_at(start, area.3 as f32, min);
+                self.scroll_grid(hwnd, to as i32);
+            }
+            return true;
+        }
+        let lit = self.on_bar(hwnd, at);
+        if lit != self.gallery.lit {
+            self.gallery.lit = lit;
+            window::invalidate(hwnd, None);
+        }
+        if lit {
+            // So that it goes out when the pointer leaves the window.
+            let mut track = TRACKMOUSEEVENT {
+                cbSize: size_of::<TRACKMOUSEEVENT>() as u32,
+                dwFlags: TME_LEAVE,
+                hwndTrack: hwnd,
+                dwHoverTime: 0,
+            };
+            // SAFETY: a structure of the size it states, on our own window.
+            let _ = unsafe { TrackMouseEvent(&mut track) };
+        }
+        false
+    }
+
+    pub(super) fn leave_bar(&mut self, hwnd: HWND) {
+        if std::mem::take(&mut self.gallery.lit) {
+            window::invalidate(hwnd, None);
+        }
+    }
+
+    /// The thumb is let go; true if it was held.
+    pub(super) fn release_bar(&mut self, hwnd: HWND) -> bool {
+        let held = self.gallery.held.take().is_some();
+        if held {
+            window::invalidate(hwnd, None);
+        }
+        held
+    }
+
+    fn scroll_grid(&mut self, hwnd: HWND, to: i32) {
+        let tiles = self.grid(hwnd).0;
+        self.set_scroll(tiles, to);
+        self.request_thumbs(hwnd);
+        window::invalidate(hwnd, None);
     }
 
     /// The wheel over the thumbnails; false elsewhere.

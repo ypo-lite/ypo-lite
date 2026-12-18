@@ -70,6 +70,24 @@ Memory is measured at steps 1, 2, 7 and 9 against the spec's budget.
 
 Order: 1 → 2 → 3 → 4, then 7, 6 and 8 in any order; 5 after 4.
 
+### Step 7b: the browser (added 2026-12-19)
+
+| | What | Notes |
+| --- | --- | --- |
+| B1 | Folders shown in the grid | opening one browses it; previous / next in the picture view still go over pictures only |
+| B2 | Toolbar over the grid: show / hide the sidebar, back, forward, up | as in `y-plore`; a history per browser tab |
+| B3 | Other files shown too: setting and toolbar button | their icon centred in the cell; skipped by previous / next; icons cost memory, to measure |
+| B4 | Setting: **one browser and picture tabs**, or **several browsers** | replaces `tabs="folder\|picture"`. In the first, `Tab` opens or focuses the browser tab: the first one, an ordinary tab that can be closed |
+| B5 | New tab: a browser with no folder chosen | with one browser, `+` and `Ctrl+T` show or focus it |
+| B6 | Setting: the thumbnail strip (`T`) vertical instead of horizontal | at a side of the picture, scrolling down |
+| B7 | Address bar in browser mode (to consider) | `y_explorer::pathbar` |
+| B8 | Pin any tab, browser or picture | the frame's pinned tabs (narrow, first, no close button); unpin from the tab's menu |
+| B9 | Opening a picture from the one browser | **double-click or `Enter`: the same picture tab; middle-click or `Ctrl+Enter`: a new tab.** Both ways configurable |
+
+For B9, "the same picture tab" is the one last shown (one is made if there
+is none); the browser tab stays a browser. A pinned picture tab is not
+reused.
+
 ## Measured
 
 Step 1, 2026-12-18, by the user, MB (commit / working set):
@@ -115,6 +133,8 @@ Step 7, first part (2026-12-18): strip and grid built, both off until asked for;
 
 Tabs (2026-12-19): the shared title bar (`y_core::frame`). A tab is a record (`pages.rs`): place, view, turn, grid. No picture or listing is kept for a tab not shown; both are read again. Settings `<window tabs="folder|picture" open="window|tab">`. Memory not measured.
 
+Sidebar (2026-12-19): `y_explorer::sidebar` beside the grid (`ui/side.rs`), made when first shown; `<window sidebar sidebar-view sidebar-width>`. Every shortcut is in `<keys>` (`command.rs`), for `y-view-config` later. Memory not measured.
+
 ## Risks
 
 - **2 MB** may not hold with the frame and the menus of `y-core`: seen at step
@@ -126,6 +146,10 @@ Tabs (2026-12-19): the shared title bar (`y_core::frame`). A tab is a record (`p
 
 ## Later (v2)
 
-Crop, resize, convert, saved rotation, EXIF panel, slideshow, copy / move to
-folder, print, wallpaper, colour profiles, configurable keys; then
-`y-view-config`.
+Crop, resize, convert, saved rotation, EXIF panel (spec I3: camera, date,
+exposure, GPS), slideshow, copy / move to folder, print, wallpaper, colour
+profiles; then `y-view-config`. (Configurable keys were built early, in v1.)
+
+More image formats through crates, each behind a feature flag (candidates:
+SVG, PSD, TGA, PCX, PNM, QOI, and formats that need a Store extension today).
+For each: what it adds to the program's size and memory.

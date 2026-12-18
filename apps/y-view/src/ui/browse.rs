@@ -125,6 +125,8 @@ impl App {
     /// there already is not decoded again.
     pub(super) fn request(&mut self, hwnd: HWND) {
         self.sync_tabs(hwnd);
+        // Before the thumbnails: it takes its width from the grid.
+        self.sync_side(hwnd);
         self.request_thumbs(hwnd);
         // Browsing, no picture is held.
         if self.gallery.browsing {

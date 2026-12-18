@@ -28,6 +28,9 @@ pub(super) struct Greys {
     status: u8,
     /// A thumbnail not read yet.
     hollow: u8,
+    /// The scroll bar's thumb, and the same under the pointer.
+    thumb: u8,
+    held: u8,
 }
 
 pub(super) fn greys(dark: bool) -> Greys {
@@ -37,6 +40,8 @@ pub(super) fn greys(dark: bool) -> Greys {
             ink: 0xC8,
             status: 0x2C,
             hollow: 0x3A,
+            thumb: 0x60,
+            held: 0x90,
         }
     } else {
         Greys {
@@ -44,6 +49,8 @@ pub(super) fn greys(dark: bool) -> Greys {
             ink: 0x40,
             status: 0xE5,
             hollow: 0xD8,
+            thumb: 0xC0,
+            held: 0x90,
         }
     }
 }
@@ -70,12 +77,22 @@ pub(super) struct Cell<'a> {
     pub current: bool,
 }
 
+/// The grid's scroll bar.
+pub(super) struct Bar {
+    pub area: (i32, i32, i32, i32),
+    /// The thumb's start down the area, and its length.
+    pub thumb: (i32, i32),
+    /// Under the pointer, or held.
+    pub lit: bool,
+}
+
 /// The thumbnails seen, and the area that is theirs.
 pub(super) struct Shelf<'a> {
     pub area: (i32, i32, i32, i32),
     /// It takes the window; else it is the strip under the picture.
     pub grid: bool,
     pub cells: Vec<Cell<'a>>,
+    pub bar: Option<Bar>,
 }
 
 /// What the window shows.
@@ -129,14 +146,15 @@ fn fill(hdc: HDC, areas: &[RECT], level: u8) {
     }
 }
 
-/// Paints what is under the title bar, `top` rows down the window.
-pub(super) fn draw(hwnd: HWND, hdc: HDC, top: i32, scene: &Scene) {
+/// Paints what is under the title bar, `top` rows down the window, and right
+/// of what the sidebar takes, `left`. The status bar is under both.
+pub(super) fn draw(hwnd: HWND, hdc: HDC, (left, top): (i32, i32), scene: &Scene) {
     let (width, height) = window::client_size(hwnd);
-    let height = height - top;
+    let (width, height) = (width - left, height - top);
     let mut was = POINT::default();
     // Everything is placed from under the title bar; put back below.
     // SAFETY: the DC of this paint.
-    let _ = unsafe { SetViewportOrgEx(hdc, 0, top, Some(&mut was)) };
+    let _ = unsafe { SetViewportOrgEx(hdc, left, top, Some(&mut was)) };
     let dpi = window::dpi(hwnd);
     let greys = greys(scene.dark);
     let bottom = height - status_height(hwnd, scene.status.is_some());
@@ -170,10 +188,13 @@ pub(super) fn draw(hwnd: HWND, hdc: HDC, top: i32, scene: &Scene) {
     {
         let back = if shelf.grid { greys.back } else { greys.status };
         draw_shelf(hdc, shelf, back, greys.hollow);
+        if let Some(bar) = &shelf.bar {
+            draw_bar(hdc, bar, &greys);
+        }
     }
     if let Some(status) = scene.status {
-        fill(hdc, &[rect(0, bottom, width, height)], greys.status);
-        let mut area = rect(font::scale(INDENT, dpi), bottom, width, height);
+        fill(hdc, &[rect(-left, bottom, width, height)], greys.status);
+        let mut area = rect(font::scale(INDENT, dpi) - left, bottom, width, height);
         draw_text(hdc, status, &mut area, DT_VCENTER);
     }
     // SAFETY: what was there is put back.
@@ -181,6 +202,32 @@ pub(super) fn draw(hwnd: HWND, hdc: HDC, top: i32, scene: &Scene) {
         SelectObject(hdc, old);
         let _ = DeleteObject(font.into());
         let _ = SetViewportOrgEx(hdc, was.x, was.y, None);
+    }
+}
+
+/// The thumb, inset in its lane, then the lane around it: each pixel once.
+fn draw_bar(hdc: HDC, bar: &Bar, greys: &Greys) {
+    let (left, top, width, height) = bar.area;
+    let (start, length) = bar.thumb;
+    let inset = width / 4;
+    let thumb = rect(
+        left + inset,
+        top + start + 1,
+        left + width - inset,
+        top + start + length - 1,
+    );
+    let level = if bar.lit { greys.held } else { greys.thumb };
+    fill(hdc, &[thumb], level);
+    // SAFETY: the clipping is undone by the restore.
+    unsafe {
+        let saved = SaveDC(hdc);
+        ExcludeClipRect(hdc, thumb.left, thumb.top, thumb.right, thumb.bottom);
+        fill(
+            hdc,
+            &[rect(left, top, left + width, top + height)],
+            greys.back,
+        );
+        let _ = RestoreDC(hdc, saved);
     }
 }
 

@@ -2,6 +2,7 @@
 
 pub mod ahead;
 pub mod backdrop;
+pub mod command;
 pub mod config;
 pub mod decode;
 pub mod folder;

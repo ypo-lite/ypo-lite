@@ -4,6 +4,8 @@
 
 use std::ops::Range;
 
+use y_core::scrollbar::Scroll;
+
 #[derive(Clone, Copy, Debug)]
 pub struct Tiles {
     /// Side of a cell.
@@ -38,6 +40,31 @@ impl Tiles {
     /// The length of the area in that direction.
     fn view(&self) -> i32 {
         if self.strip { self.area.2 } else { self.area.3 }
+    }
+
+    /// The grid with a lane `bar` wide kept at its right, and that lane; no
+    /// lane when everything is seen.
+    pub fn beside_bar(self, bar: i32) -> (Tiles, Option<(i32, i32, i32, i32)>) {
+        if self.strip || self.length() <= self.view() {
+            return (self, None);
+        }
+        let (left, top, width, height) = self.area;
+        let width = (width - bar).max(0);
+        let narrowed = Tiles {
+            area: (left, top, width, height),
+            ..self
+        };
+        (narrowed, Some((left + width, top, bar, height)))
+    }
+
+    /// The scroll as a scroll bar counts it, in pixels.
+    pub fn bar(&self, scroll: i32) -> Scroll {
+        let pixels = |v: i32| v.max(0) as usize;
+        Scroll {
+            total: pixels(self.length()),
+            visible: pixels(self.view()),
+            first: pixels(self.clamp(scroll)),
+        }
     }
 
     /// `scroll` held between the two ends.
@@ -142,6 +169,16 @@ mod tests {
         assert_eq!(GRID.reveal(9, 0), 150);
         assert_eq!(GRID.reveal(0, 150), 0);
         assert_eq!(GRID.reveal(4, 50), 50);
+    }
+
+    #[test]
+    fn a_grid_too_long_gives_room_to_a_bar() {
+        let (narrowed, lane) = GRID.beside_bar(60);
+        assert_eq!(lane, Some((290, 0, 60, 250)));
+        assert_eq!(narrowed.columns(), 2);
+        assert_eq!(narrowed.bar(1000).first, 250);
+        let few = Tiles { count: 4, ..GRID };
+        assert_eq!(few.beside_bar(60).1, None);
     }
 
     #[test]

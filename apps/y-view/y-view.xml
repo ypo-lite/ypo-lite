@@ -7,8 +7,12 @@
        strip: yes or no, the thumbnails under the picture (T)
        tabs: folder (each tab keeps whether it shows the grid) or picture
              (the grid is open or closed for the whole window)
-       open: window or tab, where a file opened from Explorer goes -->
-  <window background="system" status-bar="yes" strip="no" tabs="folder" open="window"/>
+       open: window or tab, where a file opened from Explorer goes
+       sidebar: yes or no, the places and folders beside the grid (S)
+       sidebar-view: places or folders
+       sidebar-width: in pixels at 100 % scaling -->
+  <window background="system" status-bar="yes" strip="no" tabs="folder" open="window"
+          sidebar="yes" sidebar-view="places" sidebar-width="220"/>
   <!-- transparency: checkerboard or plain (the background's colour)
        bits: 24 or 32 for each pixel held; 24 takes a quarter less memory,
        32 spares a conversion (menu: Memory)
@@ -21,4 +25,18 @@
        ahead: none, next or both: the neighbours read in advance, each one
        held in memory, so that moving to it is immediate (menu: Memory) -->
   <folder sort="name" order="ascending" ahead="none"/>
+  <!-- A command's keys, in place of its own; keys="" gives it none. Several
+       are separated by commas. The + key is written Plus. For example:
+         <key action="sidebar" keys="Ctrl+Shift+B"/>
+         <key action="next" keys="Space, PageDown"/>
+       Actions: open, previous (Backspace), next (Space), page-back (PageUp),
+       page-forward (PageDown), first, last, left, right, up, down,
+       zoom-in (Plus), zoom-out (Minus), fit (0), actual-size (1),
+       fit-width (2), fill (3), turn-right (R), turn-left (L),
+       flip-horizontal (H), flip-vertical (V), full-screen (F11),
+       browse (Tab, Enter), strip (T), sidebar (S), status-bar (Ctrl+B),
+       settings, new-tab (Ctrl+T), close-tab (Ctrl+W), next-tab (Ctrl+Tab),
+       previous-tab (Ctrl+Shift+Tab), back (Esc), close-window -->
+  <keys>
+  </keys>
 </y-view>

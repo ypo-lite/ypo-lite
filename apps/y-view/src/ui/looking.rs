@@ -87,6 +87,7 @@ impl App {
         let (x, y) = window::lparam_point(lparam);
         let mut at = window::to_client(hwnd, POINT { x, y });
         at.y -= self.top();
+        at.x -= self.side_width(hwnd);
         if !self.scroll_tiles(hwnd, at.y, notches) {
             self.zoom(hwnd, STEP.powf(notches), Some(at));
         }
@@ -138,13 +139,18 @@ impl App {
     }
 
     pub(super) fn button_down(&mut self, hwnd: HWND, lparam: LPARAM) {
-        let at = self.content_point(lparam);
+        let at = self.content_point(hwnd, lparam);
         let soon = Duration::from_millis(window::double_click_ms().into());
         let again = self.pointer.clicked.take().is_some_and(|(when, was)| {
             when.elapsed() <= soon && (was.0 - at.0).abs() < 4 && (was.1 - at.1).abs() < 4
         });
         if !again {
             self.pointer.clicked = Some((Instant::now(), at));
+        }
+        // Before the thumbnails: two clicks on the bar open nothing.
+        if self.press_bar(hwnd, at) {
+            self.pointer.clicked = None;
+            return;
         }
         if self.click_tiles(hwnd, at, again) {
             return;
@@ -158,24 +164,29 @@ impl App {
     }
 
     pub(super) fn mouse_move(&mut self, hwnd: HWND, lparam: LPARAM) {
+        if self.move_bar(hwnd, self.content_point(hwnd, lparam)) {
+            return;
+        }
         let Some(from) = self.pointer.drag else {
             return;
         };
-        let at = self.content_point(lparam);
+        let at = self.content_point(hwnd, lparam);
         if at != from {
             self.pointer.drag = Some(at);
             self.pan(hwnd, (at.0 - from.0, at.1 - from.1));
         }
     }
 
-    pub(super) fn button_up(&mut self) {
-        if self.pointer.drag.take().is_some() {
+    pub(super) fn button_up(&mut self, hwnd: HWND) {
+        let bar = self.release_bar(hwnd);
+        if self.pointer.drag.take().is_some() || bar {
             // It tells the window at once: not from inside this message.
             window::defer(window::release_capture);
         }
     }
 
-    pub(super) fn capture_lost(&mut self) {
+    pub(super) fn capture_lost(&mut self, hwnd: HWND) {
+        self.release_bar(hwnd);
         self.pointer.drag = None;
     }
 }

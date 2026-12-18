@@ -765,4 +765,5 @@ dependencies = [
  "windows",
  "y-build",
  "y-core",
+ "y-explorer",
 ]
