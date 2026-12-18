@@ -212,6 +212,8 @@ enum Msg {
     Catalog(catalog_view::CatalogMsg),
     /// Git: the file dialog for `git.exe`.
     BrowseGit,
+    /// Open with: the file dialog for a program.
+    BrowseProgram(open_with_view::ProgramBox),
     /// A folders screen's change, written at once (after the confirming
     /// sentence if it gives trust).
     Folder(folders_edit::FolderEdit),
@@ -481,6 +483,7 @@ impl ConfigApp {
             Msg::Catalog(message) => self.catalog(message),
             Msg::Pick(pick) => self.picking = pick,
             Msg::BrowseGit => self.browse_git(),
+            Msg::BrowseProgram(which) => self.browse_program(which),
             Msg::Folder(edit) if edit.trusts() => self.confirm_trust = Some(edit),
             Msg::Folder(edit) => self.write_folder(edit, None),
             Msg::FolderTyped(index, edit) => {
@@ -1051,6 +1054,56 @@ impl ConfigApp {
             self.apply_edit(edit::Edit::GitProgram(path.to_string_lossy().into_owned()));
             self.typing = None;
         }
+    }
+
+    /// Chooses the program of an Open with line or kind of file with the file
+    /// dialog, opened in the folder of the one written.
+    fn browse_program(&mut self, which: open_with_view::ProgramBox) {
+        use open_with_view::ProgramBox;
+        let Ok(draft) = &self.draft else {
+            return;
+        };
+        let rules = &draft.settings.open_with;
+        let current = match which {
+            ProgramBox::Program(index) => rules.get(index),
+            ProgramBox::Fallback(kind) => rules.iter().find(|rule| rule.target == kind.target()),
+        }
+        .map(|rule| rule.program.path.clone())
+        .unwrap_or_default();
+        let current = std::path::PathBuf::from(current.trim().trim_matches('"'));
+        // Only a real path says where to start: a bare name such as y-dit
+        // is looked for by Y-Plore, not here.
+        let start = if current.is_dir() {
+            Some(current)
+        } else {
+            current
+                .parent()
+                .filter(|parent| parent.is_dir())
+                .map(std::path::Path::to_path_buf)
+        };
+        let options = y_core::dialog::OpenOptions {
+            title: Some("Choose a program"),
+            filters: &[
+                ("Programs and shortcuts", "*.exe;*.lnk;*.bat;*.cmd"),
+                ("All files", "*.*"),
+            ],
+            start_folder: start.as_deref(),
+            ..Default::default()
+        };
+        // The window being clicked is the foreground one.
+        let owner = unsafe { windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow() };
+        let Ok(picked) = y_core::dialog::open_files(Some(owner), &options) else {
+            return;
+        };
+        let Some(path) = picked.into_iter().next() else {
+            return;
+        };
+        let path = path.to_string_lossy().into_owned();
+        self.apply_edit(match which {
+            ProgramBox::Program(index) => edit::Edit::ProgramPath(index, path),
+            ProgramBox::Fallback(kind) => edit::Edit::FallbackPath(kind, path),
+        });
+        self.typing = None;
     }
 
     /// Asks the thread pool whether the folders of the folders file that

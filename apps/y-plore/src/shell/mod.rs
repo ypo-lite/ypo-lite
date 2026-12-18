@@ -6,6 +6,7 @@ pub use y_explorer::list::clipfiles;
 pub mod dragdrop;
 pub mod fileops;
 pub mod menuhost;
+pub mod openhost;
 pub mod properties;
 pub mod shellmenu;
 pub use y_git::watch as treewatch;

@@ -234,9 +234,17 @@ By default a file opens with the program Windows has for it. `<open-with>` in
 asks: **Open**, **Choose program…** (Windows' own list) or **Cancel**; the
 question is turned off with `confirm="no"`.
 
-When a program of yours applies to a file, its right-click menu has **Open
-with system choice** under *Open*: the program Windows has for it. The
-settings are in the [configuration reference](configuration.md#open-with).
+When a program of yours applies to a file, its right-click menu says **Open
+with y-dit** (the program's name) and has **Open with system choice** under
+it: the program Windows has for it. If the program cannot be started, the
+status bar says so and nothing else opens. The settings are in the
+[configuration reference](configuration.md#open-with).
+
+With **several files selected**, Enter and *Open* open them all, if they all
+open the same way (one kind of file, or one of your program lines); otherwise
+nothing opens and the status bar says so. Above 5 windows (`ask-above` in
+`<open-with>`), y-plore asks first. A double-click still opens only the row you
+clicked.
 
 ## Copying and moving
 

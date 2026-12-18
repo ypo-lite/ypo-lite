@@ -16,7 +16,7 @@ use y_plore::settings::{
 };
 use y_plore::tree::Reveal;
 
-use crate::edit::{Edit, IconsOf, JumpSource, NewTabKind, whole};
+use crate::edit::{Edit, IconsOf, JumpSource, NewTabKind, Whole, whole};
 use crate::pickers::{
     Pick, Pictures, color_choices, color_field_button, icon_choices, icon_field_button,
 };
@@ -29,9 +29,9 @@ pub(crate) const FIELD_MIN: f64 = 170.0;
 const CHIP_MIN: f64 = 110.0;
 
 /// A control that reports a float: its whole number, as an edit.
-fn number(
+fn number<T: Whole>(
     context: &ViewContext<ConfigApp>,
-    make: fn(usize) -> Edit,
+    make: fn(T) -> Edit,
 ) -> (Callback<f64>, Callback<Option<f64>>) {
     (
         context.callback(move |value: f64| Msg::Edit(make(whole(value)))),
@@ -43,23 +43,23 @@ fn number(
 }
 
 /// A bounded number as a slider and a box, in a wide setting card.
-pub(crate) fn number_setting(
+pub(crate) fn number_setting<T: Whole>(
     title: &str,
     description: &str,
-    value: usize,
-    range: &std::ops::RangeInclusive<usize>,
+    value: T,
+    range: &std::ops::RangeInclusive<T>,
     step: f64,
     context: &ViewContext<ConfigApp>,
-    make: fn(usize) -> Edit,
+    make: fn(T) -> Edit,
 ) -> View {
     let (slide, type_in) = number(context, make);
     setting_wide(
         title,
         description,
         range_input(
-            value as f64,
-            *range.start() as f64,
-            *range.end() as f64,
+            value.to_f64(),
+            range.start().to_f64(),
+            range.end().to_f64(),
             step,
             slide,
             type_in,

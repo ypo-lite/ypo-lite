@@ -463,15 +463,22 @@ pub fn add_other_pane(menu: &mut Vec<Item>) {
     );
 }
 
-/// *Open with system choice* under *Open*, for a file `<open-with>` opens
-/// with a program of its own.
-pub fn add_open_system(menu: &mut Vec<Item>) {
+/// For files `<open-with>` opens with the program `program` of its own:
+/// *Open* says which (*Open with y-dit*), and with `system`, *Open with system
+/// choice* comes under it.
+pub fn add_open_system(menu: &mut Vec<Item>, program: &str, system: bool) {
     let Some(at) = menu
         .iter()
         .position(|item| matches!(item, Item::Entry(entry) if entry.id == ID_OPEN))
     else {
         return;
     };
+    if let Item::Entry(open) = &mut menu[at] {
+        open.label = format!("Open with {program}");
+    }
+    if !system {
+        return;
+    }
     menu.insert(
         at + 1,
         entry(

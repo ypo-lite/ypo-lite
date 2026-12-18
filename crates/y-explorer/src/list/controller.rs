@@ -70,8 +70,10 @@ const SUM_LIMIT: usize = 2000;
 /// What the app is told about.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Event {
-    /// Enter or a double-click on this row.
+    /// A double-click on this row.
     Open(usize),
+    /// Enter: what is selected, or this row (the caret's) alone.
+    OpenSelection(usize),
     /// `Tab` (or `Shift+Tab`): the keyboard and the focus pane go to the
     /// other list (dual pane).
     OtherPane,

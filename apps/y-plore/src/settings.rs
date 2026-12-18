@@ -43,8 +43,8 @@ pub mod git;
 pub mod kept;
 pub mod keys;
 mod list;
-pub mod open_with;
 pub mod marks;
+pub mod open_with;
 pub mod problems;
 mod sections;
 mod write;
@@ -87,6 +87,8 @@ pub const GIT_TIMEOUT: std::ops::RangeInclusive<u16> = 1..=600;
 pub const MARK_OPACITY: std::ops::RangeInclusive<u8> = 5..=60;
 /// `<recent keep>`: how many recent folders; 0, none.
 pub const RECENT_KEEP: std::ops::RangeInclusive<usize> = 0..=1000;
+/// `<open-with ask-above>`: the starts a selection may make without asking.
+pub const OPEN_ASK_ABOVE: std::ops::RangeInclusive<u8> = 1..=20;
 /// `<sidebar tree-max-folders>`; 0, no limit.
 pub const TREE_MAX_FOLDERS: std::ops::RangeInclusive<usize> = 0..=10_000;
 
@@ -261,6 +263,8 @@ pub struct Settings {
     /// `<open-with>`: the programs that replace the registered ones, in the
     /// file's order (see `open_with::resolve`).
     pub open_with: Vec<OpenRule>,
+    /// `<open-with ask-above>`: above this many starts, a selection asks first.
+    pub open_ask_above: u8,
 }
 
 impl Default for Settings {
@@ -301,6 +305,7 @@ impl Default for Settings {
             second_pane_address_min: 20,
             keys: Vec::new(),
             open_with: Vec::new(),
+            open_ask_above: 5,
         }
     }
 }

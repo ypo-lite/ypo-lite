@@ -75,6 +75,9 @@ pub const WM_CHANGED: u32 = WM_APP + 18;
 /// A drag out of the list ended: `wParam` the effect, or `usize::MAX` if it
 /// could not start.
 pub const WM_DRAGDONE: u32 = WM_APP + 19;
+/// Files could not be opened (by a program of `<open-with>` or by Windows'
+/// own): `lParam` a `Box<String>`, what the status bar says.
+pub const WM_OPEN_FAILED: u32 = WM_APP + 65;
 
 // --- The shell menu's helper process (`shell/menuhost.rs`) ---------------------
 

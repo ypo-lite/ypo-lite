@@ -310,16 +310,20 @@ Which program opens a file, in place of the one Windows has registered
 
 - **Programs by extension.** One line per program: the extensions (written
   without the dot, separated by spaces), the program and its arguments (`%1` is
-  the file; empty, just the file). A bare name such as `y-dit` is looked for
-  next to Y-Plore first. These files open at once, without asking. Of two lines
+  the file, `%*` the files together, `%d` its folder, `%n` its name, `%%` a
+  percent sign; empty, just the file). A bare name such as `y-dit` is looked
+  for next to Y-Plore first. The button beside a program opens a file dialog
+  (*Browse…*), in the folder of the one written. These files open at once, without asking. Of two lines
   with one extension, the first counts: ↑ ↓ change the order. Under a line,
   what Y-Plore would skip or ignore.
 - **Files without an extension** and **extensions Windows has no program
   for**: a switch each gives them a program (Y-Dit to start with). *Ask before
   opening* shows *Open*, *Choose program…* and *Cancel* first; off, they open
   at once. An extension Windows has a program for is never in the second kind.
-- A file one of these applies to has *Open with system choice* in its menu,
-  under *Open*.
+- A file one of these applies to has *Open with y-dit* in its menu, and *Open
+  with system choice* under it.
+- **Several files selected**: *Ask above this many windows* (5 to start with,
+  1 to 20) is the number of starts a selection may make without a question.
 - ✕ and switching a kind off offer Undo.
 
 ## Cut and copy

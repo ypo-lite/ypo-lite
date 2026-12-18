@@ -124,6 +124,10 @@ fn main() -> Result<()> {
     if args.first().map(String::as_str) == Some("--host") {
         return y_plore::shell::menuhost::run_host(&args[1..]);
     }
+    // So is the one that opens a selection (openhost.rs).
+    if args.first().map(String::as_str) == Some(y_plore::shell::openhost::ARG) {
+        std::process::exit(y_plore::shell::openhost::run());
+    }
     ui::frameid::init();
     let started = Instant::now();
     // One process: a y-plore already running takes the folder (see

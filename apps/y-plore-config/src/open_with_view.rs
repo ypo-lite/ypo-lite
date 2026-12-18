@@ -14,9 +14,11 @@ use std::path::Path;
 
 use windows_reactor::*;
 use y_plore::ipc::Screen;
+use y_plore::settings::edit::OPEN_ASK_ABOVE;
 use y_plore::settings::{OpenRule, Settings, Target};
 
 use crate::edit::{self, Edit, Fallback, TextField, Typing, shown};
+use crate::simple::number_setting;
 use crate::ui::prelude::*;
 use crate::{ConfigApp, Msg};
 
@@ -41,6 +43,22 @@ pub fn open_with_view(
     context: &ViewContext<ConfigApp>,
 ) -> View {
     let body = Stack::vertical(space::XL)
+        .child(
+            "several",
+            section(
+                "Several files selected",
+                number_setting(
+                    "Ask above this many windows",
+                    "Enter on a selection opens one window per file, or one for all with %* in the \
+                     arguments. Above this number, Y-Plore asks first.",
+                    settings.open_ask_above,
+                    &OPEN_ASK_ABOVE,
+                    1.0,
+                    context,
+                    Edit::OpenAskAbove,
+                ),
+            ),
+        )
         .child(
             "programs",
             section("Programs by extension", programs(settings, &with, viewport, context)),
@@ -128,12 +146,16 @@ fn programs(
                 TextField::ProgramPath(index),
                 rule.program.path.clone(),
             );
-            let program: View = text_box(
-                path.clone(),
-                edit::NEW_PROGRAM,
-                context.callback(move |text: String| Msg::Edit(Edit::ProgramPath(index, text))),
-            )
-            .into();
+            let program: View = with_browse(
+                text_box(
+                    path.clone(),
+                    edit::NEW_PROGRAM,
+                    context.callback(move |text: String| Msg::Edit(Edit::ProgramPath(index, text))),
+                )
+                .into(),
+                ProgramBox::Program(index),
+                context,
+            );
             let args: View = text_box(
                 rule.program.args.clone(),
                 "%1",
@@ -191,7 +213,12 @@ fn programs(
         .rows(rows)
         .build(table_viewport);
     let mut warnings: Vec<(String, View)> = Vec::new();
-    for (at, warning) in with.problems.on_screen(Screen::OpenWith).into_iter().enumerate() {
+    for (at, warning) in with
+        .problems
+        .on_screen(Screen::OpenWith)
+        .into_iter()
+        .enumerate()
+    {
         warnings.push((format!("warning-{at}"), text::caption(warning).into()));
     }
     card()
@@ -202,8 +229,9 @@ fn programs(
                     text::caption(
                         "These files always open with the program on their line, without asking. \
                          Extensions are written without the dot, separated by spaces. A bare name such \
-                         as y-dit is looked for next to Y-Plore first. Arguments: %1 is the file; empty, \
-                         just the file. Of two lines with one extension, the first counts.",
+                         as y-dit is looked for next to Y-Plore first. Arguments: %1 is the file, %* all the \
+                         files opened together, %d its \
+                         folder, %n its name, %% a percent sign; empty, just the file. Of two lines with one extension, the first counts.",
                     ),
                 )
                 .child("table", table)
@@ -240,10 +268,8 @@ fn fallback(
         rule.is_some(),
         context.callback(move |on: bool| Msg::Edit(Edit::UseFallback(which, on))),
     );
-    let mut stack = Stack::vertical(space::XS).child(
-        "switch",
-        setting(title, description, switch, viewport),
-    );
+    let mut stack =
+        Stack::vertical(space::XS).child("switch", setting(title, description, switch, viewport));
     if let Some(rule) = rule {
         let path = shown(
             with.typing,
@@ -255,12 +281,17 @@ fn fallback(
                 "program",
                 field(
                     "Program",
-                    text_box(
-                        path.clone(),
-                        edit::NEW_PROGRAM,
-                        context.callback(move |text: String| {
-                            Msg::Edit(Edit::FallbackPath(which, text))
-                        }),
+                    with_browse(
+                        text_box(
+                            path.clone(),
+                            edit::NEW_PROGRAM,
+                            context.callback(move |text: String| {
+                                Msg::Edit(Edit::FallbackPath(which, text))
+                            }),
+                        )
+                        .into(),
+                        ProgramBox::Fallback(which),
+                        context,
                     ),
                 ),
             ),
@@ -300,6 +331,33 @@ fn fallback(
         }
     }
     stack.into()
+}
+
+/// A program box that has a *Browse…* button beside it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ProgramBox {
+    /// The program of the `<program>` line at this place of `<open-with>`.
+    Program(usize),
+    /// The program of one of the two other kinds of file.
+    Fallback(Fallback),
+}
+
+/// `program_box` with *Browse…* (a file dialog, as in the Y-Pop settings) at
+/// its right.
+fn with_browse(program_box: View, which: ProgramBox, context: &ViewContext<ConfigApp>) -> View {
+    let browse = icon_button(
+        Symbol::OpenFile,
+        "Browse…",
+        context.callback(move |()| Msg::BrowseProgram(which)),
+    );
+    Grid::new()
+        .columns([GridLength::STAR, GridLength::Auto])
+        .column_spacing(space::XS)
+        .keyed_children(ypo_ui::layout::keyed_views([
+            ("box", cell(program_box, 0, 0)),
+            ("browse", cell(browse, 0, 1)),
+        ]))
+        .into()
 }
 
 /// The question's switch of a kind of file.
@@ -403,24 +461,52 @@ mod tests {
         ));
         // Programs move past the other kinds of rule, comments with them.
         assert!(edit::apply(&mut draft, Edit::MoveProgram(0, true)));
-        let order: Vec<_> = draft.settings.open_with.iter().map(|r| r.target.element()).collect();
+        let order: Vec<_> = draft
+            .settings
+            .open_with
+            .iter()
+            .map(|r| r.target.element())
+            .collect();
         assert_eq!(order, ["unknown", "program", "program"]);
         assert!(draft.to_xml().contains("<!-- mine -->"));
         assert!(!edit::apply(&mut draft, Edit::MoveProgram(2, true)), "last");
         // A switch that is already so changes nothing; off takes the rule away.
-        assert!(!edit::apply(&mut draft, Edit::UseFallback(Fallback::Unknown, true)));
-        assert!(!edit::apply(&mut draft, Edit::UseFallback(Fallback::NoExtension, false)));
-        assert!(edit::apply(&mut draft, Edit::UseFallback(Fallback::NoExtension, true)));
-        assert!(!edit::apply(&mut draft, Edit::FallbackConfirm(Fallback::NoExtension, true)));
-        assert!(edit::apply(&mut draft, Edit::FallbackConfirm(Fallback::NoExtension, false)));
-        assert!(edit::apply(&mut draft, Edit::UseFallback(Fallback::Unknown, false)));
+        assert!(!edit::apply(
+            &mut draft,
+            Edit::UseFallback(Fallback::Unknown, true)
+        ));
+        assert!(!edit::apply(
+            &mut draft,
+            Edit::UseFallback(Fallback::NoExtension, false)
+        ));
+        assert!(edit::apply(
+            &mut draft,
+            Edit::UseFallback(Fallback::NoExtension, true)
+        ));
+        assert!(!edit::apply(
+            &mut draft,
+            Edit::FallbackConfirm(Fallback::NoExtension, true)
+        ));
+        assert!(edit::apply(
+            &mut draft,
+            Edit::FallbackConfirm(Fallback::NoExtension, false)
+        ));
+        assert!(edit::apply(
+            &mut draft,
+            Edit::UseFallback(Fallback::Unknown, false)
+        ));
         let again = Settings::parse(&draft.to_xml());
         assert_eq!(again.settings.open_with, draft.settings.open_with);
-        assert!(Edit::UseFallback(Fallback::Unknown, false)
-            .undo_label(&draft.settings)
-            .is_none());
+        assert!(
+            Edit::UseFallback(Fallback::Unknown, false)
+                .undo_label(&draft.settings)
+                .is_none()
+        );
         // A path's trailing space is kept in the box, not in the file.
-        assert!(edit::apply(&mut draft, Edit::ProgramPath(1, "C:\\a b ".into())));
+        assert!(edit::apply(
+            &mut draft,
+            Edit::ProgramPath(1, "C:\\a b ".into())
+        ));
         assert_eq!(draft.settings.open_with[1].program.path, "C:\\a b");
         assert!(!path_problems(r"C:\no\such\program.exe").is_empty());
     }

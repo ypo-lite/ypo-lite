@@ -212,8 +212,8 @@ takes the first.
 ### `<open-with>`
 
 Programs that open files in place of the ones Windows has registered (Enter,
-double-click, *Open*). When one applies, the file's menu offers *Open with
-system choice* under *Open*. Design: [`design/open-with.md`](design/open-with.md).
+double-click, *Open*). When one applies, the file's menu says *Open with
+y-dit* (the program's name) and offers *Open with system choice* under it. Design: [`design/open-with.md`](design/open-with.md).
 
 ```xml
 <open-with>
@@ -232,11 +232,20 @@ system choice* under *Open*. Design: [`design/open-with.md`](design/open-with.md
 | Attribute | |
 | --- | --- |
 | `path` | a program's path, or a bare name: `y-dit` is looked for next to `y-plore.exe`, then where Windows looks (the `PATH`, the registered applications) |
-| `args` | the command line, `%1` being the file (quoted); empty: the file alone |
+| `args` | the command line; empty: the file alone. `%1` is the file, `%*` the files opened together (as `%1` while one opens at a time), `%d` its folder, `%n` its name, all quoted; `%%` a percent sign. Any other `%` stays as written |
 | `confirm` | `yes` (default): ask first — *Open*, *Choose program…* (Windows' own chooser), *Cancel*; `no`: open at once. Not read for `<program>`, which names the files it wants |
 
+**Several files selected.** Enter and the menu's *Open* open the selection (a
+double-click opens the row clicked). They must all be files that open the same
+way: one `<program>` line, or one extension for `<unknown>` and Windows' own
+programs, or all without an extension; else nothing opens. A line with `%*` in
+`args` takes them in one start, otherwise one start each. `<open-with ask-above="5">`
+(the default; 1 to 20): above that many starts, y-plore asks first.
+
 Only the first `<no-extension>` and the first `<unknown>` count. A program
-that cannot be started leaves the file to Windows.
+that cannot be started is said in the status bar (*y-dit could not be started:
+…*); the file is not opened by another program, and *Open with system choice*
+is in its menu.
 
 ## Icons and colours
 

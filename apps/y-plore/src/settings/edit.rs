@@ -36,7 +36,8 @@ pub use super::catalog::glyph_of;
 pub use super::git::is_full_path;
 pub use super::write::{SHAPE_WORDS, STATE_WORDS};
 pub use super::{
-    ADDRESS_MIN, GIT_TIMEOUT, MARK_OPACITY, QUICK_JUMP_MAX, RECENT_KEEP, TREE_MAX_FOLDERS,
+    ADDRESS_MIN, GIT_TIMEOUT, MARK_OPACITY, OPEN_ASK_ABOVE, QUICK_JUMP_MAX, RECENT_KEEP,
+    TREE_MAX_FOLDERS,
 };
 
 /// What the settings app edits: the values and what goes with them.

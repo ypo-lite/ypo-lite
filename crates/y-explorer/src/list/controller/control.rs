@@ -34,8 +34,10 @@ pub use crate::list::control::Column;
 /// What a list tells the view.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Notice {
-    /// Enter or a double-click, on this row.
+    /// A double-click on this row.
     Activated(usize),
+    /// Enter, with the caret on this row.
+    Entered(usize),
     /// A key went down in the list (the virtual key; the view reads `Ctrl`
     /// and `Shift`).
     Key(u16),

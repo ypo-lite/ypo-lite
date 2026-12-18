@@ -47,7 +47,15 @@ pub const SECTIONS: &[&str] = &[
 
 /// The sections whose children are entries: their comments go with the
 /// entries, the rest is the section's tail.
-pub const LISTS: &[&str] = &["file-types", "keys", "open-with", "marks", "icons", "colors", "git"];
+pub const LISTS: &[&str] = &[
+    "file-types",
+    "keys",
+    "open-with",
+    "marks",
+    "icons",
+    "colors",
+    "git",
+];
 
 /// Everything a save gives back that is not a value.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]

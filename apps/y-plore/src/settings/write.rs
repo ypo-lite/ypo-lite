@@ -76,6 +76,7 @@ pub(super) fn attributes(section: &str) -> &'static [&'static str] {
         ],
         "git" => GIT_ATTRS,
         "second-pane" => &["enabled", "narrow", "address-bar", "address-min"],
+        "open-with" => &["ask-above"],
         _ => &[],
     }
 }
@@ -244,6 +245,7 @@ fn values(s: &Settings, name: &str) -> Vec<(&'static str, String)> {
             out.push(("icons", icons(s.jump_icons)));
         }
         "path-bar" => out.push(("icons", icons(s.path_bar_icons))),
+        "open-with" => out.push(("ask-above", s.open_ask_above.to_string())),
         "second-pane" => {
             let narrow = match s.second_pane_narrow {
                 Narrow::Sidebar => "sidebar",

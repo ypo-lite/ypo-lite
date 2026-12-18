@@ -852,7 +852,7 @@ fn the_list_of_ours_tells_the_app_what_the_user_did() {
     assert_eq!(fixture.selected(), ["c"]);
     assert_eq!(fixture.view.selected_paths(), [path("c")]);
     send(list, WM_KEYDOWN, usize::from(VK_RETURN.0), 0);
-    assert_eq!(take_events(), [Event::Selection, Event::Open(2)]);
+    assert_eq!(take_events(), [Event::Selection, Event::OpenSelection(2)]);
 
     // What is not the list's own goes to the view, which says what it is.
     send(list, WM_KEYDOWN, usize::from(VK_F5.0), 0);

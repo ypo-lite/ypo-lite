@@ -355,7 +355,7 @@ fn key_down(core: &Core, hwnd: HWND, code: u16) {
             repaint(core);
             selection_changed(core);
         }
-        Key::Open(row) => notify(hwnd, parent, Notice::Activated(row)),
+        Key::Open(row) => notify(hwnd, parent, Notice::Entered(row)),
         // The modifiers alone are not for anyone.
         Key::Forward if [VK_SHIFT.0, VK_CONTROL.0, VK_MENU.0].contains(&code) => {}
         Key::Forward => notify(hwnd, parent, Notice::Key(code)),

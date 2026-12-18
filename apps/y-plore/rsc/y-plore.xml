@@ -250,8 +250,9 @@
 
   <!--
     Programs that open files in place of the ones Windows has registered
-    (Enter, double-click, "Open"). When one applies, the file's menu offers
-    "Open with system choice" under "Open": the program Windows has.
+    (Enter, double-click, "Open"). When one applies, the file's menu says
+    "Open with y-dit" and offers "Open with system choice" under it: the
+    program Windows has.
 
       <program extensions="rs toml md" path="y-dit"/>
           these extensions (case does not matter, no dot needed), always
@@ -262,10 +263,17 @@
 
       path     a program's path, or a bare name: "y-dit" is looked for next to
                y-plore.exe first, then where Windows looks (the PATH)
-      args     the command line, %1 being the file (quoted); empty: the file
+      args     the command line; empty: the file. %1 the file, %* the files
+               opened together, %d its folder, %n its name (all quoted), %%
+               a percent sign
       confirm  "yes" (the default): ask first, "Open with y-dit?" with Open,
                Choose program... (Windows' own chooser) and Cancel; "no": open
                at once. Not for <program>, which names the files it wants.
+
+    Several files selected (Enter, "Open") open if they all open the same way:
+    one <program> line, or one extension (or none). One start each, or one for
+    all with %* in args. ask-above="5" on <open-with> (1 to 20): above that
+    many starts, Y-Plore asks first.
 
     A <program> with the extension is used first. Only the first
     <no-extension> and the first <unknown> count. Without any entry, Windows
@@ -275,7 +283,7 @@
       <no-extension path="y-dit" confirm="no"/>
       <unknown path="y-dit" confirm="yes"/>
   -->
-  <open-with>
+  <open-with ask-above="5">
   </open-with>
 
   <!--
