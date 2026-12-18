@@ -757,3 +757,12 @@ dependencies = [
  "y-core",
  "y-text",
 ]
+
+[[package]]
+name = "y-view"
+version = "0.6.0-rc2"
+dependencies = [
+ "windows",
+ "y-build",
+ "y-core",
+]

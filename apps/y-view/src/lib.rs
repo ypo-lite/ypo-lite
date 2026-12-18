@@ -1,0 +1,13 @@
+//! What of `y-view` has no window.
+
+pub mod ahead;
+pub mod backdrop;
+pub mod config;
+pub mod decode;
+pub mod folder;
+pub mod formats;
+pub mod lister;
+pub mod orientation;
+pub mod status;
+pub mod view;
+pub mod walk;

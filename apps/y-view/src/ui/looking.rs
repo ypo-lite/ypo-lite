@@ -1,0 +1,169 @@
+//! Looking at the picture: zoom, pan, turn, full screen, and the mouse.
+
+use std::time::{Duration, Instant};
+
+use windows::Win32::Foundation::{HWND, LPARAM, POINT, WPARAM};
+use y_core::window;
+use y_view::orientation::Orientation;
+use y_view::view::{Mode, Part, View};
+use y_view::walk::Step;
+
+use super::fullscreen;
+use super::window::App;
+
+/// The zoom of one step: a notch of the wheel, a press of a key.
+const STEP: f64 = 1.25;
+/// An arrow moves by this share of the window.
+const ARROW: i32 = 8;
+/// What the wheel counts for one notch.
+const NOTCH: f64 = 120.0;
+
+/// The pointer's doings.
+#[derive(Default)]
+pub(super) struct Pointer {
+    /// Where the picture was last dragged from, while it is.
+    drag: Option<(i32, i32)>,
+    clicked: Option<(Instant, (i32, i32))>,
+}
+
+impl App {
+    /// Back to how a picture just opened is looked at.
+    pub(super) fn look_afresh(&mut self) {
+        let mode = if self.config.keep_zoom {
+            self.view.mode
+        } else {
+            Mode::Fit
+        };
+        self.view = View::with(mode);
+        self.turn = Orientation::default();
+        self.part = None;
+    }
+
+    /// The size of the current picture as it is to be seen, once decoded.
+    pub(super) fn natural(&self) -> Option<(u32, u32)> {
+        let picture = self.shown.ahead.picture.as_ref()?;
+        if self.walk.current() != Some(picture.file.as_path()) {
+            return None;
+        }
+        let (w, h) = picture.natural;
+        // Decoded before the last quarter turn: the sides change places.
+        Some(if picture.turn.swaps() == self.turn.swaps() {
+            (w, h)
+        } else {
+            (h, w)
+        })
+    }
+
+    /// The part to decode for the way the picture is looked at.
+    pub(super) fn plan(&mut self, room: (u32, u32)) -> Option<Part> {
+        let natural = self.natural();
+        self.part = natural.and_then(|natural| self.view.layout(natural, room).part(self.part));
+        self.part
+    }
+
+    pub(super) fn set_mode(&mut self, hwnd: HWND, mode: Mode) {
+        self.view.mode = mode;
+        self.request(hwnd);
+    }
+
+    /// Zooms by `factor` around `at`, the middle of the window if none.
+    pub(super) fn zoom(&mut self, hwnd: HWND, factor: f64, at: Option<POINT>) {
+        let Some(natural) = self.natural() else {
+            return;
+        };
+        let room = self.room(hwnd);
+        let at = at.map_or((room.0 as i32 / 2, room.1 as i32 / 2), |p| (p.x, p.y));
+        self.view.zoom(factor, at, natural, room);
+        self.request(hwnd);
+    }
+
+    pub(super) fn zoom_step(&mut self, hwnd: HWND, closer: bool) {
+        let factor = if closer { STEP } else { 1.0 / STEP };
+        self.zoom(hwnd, factor, None);
+    }
+
+    pub(super) fn wheel(&mut self, hwnd: HWND, wparam: WPARAM, lparam: LPARAM) {
+        let notches = f64::from(window::hiword(wparam.0) as i16) / NOTCH;
+        let (x, y) = window::lparam_point(lparam);
+        let at = window::to_client(hwnd, POINT { x, y });
+        self.zoom(hwnd, STEP.powf(notches), Some(at));
+    }
+
+    fn pan(&mut self, hwnd: HWND, by: (i32, i32)) {
+        let Some(natural) = self.natural() else {
+            return;
+        };
+        let room = self.room(hwnd);
+        self.view.pan(by, natural, room);
+        self.request(hwnd);
+    }
+
+    /// An arrow key: moves over a picture that does not fit, else goes to
+    /// the neighbour (left and right).
+    pub(super) fn arrow(&mut self, hwnd: HWND, (dx, dy): (i32, i32)) {
+        let room = self.room(hwnd);
+        let over = self
+            .natural()
+            .map_or((false, false), |n| self.view.layout(n, room).overflows());
+        if (dx != 0 && over.0) || (dy != 0 && over.1) {
+            // Looking to the right moves the picture to the left.
+            let by = (-dx * room.0 as i32 / ARROW, -dy * room.1 as i32 / ARROW);
+            self.pan(hwnd, by);
+        } else if dx != 0 {
+            let step = if dx < 0 { Step::Previous } else { Step::Next };
+            self.go(hwnd, step);
+        }
+    }
+
+    pub(super) fn turn(&mut self, hwnd: HWND, by: Orientation) {
+        self.turn = self.turn.then(by);
+        self.view = View::with(self.view.mode);
+        self.part = None;
+        self.request(hwnd);
+    }
+
+    pub(super) fn toggle_full_screen(&mut self, hwnd: HWND) {
+        match self.full.take() {
+            Some(before) => fullscreen::leave(hwnd, before),
+            None => self.full = fullscreen::enter(hwnd),
+        }
+        window::invalidate(hwnd, None);
+    }
+
+    pub(super) fn button_down(&mut self, hwnd: HWND, lparam: LPARAM) {
+        let at = window::lparam_point(lparam);
+        let soon = Duration::from_millis(window::double_click_ms().into());
+        let again = self.pointer.clicked.take().is_some_and(|(when, was)| {
+            when.elapsed() <= soon && (was.0 - at.0).abs() < 4 && (was.1 - at.1).abs() < 4
+        });
+        if again {
+            self.toggle_full_screen(hwnd);
+        } else {
+            self.pointer.clicked = Some((Instant::now(), at));
+            self.pointer.drag = Some(at);
+            window::capture_mouse(hwnd);
+        }
+    }
+
+    pub(super) fn mouse_move(&mut self, hwnd: HWND, lparam: LPARAM) {
+        let Some(from) = self.pointer.drag else {
+            return;
+        };
+        let at = window::lparam_point(lparam);
+        if at != from {
+            self.pointer.drag = Some(at);
+            self.pan(hwnd, (at.0 - from.0, at.1 - from.1));
+        }
+    }
+
+    pub(super) fn button_up(&mut self) {
+        if self.pointer.drag.take().is_some() {
+            // It tells the window at once: not from inside this message.
+            window::defer(window::release_capture);
+        }
+    }
+
+    pub(super) fn capture_lost(&mut self) {
+        self.pointer.drag = None;
+    }
+}

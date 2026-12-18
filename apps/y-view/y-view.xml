@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Y-View's settings. Kept next to y-view.exe, or in %APPDATA%\Ypo-Lite.
+     Read when Y-View starts. -->
+<y-view>
+  <!-- background: system (follows Windows), dark or light
+       status-bar: yes or no (Ctrl+B shows or hides it) -->
+  <window background="system" status-bar="yes"/>
+  <!-- transparency: checkerboard or plain (the background's colour)
+       bits: 24 or 32 for each pixel held; 24 takes a quarter less memory,
+       32 spares a conversion (menu: Memory)
+       zoom: reset or keep from one picture to the next
+       enlarge: pixels (square) or smooth
+       underlay: none, soft or full: a copy of the whole picture kept while
+       zoomed, seen where a drag outruns the reading (menu: Memory) -->
+  <picture transparency="checkerboard" bits="24" zoom="reset" enlarge="pixels" underlay="none"/>
+  <!-- sort: name, date, size or type; order: ascending or descending
+       ahead: none, next or both: the neighbours read in advance, each one
+       held in memory, so that moving to it is immediate (menu: Memory) -->
+  <folder sort="name" order="ascending" ahead="none"/>
+</y-view>
