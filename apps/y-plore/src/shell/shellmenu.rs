@@ -24,8 +24,8 @@ use windows::Win32::UI::Shell::{
     SHParseDisplayName,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    CreatePopupMenu, DestroyMenu, GMDI_USEDISABLED, GetMenuDefaultItem, HMENU, SW_SHOWNORMAL,
-    TPM_RETURNCMD, TPM_RIGHTBUTTON, TrackPopupMenuEx, WM_DRAWITEM, WM_INITMENUPOPUP,
+    CreatePopupMenu, DestroyMenu, GMDI_USEDISABLED, GetMenuDefaultItem, GetMenuItemCount, HMENU,
+    SW_SHOWNORMAL, TPM_RETURNCMD, TPM_RIGHTBUTTON, TrackPopupMenuEx, WM_DRAWITEM, WM_INITMENUPOPUP,
     WM_MEASUREITEM, WM_MENUCHAR,
 };
 use windows::core::{Error, Interface, PCSTR, PCWSTR, PSTR, Result};
@@ -90,6 +90,42 @@ fn bind(owner: HWND, dir: &str, paths: &[String]) -> Result<IContextMenu> {
     }
 }
 
+/// A popup menu the shell fills, destroyed on drop. Not `y_core`'s
+/// `PopupMenu`: its drop frees each item's data as its own, and here that data
+/// belongs to the shell's extensions.
+struct ShellPopup(HMENU);
+
+impl ShellPopup {
+    fn new() -> Result<Self> {
+        unsafe { CreatePopupMenu() }.map(Self)
+    }
+}
+
+impl Drop for ShellPopup {
+    fn drop(&mut self) {
+        let _ = unsafe { DestroyMenu(self.0) };
+    }
+}
+
+/// Runs `command`, an id `QueryContextMenu` gave one of `menu`'s items.
+/// `mask` adds to `CMIC_MASK_UNICODE`; `at` is read with `CMIC_MASK_PTINVOKE`.
+fn invoke(menu: &IContextMenu, owner: HWND, command: u32, mask: u32, at: POINT) -> Result<()> {
+    let verb = (command - FIRST_COMMAND) as usize;
+    let info = CMINVOKECOMMANDINFOEX {
+        cbSize: size_of::<CMINVOKECOMMANDINFOEX>() as u32,
+        fMask: CMIC_MASK_UNICODE | mask,
+        hwnd: owner,
+        // A value below 0x10000 is read as a command offset, not a string.
+        lpVerb: PCSTR(verb as *const u8),
+        lpVerbW: PCWSTR(verb as *const u16),
+        nShow: SW_SHOWNORMAL.0,
+        ptInvoke: at,
+        ..Default::default()
+    };
+    // SAFETY: `cbSize` says the pointer is to the extended structure.
+    unsafe { menu.InvokeCommand(&info as *const _ as *const CMINVOKECOMMANDINFO) }
+}
+
 /// Opens `paths` (all in one folder) as Explorer's Enter does on a selection:
 /// the default command of the shell's menu of those items, invoked. The shell
 /// hands the files to the program its own way (`Player` takes them all, others
@@ -102,52 +138,25 @@ fn bind(owner: HWND, dir: &str, paths: &[String]) -> Result<IContextMenu> {
 /// failed.
 pub fn open_together(owner: HWND, paths: &[String]) -> Result<()> {
     let menu = bind(owner, "", paths)?;
-    // SAFETY: a menu we create, fill, read and destroy on this thread; the
-    // command id passed back is one the shell just put in it.
-    unsafe {
-        let hmenu = CreatePopupMenu()?;
-        let invoked = (|| {
-            menu.QueryContextMenu(hmenu, 0, FIRST_COMMAND, LAST_COMMAND, CMF_DEFAULTONLY)
-                .ok()?;
-            let command = GetMenuDefaultItem(hmenu, 0, GMDI_USEDISABLED);
-            if !(FIRST_COMMAND..=LAST_COMMAND).contains(&command) {
-                return Err(Error::new(E_FAIL, "these files have no default command"));
-            }
-            let id = (command - FIRST_COMMAND) as usize;
-            let info = CMINVOKECOMMANDINFOEX {
-                cbSize: size_of::<CMINVOKECOMMANDINFOEX>() as u32,
-                fMask: CMIC_MASK_UNICODE | CMIC_MASK_NOASYNC,
-                hwnd: owner,
-                lpVerb: PCSTR(id as *const u8),
-                lpVerbW: PCWSTR(id as *const u16),
-                nShow: SW_SHOWNORMAL.0,
-                ..Default::default()
-            };
-            menu.InvokeCommand(&info as *const _ as *const CMINVOKECOMMANDINFO)
-        })();
-        let _ = DestroyMenu(hmenu);
-        invoked
+    let popup = ShellPopup::new()?;
+    unsafe { menu.QueryContextMenu(popup.0, 0, FIRST_COMMAND, LAST_COMMAND, CMF_DEFAULTONLY) }
+        .ok()?;
+    let command = unsafe { GetMenuDefaultItem(popup.0, 0, GMDI_USEDISABLED) };
+    if !(FIRST_COMMAND..=LAST_COMMAND).contains(&command) {
+        return Err(Error::new(E_FAIL, "these files have no default command"));
     }
+    invoke(&menu, owner, command, CMIC_MASK_NOASYNC, POINT::default())
 }
 
 /// A menu built and filled, not shown yet: the expensive part (~100-700 ms)
 /// done ahead, so showing it later is instant. Lives on the thread that built it.
 pub struct Prepared {
     menu: IContextMenu,
-    hmenu: HMENU,
+    popup: ShellPopup,
     /// Binding to the `IContextMenu` and `QueryContextMenu`.
     pub build: Duration,
     /// Items the shell put in the top-level menu.
     pub items: i32,
-}
-
-impl Drop for Prepared {
-    fn drop(&mut self) {
-        // SAFETY: a menu we created and still own (`track` replaces it with a null handle).
-        if !self.hmenu.is_invalid() {
-            let _ = unsafe { DestroyMenu(self.hmenu) };
-        }
-    }
 }
 
 /// Binds and fills the menu. `extended`: the hidden verbs Shift shows in
@@ -155,24 +164,18 @@ impl Drop for Prepared {
 pub fn prepare(owner: HWND, dir: &str, paths: &[String], extended: bool) -> Result<Prepared> {
     let started = Instant::now();
     let menu = bind(owner, dir, paths)?;
-    // SAFETY: a menu we create and fill on this thread.
-    unsafe {
-        let hmenu = CreatePopupMenu()?;
-        let flags = CMF_NORMAL | CMF_EXPLORE | if extended { CMF_EXTENDEDVERBS } else { 0 };
-        let queried = menu.QueryContextMenu(hmenu, 0, FIRST_COMMAND, LAST_COMMAND, flags);
-        let build = started.elapsed();
-        if queried.is_err() {
-            let _ = DestroyMenu(hmenu);
-            return Err(queried.into());
-        }
-        let items = windows::Win32::UI::WindowsAndMessaging::GetMenuItemCount(Some(hmenu));
-        Ok(Prepared {
-            menu,
-            hmenu,
-            build,
-            items,
-        })
-    }
+    let popup = ShellPopup::new()?;
+    let flags = CMF_NORMAL | CMF_EXPLORE | if extended { CMF_EXTENDEDVERBS } else { 0 };
+    let queried = unsafe { menu.QueryContextMenu(popup.0, 0, FIRST_COMMAND, LAST_COMMAND, flags) };
+    let build = started.elapsed();
+    queried.ok()?;
+    let items = unsafe { GetMenuItemCount(Some(popup.0)) };
+    Ok(Prepared {
+        menu,
+        popup,
+        build,
+        items,
+    })
 }
 
 /// [`prepare`] then [`Prepared::track`]. `on_built` is called once the menu
@@ -192,11 +195,14 @@ pub fn show(
 
 impl Prepared {
     /// Shows the menu at `at` (screen coordinates) and runs the chosen command.
-    pub fn track(mut self, owner: HWND, at: POINT) -> Result<Shown> {
-        let (menu, hmenu) = (self.menu.clone(), self.hmenu);
-        let (build, items) = (self.build, self.items);
-        self.hmenu = HMENU::default(); // destroyed below, not by `drop`
-        // SAFETY: a menu we track and destroy on this thread.
+    pub fn track(self, owner: HWND, at: POINT) -> Result<Shown> {
+        let Prepared {
+            menu,
+            popup,
+            build,
+            items,
+        } = self;
+        // SAFETY: `GetCommandString` writes at most 64 UTF-16 units in `verb`.
         unsafe {
             ACTIVE.with(|active| {
                 *active.borrow_mut() = Some(Active {
@@ -206,7 +212,7 @@ impl Prepared {
             });
             y_core::window::set_foreground(owner);
             let command = TrackPopupMenuEx(
-                hmenu,
+                popup.0,
                 (TPM_RETURNCMD | TPM_RIGHTBUTTON).0,
                 at.x,
                 at.y,
@@ -215,7 +221,7 @@ impl Prepared {
             )
             .0 as u32;
             ACTIVE.with(|active| *active.borrow_mut() = None);
-            let _ = DestroyMenu(hmenu);
+            drop(popup); // before the command runs
 
             let mut chosen = None;
             if command >= FIRST_COMMAND {
@@ -236,17 +242,7 @@ impl Prepared {
                         format!("#{id}")
                     },
                 );
-                let info = CMINVOKECOMMANDINFOEX {
-                    cbSize: size_of::<CMINVOKECOMMANDINFOEX>() as u32,
-                    fMask: CMIC_MASK_UNICODE | CMIC_MASK_PTINVOKE,
-                    hwnd: owner,
-                    lpVerb: PCSTR(id as *const u8),
-                    lpVerbW: PCWSTR(id as *const u16),
-                    nShow: SW_SHOWNORMAL.0,
-                    ptInvoke: at,
-                    ..Default::default()
-                };
-                menu.InvokeCommand(&info as *const _ as *const CMINVOKECOMMANDINFO)?;
+                invoke(&menu, owner, command, CMIC_MASK_PTINVOKE, at)?;
             }
             Ok(Shown {
                 build,
