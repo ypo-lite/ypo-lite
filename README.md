@@ -83,9 +83,9 @@ leaves out on purpose.
 | --- | --- | --- | --- |
 | **[Y-Snap](apps/y-snap/README.md)** | Window management by hotkey, mouse gesture and overlay: move and resize from anywhere inside a window, minimize, maximize, roll up, fade, strip the frame, hide behind a tray icon, pin to every virtual desktop or send to another one or to another monitor | HulK | Usable |
 | **[Y-Pop](apps/y-pop/README.md)** | A tray icon whose menu launches your programs, and a search window that finds them as you type | PortAL | Usable |
-| **[Y-Plore](apps/y-plore/README.md)** | A light file explorer: tabs, two panes side by side, a sidebar with your places and a folder tree, quick jump, and git status in the file list | *none* | In development |
 | **[Y-Coustic](apps/y-coustic/README.md)** | Volume manager: steps or mutes the master volume, the microphone and any application from hotkeys, the mouse wheel and the tray icon, with a small on-screen bar | VulCan | Usable |
-| **[Y-Dit](apps/y-dit/README.md)** | A small text editor: tabs, large files without loading them, a Markdown preview, a hex view, and unsaved text that comes back | *none* | Usable |
+| **[Y-Dit](apps/y-dit/README.md)** | A small text editor: tabs, large files without loading them, a Markdown preview, a hex view, and unsaved text that comes back | *none* | In development |
+| **[Y-Plore](apps/y-plore/README.md)** | A light file explorer: tabs, two panes side by side, a sidebar with your places and a folder tree, quick jump, and git status in the file list | *none* | In development |
 
 Each tool is configured through one XML file (two for Y-Plore; Y-Dit's colour
 themes are files of their own).
@@ -94,13 +94,14 @@ themes are files of their own).
 [`y-coustic-config`](apps/y-coustic-config/README.md),
 [`y-plore-config`](apps/y-plore-config/README.md) and
 [`y-dit-config`](apps/y-dit-config/README.md) are the WinUI 3 settings apps that
-edit those files, if you would rather not edit them by hand. Their manuals:
+edit those files, if you would rather not edit them by hand.
+
+Their manuals:
 [Y-Snap-config](apps/y-snap-config/docs/user-manual.md),
 [Y-Pop-config](apps/y-pop-config/docs/user-manual.md),
-[Y-Coustic-config](apps/y-coustic-config/docs/user-manual.md) and
-[Y-Dit-config](apps/y-dit-config/docs/user-manual.md). Y-Plore and Y-Dit have
-their own: [Y-Plore](apps/y-plore/docs/user-manual.md),
-[Y-Dit](apps/y-dit/docs/user-manual.md).
+[Y-Coustic-config](apps/y-coustic-config/docs/user-manual.md),
+[Y-Plore-config](apps/y-plore-config/docs/user-manual.md) and
+[Y-Dit-config](apps/y-dit-config/docs/user-manual.md).
 
 ## Install
 
