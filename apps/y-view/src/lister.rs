@@ -7,15 +7,16 @@ use std::sync::Arc;
 
 use windows::Win32::Foundation::{CloseHandle, HANDLE, WAIT_OBJECT_0, WAIT_TIMEOUT};
 use windows::Win32::Storage::FileSystem::{
-    FILE_NOTIFY_CHANGE_FILE_NAME, FILE_NOTIFY_CHANGE_LAST_WRITE, FILE_NOTIFY_CHANGE_SIZE,
-    FindCloseChangeNotification, FindFirstChangeNotificationW, FindNextChangeNotification,
+    FILE_NOTIFY_CHANGE_ATTRIBUTES, FILE_NOTIFY_CHANGE_DIR_NAME, FILE_NOTIFY_CHANGE_FILE_NAME,
+    FILE_NOTIFY_CHANGE_LAST_WRITE, FILE_NOTIFY_CHANGE_SIZE, FindCloseChangeNotification,
+    FindFirstChangeNotificationW, FindNextChangeNotification,
 };
 use windows::Win32::System::Threading::{
     CreateEventW, INFINITE, SetEvent, WaitForMultipleObjects, WaitForSingleObject,
 };
 use windows::core::PCWSTR;
 
-use crate::folder::{self, Entry};
+use crate::folder::{self, Entry, Show};
 
 /// After a change, what follows gathers this long before the folder is read.
 const PAUSE_MS: u32 = 300;
@@ -46,6 +47,7 @@ impl Lister {
     /// None if Windows refuses the event or the thread.
     pub fn start(
         dir: &Path,
+        show: Show,
         report: impl Fn(PathBuf, Vec<Entry>) + Send + 'static,
     ) -> Option<Lister> {
         // SAFETY: a plain manual-reset event.
@@ -55,7 +57,7 @@ impl Lister {
         let listed = dir.to_path_buf();
         std::thread::Builder::new()
             .name("lister".into())
-            .spawn(move || run(&listed, &stopped, &report))
+            .spawn(move || run(&listed, show, &stopped, &report))
             .ok()?;
         Some(Lister {
             dir: dir.into(),
@@ -75,7 +77,7 @@ impl Drop for Lister {
     }
 }
 
-fn run(dir: &Path, stop: &Event, report: &impl Fn(PathBuf, Vec<Entry>)) {
+fn run(dir: &Path, show: Show, stop: &Event, report: &impl Fn(PathBuf, Vec<Entry>)) {
     let wide: Vec<u16> = dir.as_os_str().encode_wide().chain([0]).collect();
     // Asked before the first listing, so that no change falls between them.
     // A folder that cannot be watched (some network ones) is listed once.
@@ -84,11 +86,15 @@ fn run(dir: &Path, stop: &Event, report: &impl Fn(PathBuf, Vec<Entry>)) {
         FindFirstChangeNotificationW(
             PCWSTR(wide.as_ptr()),
             false,
-            FILE_NOTIFY_CHANGE_FILE_NAME | FILE_NOTIFY_CHANGE_SIZE | FILE_NOTIFY_CHANGE_LAST_WRITE,
+            FILE_NOTIFY_CHANGE_FILE_NAME
+                | FILE_NOTIFY_CHANGE_DIR_NAME
+                | FILE_NOTIFY_CHANGE_ATTRIBUTES
+                | FILE_NOTIFY_CHANGE_SIZE
+                | FILE_NOTIFY_CHANGE_LAST_WRITE,
         )
     };
     loop {
-        report(dir.into(), folder::read(dir).unwrap_or_default());
+        report(dir.into(), folder::read(dir, show).unwrap_or_default());
         let Ok(watch) = watch.as_ref() else {
             return;
         };
@@ -124,7 +130,7 @@ mod tests {
         std::fs::create_dir_all(&dir).expect("folder");
         std::fs::write(dir.join("a.jpg"), "a").expect("write");
         let (sender, listings) = channel();
-        let lister = Lister::start(&dir, move |_, entries| {
+        let lister = Lister::start(&dir, Show::default(), move |_, entries| {
             let _ = sender.send(entries.len());
         })
         .expect("it starts");

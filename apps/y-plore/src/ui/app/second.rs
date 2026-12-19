@@ -23,9 +23,9 @@ use y_plore::model::{Tab, is_start};
 
 use y_plore::shell::fileops::Job;
 
-use crate::ui::startpage::StartPage;
 use crate::ui::tabmenu::{PairMenu, TabCommand};
 use crate::ui::view::View;
+use y_plore::startpage::StartPage;
 
 use y_core::window::{self, client_size};
 
@@ -365,7 +365,9 @@ impl App {
                 if !start.is_shown() {
                     start.reset();
                 }
-                start.set_groups(crate::ui::startpage::current_groups());
+                start.set_groups(y_plore::startpage::current_groups(
+                    &crate::ui::toplevel::recent(),
+                ));
                 start.show(true);
             }
             if let Some(view) = &pane.view {

@@ -9,12 +9,12 @@ use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, WPARAM};
 use windows::Win32::Graphics::Gdi::HDC;
 use windows::Win32::UI::Controls::WM_MOUSELEAVE;
 use windows::Win32::UI::WindowsAndMessaging::{
-    CW_USEDEFAULT, DestroyWindow, SW_SHOW, WM_CAPTURECHANGED, WM_CONTEXTMENU, WM_DESTROY,
-    WM_DROPFILES, WM_ENTERSIZEMOVE, WM_ERASEBKGND, WM_EXITSIZEMOVE, WM_KEYDOWN, WM_LBUTTONDOWN,
-    WM_LBUTTONUP, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_PAINT, WM_SETTINGCHANGE, WM_SIZE, WM_SYSKEYDOWN,
-    WS_EX_ACCEPTFILES, WS_OVERLAPPEDWINDOW,
+    CW_USEDEFAULT, DestroyWindow, SW_SHOW, WM_APPCOMMAND, WM_CAPTURECHANGED, WM_CHAR,
+    WM_CONTEXTMENU, WM_DESTROY, WM_DROPFILES, WM_ENTERSIZEMOVE, WM_ERASEBKGND, WM_EXITSIZEMOVE,
+    WM_KEYDOWN, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_PAINT, WM_SETFOCUS,
+    WM_SETTINGCHANGE, WM_SIZE, WM_SYSKEYDOWN, WS_CLIPCHILDREN, WS_EX_ACCEPTFILES,
+    WS_OVERLAPPEDWINDOW,
 };
-use y_core::dialog::{self, OpenOptions};
 use y_core::frame::Frame;
 use y_core::frame::tip::TabTip;
 use y_core::ids::WM_APP_FIRST;
@@ -22,18 +22,22 @@ use y_core::keys::KeyTable;
 use y_core::resources::{IconSize, app_icon_or_stock};
 use y_core::window::{self, WindowHandler, WindowIcons, WindowSpec};
 use y_core::{clipboard, font, memory, shell, theme};
+use y_explorer::list::control::Typed;
 use y_explorer::sidebar::Sidebar;
+use y_explorer::startpage::TileMenu;
+use y_explorer::tab::Tab;
+use y_explorer::win_msgs::{WM_START_MENU, WM_START_OPEN};
 use y_view::backdrop::Backdrop;
 use y_view::command::{self, Command};
 use y_view::config::{self, Background, Config, TabMode, Transparency};
 use y_view::decode::{Reply, Setting};
-use y_view::folder::{Entry, Sort};
+use y_view::folder::{Entry, Kinds, Show, Sort};
 use y_view::lister::Lister;
 use y_view::orientation::Orientation;
 use y_view::pages::{Page, Pages};
+use y_view::status;
 use y_view::view::{Part, View};
 use y_view::walk::{Step, Walk};
-use y_view::{formats, status};
 
 use super::chrome;
 use super::fullscreen::Before;
@@ -42,15 +46,18 @@ use super::looking::Pointer;
 use super::menu::{self, Checked};
 use super::paint::{self, Placed, Scene};
 use super::shown::Shown;
+use super::side::folder_menu;
+use super::start::Start as StartShown;
+use super::toolbar::{Toolbar, WM_GO_FOLDER};
 
 pub(super) const TITLE: &str = "Y-View";
 pub(super) const CLASS: &str = "YpoLite.YView";
 /// Side of a square of the checkerboard, at 96 DPI.
 const SQUARE: i32 = 8;
-/// A file chosen in the Open dialog: a boxed `PathBuf` in `lParam`.
-const WM_OPEN_PICKED: u32 = WM_APP_FIRST;
+/// The file the window is started with: a boxed `PathBuf` in `lParam`.
+const WM_OPEN_FIRST: u32 = WM_APP_FIRST;
 /// The command chosen in the context menu, in `wParam`.
-const WM_CHOSEN: u32 = WM_APP_FIRST + 1;
+pub(super) const WM_CHOSEN: u32 = WM_APP_FIRST + 1;
 /// The decoder's answer: a boxed [`Reply`] in `lParam`.
 pub(super) const WM_DECODED: u32 = WM_APP_FIRST + 2;
 /// A folder's pictures: a boxed `(PathBuf, Vec<Entry>)` in `lParam`.
@@ -122,6 +129,13 @@ pub(super) struct App {
     pub(super) tip: Option<TabTip>,
     /// Beside the grid, from the first time it shows one.
     pub(super) side: Option<Sidebar>,
+    /// The page of places of a tab on no folder.
+    pub(super) start: StartShown,
+    pub(super) toolbar: Toolbar,
+    /// Where the tab shown has been.
+    pub(super) trail: Tab,
+    /// The letters typed to jump to a name of the grid.
+    pub(super) typed: Typed,
     keys: Rc<KeyTable<Command>>,
 }
 
@@ -148,6 +162,10 @@ pub fn run(start: Start) -> windows::core::Result<()> {
         pages: Pages::default(),
         tip: None,
         side: None,
+        start: StartShown::waiting(!matches!(start, Start::Empty)),
+        toolbar: Toolbar::default(),
+        trail: Tab::default(),
+        typed: Typed::default(),
         keys: Rc::new(command::key_table(&config.keys).0),
         config,
         shown: Shown::default(),
@@ -165,7 +183,7 @@ pub fn run(start: Start) -> windows::core::Result<()> {
         _ => ((CW_USEDEFAULT, CW_USEDEFAULT), (1100, 720)),
     };
     let spec = WindowSpec::new(CLASS, TITLE)
-        .with_style(WS_OVERLAPPEDWINDOW, WS_EX_ACCEPTFILES)
+        .with_style(WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN, WS_EX_ACCEPTFILES)
         .with_icons(WindowIcons {
             large: Some(app_icon_or_stock(IconSize::Large)),
             small: Some(app_icon_or_stock(IconSize::Small)),
@@ -176,9 +194,8 @@ pub fn run(start: Start) -> windows::core::Result<()> {
     // Once the window has its size.
     match start {
         Start::Empty => {}
-        // As if picked in the dialog.
         Start::Open(file) => {
-            let _ = window::post_box(hwnd, WM_OPEN_PICKED, WPARAM(0), file);
+            let _ = window::post_box(hwnd, WM_OPEN_FIRST, WPARAM(0), file);
         }
         Start::Tab(page, _) => {
             let _ = window::post_box(hwnd, WM_TAKE_TAB, WPARAM(0), *page);
@@ -259,9 +276,13 @@ impl App {
         }
         let mut lines = vec![match &self.shown.ahead.error {
             Some(error) => error.clone(),
-            None if self.gallery.browsing => "No pictures in this folder".to_string(),
+            None if self.gallery.browsing && self.config.show.kinds == Kinds::Pictures => {
+                "No pictures in this folder".to_string()
+            }
+            None if self.gallery.browsing => "Nothing in this folder".to_string(),
             None if self.walk.current().is_some() => "Reading\u{2026}".to_string(),
-            None => "Open a picture: Ctrl+O, or drop one here".to_string(),
+            // The start page has the room.
+            None => String::new(),
         }];
         lines.extend(self.warnings.iter().cloned());
         let status = self.bar().then(|| self.status(hwnd));
@@ -274,19 +295,25 @@ impl App {
         };
         let left = self.side_width(hwnd);
         paint::draw(hwnd, hdc, (left, self.top()), &scene);
+        self.paint_toolbar(hwnd, hdc);
         if let Some(side) = self.side.as_mut().filter(|_| left > 0) {
             side.paint(hdc);
         }
     }
 
     fn status(&self, hwnd: HWND) -> String {
+        // The start page hides the lines that would say it.
+        if self.start_wanted() {
+            return self.warnings.join("  \u{b7}  ");
+        }
         let place = self.walk.position();
         if self.gallery.browsing {
             let name = self.walk.current().and_then(|file| file.file_name());
             let name = name.unwrap_or_default().to_string_lossy();
-            return place.map_or_else(String::new, |(at, of)| {
-                format!("{name}  \u{b7}  {at} / {of}")
-            });
+            return place.map_or_else(
+                || name.to_string(),
+                |(at, of)| format!("{name}  \u{b7}  {at} / {of}"),
+            );
         }
         let Some(placed) = self.placed(hwnd) else {
             return place.map_or_else(String::new, |(at, of)| format!("{at} / {of}"));
@@ -306,10 +333,23 @@ impl App {
         line
     }
 
-    fn run_command(&mut self, hwnd: HWND, command: Command) {
+    pub(super) fn run_command(&mut self, hwnd: HWND, command: Command) {
         match command {
-            Command::Open => ask_for_file(hwnd),
+            Command::Start => self.go_start(hwnd),
+            Command::Go(step) if self.gallery.browsing => self.select_step(hwnd, step),
             Command::Go(step) => self.go(hwnd, step),
+            Command::GoBack => self.go_back(hwnd),
+            Command::GoForward => self.go_forward(hwnd),
+            Command::GoUp => self.go_up(hwnd),
+            Command::Show(kinds) => {
+                let show = self.config.show;
+                self.set_show(hwnd, Show { kinds, ..show });
+            }
+            Command::HiddenFiles => {
+                let mut show = self.config.show;
+                show.hidden = !show.hidden;
+                self.set_show(hwnd, show);
+            }
             Command::Arrow(dx, dy) => self.arrow(hwnd, (dx, dy)),
             Command::ZoomIn => self.zoom_step(hwnd, true),
             Command::ZoomOut => self.zoom_step(hwnd, false),
@@ -347,10 +387,12 @@ impl App {
                 let step = if by < 0 { Step::Previous } else { Step::Next };
                 self.go(hwnd, step);
             }
-            Command::Escape if self.gallery.browsing && self.walk.current().is_some() => {
+            Command::Escape if self.gallery.browsing && self.walk.picture().is_some() => {
                 self.toggle_browse(hwnd);
             }
             Command::Escape if self.full.is_some() => self.toggle_full_screen(hwnd),
+            // Then the tab; the window goes with the last one.
+            Command::Escape => self.close_tab(hwnd, self.pages.active()),
             Command::SortBy(key) => {
                 let sort = self.walk.sort();
                 self.resort(hwnd, Sort { key, ..sort });
@@ -370,7 +412,7 @@ impl App {
             }
             Command::Sidebar => {
                 // It is only beside the grid: nothing to see elsewhere.
-                if self.gallery.browsing {
+                if self.gallery.browsing || self.start_wanted() {
                     self.config.sidebar = !self.config.sidebar;
                     let value = if self.config.sidebar { "yes" } else { "no" };
                     self.remember(hwnd, "window", "sidebar", value);
@@ -399,7 +441,7 @@ impl App {
                 self.remember(hwnd, "window", "open", value);
             }
             // SAFETY: our own window.
-            Command::Close | Command::Escape => window::defer(move || unsafe {
+            Command::Close => window::defer(move || unsafe {
                 let _ = DestroyWindow(hwnd);
             }),
         }
@@ -433,9 +475,11 @@ impl App {
         self.menu_at(hwnd, at);
     }
 
-    /// The menu, at a point of the screen.
-    pub(super) fn menu_at(&self, hwnd: HWND, at: POINT) {
-        let checked = Checked {
+    /// What the menus show as chosen.
+    pub(super) fn checked(&self) -> Checked {
+        Checked {
+            dark: self.dark,
+            show: self.config.show,
             keys: Rc::clone(&self.keys),
             sidebar: self.config.sidebar,
             sort: self.walk.sort(),
@@ -451,7 +495,12 @@ impl App {
             browsing: self.gallery.browsing,
             own_grid: self.config.tabs == TabMode::Folder,
             open_in_tab: self.config.open_in_tab,
-        };
+        }
+    }
+
+    /// The menu, at a point of the screen.
+    pub(super) fn menu_at(&self, hwnd: HWND, at: POINT) {
+        let checked = self.checked();
         window::defer(move || {
             if let Some(command) = menu::track(hwnd, at, checked) {
                 let id = menu::id(command) as usize;
@@ -465,6 +514,7 @@ impl App {
         // The frame has taken Windows' look: ours may be another.
         self.frame.set_dark(hwnd, dark);
         self.recolour_side();
+        self.recolour_start();
         if dark != self.dark {
             self.dark = dark;
             // What shows through a picture may have changed with it.
@@ -472,23 +522,6 @@ impl App {
             window::invalidate(hwnd, None);
         }
     }
-}
-
-/// The Open dialog, outside the message that asked for it.
-fn ask_for_file(hwnd: HWND) {
-    window::defer(move || {
-        let pattern = formats::dialog_pattern();
-        let options = OpenOptions {
-            filters: &[("Pictures", &pattern), ("All files", "*.*")],
-            ..Default::default()
-        };
-        // A dialog that cannot be shown leaves the window as it is.
-        let picked = dialog::open_files(Some(hwnd), &options).unwrap_or_default();
-        if let Some(file) = picked.into_iter().next() {
-            // Undelivered, it is dropped: the window is gone.
-            let _ = window::post_box(hwnd, WM_OPEN_PICKED, WPARAM(0), file);
-        }
-    });
 }
 
 impl WindowHandler for App {
@@ -499,6 +532,9 @@ impl WindowHandler for App {
         wparam: WPARAM,
         lparam: LPARAM,
     ) -> Option<LRESULT> {
+        if let Some(result) = self.toolbar_message(hwnd, msg, lparam) {
+            return Some(result);
+        }
         if let Some(result) = self.side_message(hwnd, msg, wparam, lparam) {
             return Some(result);
         }
@@ -511,7 +547,7 @@ impl WindowHandler for App {
             WM_ERASEBKGND => return Some(LRESULT(1)),
             // While sized by hand the picture is only stretched.
             WM_SIZE if self.sizing => {
-                self.sync_side(hwnd);
+                self.sync_panes(hwnd);
                 window::invalidate(hwnd, None);
             }
             WM_SIZE => {
@@ -523,7 +559,30 @@ impl WindowHandler for App {
                 self.sizing = false;
                 self.request(hwnd);
             }
+            // The start page takes the keys back from the window.
+            WM_SETFOCUS => self.focus_start(),
+            WM_START_OPEN => {
+                // SAFETY: posted by the start page with a `String`, taken once.
+                let path = unsafe { window::take_box::<String>(lparam) };
+                if wparam.0 & 1 == 0 {
+                    self.open_folder(hwnd, &path);
+                } else {
+                    self.open_folder_tab(hwnd, *path);
+                }
+            }
+            WM_START_MENU => {
+                // SAFETY: posted by the start page with a `TileMenu`, taken once.
+                let tile = unsafe { window::take_box::<TileMenu>(lparam) };
+                let at = POINT {
+                    x: tile.at.0,
+                    y: tile.at.1,
+                };
+                folder_menu(hwnd, tile.path, at, self.dark);
+            }
             WM_SETTINGCHANGE => self.follow_system_theme(hwnd),
+            // A letter of a name: `WM_CHAR` follows.
+            WM_KEYDOWN if self.is_typing(wparam.0 as u16) => return None,
+            WM_CHAR => self.type_ahead(hwnd, wparam.0),
             WM_KEYDOWN => {
                 let command = menu::of_key(&self.keys, wparam.0 as u16)?;
                 self.run_command(hwnd, command);
@@ -539,7 +598,24 @@ impl WindowHandler for App {
             WM_MOUSEMOVE => self.mouse_move(hwnd, lparam),
             WM_LBUTTONUP => self.button_up(hwnd),
             WM_CAPTURECHANGED => self.capture_lost(hwnd),
-            WM_MOUSELEAVE => self.leave_bar(hwnd),
+            WM_MOUSELEAVE => {
+                self.leave_bar(hwnd);
+                self.leave_toolbar(hwnd);
+            }
+            // The mouse's back and forward buttons.
+            WM_APPCOMMAND => {
+                match window::hiword(lparam.0 as usize) & 0x0FFF {
+                    1 => self.go_back(hwnd),
+                    2 => self.go_forward(hwnd),
+                    _ => return None,
+                }
+                return Some(LRESULT(1));
+            }
+            WM_GO_FOLDER => {
+                // SAFETY: posted by the toolbar's menu with a `PathBuf`.
+                let folder = unsafe { window::take_box::<PathBuf>(lparam) };
+                self.open(hwnd, &folder);
+            }
             WM_CHOSEN => {
                 self.run_command(hwnd, menu::of_id(wparam.0 as u32)?);
             }
@@ -556,11 +632,13 @@ impl WindowHandler for App {
             WM_TAKE_TAB => {
                 // SAFETY: posted by `run` with a `Page`, taken once.
                 let page = unsafe { window::take_box::<Page>(lparam) };
+                self.start.arrived();
                 self.take_page(hwnd, *page);
             }
-            WM_OPEN_PICKED => {
-                // SAFETY: posted by `ask_for_file` with a `PathBuf`, taken once.
+            WM_OPEN_FIRST => {
+                // SAFETY: posted by `run` with a `PathBuf`, taken once.
                 let file = unsafe { window::take_box::<PathBuf>(lparam) };
+                self.start.arrived();
                 self.open(hwnd, &file);
             }
             WM_DECODED => {

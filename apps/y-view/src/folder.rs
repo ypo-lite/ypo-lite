@@ -1,7 +1,8 @@
-//! The pictures of a folder, in order.
+//! What is listed of a folder, in order.
 
 use std::ffi::{OsStr, OsString};
 use std::os::windows::ffi::OsStrExt;
+use std::os::windows::fs::MetadataExt;
 use std::path::Path;
 use std::time::SystemTime;
 
@@ -37,9 +38,51 @@ pub struct Sort {
     pub descending: bool,
 }
 
-/// A file of the folder.
+/// What an entry is. Folders come before the files, whatever the sort.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kind {
+    Folder,
+    Picture,
+    /// A file no codec is asked about.
+    Other,
+}
+
+/// Which of a folder's entries are listed.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Kinds {
+    #[default]
+    Pictures,
+    Folders,
+    All,
+}
+
+impl Kinds {
+    /// As written in the settings file.
+    pub fn name(self) -> &'static str {
+        match self {
+            Kinds::Pictures => "pictures",
+            Kinds::Folders => "folders",
+            Kinds::All => "all",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Show {
+    pub kinds: Kinds,
+    /// Hidden and system entries too.
+    pub hidden: bool,
+}
+
+/// `FILE_ATTRIBUTE_HIDDEN` and `FILE_ATTRIBUTE_SYSTEM`, as y-plore hides both.
+const HIDDEN_OR_SYSTEM: u32 = 0x2 | 0x4;
+
+/// A file or folder of the folder listed.
 #[derive(Clone, Debug)]
 pub struct Entry {
+    pub kind: Kind,
+    /// Hidden or system, listed because asked for.
+    pub hidden: bool,
     pub name: OsString,
     pub size: u64,
     pub modified: SystemTime,
@@ -51,6 +94,8 @@ impl Entry {
     pub fn new(name: OsString, size: u64, modified: SystemTime) -> Entry {
         let wide = name.encode_wide().chain([0]).collect();
         Entry {
+            kind: Kind::Picture,
+            hidden: false,
             name,
             size,
             modified,
@@ -73,27 +118,46 @@ impl Entry {
     }
 }
 
-/// The pictures in `dir`, unsorted. A file that cannot be asked about is
-/// left out.
+/// What `show` asks of `dir`, unsorted. An entry that cannot be asked about
+/// is left out.
 ///
 /// # Errors
 ///
 /// The folder cannot be listed.
-pub fn read(dir: &Path) -> std::io::Result<Vec<Entry>> {
+pub fn read(dir: &Path, show: Show) -> std::io::Result<Vec<Entry>> {
     let mut entries = Vec::new();
     for found in std::fs::read_dir(dir)?.flatten() {
-        let name = found.file_name();
-        if !formats::is_picture(&name) {
-            continue;
-        }
-        // On Windows both come with the listing: no file is opened.
+        // On Windows all of it comes with the listing: no file is opened.
         let Ok(about) = found.metadata() else {
             continue;
         };
-        if about.is_file() {
-            let modified = about.modified().unwrap_or(SystemTime::UNIX_EPOCH);
-            entries.push(Entry::new(name, about.len(), modified));
+        let hidden = about.file_attributes() & HIDDEN_OR_SYSTEM != 0;
+        if hidden && !show.hidden {
+            continue;
         }
+        let name = found.file_name();
+        // A link to a folder is a folder to browse.
+        let folder = about.is_dir() || about.is_symlink() && found.path().is_dir();
+        let kind = if folder {
+            Kind::Folder
+        } else if formats::is_picture(&name) {
+            Kind::Picture
+        } else {
+            Kind::Other
+        };
+        let listed = match show.kinds {
+            Kinds::Pictures => kind == Kind::Picture,
+            Kinds::Folders => kind != Kind::Other,
+            Kinds::All => true,
+        };
+        if !listed {
+            continue;
+        }
+        let modified = about.modified().unwrap_or(SystemTime::UNIX_EPOCH);
+        let mut entry = Entry::new(name, about.len(), modified);
+        entry.kind = kind;
+        entry.hidden = hidden;
+        entries.push(entry);
     }
     Ok(entries)
 }
@@ -107,6 +171,8 @@ fn by_name(a: &Entry, b: &Entry) -> std::cmp::Ordering {
 
 pub fn sort(entries: &mut [Entry], sort: Sort) {
     entries.sort_by(|a, b| {
+        // Folders first, in the direction asked among themselves.
+        let folders = (b.kind == Kind::Folder).cmp(&(a.kind == Kind::Folder));
         let order = match sort.key {
             SortKey::Name => std::cmp::Ordering::Equal,
             SortKey::Date => a.modified.cmp(&b.modified),
@@ -114,11 +180,11 @@ pub fn sort(entries: &mut [Entry], sort: Sort) {
             SortKey::Type => a.extension().cmp(&b.extension()),
         }
         .then_with(|| by_name(a, b));
-        if sort.descending {
+        folders.then(if sort.descending {
             order.reverse()
         } else {
             order
-        }
+        })
     });
 }
 
@@ -148,6 +214,30 @@ mod tests {
             .iter()
             .map(|e| e.name.to_string_lossy().into_owned())
             .collect()
+    }
+
+    #[test]
+    fn folders_come_first_and_each_mode_lists_its_kinds() {
+        let dir = std::env::temp_dir().join(format!("y-view-kinds-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("z")).expect("folder");
+        std::fs::write(dir.join("a.jpg"), "a").expect("write");
+        std::fs::write(dir.join("b.txt"), "b").expect("write");
+        let names = |kinds| {
+            let show = Show {
+                kinds,
+                hidden: false,
+            };
+            let mut entries = read(&dir, show).expect("listed");
+            sort(&mut entries, Sort::default());
+            entries
+                .iter()
+                .map(|e| e.name.to_string_lossy().into_owned())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(names(Kinds::Pictures), ["a.jpg"]);
+        assert_eq!(names(Kinds::Folders), ["z", "a.jpg"]);
+        assert_eq!(names(Kinds::All), ["z", "a.jpg", "b.txt"]);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

@@ -5,7 +5,7 @@ mod edit;
 
 use crate::command::{self, Command};
 use crate::decode::Depth;
-use crate::folder::{Sort, SortKey};
+use crate::folder::{Kinds, Show, Sort, SortKey};
 use std::path::PathBuf;
 
 use y_core::keys::{KeyEntry, parse_key_list};
@@ -116,6 +116,48 @@ impl TabMode {
     }
 }
 
+/// What a notch of the mouse wheel does over the picture.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum WheelAction {
+    /// Around the pointer.
+    Zoom,
+    /// A quarter turn, down to the right.
+    Rotate,
+    /// Down to the next picture.
+    Picture,
+    None,
+}
+
+impl WheelAction {
+    fn from_name(name: &str) -> Option<WheelAction> {
+        match name {
+            "zoom" => Some(WheelAction::Zoom),
+            "rotate" => Some(WheelAction::Rotate),
+            "picture" => Some(WheelAction::Picture),
+            "none" => Some(WheelAction::None),
+            _ => None,
+        }
+    }
+}
+
+/// The wheel alone, with Ctrl held, with Shift held.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Wheel {
+    pub plain: WheelAction,
+    pub ctrl: WheelAction,
+    pub shift: WheelAction,
+}
+
+impl Default for Wheel {
+    fn default() -> Self {
+        Wheel {
+            plain: WheelAction::Zoom,
+            ctrl: WheelAction::Picture,
+            shift: WheelAction::Rotate,
+        }
+    }
+}
+
 /// The settings.
 #[derive(Debug, PartialEq)]
 pub struct Config {
@@ -144,6 +186,9 @@ pub struct Config {
     /// An enlarged picture is smoothed instead of showing square pixels.
     pub smooth: bool,
     pub underlay: Underlay,
+    pub wheel: Wheel,
+    /// What the grid lists.
+    pub show: Show,
 }
 
 impl Default for Config {
@@ -165,6 +210,8 @@ impl Default for Config {
             keep_zoom: false,
             smooth: false,
             underlay: Underlay::default(),
+            wheel: Wheel::default(),
+            show: Show::default(),
         }
     }
 }
@@ -204,6 +251,7 @@ fn parse(text: &str) -> (Config, Vec<String>) {
             "window" => window(&element, &mut config, &mut warnings),
             "picture" => picture(&element, &mut config, &mut warnings),
             "folder" => folder(&element, &mut config, &mut warnings),
+            "mouse" => mouse(&element, &mut config, &mut warnings),
             "keys" => keys(&element, &mut config, &mut warnings),
             name => warnings.push(unknown(&element, &format!("element <{name}>"))),
         }
@@ -246,6 +294,11 @@ fn folder(element: &Element, config: &mut Config, warnings: &mut Vec<String>) {
             ("sort", "type") => config.sort.key = SortKey::Type,
             ("order", "ascending") => config.sort.descending = false,
             ("order", "descending") => config.sort.descending = true,
+            ("show", "pictures") => config.show.kinds = Kinds::Pictures,
+            ("show", "folders") => config.show.kinds = Kinds::Folders,
+            ("show", "all") => config.show.kinds = Kinds::All,
+            ("hidden", "no") => config.show.hidden = false,
+            ("hidden", "yes") => config.show.hidden = true,
             ("ahead", "none") => config.ahead = ReadAhead::None,
             ("ahead", "next") => config.ahead = ReadAhead::Next,
             ("ahead", "both") => config.ahead = ReadAhead::Both,
@@ -269,6 +322,24 @@ fn picture(element: &Element, config: &mut Config, warnings: &mut Vec<String>) {
             ("underlay", "soft") => config.underlay = Underlay::Soft,
             ("underlay", "full") => config.underlay = Underlay::Full,
             _ => warnings.push(unknown(element, &format!("{name}=\"{value}\""))),
+        }
+    }
+}
+
+fn mouse(element: &Element, config: &mut Config, warnings: &mut Vec<String>) {
+    for (name, value) in element.attributes() {
+        let target = match name {
+            "wheel" => &mut config.wheel.plain,
+            "ctrl-wheel" => &mut config.wheel.ctrl,
+            "shift-wheel" => &mut config.wheel.shift,
+            _ => {
+                warnings.push(unknown(element, &format!("{name}=\"{value}\"")));
+                continue;
+            }
+        };
+        match WheelAction::from_name(value) {
+            Some(action) => *target = action,
+            None => warnings.push(unknown(element, &format!("{name}=\"{value}\""))),
         }
     }
 }
@@ -364,6 +435,17 @@ mod tests {
         assert_eq!(config.background, Background::Dark);
         assert_eq!(warnings.len(), 2);
         assert!(warnings[0].contains("line 2"), "{warnings:?}");
+    }
+
+    #[test]
+    fn the_wheel_is_given_its_actions() {
+        let text =
+            r#"<y-view><mouse wheel="picture" ctrl-wheel="zoom" shift-wheel="spin"/></y-view>"#;
+        let (config, warnings) = parse(text);
+        assert_eq!(config.wheel.plain, WheelAction::Picture);
+        assert_eq!(config.wheel.ctrl, WheelAction::Zoom);
+        assert_eq!(config.wheel.shift, WheelAction::Rotate);
+        assert_eq!(warnings.len(), 1);
     }
 
     #[test]

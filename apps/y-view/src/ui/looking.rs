@@ -3,7 +3,9 @@
 use std::time::{Duration, Instant};
 
 use windows::Win32::Foundation::{HWND, LPARAM, POINT, WPARAM};
+use windows::Win32::System::SystemServices::{MK_CONTROL, MK_SHIFT};
 use y_core::window;
+use y_view::config::WheelAction;
 use y_view::orientation::Orientation;
 use y_view::view::{Mode, Part, View};
 use y_view::walk::Step;
@@ -24,6 +26,8 @@ pub(super) struct Pointer {
     /// Where the picture was last dragged from, while it is.
     drag: Option<(i32, i32)>,
     clicked: Option<(Instant, (i32, i32))>,
+    /// Parts of a notch not yet acted on: a touchpad sends small ones.
+    turned: f64,
 }
 
 impl App {
@@ -88,9 +92,54 @@ impl App {
         let mut at = window::to_client(hwnd, POINT { x, y });
         at.y -= self.top();
         at.x -= self.side_width(hwnd);
-        if !self.scroll_tiles(hwnd, at.y, notches) {
-            self.zoom(hwnd, STEP.powf(notches), Some(at));
+        if self.scroll_tiles(hwnd, at.y, notches) {
+            return;
         }
+        let held = window::loword(wparam.0) as u32;
+        let wheel = self.config.wheel;
+        let action = if held & MK_CONTROL.0 != 0 {
+            wheel.ctrl
+        } else if held & MK_SHIFT.0 != 0 {
+            wheel.shift
+        } else {
+            wheel.plain
+        };
+        match action {
+            WheelAction::Zoom => self.zoom(hwnd, STEP.powf(notches), Some(at)),
+            WheelAction::Rotate => {
+                for _ in 0..self.whole_notches(notches).abs() {
+                    let by = if notches < 0.0 {
+                        Orientation::RIGHT
+                    } else {
+                        Orientation::LEFT
+                    };
+                    self.turn(hwnd, by);
+                }
+            }
+            WheelAction::Picture => {
+                let step = if notches < 0.0 {
+                    Step::Next
+                } else {
+                    Step::Previous
+                };
+                for _ in 0..self.whole_notches(notches).abs() {
+                    self.go(hwnd, step);
+                }
+            }
+            WheelAction::None => {}
+        }
+    }
+
+    /// The notches completed by `notches` more, for what goes by whole ones.
+    fn whole_notches(&mut self, notches: f64) -> i32 {
+        // Turned back: what was left does not count.
+        if self.pointer.turned * notches < 0.0 {
+            self.pointer.turned = 0.0;
+        }
+        self.pointer.turned += notches;
+        let whole = self.pointer.turned.trunc();
+        self.pointer.turned -= whole;
+        whole as i32
     }
 
     fn pan(&mut self, hwnd: HWND, by: (i32, i32)) {

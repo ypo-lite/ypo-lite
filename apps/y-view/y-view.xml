@@ -23,20 +23,34 @@
   <picture transparency="checkerboard" bits="24" zoom="reset" enlarge="pixels" underlay="none"/>
   <!-- sort: name, date, size or type; order: ascending or descending
        ahead: none, next or both: the neighbours read in advance, each one
-       held in memory, so that moving to it is immediate (menu: Memory) -->
-  <folder sort="name" order="ascending" ahead="none"/>
+       held in memory, so that moving to it is immediate (menu: Memory)
+       show: pictures, folders (with the pictures) or all (files too)
+       hidden: yes or no, hidden and system entries (Ctrl+H) -->
+  <folder sort="name" order="ascending" ahead="none" show="pictures" hidden="no"/>
+  <!-- What the wheel does over the picture, alone and with Ctrl or Shift:
+       zoom, rotate, picture (the next or previous one) or none. Over the
+       thumbnails it scrolls them. -->
+  <mouse wheel="zoom" ctrl-wheel="picture" shift-wheel="rotate"/>
   <!-- A command's keys, in place of its own; keys="" gives it none. Several
        are separated by commas. The + key is written Plus. For example:
          <key action="sidebar" keys="Ctrl+Shift+B"/>
          <key action="next" keys="Space, PageDown"/>
-       Actions: open, previous (Backspace), next (Space), page-back (PageUp),
+       Actions: start (Ctrl+O), previous (Backspace), next (Space), page-back (PageUp),
        page-forward (PageDown), first, last, left, right, up, down,
        zoom-in (Plus), zoom-out (Minus), fit (0), actual-size (1),
        fit-width (2), fill (3), turn-right (R), turn-left (L),
        flip-horizontal (H), flip-vertical (V), full-screen (F11),
        browse (Tab, Enter), strip (T), sidebar (S), status-bar (Ctrl+B),
-       settings, new-tab (Ctrl+T), close-tab (Ctrl+W), next-tab (Ctrl+Tab),
-       previous-tab (Ctrl+Shift+Tab), back (Esc), close-window -->
+       settings, go-back (Alt+Left), go-forward (Alt+Right), go-up (Alt+Up),
+       show-pictures, show-folders, show-all, hidden-files (Ctrl+H), new-tab (Ctrl+T), close-tab (Ctrl+W), next-tab (Ctrl+Tab),
+       previous-tab (Ctrl+Shift+Tab), back (Esc: leaves the full screen, then
+       the grid, then closes the tab), close-window.
+       Without a key of their own: keep-zoom, smooth, sort-name, sort-date,
+       sort-size, sort-type, sort-descending, read-ahead-none,
+       read-ahead-next, read-ahead-both, bits-24, bits-32, underlay-none,
+       underlay-soft, underlay-full, own-grid, open-in-tab -->
+  <!-- On the grid, letters and digits typed without Ctrl or Alt jump to a
+       name instead of running their command. -->
   <keys>
   </keys>
 </y-view>

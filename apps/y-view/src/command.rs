@@ -9,14 +9,15 @@ use y_core::keys::{Clash, KeyEntry, KeyTable, Keys};
 
 use crate::config::{ReadAhead, Underlay};
 use crate::decode::Depth;
-use crate::folder::SortKey;
+use crate::folder::{Kinds, SortKey};
 use crate::orientation::Orientation;
 use crate::view::Mode;
 use crate::walk::Step;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Command {
-    Open,
+    /// The page of places, in the tab shown.
+    Start,
     Go(Step),
     /// An arrow key: across and down.
     Arrow(i32, i32),
@@ -41,6 +42,14 @@ pub enum Command {
     Underlay(Underlay),
     StatusBar,
     Settings,
+    /// Where the tab was before, and after that.
+    GoBack,
+    GoForward,
+    /// The folder above.
+    GoUp,
+    /// What the grid lists.
+    Show(Kinds),
+    HiddenFiles,
     NewTab,
     CloseTab,
     /// The tab after, or before.
@@ -56,7 +65,7 @@ pub enum Command {
 
 /// The commands a key can be given to, by their names in `<keys>`.
 const NAMES: &[(&str, Command)] = &[
-    ("open", Command::Open),
+    ("start", Command::Start),
     ("previous", Command::Go(Step::Previous)),
     ("next", Command::Go(Step::Next)),
     ("page-back", Command::Page(-1)),
@@ -83,6 +92,30 @@ const NAMES: &[(&str, Command)] = &[
     ("sidebar", Command::Sidebar),
     ("status-bar", Command::StatusBar),
     ("settings", Command::Settings),
+    ("keep-zoom", Command::KeepZoom),
+    ("smooth", Command::Smooth),
+    ("sort-name", Command::SortBy(SortKey::Name)),
+    ("sort-date", Command::SortBy(SortKey::Date)),
+    ("sort-size", Command::SortBy(SortKey::Size)),
+    ("sort-type", Command::SortBy(SortKey::Type)),
+    ("sort-descending", Command::Descending),
+    ("read-ahead-none", Command::ReadAhead(ReadAhead::None)),
+    ("read-ahead-next", Command::ReadAhead(ReadAhead::Next)),
+    ("read-ahead-both", Command::ReadAhead(ReadAhead::Both)),
+    ("bits-24", Command::Depth(Depth::Bits24)),
+    ("bits-32", Command::Depth(Depth::Bits32)),
+    ("underlay-none", Command::Underlay(Underlay::None)),
+    ("underlay-soft", Command::Underlay(Underlay::Soft)),
+    ("underlay-full", Command::Underlay(Underlay::Full)),
+    ("own-grid", Command::OwnGrid),
+    ("go-back", Command::GoBack),
+    ("go-forward", Command::GoForward),
+    ("go-up", Command::GoUp),
+    ("show-pictures", Command::Show(Kinds::Pictures)),
+    ("show-folders", Command::Show(Kinds::Folders)),
+    ("show-all", Command::Show(Kinds::All)),
+    ("hidden-files", Command::HiddenFiles),
+    ("open-in-tab", Command::OpenInTab),
     ("new-tab", Command::NewTab),
     ("close-tab", Command::CloseTab),
     ("next-tab", Command::NextTab(1)),
@@ -111,12 +144,21 @@ const fn letter(c: u8) -> Keys {
     Keys::plain(c as u16)
 }
 
+const fn alt(key: u16) -> Keys {
+    Keys {
+        ctrl: false,
+        alt: true,
+        shift: false,
+        key,
+    }
+}
+
 fn defaults() -> Vec<(Keys, Command)> {
     let plain = |key: windows::Win32::UI::Input::KeyboardAndMouse::VIRTUAL_KEY| Keys::plain(key.0);
     // A digit of the row, and the same of the pad.
     let pad = |n: u16| Keys::plain(VK_NUMPAD0.0 + n);
     vec![
-        (Keys::ctrl(u16::from(b'O')), Command::Open),
+        (Keys::ctrl(u16::from(b'O')), Command::Start),
         (plain(VK_BACK), Command::Go(Step::Previous)),
         (plain(VK_SPACE), Command::Go(Step::Next)),
         (plain(VK_PRIOR), Command::Page(-1)),
@@ -156,6 +198,10 @@ fn defaults() -> Vec<(Keys, Command)> {
         (Keys::ctrl_shift(VK_TAB.0), Command::NextTab(-1)),
         (Keys::ctrl(VK_PRIOR.0), Command::NextTab(-1)),
         (plain(VK_ESCAPE), Command::Escape),
+        (alt(VK_LEFT.0), Command::GoBack),
+        (alt(VK_RIGHT.0), Command::GoForward),
+        (alt(VK_UP.0), Command::GoUp),
+        (Keys::ctrl(u16::from(b'H')), Command::HiddenFiles),
     ]
 }
 

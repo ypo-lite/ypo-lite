@@ -24,6 +24,7 @@ impl App {
         } else {
             self.walk.open(file);
         }
+        self.record();
         self.look_afresh();
         self.list_folder(hwnd);
         self.arrive(hwnd);
@@ -39,7 +40,7 @@ impl App {
             return;
         }
         let window = hwnd.0 as isize;
-        self.lister = Lister::start(dir, move |dir, entries| {
+        self.lister = Lister::start(dir, self.config.show, move |dir, entries| {
             // Undelivered, it is dropped: the window is gone.
             let listing = (dir, entries);
             let _ = window::post_box(HWND(window as _), WM_LISTED, WPARAM(0), listing);
@@ -103,7 +104,7 @@ impl App {
     }
 
     /// Writes a choice made in the window.
-    fn save(&mut self, hwnd: HWND, element: &str, name: &str, value: &str) {
+    pub(super) fn save(&mut self, hwnd: HWND, element: &str, name: &str, value: &str) {
         if let Err(error) = config::save(element, name, value) {
             self.warnings.push(format!("Settings not written: {error}"));
             window::invalidate(hwnd, None);
@@ -126,7 +127,7 @@ impl App {
     pub(super) fn request(&mut self, hwnd: HWND) {
         self.sync_tabs(hwnd);
         // Before the thumbnails: it takes its width from the grid.
-        self.sync_side(hwnd);
+        self.sync_panes(hwnd);
         self.request_thumbs(hwnd);
         // Browsing, no picture is held.
         if self.gallery.browsing {
@@ -175,7 +176,7 @@ impl App {
         let neighbours = self.walk.neighbours().into_iter();
         let ahead = neighbours.take(self.config.ahead.count());
         let under = current.part.and_then(|_| self.under(fitted));
-        let file = self.walk.current().map(Path::to_path_buf);
+        let file = self.walk.picture().map(Path::to_path_buf);
         let wanted = file
             .iter()
             .flat_map(|file| {

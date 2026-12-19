@@ -8,12 +8,14 @@ use windows::Win32::UI::WindowsAndMessaging::{
     DestroyWindow, GetWindowRect, IsZoomed, SW_RESTORE, SWP_NOSIZE, SWP_NOZORDER, SetWindowPos,
 };
 use y_core::frame::{StripEvent, TabLabel, carry};
-use y_core::menu::PopupMenu;
+use y_core::popmenu::Item;
 use y_core::window;
+use y_explorer::tab::{Tab, same_folder};
 use y_view::config::TabMode;
 use y_view::pages::{Page, Place};
 use y_view::walk::Walk;
 
+use super::menu;
 use super::window::{App, WM_TAB_CHOSEN};
 
 /// What a tab's menu does, in the low byte of `WM_TAB_CHOSEN`'s `wParam`;
@@ -31,7 +33,7 @@ const GRAB: (f32, f32) = (44.0, 20.0);
 impl App {
     /// The tab shown, as the window has it.
     fn page_now(&self) -> Page {
-        let place = match (self.walk.current(), self.walk.dir()) {
+        let place = match (self.walk.picture(), self.walk.dir()) {
             (Some(file), _) => Place::File(file.to_path_buf()),
             (None, Some(dir)) => Place::Folder(dir.to_path_buf()),
             (None, None) => Place::Nowhere,
@@ -41,6 +43,7 @@ impl App {
             view: self.view,
             turn: self.turn,
             browsing: self.gallery.browsing,
+            trail: self.trail.clone(),
         }
     }
 
@@ -65,10 +68,15 @@ impl App {
             Place::Folder(dir) => self.walk.open_dir(dir),
             Place::Nowhere => {}
         }
+        // A tab made elsewhere has no history of its folder yet.
+        if !same_folder(self.trail.location(), &self.location()) {
+            self.trail = Tab::new(&self.location());
+        }
         self.gallery.rewind();
         self.gallery.browsing = browsing && self.walk.dir().is_some();
         self.view = page.view;
         self.turn = page.turn;
+        self.trail = page.trail;
         self.part = None;
         self.warnings.clear();
         // Not the picture of the tab left.
@@ -187,24 +195,17 @@ impl App {
     }
 
     fn tab_list(&self, hwnd: HWND, at: POINT) {
-        let tabs: Vec<(String, bool)> = (0..self.pages.count())
+        let items: Vec<Item> = (0..self.pages.count())
             .filter_map(|index| {
-                let title = self.pages.get(index)?.title().replace('&', "&&");
-                Some((title, index == self.pages.active()))
+                let title = self.pages.get(index)?.title();
+                let shown = index == self.pages.active();
+                Some(menu::item(index as u32 + 1, &title, String::new(), shown))
             })
             .collect();
         let at = window::to_screen(hwnd, at);
+        let dark = self.dark;
         window::defer(move || {
-            let Ok(menu) = PopupMenu::new() else {
-                return;
-            };
-            for (index, (title, shown)) in tabs.iter().enumerate() {
-                let id = index as u32 + 1;
-                if menu.add_check_item(id, title, *shown).is_err() {
-                    return;
-                }
-            }
-            if let Some(id) = menu.track_below(hwnd, at) {
+            if let Some(id) = menu::choose_from(hwnd, &items, at, dark) {
                 choose(hwnd, id as usize - 1, SHOW);
             }
         });
@@ -212,22 +213,24 @@ impl App {
 
     fn tab_menu(&self, hwnd: HWND, index: usize, at: POINT) {
         let at = window::to_screen(hwnd, at);
-        let alone = self.pages.count() < 2;
+        let item = |id: usize, text| menu::item(id as u32, text, String::new(), false);
+        let mut items = vec![item(DUPLICATE, "Duplicate")];
+        if self.pages.count() > 1 {
+            items.extend([
+                item(MOVE_OUT, "Move to a new window"),
+                Item::Separator,
+                item(CLOSE_OTHERS, "Close the others"),
+            ]);
+        }
+        items.push(menu::item(
+            CLOSE as u32,
+            "Close",
+            "Ctrl+W".to_string(),
+            false,
+        ));
+        let dark = self.dark;
         window::defer(move || {
-            let build = || {
-                let menu = PopupMenu::new().ok()?;
-                let item = |id: usize, text| menu.add_item(id as u32, text).ok();
-                item(DUPLICATE, "&Duplicate")?;
-                if !alone {
-                    item(MOVE_OUT, "&Move to a new window")?;
-                    menu.add_separator().ok()?;
-                    item(CLOSE_OTHERS, "Close the &others")?;
-                }
-                menu.add_item_with_shortcut(CLOSE as u32, "&Close", Some("Ctrl+W"))
-                    .ok()?;
-                menu.track_below(hwnd, at)
-            };
-            if let Some(action) = build() {
+            if let Some(action) = menu::choose_from(hwnd, &items, at, dark) {
                 choose(hwnd, index, action as usize);
             }
         });

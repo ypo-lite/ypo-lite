@@ -1,15 +1,23 @@
 //! The thumbnails: the strip under the picture, and the grid that takes the
 //! window when browsing the folder.
 
+use std::time::Instant;
+
 use windows::Win32::Foundation::{HWND, WPARAM};
-use windows::Win32::UI::Input::KeyboardAndMouse::{TME_LEAVE, TRACKMOUSEEVENT, TrackMouseEvent};
+use windows::Win32::UI::Input::KeyboardAndMouse::{
+    MAPVK_VK_TO_CHAR, MapVirtualKeyW, TME_LEAVE, TRACKMOUSEEVENT, TrackMouseEvent, VK_CONTROL,
+    VK_MENU,
+};
 use y_core::scrollbar::TrackHit;
-use y_core::{font, window};
+use y_core::{font, keyboard, window};
+use y_explorer::sidebar::places::find_prefix;
 use y_view::decode::{Reply, Setting, Worker};
+use y_view::folder::Kind;
 use y_view::thumbs::Thumbs;
 use y_view::tiles::Tiles;
+use y_view::walk::Step;
 
-use super::paint::{self, Bar, Cell, Shelf};
+use super::paint::{self, Bar, Cell, Label, Shelf};
 use super::window::{App, WM_THUMB};
 
 /// Sides at 96 DPI: a cell of the strip, of the grid, and the space kept
@@ -48,7 +56,17 @@ impl App {
     /// The file of the thumbnail at a point of what is under the title bar.
     pub(super) fn tile_file(&self, hwnd: HWND, (x, y): (i32, i32)) -> Option<std::path::PathBuf> {
         let tiles = self.tiles(hwnd)?;
-        self.walk.file(tiles.hit(x, y, self.scroll(tiles))?)
+        let cell = tiles.hit(x, y, self.scroll(tiles))?;
+        self.walk.file(self.entry_of(tiles, cell)?)
+    }
+
+    /// The entry a cell stands for: the strip has the pictures only.
+    fn entry_of(&self, tiles: Tiles, cell: usize) -> Option<usize> {
+        if tiles.strip {
+            self.walk.pictures().get(cell).copied()
+        } else {
+            Some(cell)
+        }
     }
 
     /// The height of the strip, 0 when there is none.
@@ -68,7 +86,6 @@ impl App {
     fn tiles(&self, hwnd: HWND) -> Option<Tiles> {
         let (width, height) = window::client_size(hwnd);
         let bottom = height - self.top() - paint::status_height(hwnd, self.bar());
-        let count = self.walk.len();
         if self.gallery.browsing {
             return Some(self.grid(hwnd).0);
         }
@@ -76,7 +93,7 @@ impl App {
         (strip > 0).then_some(Tiles {
             cell: strip,
             area: (0, bottom - strip, width, strip),
-            count,
+            count: self.walk.pictures().len(),
             strip: true,
         })
     }
@@ -114,9 +131,18 @@ impl App {
     /// Brings the current file's thumbnail into view.
     pub(super) fn follow(&mut self, hwnd: HWND) {
         // The sidebar takes its width first: it decides the columns.
-        self.sync_side(hwnd);
+        self.sync_panes(hwnd);
         let (Some(tiles), Some(index)) = (self.tiles(hwnd), self.walk.index()) else {
             return;
+        };
+        // The strip counts the pictures only.
+        let index = if tiles.strip {
+            match self.walk.pictures().binary_search(&index) {
+                Ok(cell) => cell,
+                Err(_) => return,
+            }
+        } else {
+            index
         };
         let scroll = if tiles.strip {
             tiles.centre(index)
@@ -138,7 +164,12 @@ impl App {
             files = seen
                 .chain(after)
                 .chain(before)
-                .filter_map(|index| self.walk.file(index))
+                .filter_map(|cell| self.entry_of(tiles, cell))
+                .filter(|&at| {
+                    let entry = self.walk.entry(at);
+                    entry.is_some_and(|e| e.kind == Kind::Picture)
+                })
+                .filter_map(|at| self.walk.file(at))
                 .collect();
             cell = tiles.cell;
         }
@@ -181,14 +212,28 @@ impl App {
         let pad = font::scale(PAD, window::dpi(hwnd));
         let cells = tiles
             .visible(scroll)
-            .map(|index| {
-                let (x, y) = tiles.at(index, scroll);
+            .filter_map(|cell| Some((cell, self.entry_of(tiles, cell)?)))
+            .map(|(cell, index)| {
+                let (x, y) = tiles.at(cell, scroll);
                 let file = self.walk.file(index);
+                let label = self.walk.entry(index).and_then(|entry| {
+                    let glyph = match entry.kind {
+                        Kind::Folder => '\u{E8B7}',
+                        Kind::Other => '\u{E7C3}',
+                        Kind::Picture => return None,
+                    };
+                    Some(Label {
+                        glyph,
+                        name: entry.name.to_string_lossy().into_owned(),
+                        dim: entry.hidden,
+                    })
+                });
                 Cell {
                     x,
                     y,
                     side: tiles.cell,
                     pad,
+                    label,
                     picture: file.and_then(|file| self.gallery.thumbs.get(&file)),
                     current: self.walk.index() == Some(index),
                 }
@@ -218,7 +263,11 @@ impl App {
 
     /// Goes between the picture and the grid.
     pub(super) fn toggle_browse(&mut self, hwnd: HWND) {
-        if self.walk.dir().is_none() || (self.gallery.browsing && self.walk.current().is_none()) {
+        if self.walk.dir().is_none() {
+            return;
+        }
+        // A folder or another file is opened instead of being looked at.
+        if self.gallery.browsing && (self.open_entry(hwnd) || self.walk.current().is_none()) {
             return;
         }
         self.gallery.browsing = !self.gallery.browsing;
@@ -248,6 +297,64 @@ impl App {
         self.select(hwnd, (0, by * rows));
     }
 
+    /// Whether `key`, just pressed, types a letter of a name: on the grid,
+    /// without Ctrl or Alt, instead of the command it has elsewhere.
+    pub(super) fn is_typing(&self, key: u16) -> bool {
+        if !self.gallery.browsing || keyboard::is_down(VK_CONTROL) || keyboard::is_down(VK_MENU) {
+            return false;
+        }
+        // SAFETY: a plain query of the keyboard layout.
+        let character = unsafe { MapVirtualKeyW(u32::from(key), MAPVK_VK_TO_CHAR) };
+        match char::from_u32(character) {
+            Some(' ') => self.typed.is_typing(Instant::now()),
+            Some(character) => character != '\0' && !character.is_control(),
+            None => false,
+        }
+    }
+
+    /// A character typed: in the sidebar if it has the keys, else the next
+    /// entry of the grid whose name starts with what was typed.
+    pub(super) fn type_ahead(&mut self, hwnd: HWND, code: usize) {
+        let Some(character) = char::from_u32(code as u32).filter(|c| !c.is_control()) else {
+            return;
+        };
+        if let Some(side) = self.side.as_mut().filter(|side| side.is_active()) {
+            side.char(character);
+            window::invalidate(hwnd, None);
+            return;
+        }
+        if !self.gallery.browsing || !self.typed.add(character, Instant::now()) {
+            return;
+        }
+        let names: Vec<String> = (0..self.walk.len())
+            .filter_map(|at| self.walk.entry(at))
+            .map(|entry| entry.name.to_string_lossy().into_owned())
+            .collect();
+        let names: Vec<&str> = names.iter().map(String::as_str).collect();
+        // A first letter goes on from the next one; more stay if they match.
+        let from = self
+            .walk
+            .index()
+            .map_or(0, |at| at + usize::from(self.typed.is_first()));
+        let prefix = String::from_utf16_lossy(self.typed.text());
+        if let Some(found) = find_prefix(&names, from, &prefix) {
+            self.select_at(hwnd, found);
+        }
+    }
+
+    /// The keys of the pictures, on the grid: by entry, folders included.
+    pub(super) fn select_step(&mut self, hwnd: HWND, step: Step) {
+        let last = self.walk.len().saturating_sub(1);
+        let at = self.walk.index().unwrap_or_default();
+        let to = match step {
+            Step::Previous => at.saturating_sub(1),
+            Step::Next => (at + 1).min(last),
+            Step::First => 0,
+            Step::Last => last,
+        };
+        self.select_at(hwnd, to);
+    }
+
     fn select_at(&mut self, hwnd: HWND, index: usize) {
         if self.walk.go_to(index) {
             self.warnings.clear();
@@ -268,8 +375,10 @@ impl App {
             return false;
         };
         match tiles.hit(x, y, self.scroll(tiles)) {
-            Some(index) => {
-                self.select_at(hwnd, index);
+            Some(cell) => {
+                if let Some(index) = self.entry_of(tiles, cell) {
+                    self.select_at(hwnd, index);
+                }
                 true
             }
             None => self.gallery.browsing,

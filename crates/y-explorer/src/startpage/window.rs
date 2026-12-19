@@ -1,7 +1,6 @@
-//! The start page's window (phase 4, slice 14, D14; first version): a child
-//! shown where the list is while the tab is on `start:`
-//! ([`y_plore::model::START`]). What it shows and where is
-//! [`y_plore::startpage`]; the places are the sidebar's ([`sidebar::start_page`]).
+//! The start page's window: a child shown where the files are while a tab is
+//! on no folder. What it shows and where is the parent module; the places are
+//! the sidebar's.
 //!
 //! Painted with the sidebar's painter, **one tile at a time** in a buffer the
 //! size of a tile (never the whole page); the background is filled straight
@@ -18,6 +17,8 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
+use super::{Group, Layout, Metrics, Move, Tile};
+use crate::sidebar::places::used_fraction;
 use windows::Win32::Foundation::POINT;
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM};
 use windows::Win32::Graphics::Gdi::{
@@ -26,22 +27,21 @@ use windows::Win32::Graphics::Gdi::{
 };
 use windows::Win32::UI::Controls::WM_MOUSELEAVE;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    GetKeyState, VK_APPS, VK_DOWN, VK_END, VK_F10, VK_HOME, VK_LEFT, VK_NEXT, VK_PRIOR, VK_RETURN,
-    VK_RIGHT, VK_SHIFT, VK_SPACE, VK_UP,
+    GetKeyState, VK_APPS, VK_CONTROL, VK_DOWN, VK_END, VK_F10, VK_HOME, VK_LEFT, VK_NEXT, VK_PRIOR,
+    VK_RETURN, VK_RIGHT, VK_SHIFT, VK_SPACE, VK_UP,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     DLGC_WANTARROWS, DLGC_WANTCHARS, DestroyWindow, GetClientRect, SW_HIDE, SW_SHOWNA,
-    SWP_NOACTIVATE, SWP_NOZORDER, SetWindowPos, WINDOW_EX_STYLE, WM_ERASEBKGND, WM_GETDLGCODE,
-    WM_KEYDOWN, WM_KILLFOCUS, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MBUTTONDOWN, WM_MBUTTONUP,
-    WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_PAINT, WM_RBUTTONUP, WM_SETFOCUS, WM_SIZE, WM_SYSKEYDOWN,
-    WS_CHILD, WS_CLIPSIBLINGS, WS_TABSTOP,
+    SWP_NOACTIVATE, SWP_NOZORDER, SetWindowPos, WINDOW_EX_STYLE, WM_CONTEXTMENU, WM_ERASEBKGND,
+    WM_GETDLGCODE, WM_KEYDOWN, WM_KILLFOCUS, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MBUTTONDOWN,
+    WM_MBUTTONUP, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_PAINT, WM_RBUTTONUP, WM_SETFOCUS, WM_SIZE,
+    WM_SYSKEYDOWN, WS_CHILD, WS_CLIPSIBLINGS, WS_TABSTOP,
 };
 use windows::core::Result;
+use y_core::frame::Palette;
 use y_core::window::{self, WindowHandler, WindowSpec, lparam_point, post_box, track_mouse_leave};
-use y_plore::places::used_fraction;
-use y_plore::startpage::{Group, Layout, Metrics, Move, Tile};
 
-pub use y_plore::msgs::{WM_START_MENU, WM_START_OPEN};
+use crate::win_msgs::{WM_START_MENU, WM_START_OPEN};
 
 /// What [`WM_START_MENU`] carries: the tile's folder, whether it is a recent
 /// one, and where the menu goes (screen).
@@ -51,11 +51,10 @@ pub struct TileMenu {
     pub at: (i32, i32),
 }
 
-use crate::ui::frame::Palette;
-use crate::ui::sidebar;
-use y_plore::controls::paint::{Align, Font, Gdi, Rect, Rgba, fill_dc};
+use crate::controls::paint::{Align, Font, Gdi, Rect, Rgba, fill_dc};
+use crate::sidebar;
 
-const CLASS: &str = "YpoLite.YPlore.StartPage";
+const CLASS: &str = "YpoLite.StartPage";
 /// A drive this full has a red bar (as the drive's overlay).
 const FULL: f32 = 0.9;
 
@@ -79,6 +78,9 @@ struct Page {
     /// The tile a button went down on, and whether it was the middle one.
     pressed: Option<(usize, bool)>,
     tracking: bool,
+    /// The parent has keys and a menu of its own (see
+    /// [`StartPage::hand_back`]).
+    hand_back: bool,
     painter: Gdi,
 }
 
@@ -86,9 +88,8 @@ type Core = Rc<RefCell<Option<Page>>>;
 
 /// What the start page shows now: the sections as the sidebar has them, with
 /// the drives' space, then the recent folders. Nothing is read here.
-pub fn current_groups() -> Vec<Group> {
-    let recent = crate::ui::toplevel::recent();
-    sidebar::with_places(|sections, drives| y_plore::startpage::groups(sections, drives, &recent))
+pub fn current_groups(recent: &[String]) -> Vec<Group> {
+    sidebar::with_places(|sections, drives| super::groups(sections, drives, recent))
 }
 
 /// The start page of one window.
@@ -121,6 +122,7 @@ impl StartPage {
             focused: false,
             pressed: None,
             tracking: false,
+            hand_back: false,
             painter: Gdi::new(),
         });
         Ok(StartPage { core, hwnd })
@@ -128,6 +130,12 @@ impl StartPage {
 
     pub fn hwnd(&self) -> HWND {
         self.hwnd
+    }
+
+    /// Gives the parent what the page does not use: the other keys and every
+    /// key with Ctrl, and a right click beside the tiles (`WM_CONTEXTMENU`).
+    pub fn hand_back(&self) {
+        with(&self.core, |page| page.hand_back = true);
     }
 
     pub fn is_shown(&self) -> bool {
@@ -704,7 +712,16 @@ impl WindowHandler for Handler {
                 let mut screen = POINT { x: at.0, y: at.1 };
                 // SAFETY: converts for our own window.
                 let _ = unsafe { ClientToScreen(hwnd, &mut screen) };
-                with(core, |page| page.right_click(at, screen));
+                let beside = with(core, |page| {
+                    let beside = page.hand_back && page.hit(at.0, at.1).is_none();
+                    page.right_click(at, screen);
+                    beside.then_some(page.parent)
+                })?;
+                if let Some(parent) = beside {
+                    let point = (screen.x & 0xFFFF) | (screen.y << 16);
+                    let from = WPARAM(hwnd.0 as usize);
+                    y_core::window::post(parent, WM_CONTEXTMENU, from, LPARAM(point as isize));
+                }
                 Some(LRESULT(0))
             }
             WM_SYSKEYDOWN if wparam.0 as u16 == VK_F10.0 => {
@@ -716,6 +733,12 @@ impl WindowHandler for Handler {
                 with(core, |page| page.menu_at_mark(hwnd));
                 Some(LRESULT(0))
             }
+            // A key with Alt may be a shortcut of the parent's.
+            WM_SYSKEYDOWN => {
+                let parent = with(core, |page| page.hand_back.then_some(page.parent))??;
+                y_core::window::post(parent, msg, wparam, lparam);
+                Some(LRESULT(0))
+            }
             WM_MOUSEWHEEL => {
                 let delta = i32::from((wparam.0 >> 16) as u16 as i16);
                 with(core, |page| {
@@ -725,8 +748,16 @@ impl WindowHandler for Handler {
                 Some(LRESULT(0))
             }
             WM_KEYDOWN => {
-                let handled = with(core, |page| page.key(hwnd, wparam.0 as u16))?;
-                handled.then_some(LRESULT(0))
+                let (parent, hand_back) = with(core, |page| (page.parent, page.hand_back))?;
+                let theirs = hand_back && y_core::keyboard::is_down(VK_CONTROL);
+                if !theirs && with(core, |page| page.key(hwnd, wparam.0 as u16))? {
+                    return Some(LRESULT(0));
+                }
+                if !hand_back {
+                    return None;
+                }
+                y_core::window::post(parent, msg, wparam, lparam);
+                Some(LRESULT(0))
             }
             _ => None,
         }
@@ -736,7 +767,7 @@ impl WindowHandler for Handler {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use y_plore::places::Kind;
+    use crate::sidebar::places::Kind;
 
     #[test]
     fn the_page_lays_its_tiles_out_and_keeps_the_mark_on_its_folder() {
@@ -758,8 +789,8 @@ mod tests {
             )
         }
         .expect("a hidden window");
-        let page = StartPage::create(parent, 1.0, crate::ui::frame::palette(false), false)
-            .expect("the page");
+        let page =
+            StartPage::create(parent, 1.0, y_core::frame::palette(false), false).expect("the page");
         page.place(0, 0, 800, 400);
         let tile = |path: &str| Tile {
             name: path.into(),

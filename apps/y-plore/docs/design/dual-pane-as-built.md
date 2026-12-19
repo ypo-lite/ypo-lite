@@ -31,7 +31,7 @@ the partner tab, shown in another place; it shows what that tab shows.**
 | `ui/statusbar.rs` | One text, one View button |
 | `sidebar::layout::width_px` | The sidebar shrinks to its minimum, never hides by itself |
 | `ui/ownlist/paint.rs` | Has `selected_away`, the colour of a selection in a list without the focus |
-| `ui/startpage.rs` | One start page per window, in the list's place |
+| `y_explorer::startpage` | One start page per window, in the list's place |
 
 ## Step A — paste and drop select what arrived
 

@@ -84,7 +84,6 @@ use crate::ui::rename::WM_RENAME_KEY;
 use crate::ui::settings_app::Screen;
 use crate::ui::settings_watch::{self, WM_SETTINGS_APPLY, WM_SETTINGS_READ};
 use crate::ui::sidebar::{self, Sidebar, TreeListed, TreeOptions, WM_PLACES, WM_TREE_LISTED};
-use crate::ui::startpage::{StartPage, TileMenu, WM_START_MENU, WM_START_OPEN};
 use crate::ui::stats::{Stats, listing_line};
 use crate::ui::statusbar::{Piece, Section, StatusBar};
 use crate::ui::tabmenu::{Picked, TabCommand};
@@ -101,6 +100,8 @@ use pane::{ListPane, Side};
 use y_plore::controls::paint::fill_dc;
 use y_plore::model::is_start;
 use y_plore::msgs::WM_RECENT;
+use y_plore::msgs::{WM_START_MENU, WM_START_OPEN};
+use y_plore::startpage::{StartPage, TileMenu};
 
 mod display;
 mod drag;
@@ -1000,7 +1001,9 @@ impl WindowHandler for App {
             WM_RECENT => {
                 for pane in std::iter::once(&self.main).chain(&self.second) {
                     if let Some(start) = pane.shown_start() {
-                        start.set_groups(crate::ui::startpage::current_groups());
+                        start.set_groups(y_plore::startpage::current_groups(
+                            &crate::ui::toplevel::recent(),
+                        ));
                     }
                 }
                 Some(LRESULT(0))

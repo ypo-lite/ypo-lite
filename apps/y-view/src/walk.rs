@@ -4,7 +4,7 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
-use crate::folder::{self, Entry, Sort};
+use crate::folder::{self, Entry, Kind, Sort};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Step {
@@ -22,6 +22,8 @@ pub struct Walk {
     /// The file asked for.
     current: Option<PathBuf>,
     entries: Vec<Entry>,
+    /// The places in `entries` of the pictures, in order.
+    pictures: Vec<usize>,
     /// Of `current` in `entries`; none before the listing.
     index: Option<usize>,
     backwards: bool,
@@ -47,9 +49,30 @@ impl Walk {
         self.sort
     }
 
-    /// Which of how many, from 1.
+    /// Which of how many pictures, from 1.
     pub fn position(&self) -> Option<(usize, usize)> {
-        self.index.map(|index| (index + 1, self.entries.len()))
+        let at = self.pictures.binary_search(&self.index?).ok()?;
+        Some((at + 1, self.pictures.len()))
+    }
+
+    /// The current file, unless it is known to be no picture.
+    pub fn picture(&self) -> Option<&Path> {
+        let other = self.kind().is_some_and(|kind| kind != Kind::Picture);
+        self.current().filter(|_| !other)
+    }
+
+    /// What the current entry is, once listed.
+    pub fn kind(&self) -> Option<Kind> {
+        self.entry(self.index?).map(|entry| entry.kind)
+    }
+
+    pub fn entry(&self, index: usize) -> Option<&Entry> {
+        self.entries.get(index)
+    }
+
+    /// The places of the pictures among the entries.
+    pub fn pictures(&self) -> &[usize] {
+        &self.pictures
     }
 
     /// Goes to a file, given with its full path. True if it is in another
@@ -57,7 +80,7 @@ impl Walk {
     pub fn open(&mut self, file: PathBuf) -> bool {
         let moved = self.dir() != file.parent();
         if moved {
-            self.entries.clear();
+            self.forget_entries();
             self.dir = file.parent().map(Path::to_path_buf);
         }
         self.current = Some(file);
@@ -99,27 +122,55 @@ impl Walk {
         folder::sort(&mut entries, self.sort);
         let was = self.index;
         self.entries = entries;
+        self.index_pictures();
         self.find();
-        // Gone, or the folder had been emptied: the one now in its place.
-        let was = was.or(self.current.is_none().then_some(0));
-        if self.index.is_none()
-            && let Some(was) = was
-        {
-            self.index = self.entries.len().checked_sub(1).map(|last| was.min(last));
-            self.current = self.index.map(|at| dir.join(&self.entries[at].name));
+        if self.index.is_none() {
+            // Gone: the picture now in its place. With nothing chosen in a
+            // folder just opened, its first entry.
+            let unchosen = self.current.as_deref().is_none_or(Path::is_dir);
+            let to = match was {
+                Some(was) => self.stand_in(was),
+                None => (unchosen && !self.entries.is_empty()).then_some(0),
+            };
+            if let Some(to) = to {
+                self.index = Some(to);
+                self.current = self.at(to);
+            } else if was.is_some() {
+                self.current = None;
+            }
         }
         changed
+    }
+
+    /// The picture at or after place `was`, else the last before; with no
+    /// picture at all, the entry at that place.
+    fn stand_in(&self, was: usize) -> Option<usize> {
+        let after = self.pictures.iter().find(|&&at| at >= was);
+        let picture = after.or(self.pictures.last()).copied();
+        picture.or_else(|| self.entries.len().checked_sub(1).map(|last| was.min(last)))
+    }
+
+    fn index_pictures(&mut self) {
+        self.pictures = (0..self.entries.len())
+            .filter(|&at| self.entries[at].kind == Kind::Picture)
+            .collect();
+    }
+
+    fn forget_entries(&mut self) {
+        self.entries.clear();
+        self.pictures.clear();
     }
 
     pub fn resort(&mut self, sort: Sort) {
         self.sort = sort;
         folder::sort(&mut self.entries, sort);
+        self.index_pictures();
         self.find();
     }
 
     /// Takes a folder with no file of it chosen yet.
     pub fn open_dir(&mut self, dir: PathBuf) {
-        self.entries.clear();
+        self.forget_entries();
         self.dir = Some(dir);
         self.current = None;
         self.index = None;
@@ -157,41 +208,43 @@ impl Walk {
         Some(self.dir()?.join(&self.entries.get(index)?.name))
     }
 
-    /// Moves; false at an end of the folder, which does not wrap.
+    /// Moves to another picture; false at an end of the folder, which does
+    /// not wrap.
     pub fn step(&mut self, step: Step) -> bool {
         let Some(index) = self.index else {
             return false;
         };
-        let last = self.entries.len() - 1;
+        let after = self.pictures.partition_point(|&at| at <= index);
+        let before = self.pictures.partition_point(|&at| at < index);
         let to = match step {
-            Step::Previous => index.saturating_sub(1),
-            Step::Next => (index + 1).min(last),
-            Step::First => 0,
-            Step::Last => last,
+            Step::Previous => before.checked_sub(1),
+            Step::Next => Some(after),
+            Step::First => Some(0),
+            Step::Last => self.pictures.len().checked_sub(1),
         };
-        if to == index {
-            return false;
-        }
-        self.backwards = to < index;
-        self.current = self.at(to);
-        self.index = Some(to);
-        true
+        to.and_then(|to| self.pictures.get(to).copied())
+            .is_some_and(|to| self.go_to(to))
     }
 
-    /// The files worth reading ahead: the one in the direction of travel
+    /// The pictures worth reading ahead: the one in the direction of travel
     /// first.
     pub fn neighbours(&self) -> Vec<PathBuf> {
         let Some(index) = self.index else {
             return Vec::new();
         };
-        let next = self.at(index + 1);
-        let previous = index.checked_sub(1).and_then(|at| self.at(at));
+        let after = self.pictures.partition_point(|&at| at <= index);
+        let before = self.pictures.partition_point(|&at| at < index);
+        let next = self.pictures.get(after);
+        let previous = before.checked_sub(1).and_then(|at| self.pictures.get(at));
         let both = if self.backwards {
             [previous, next]
         } else {
             [next, previous]
         };
-        both.into_iter().flatten().collect()
+        both.into_iter()
+            .flatten()
+            .filter_map(|&at| self.at(at))
+            .collect()
     }
 }
 
@@ -217,6 +270,26 @@ mod tests {
             entry("2.jpg", 1),
         ]);
         walk
+    }
+
+    #[test]
+    fn only_pictures_are_stepped_to_and_counted() {
+        let mut walk = Walk::new(Sort::default());
+        walk.open_dir(r"C:\nowhere".into());
+        let mut folder = entry("sub", 0);
+        folder.kind = Kind::Folder;
+        let mut text = entry("2.txt", 1);
+        text.kind = Kind::Other;
+        walk.list(vec![folder, entry("1.jpg", 1), text, entry("3.jpg", 1)]);
+        assert_eq!(walk.current(), Some(file("sub").as_path()), "first entry");
+        assert_eq!(walk.picture(), None);
+        assert_eq!(walk.position(), None);
+        assert!(walk.step(Step::Next));
+        assert_eq!(walk.current(), Some(file("1.jpg").as_path()));
+        assert_eq!(walk.position(), Some((1, 2)));
+        assert!(walk.step(Step::Next), "over the other file");
+        assert_eq!(walk.current(), Some(file("3.jpg").as_path()));
+        assert!(!walk.step(Step::Next));
     }
 
     #[test]

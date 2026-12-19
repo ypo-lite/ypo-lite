@@ -1,16 +1,20 @@
-//! The start page (phase 4, slice 14, D14; first version): what it shows and
-//! where, with no window and no disk (unit tested). The window is
-//! `ui/startpage.rs`.
+//! The start page (y-plore's, phase 4, slice 14, D14; y-view shows it too):
+//! what it shows and where, unit tested here with no window and no disk; the
+//! window is `window`.
 //!
 //! It shows the sidebar's sections (the same places, read by the same worker)
-//! then the recent folders, each place as a **tile**: its icon, its name, and
-//! a second line, the folder's path, or for a drive its space (a bar and "120
-//! GB free of 476 GB"). The tiles fill rows as wide as the page; a section's
-//! heading starts a new row.
+//! then the recent folders, if the application has any, each place as a
+//! **tile**: its icon, its name, and a second line, the folder's path, or for
+//! a drive its space (a bar and "120 GB free of 476 GB"). The tiles fill rows
+//! as wide as the page; a section's heading starts a new row.
 
-use crate::places::drives::Drive;
-use crate::places::{Kind, Section, space_text};
-use crate::settings::favourites::default_name;
+use crate::sidebar::places::drives::Drive;
+use crate::sidebar::places::{Kind, Section, space_text};
+use crate::tab::default_name;
+
+mod window;
+
+pub use window::{StartPage, TileMenu, current_groups};
 
 /// How many recent folders the page shows.
 pub const RECENT_MAX: usize = 8;
@@ -262,8 +266,8 @@ impl Layout {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::places::Place;
-    use crate::places::drives::DriveKind;
+    use crate::sidebar::places::Place;
+    use crate::sidebar::places::drives::DriveKind;
 
     fn place(name: &str, path: &str, kind: Kind, detail: &str) -> Place {
         Place {

@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 
 use crate::orientation::Orientation;
 use crate::view::{Mode, View};
+use y_explorer::tab::Tab;
 
 /// Where a tab is.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -25,6 +26,8 @@ pub struct Page {
     pub turn: Orientation,
     /// It shows the grid of its folder.
     pub browsing: bool,
+    /// Not handed to another window.
+    pub trail: Tab,
 }
 
 impl Page {
@@ -114,6 +117,7 @@ impl Page {
             view: View::at(mode, (x, y)),
             turn,
             browsing,
+            trail: Tab::default(),
         })
     }
 }

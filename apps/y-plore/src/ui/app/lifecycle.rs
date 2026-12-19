@@ -157,7 +157,9 @@ impl App {
             }
             for pane in std::iter::once(&self.main).chain(&self.second) {
                 if let Some(start) = pane.shown_start() {
-                    start.set_groups(crate::ui::startpage::current_groups());
+                    start.set_groups(y_plore::startpage::current_groups(
+                        &crate::ui::toplevel::recent(),
+                    ));
                 }
             }
             // What a folder is comes with the places: the tabs too.

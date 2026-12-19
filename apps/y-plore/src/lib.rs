@@ -17,7 +17,7 @@
 //! | `state` | The session and the state file, `y-plore-state.txt` |
 //! | `shortcuts` | y-plore's window-wide keys as a table, and the keys a favourite can have (no window) |
 //! | `ipc` | The names y-plore and its settings app share: the executable, the screens, the window class |
-//! | `startpage` | The start page's rows |
+//! | `startpage` | The start page (y-explorer's) |
 
 pub use y_explorer::icons::imagecache;
 pub use y_explorer::list::read as listing;
@@ -36,6 +36,6 @@ pub mod quickjump;
 pub mod settings;
 pub mod shell;
 pub mod shortcuts;
-pub mod startpage;
+pub use y_explorer::startpage;
 pub mod state;
 pub mod vcs;

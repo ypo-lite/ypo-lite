@@ -73,6 +73,11 @@ impl Typed {
         true
     }
 
+    /// Whether a word is being typed: a space then belongs to it.
+    pub fn is_typing(&self, now: Instant) -> bool {
+        !self.text.is_empty() && now.duration_since(self.at) <= TYPE_AHEAD
+    }
+
     pub fn text(&self) -> &[u16] {
         &self.text
     }

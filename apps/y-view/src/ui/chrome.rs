@@ -14,6 +14,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 use y_core::frame::tip::TabTip;
 use y_core::frame::{self, FrameIdentity, TabIcon, carry};
 use y_core::{single_instance, window};
+use y_view::formats;
 use y_view::pages::Page;
 
 use super::window::{App, CLASS, WM_OPEN_TAB, WM_TAB_HOVER};
@@ -68,7 +69,7 @@ impl App {
         if self.full.is_some() {
             0
         } else {
-            self.frame.chrome_height()
+            self.frame.chrome_height() + self.toolbar_height()
         }
     }
 
@@ -179,7 +180,11 @@ impl App {
                     self.frame.middle_up(hwnd, x, y);
                     self.take_strip_event(hwnd);
                 } else if let Some(file) = self.tile_file(hwnd, self.content_point(hwnd, lparam)) {
-                    self.add_tab(hwnd, Page::of(file), false);
+                    if file.is_dir() {
+                        self.open_folder_tab(hwnd, file.to_string_lossy().into_owned());
+                    } else if formats::is_picture(file.as_os_str()) {
+                        self.add_tab(hwnd, Page::of(file), false);
+                    }
                 }
                 Some(LRESULT(0))
             }

@@ -14,7 +14,6 @@ use windows::Win32::UI::WindowsAndMessaging::{
     WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MBUTTONUP, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_RBUTTONUP,
     WM_SETCURSOR, WM_SETFOCUS,
 };
-use y_core::menu::PopupMenu;
 use y_core::{keyboard, window};
 use y_explorer::icons::filecache;
 use y_explorer::look::looks;
@@ -23,8 +22,10 @@ use y_explorer::sidebar::tree::{Reveal, TabTree};
 use y_explorer::sidebar::{
     self, Event, Pane, Sidebar, TreeListed, TreeOptions, WM_PLACES, WM_TREE_LISTED,
 };
+use y_explorer::tab::{self, is_start};
 use y_view::pages::{Page, Place};
 
+use super::menu;
 use super::paint;
 use super::window::{App, WM_SIDE_OPEN_TAB};
 
@@ -59,11 +60,18 @@ impl App {
     }
 
     fn side_shown(&self) -> bool {
-        self.gallery.browsing && self.config.sidebar && self.full.is_none()
+        (self.gallery.browsing || self.start_wanted()) && self.config.sidebar && self.full.is_none()
     }
 
-    /// Makes the sidebar if it is now wanted, and puts it where it goes.
-    pub(super) fn sync_side(&mut self, hwnd: HWND) {
+    /// Makes the sidebar and the start page if they are now wanted, and puts
+    /// them where they go.
+    pub(super) fn sync_panes(&mut self, hwnd: HWND) {
+        self.sync_side(hwnd);
+        // It takes what the sidebar leaves.
+        self.sync_start(hwnd);
+    }
+
+    fn sync_side(&mut self, hwnd: HWND) {
         if !self.side_shown() {
             if let Some(side) = &mut self.side {
                 side.set_active(false);
@@ -82,9 +90,8 @@ impl App {
         if let Some(side) = &mut self.side {
             side.set_shown(true);
             side.place(top, height - top - status, width, scale);
-            if let Some(folder) = folder {
-                side.set_tab(TREE, &folder, &TabTree::default());
-            }
+            let folder = folder.as_deref().unwrap_or(tab::START);
+            side.set_tab(TREE, folder, &TabTree::default());
         }
     }
 
@@ -135,6 +142,7 @@ impl App {
                 if let Some(side) = &mut self.side {
                     side.places_changed();
                 }
+                self.fill_start();
                 done
             }
             WM_TREE_LISTED => {
@@ -149,6 +157,7 @@ impl App {
             filecache::WM_FILE_ICON => {
                 // SAFETY: as above.
                 filecache::received(*unsafe { window::take_box::<filecache::Arrived>(lparam) });
+                self.repaint_start();
                 window::invalidate(hwnd, None);
                 done
             }
@@ -156,6 +165,7 @@ impl App {
                 // SAFETY: as above.
                 let loaded = unsafe { window::take_box::<looks::Loaded>(lparam) };
                 let _ = looks::received(*loaded);
+                self.repaint_start();
                 window::invalidate(hwnd, None);
                 done
             }
@@ -201,6 +211,8 @@ impl App {
                 }
                 if !side.takes_no_focus() {
                     side.set_active(true);
+                    // The keys leave the start page.
+                    window::focus(hwnd);
                 }
                 done
             }
@@ -253,13 +265,11 @@ impl App {
             return;
         };
         match event {
-            // Some places are no folder of the disk: the grid stays.
-            Event::Open(path) if !Path::new(&path).is_dir() => {
-                self.warnings.push(format!("Cannot browse {path}"));
-            }
-            Event::Open(path) | Event::OpenFile(path) => self.open(hwnd, Path::new(&path)),
+            Event::Open(path) if is_start(&path) => self.go_start(hwnd),
+            Event::Open(path) => self.open_folder(hwnd, &path),
+            Event::OpenFile(path) => self.open(hwnd, Path::new(&path)),
             Event::OpenInTab(path) => self.open_folder_tab(hwnd, path),
-            Event::Menu(path, at) => folder_menu(hwnd, path, at),
+            Event::Menu(path, at) => folder_menu(hwnd, path, at, self.dark),
             Event::ToList => {
                 if let Some(side) = &mut self.side {
                     side.set_active(false);
@@ -301,14 +311,10 @@ impl App {
 }
 
 /// A folder's menu: modal, so it starts once the message has returned.
-fn folder_menu(hwnd: HWND, path: String, at: POINT) {
+pub(super) fn folder_menu(hwnd: HWND, path: String, at: POINT, dark: bool) {
     window::defer(move || {
-        let chosen = || {
-            let menu = PopupMenu::new().ok()?;
-            menu.add_item(1, "Open in a new &tab").ok()?;
-            menu.track_below(hwnd, at)
-        };
-        if chosen().is_some() {
+        let items = [menu::item(1, "Open in a new tab", String::new(), false)];
+        if menu::choose_from(hwnd, &items, at, dark).is_some() {
             // Undelivered, it is dropped: the window is gone.
             let _ = window::post_box(hwnd, WM_SIDE_OPEN_TAB, WPARAM(0), path);
         }

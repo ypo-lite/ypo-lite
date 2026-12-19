@@ -21,7 +21,6 @@ pub mod navbar;
 pub mod popup;
 pub mod settings_app;
 pub mod settings_watch;
-pub mod startpage;
 pub mod stats;
 pub mod statusbar;
 pub mod tabmenu;

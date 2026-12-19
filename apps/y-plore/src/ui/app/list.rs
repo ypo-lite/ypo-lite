@@ -24,11 +24,11 @@ use crate::ui::gitstyle;
 use crate::ui::navbar::NavBar;
 use crate::ui::settings_app;
 use crate::ui::sidebar;
-use crate::ui::startpage::TileMenu;
 use crate::ui::toplevel;
 use crate::ui::view::control::Column;
 use crate::ui::view::{Event, View};
 use y_plore::model::Tab;
+use y_plore::startpage::TileMenu;
 
 use super::pane::Side;
 use super::{App, CLIP_TIMER, STATUS_TIMER, count};

@@ -24,8 +24,8 @@ use super::{App, WATCH_TIMER, WATCH_TIMER_SECOND};
 use y_plore::shell::dragdrop::{self, RoutedTarget};
 use y_plore::shell::watch::Watcher;
 
-use crate::ui::startpage::StartPage;
 use crate::ui::view::View;
+use y_plore::startpage::StartPage;
 
 /// Which of the two panes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

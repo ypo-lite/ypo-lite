@@ -6,18 +6,17 @@ use windows::Win32::Foundation::{HWND, POINT};
 use windows::Win32::UI::Input::KeyboardAndMouse::{VK_CONTROL, VK_MENU, VK_SHIFT};
 use y_core::keyboard;
 use y_core::keys::{KeyTable, Keys};
-use y_core::menu::PopupMenu;
+use y_core::popmenu::{self, Close, Controller, Entry, Item, Submenu};
 use y_view::command::{self, Command};
 use y_view::config::{ReadAhead, Underlay};
 use y_view::decode::Depth;
-use y_view::folder::{Sort, SortKey};
+use y_view::folder::{Kinds, Show, Sort, SortKey};
 use y_view::orientation::Orientation;
 use y_view::view::Mode;
 use y_view::walk::Step;
 
 /// The commands of the menu, their ids being their places here.
-const IN_MENU: [Command; 41] = [
-    Command::Open,
+const IN_MENU: [Command; 44] = [
     Command::Go(Step::Previous),
     Command::Go(Step::Next),
     Command::Go(Step::First),
@@ -35,6 +34,10 @@ const IN_MENU: [Command; 41] = [
     Command::Turn(Orientation::MIRROR),
     Command::Turn(Orientation::FLIP),
     Command::FullScreen,
+    Command::Show(Kinds::Pictures),
+    Command::Show(Kinds::Folders),
+    Command::Show(Kinds::All),
+    Command::HiddenFiles,
     Command::Browse,
     Command::Strip,
     Command::Sidebar,
@@ -86,6 +89,8 @@ pub(super) fn of_key(table: &KeyTable<Command>, key: u16) -> Option<Command> {
 pub(super) struct Checked {
     /// The keys in use, shown beside the entries.
     pub keys: Rc<KeyTable<Command>>,
+    pub dark: bool,
+    pub show: Show,
     pub sidebar: bool,
     pub sort: Sort,
     pub ahead: ReadAhead,
@@ -102,124 +107,161 @@ pub(super) struct Checked {
     pub open_in_tab: bool,
 }
 
-/// An entry: the command, its text, and whether it is ticked.
-type Entry = (Command, &'static str, bool);
+/// A command's row: its text, and whether it is ticked.
+type Row = (Command, &'static str, bool);
 
-fn fill(menu: &PopupMenu, c: &Checked, entries: &[Entry]) -> Option<()> {
-    for &(command, text, ticked) in entries {
-        let id = id(command);
-        if ticked {
-            menu.add_check_item(id, text, true).ok()?;
-        } else {
+/// A row of one of the window's menus, ticked or not.
+pub(super) fn item(id: u32, label: &str, hint: String, ticked: bool) -> Item {
+    Item::Entry(Entry {
+        id,
+        label: label.to_string(),
+        hint,
+        glyph: ticked.then_some('\u{E73E}'),
+        enabled: true,
+        chevron: false,
+    })
+}
+
+fn rows(c: &Checked, rows: &[Row]) -> Vec<Item> {
+    rows.iter()
+        .map(|&(command, text, ticked)| {
             let keys = c.keys.keys_of(command).next().map(|keys| keys.label());
-            menu.add_item_with_shortcut(id, text, keys.as_deref())
-                .ok()?;
-        }
-    }
-    Some(())
+            item(id(command), text, keys.unwrap_or_default(), ticked)
+        })
+        .collect()
 }
 
-fn submenu(c: &Checked, groups: &[&[Entry]]) -> Option<PopupMenu> {
-    let menu = PopupMenu::new().ok()?;
-    for (at, group) in groups.iter().enumerate() {
-        if at > 0 {
-            menu.add_separator().ok()?;
+fn grouped(c: &Checked, groups: &[&[Row]]) -> Vec<Item> {
+    let mut items = Vec::new();
+    for group in groups {
+        if !items.is_empty() {
+            items.push(Item::Separator);
         }
-        fill(&menu, c, group)?;
+        items.extend(rows(c, group));
     }
-    Some(menu)
+    items
 }
 
-fn zoom_menu(c: &Checked) -> Option<PopupMenu> {
+fn submenu(label: &str, items: Vec<Item>) -> Item {
+    Item::Submenu(Submenu {
+        label: label.to_string(),
+        glyph: None,
+        items,
+    })
+}
+
+fn zoom_menu(c: &Checked) -> Vec<Item> {
     let look = |mode: Mode, text| (Command::Look(mode), text, c.mode == mode);
-    submenu(
+    grouped(
         c,
         &[
             &[
-                (Command::ZoomIn, "Zoom &in", false),
-                (Command::ZoomOut, "Zoom &out", false),
+                (Command::ZoomIn, "Zoom in", false),
+                (Command::ZoomOut, "Zoom out", false),
             ],
             &[
-                look(Mode::Fit, "&Fit the window"),
-                look(Mode::Zoom(1.0), "&Actual size (100 %)"),
-                look(Mode::Width, "Fit &width"),
-                look(Mode::Fill, "Fill &the window"),
+                look(Mode::Fit, "Fit the window"),
+                look(Mode::Zoom(1.0), "Actual size (100 %)"),
+                look(Mode::Width, "Fit width"),
+                look(Mode::Fill, "Fill the window"),
             ],
             &[
-                (Command::KeepZoom, "&Keep for the next picture", c.keep_zoom),
-                (Command::Smooth, "&Smooth when enlarged", c.smooth),
+                (Command::KeepZoom, "Keep for the next picture", c.keep_zoom),
+                (Command::Smooth, "Smooth when enlarged", c.smooth),
             ],
         ],
     )
 }
 
-fn turn_menu(c: &Checked) -> Option<PopupMenu> {
+fn turn_menu(c: &Checked) -> Vec<Item> {
     let turn = |by, text| (Command::Turn(by), text, false);
-    submenu(
+    grouped(
         c,
         &[&[
-            turn(Orientation::RIGHT, "Turn &right"),
-            turn(Orientation::LEFT, "Turn &left"),
-            turn(Orientation::MIRROR, "Flip &horizontally"),
-            turn(Orientation::FLIP, "Flip &vertically"),
+            turn(Orientation::RIGHT, "Turn right"),
+            turn(Orientation::LEFT, "Turn left"),
+            turn(Orientation::MIRROR, "Flip horizontally"),
+            turn(Orientation::FLIP, "Flip vertically"),
         ]],
     )
 }
 
-fn sort_menu(c: &Checked) -> Option<PopupMenu> {
+fn sort_menu(c: &Checked) -> Vec<Item> {
     let by = |key, text| (Command::SortBy(key), text, c.sort.key == key);
-    submenu(
+    grouped(
         c,
         &[
             &[
-                by(SortKey::Name, "&Name"),
-                by(SortKey::Date, "&Date"),
-                by(SortKey::Size, "&Size"),
-                by(SortKey::Type, "&Type"),
+                by(SortKey::Name, "Name"),
+                by(SortKey::Date, "Date"),
+                by(SortKey::Size, "Size"),
+                by(SortKey::Type, "Type"),
             ],
-            &[(Command::Descending, "D&escending", c.sort.descending)],
+            &[(Command::Descending, "Descending", c.sort.descending)],
         ],
     )
 }
 
-fn memory_menu(c: &Checked) -> Option<PopupMenu> {
+fn show_menu(c: &Checked) -> Vec<Item> {
+    let show = |kinds, text| (Command::Show(kinds), text, c.show.kinds == kinds);
+    grouped(
+        c,
+        &[
+            &[
+                show(Kinds::Pictures, "Pictures only"),
+                show(Kinds::Folders, "Pictures and folders"),
+                show(Kinds::All, "All files and folders"),
+            ],
+            &[(Command::HiddenFiles, "Show hidden files", c.show.hidden)],
+        ],
+    )
+}
+
+/// The View button's: what the grid lists, and in which order.
+pub(super) fn view_items(c: &Checked) -> Vec<Item> {
+    let mut items = show_menu(c);
+    items.extend([Item::Separator, submenu("Sort by", sort_menu(c))]);
+    items
+}
+
+fn memory_menu(c: &Checked) -> Vec<Item> {
     let ahead = |ahead, text| (Command::ReadAhead(ahead), text, c.ahead == ahead);
     let depth = |depth, text| (Command::Depth(depth), text, c.depth == depth);
     let under = |under, text| (Command::Underlay(under), text, c.underlay == under);
-    submenu(
+    grouped(
         c,
         &[
             &[
-                ahead(ReadAhead::None, "Read &nothing ahead (least memory)"),
-                ahead(ReadAhead::Next, "Read the ne&xt picture ahead"),
-                ahead(ReadAhead::Both, "Read next and &previous ahead"),
+                ahead(ReadAhead::None, "Read nothing ahead (lightest)"),
+                ahead(ReadAhead::Next, "Read the next picture ahead"),
+                ahead(ReadAhead::Both, "Read next and previous ahead"),
             ],
             &[
-                depth(Depth::Bits24, "&24 bits a pixel (less memory)"),
-                depth(Depth::Bits32, "&32 bits a pixel"),
+                depth(Depth::Bits24, "24 bits a pixel (less memory)"),
+                depth(Depth::Bits32, "32 bits a pixel"),
             ],
             &[
-                under(Underlay::None, "Dragging: &blank edges (least memory)"),
-                under(Underlay::Soft, "Dragging: s&oft edges"),
-                under(Underlay::Full, "Dragging: &full edges"),
+                under(Underlay::None, "Dragging: blank edges"),
+                under(Underlay::Soft, "Dragging: soft edges"),
+                under(Underlay::Full, "Dragging: full edges"),
             ],
         ],
     )
 }
 
-fn tab_menu(c: &Checked) -> Option<PopupMenu> {
-    submenu(
+fn tab_menu(c: &Checked) -> Vec<Item> {
+    grouped(
         c,
         &[
             &[
-                (Command::NewTab, "&New tab", false),
-                (Command::CloseTab, "&Close the tab", false),
+                (Command::NewTab, "New tab", false),
+                (Command::CloseTab, "Close the tab", false),
             ],
             &[
-                (Command::OwnGrid, "Each tab keeps its own &grid", c.own_grid),
+                (Command::OwnGrid, "Each tab keeps its own grid", c.own_grid),
                 (
                     Command::OpenInTab,
-                    "&Open files from Explorer in a tab",
+                    "Explorer files open in a tab",
                     c.open_in_tab,
                 ),
             ],
@@ -227,51 +269,67 @@ fn tab_menu(c: &Checked) -> Option<PopupMenu> {
     )
 }
 
-fn build(c: &Checked) -> Option<PopupMenu> {
-    let mut menu = submenu(
+fn build(c: &Checked) -> Vec<Item> {
+    let mut items = grouped(
+        c,
+        &[&[
+            (Command::Go(Step::Previous), "Previous", false),
+            (Command::Go(Step::Next), "Next", false),
+            (Command::Go(Step::First), "First", false),
+            (Command::Go(Step::Last), "Last", false),
+        ]],
+    );
+    items.extend([
+        submenu("Tabs", tab_menu(c)),
+        Item::Separator,
+        submenu("Zoom", zoom_menu(c)),
+        submenu("Turn", turn_menu(c)),
+    ]);
+    items.extend(rows(
         c,
         &[
-            &[(Command::Open, "&Open\u{2026}", false)],
-            &[
-                (Command::Go(Step::Previous), "&Previous", false),
-                (Command::Go(Step::Next), "&Next", false),
-                (Command::Go(Step::First), "&First", false),
-                (Command::Go(Step::Last), "&Last", false),
-            ],
+            (Command::Browse, "Browse the folder", c.browsing),
+            (Command::Strip, "Thumbnail strip", c.strip),
+            (Command::Sidebar, "Sidebar beside the grid", c.sidebar),
+            (Command::FullScreen, "Full screen", c.full),
         ],
-    )?;
-    menu.add_submenu("Ta&bs", tab_menu(c)?).ok()?;
-    menu.add_separator().ok()?;
-    menu.add_submenu("&Zoom", zoom_menu(c)?).ok()?;
-    menu.add_submenu("&Turn", turn_menu(c)?).ok()?;
-    fill(
-        &menu,
+    ));
+    items.extend([
+        Item::Separator,
+        submenu("Show", show_menu(c)),
+        submenu("Sort by", sort_menu(c)),
+        submenu("Memory", memory_menu(c)),
+    ]);
+    items.extend(rows(
         c,
         &[
-            (Command::Browse, "Bro&wse the folder", c.browsing),
-            (Command::Strip, "Thumbnail stri&p", c.strip),
-            (Command::Sidebar, "Side&bar beside the grid", c.sidebar),
-            (Command::FullScreen, "F&ull screen", c.full),
+            (Command::StatusBar, "Status bar", c.status_bar),
+            (Command::Settings, "Settings file", false),
         ],
-    )?;
-    menu.add_separator().ok()?;
-    menu.add_submenu("Sort &by", sort_menu(c)?).ok()?;
-    menu.add_submenu("&Memory", memory_menu(c)?).ok()?;
-    fill(
-        &menu,
-        c,
-        &[
-            (Command::StatusBar, "Status &bar", c.status_bar),
-            (Command::Settings, "Setti&ngs file", false),
-        ],
-    )?;
-    menu.add_separator().ok()?;
-    fill(&menu, c, &[(Command::Close, "&Close the window", false)])?;
-    Some(menu)
+    ));
+    items.push(Item::Separator);
+    items.extend(rows(c, &[(Command::Close, "Close the window", false)]));
+    items
 }
 
-/// Shows the menu at `at` on the screen until something is chosen or it is
+/// The menu needs nothing of the window while it is open.
+struct Plain;
+
+impl Controller for Plain {}
+
+/// Shows `items` at `at` on the screen until something is chosen or they are
 /// dismissed. A modal loop: not to be called from inside a message.
+pub(super) fn choose_from(owner: HWND, items: &[Item], at: POINT, dark: bool) -> Option<u32> {
+    match popmenu::track(owner, items, at, dark, &mut Plain)
+        .ok()?
+        .close
+    {
+        Close::Chose(id) => Some(id),
+        Close::Dismissed(_) => None,
+    }
+}
+
+/// The window's menu at `at`; as [`choose_from`].
 pub(super) fn track(owner: HWND, at: POINT, checked: Checked) -> Option<Command> {
-    of_id(build(&checked)?.track_below(owner, at)?)
+    of_id(choose_from(owner, &build(&checked), at, checked.dark)?)
 }

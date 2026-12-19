@@ -1,0 +1,151 @@
+//! The start page: y-explorer's page of places, where the pictures go while
+//! the tab is on no folder. Made when first shown, so that opening a picture
+//! does not read the places.
+
+use std::path::Path;
+
+use windows::Win32::Foundation::HWND;
+use windows::Win32::UI::Input::KeyboardAndMouse::GetFocus;
+use y_core::window;
+use y_explorer::process_window;
+use y_explorer::sidebar::{self, Sidebar};
+use y_explorer::startpage::{StartPage, current_groups};
+use y_view::walk::Walk;
+
+use super::paint;
+use super::window::App;
+
+#[derive(Default)]
+pub(super) struct Start {
+    page: Option<StartPage>,
+    shown: bool,
+    /// The scale the page was last given.
+    scale: f32,
+    /// The window is about to be given what it was started for.
+    waiting: bool,
+}
+
+impl Start {
+    pub fn waiting(waiting: bool) -> Start {
+        Start {
+            waiting,
+            ..Start::default()
+        }
+    }
+
+    pub fn arrived(&mut self) {
+        self.waiting = false;
+    }
+}
+
+impl App {
+    /// Whether the tab shown has the start page.
+    pub(super) fn start_wanted(&self) -> bool {
+        !self.start.waiting && self.walk.dir().is_none()
+    }
+
+    pub(super) fn sync_start(&mut self, hwnd: HWND) {
+        if !self.start_wanted() {
+            self.hide_start(hwnd);
+            return;
+        }
+        let scale = window::dpi_scale(hwnd);
+        if self.start.page.is_none() {
+            // What is read for the whole process comes to this window.
+            process_window::set_receiver(hwnd);
+            let page = StartPage::create(hwnd, scale, self.frame.palette(), false);
+            self.start.page = page.ok().inspect(StartPage::hand_back);
+            self.start.scale = scale;
+        }
+        let left = self.side_width(hwnd);
+        let top = self.top();
+        let (width, height) = window::client_size(hwnd);
+        let height = height - top - paint::status_height(hwnd, self.bar());
+        let Some(page) = &self.start.page else {
+            return;
+        };
+        if scale != self.start.scale {
+            self.start.scale = scale;
+            page.set_scale(scale);
+        }
+        page.place(left, top, width - left, height);
+        if !self.start.shown {
+            self.start.shown = true;
+            page.reset();
+            page.set_groups(current_groups(&[]));
+            page.show(true);
+            // Read again if old: a drive may have come or gone.
+            sidebar::refresh_if_stale(hwnd);
+            self.focus_start();
+        }
+    }
+
+    fn hide_start(&mut self, hwnd: HWND) {
+        let Some(page) = &self.start.page else {
+            return;
+        };
+        if !std::mem::take(&mut self.start.shown) {
+            return;
+        }
+        // SAFETY: a plain query.
+        let focused = unsafe { GetFocus() } == page.hwnd();
+        page.show(false);
+        if focused {
+            window::focus(hwnd);
+        }
+    }
+
+    /// Gives the page the keys, unless the sidebar has them.
+    pub(super) fn focus_start(&mut self) {
+        let side = self.side.as_ref().is_some_and(Sidebar::is_active);
+        if let Some(page) = self.start.page.as_ref().filter(|_| self.start.shown)
+            && !side
+        {
+            window::focus(page.hwnd());
+        }
+    }
+
+    /// The places have been read.
+    pub(super) fn fill_start(&mut self) {
+        if let Some(page) = self.start.page.as_ref().filter(|_| self.start.shown) {
+            page.set_groups(current_groups(&[]));
+        }
+    }
+
+    pub(super) fn repaint_start(&self) {
+        if let Some(page) = self.start.page.as_ref().filter(|_| self.start.shown) {
+            page.repaint();
+        }
+    }
+
+    pub(super) fn recolour_start(&mut self) {
+        if let Some(page) = &self.start.page {
+            page.set_colors(self.frame.palette());
+        }
+    }
+
+    /// Takes the tab shown back to the start page.
+    pub(super) fn go_start(&mut self, hwnd: HWND) {
+        self.walk = Walk::new(self.walk.sort());
+        self.gallery.rewind();
+        self.gallery.browsing = false;
+        self.look_afresh();
+        self.shown.ahead.picture = None;
+        self.shown.ahead.error = None;
+        self.lister = None;
+        self.warnings.clear();
+        self.record();
+        self.arrive(hwnd);
+        window::invalidate(hwnd, None);
+    }
+
+    /// A folder of the places: some are not there to be browsed.
+    pub(super) fn open_folder(&mut self, hwnd: HWND, path: &str) {
+        if Path::new(path).is_dir() {
+            self.open(hwnd, Path::new(path));
+        } else {
+            self.warnings.push(format!("Cannot browse {path}"));
+            window::invalidate(hwnd, None);
+        }
+    }
+}

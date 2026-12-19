@@ -710,8 +710,8 @@ an old file still loads).
 
     **(2026-12-02), live check pending.** `model::START` /
     `is_start` (no parent, title *Start*, no breadcrumb), `NewTab::Start`;
-    `src/startpage.rs` (groups, layout, hit test, arrows, scroll; tested);
-    `ui/startpage.rs` (the window); the app: `show_start` / `hide_start` from
+    `crates/y-explorer/src/startpage.rs` (shared with y-view; groups, layout, hit test, arrows, scroll; tested);
+    `startpage/window.rs` beside it (the window); the app: `show_start` / `hide_start` from
     `show_folder`, `list_window` for the focus (`F6`, `Esc` from the sidebar,
     the window's focus), `WM_START_OPEN`, the page refreshed on `WM_PLACES`,
     its colours, DPI and looks followed; the sidebar and its tree are given

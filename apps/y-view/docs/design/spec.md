@@ -75,6 +75,24 @@ decoding, whatever the size of the result.
 | SVG | not WIC | Direct2D renders a subset; later, if wanted |
 | PSD, TGA, PCX, PNM, QOI | no codec | a decoder each, only on demand |
 
+## Browser toolbar and display modes (built 2026-12-19)
+
+- A toolbar over the grid and the start page: sidebar, back, forward, up,
+  breadcrumb, **View**.
+- View lists: pictures only, pictures and folders, or all files and folders;
+  show hidden files (Ctrl+H); sort order. Saved in `<folder show hidden>`.
+- Folders come first. Folders and other files are a glyph and a name, not a
+  Windows icon. A file that is no picture opens with Windows.
+- Typing on the grid jumps to the next name that starts so, as in y-plore's
+  list.
+- Previous, next, the strip and the status bar's count go by pictures only.
+
+**Next** (decided order): delete and rename in y-view (F1, F2), then batch
+rename as a crate shared with y-plore.
+
+**Not yet**, of y-plore's bar: typing a path (Ctrl+L), a chevron listing the
+subfolders.
+
 ## Features
 
 **v1** = first usable release, **v2** = next, **later** = wanted some day.
@@ -84,7 +102,7 @@ decoding, whatever the size of the result.
 | Id | Feature | When |
 | --- | --- | --- |
 | O1 | Open from the command line, Explorer, "Open with" | v1 |
-| O2 | Open dialog, drag and drop on the window | v1 |
+| O2 | Drag and drop on the window; start page of places (no Open dialog, decided 2026-12-19) | v1 |
 | O3 | Next / previous picture of the folder, first / last (natural order: 2 before 10) | v1 |
 | O4 | Sort by name, date, size, type; reverse | v1 |
 | O5 | Decode neighbours ahead, so that "next" is immediate: none (default), next, or both; chosen in the menu (decided) | v1 |
@@ -159,8 +177,9 @@ decoding, whatever the size of the result.
 One key switches between the picture and a grid of thumbnails filling the
 window, with a folder sidebar; Enter or a double-click shows the picture. It
 comes after viewing works (plan, steps 2 to 4), with the strip, and shares its
-thumbnails. **Proposed:** it then takes over Ctrl+O, the Windows dialog (10 MB,
-[spikes.md](spikes.md) S6) staying only as a menu entry, if at all. The sidebar
+thumbnails. **Decided (2026-12-19):** there is no Open dialog. A tab on no
+folder shows y-plore's start page (places, no recent folders yet) beside the
+sidebar, and Ctrl+O goes back to it. The sidebar
 is `y-explorer`'s (S7); the grid is to write, its list having no thumbnail
 view. Its memory budget is set when it is spiked.
 

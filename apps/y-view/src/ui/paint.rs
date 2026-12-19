@@ -10,6 +10,7 @@ use windows::Win32::Graphics::Gdi::{
     RestoreDC, SRCCOPY, STRETCH_BLT_MODE, SaveDC, SelectObject, SetBkMode, SetBrushOrgEx,
     SetStretchBltMode, SetTextColor, SetViewportOrgEx, StretchDIBits, TRANSPARENT,
 };
+use y_core::paint::{Align, Font, Gdi, Rect, Rgba};
 use y_core::{font, window};
 use y_view::decode::Picture;
 use y_view::view::Layout;
@@ -65,12 +66,22 @@ pub(super) struct Placed<'a> {
     pub smooth: bool,
 }
 
+/// A glyph and a name, in place of a thumbnail.
+pub(super) struct Label {
+    pub glyph: char,
+    pub name: String,
+    /// A hidden entry.
+    pub dim: bool,
+}
+
 /// A thumbnail's place.
 pub(super) struct Cell<'a> {
     pub x: i32,
     pub y: i32,
     pub side: i32,
     pub pad: i32,
+    /// For what has no thumbnail: a folder, another file.
+    pub label: Option<Label>,
     /// None until it is read.
     pub picture: Option<&'a Picture>,
     /// The file the window is on: framed.
@@ -187,7 +198,7 @@ pub(super) fn draw(hwnd: HWND, hdc: HDC, (left, top): (i32, i32), scene: &Scene)
         && !(shelf.grid && shelf.cells.is_empty())
     {
         let back = if shelf.grid { greys.back } else { greys.status };
-        draw_shelf(hdc, shelf, back, greys.hollow);
+        draw_shelf(hdc, shelf, back, &greys, dpi);
         if let Some(bar) = &shelf.bar {
             draw_bar(hdc, bar, &greys);
         }
@@ -236,7 +247,10 @@ const FRAME: COLORREF = COLORREF(0x00D4_7800);
 
 /// The thumbnails, then what is left of their area around them: each pixel
 /// once.
-fn draw_shelf(hdc: HDC, shelf: &Shelf, back: u8, hollow: u8) {
+fn draw_shelf(hdc: HDC, shelf: &Shelf, back: u8, greys: &Greys, dpi: u32) {
+    let hollow = greys.hollow;
+    // Made if a name has to be drawn, for this painting only.
+    let mut painter = None;
     let (left, top, width, height) = shelf.area;
     let area = rect(left, top, left + width, top + height);
     // SAFETY: the clipping is undone by the restore; the brush is ours.
@@ -248,6 +262,13 @@ fn draw_shelf(hdc: HDC, shelf: &Shelf, back: u8, hollow: u8) {
             let (x, y, side, pad) = (cell.x, cell.y, cell.side, cell.pad);
             let inner = rect(x + pad, y + pad, x + side - pad, y + side - pad);
             let shown = match cell.picture {
+                _ if cell.label.is_some() => {
+                    if let Some(label) = &cell.label {
+                        let painter = painter.get_or_insert_with(Gdi::new);
+                        draw_label(painter, hdc, label, inner, (back, greys.ink), dpi);
+                    }
+                    inner
+                }
                 Some(picture) => {
                     let (w, h) = (picture.size.0 as i32, picture.size.1 as i32);
                     let (px, py) = (x + (side - w) / 2, y + (side - h) / 2);
@@ -271,6 +292,36 @@ fn draw_shelf(hdc: HDC, shelf: &Shelf, back: u8, hollow: u8) {
         let _ = DeleteObject(frame.into());
         let _ = RestoreDC(hdc, saved);
     }
+}
+
+/// The glyph over the name, filling `area`.
+fn draw_label(p: &mut Gdi, hdc: HDC, label: &Label, area: RECT, grey: (u8, u8), dpi: u32) {
+    let shade = |level: u8| Rgba::rgb(u32::from(level) * 0x01_01_01);
+    let (back, ink) = (shade(grey.0), shade(grey.1));
+    let ink = if label.dim { ink.with_alpha(110) } else { ink };
+    let (width, height) = (area.right - area.left, area.bottom - area.top);
+    let line = font::scale(LINE, dpi) as f32;
+    p.begin(width, height, back);
+    p.clear(back);
+    let (w, above) = (width as f32, height as f32 - line);
+    let glyph = label.glyph.to_string();
+    p.text(
+        Rect::new(0.0, 0.0, w, above),
+        &glyph,
+        Font::Icon,
+        above * 0.5,
+        ink,
+        Align::Center,
+    );
+    p.text(
+        Rect::new(0.0, above, w, line),
+        &label.name,
+        Font::Ui,
+        font::message_font_height(dpi),
+        ink,
+        Align::Center,
+    );
+    p.end_at(hdc, area.left, area.top);
 }
 
 /// One line of `text` in `area`, placed as `place` says.
