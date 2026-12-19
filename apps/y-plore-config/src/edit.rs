@@ -15,8 +15,8 @@ use std::sync::Arc;
 use y_plore::look::{ColorDef, FileType, IconDef, ListIcons, Look, OTHERS, Source};
 use y_plore::model::display::{Layout, Spacing};
 use y_plore::settings::edit::{
-    ADDRESS_MIN, Draft, GIT_TIMEOUT, List, MARK_OPACITY, QUICK_JUMP_MAX, RECENT_KEEP,
-    TREE_MAX_FOLDERS, free_name, glyph_of,
+    ADDRESS_MIN, Draft, GIT_TIMEOUT, List, MARK_OPACITY, OPEN_ASK_ABOVE, QUICK_JUMP_MAX,
+    RECENT_KEEP, TREE_MAX_FOLDERS, free_name, glyph_of,
 };
 use y_plore::settings::favourites::Keys;
 use y_plore::settings::git::GitView;
@@ -25,6 +25,7 @@ use y_plore::settings::{
     AddressBar, CloseButton, InstanceOpen, Narrow, NewTab, PINNED_PIXELS, PINNED_SHARE, PinnedMark,
     PinnedShow, PinnedWidth, Restore, Settings,
 };
+use y_plore::settings::{OpenRule, Program, Target};
 use y_plore::shortcuts::Shortcut;
 use y_plore::tree::Reveal;
 use y_plore::vcs::badge::{BadgeLook, DeletedFade, Edge, FolderBadge};
@@ -167,6 +168,11 @@ pub enum TextField {
     IconCode(usize),
     IconFile(usize),
     ColorName(usize),
+    /// `<open-with>`: a program's extensions, and its path (kept as typed:
+    /// the model's is trimmed).
+    ProgramExtensions(usize),
+    ProgramPath(usize),
+    FallbackPath(Fallback),
     GitProgram,
     /// A favourite's name, on the Favourites screen (written at once).
     FavouriteName(usize),
@@ -208,6 +214,39 @@ pub enum Shade {
     Both,
 }
 
+/// The two rules of `<open-with>` that are for a kind of file rather than
+/// for extensions.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Fallback {
+    /// A name with no extension.
+    NoExtension,
+    /// An extension Windows has no program for.
+    Unknown,
+}
+
+impl Fallback {
+    pub fn target(self) -> Target {
+        match self {
+            Fallback::NoExtension => Target::NoExtension,
+            Fallback::Unknown => Target::Unknown,
+        }
+    }
+}
+
+/// The program a new rule of `<open-with>` starts with: Y-Dit, which comes
+/// with Y-Plore.
+pub const NEW_PROGRAM: &str = "y-dit";
+
+/// The extensions of a `<program>` as typed: [`extensions`] without `*`
+/// (which `<file-types>` uses for the other files and `<open-with>` has no
+/// use for: `<unknown>` is that).
+pub fn program_extensions(text: &str) -> (Vec<String>, Vec<String>) {
+    let (good, mut bad) = extensions(text);
+    let (good, stars): (Vec<String>, Vec<String>) = good.into_iter().partition(|e| e != OTHERS);
+    bad.extend(stars);
+    (good, bad)
+}
+
 /// The glyph a new icon, or an icon turned into a glyph, starts as: the star.
 pub const NEW_GLYPH: char = '\u{E734}';
 
@@ -219,6 +258,8 @@ pub enum Edit {
     Restore(Restore),
     SessionTree(bool),
     RecentKeep(usize),
+    /// `<open-with ask-above>`.
+    OpenAskAbove(u8),
     /// Where a new tab opens; `Folder` keeps the folder already chosen, else
     /// starts from the one given (the user's folder, a sensible start).
     NewTabKind(NewTabKind, String),
@@ -273,7 +314,7 @@ pub enum Edit {
     /// follow.
     SecondPaneAddress(AddressBar),
     /// `<second-pane address-min>`, in %.
-    SecondPaneAddressMin(usize),
+    SecondPaneAddressMin(u8),
     /// A file type's extensions, as typed (see [`extensions`]).
     TypeExtensions(usize, String),
     TypeIcon(usize, Option<Arc<str>>),
@@ -283,12 +324,29 @@ pub enum Edit {
     RemoveType(usize),
     /// A file type one place down (`true`) or up.
     MoveType(usize, bool),
+    /// `<open-with>`: a new `<program>`, after the others.
+    AddProgram,
+    /// The rule at this index of `settings.open_with`.
+    RemoveProgram(usize),
+    /// A program past the next one (`true`) or the previous one.
+    MoveProgram(usize, bool),
+    /// A program's extensions, as typed (see [`program_extensions`]).
+    ProgramExtensions(usize, String),
+    /// A program's path, as typed (kept trimmed).
+    ProgramPath(usize, String),
+    ProgramArgs(usize, String),
+    /// Gives `<no-extension>` or `<unknown>` a program (Y-Dit), or takes it
+    /// away.
+    UseFallback(Fallback, bool),
+    FallbackPath(Fallback, String),
+    FallbackArgs(Fallback, String),
+    FallbackConfirm(Fallback, bool),
     /// A ready-made style, replacing the mark's parts.
     MarkPreset(MarkKind, &'static str),
     MarkBar(MarkKind, Bar),
     MarkBarColor(MarkKind, MarkColor),
     MarkBackground(MarkKind, Option<MarkColor>),
-    MarkOpacity(MarkKind, usize),
+    MarkOpacity(MarkKind, u8),
     MarkText(MarkKind, Option<MarkColor>),
     MarkIcon(MarkKind, MarkIcon),
     /// An icon's name, as typed (kept trimmed).
@@ -319,7 +377,7 @@ pub enum Edit {
     /// `git.exe`'s full path as typed; empty: the one of the `PATH`.
     GitProgram(String),
     GitEngine(EngineChoice),
-    GitTimeout(usize),
+    GitTimeout(u16),
     GitIgnored(bool),
     GitView(GitView),
     GitOverlay(bool),
@@ -330,7 +388,7 @@ pub enum Edit {
     GitFolders(bool),
     GitShowDeleted(bool),
     GitDeletedFade(DeletedFade),
-    BadgeSize(usize),
+    BadgeSize(u8),
     BadgeEdge(Edge),
     FolderBadge(FolderBadge),
     /// `<git shape>`: every state's symbol, unless its own says otherwise.
@@ -356,6 +414,9 @@ impl Edit {
             Edit::IconFile(index, text) => (TextField::IconFile(*index), text),
             Edit::ColorName(index, text) => (TextField::ColorName(*index), text),
             Edit::GitProgram(text) => (TextField::GitProgram, text),
+            Edit::ProgramExtensions(index, text) => (TextField::ProgramExtensions(*index), text),
+            Edit::ProgramPath(index, text) => (TextField::ProgramPath(*index), text),
+            Edit::FallbackPath(which, text) => (TextField::FallbackPath(*which), text),
             _ => return None,
         };
         Some((field, text.clone()))
@@ -369,6 +430,10 @@ impl Edit {
             Edit::AddType
                 | Edit::RemoveType(_)
                 | Edit::MoveType(..)
+                | Edit::AddProgram
+                | Edit::RemoveProgram(_)
+                | Edit::MoveProgram(..)
+                | Edit::UseFallback(..)
                 | Edit::AddIcon
                 | Edit::RemoveIcon(_)
                 | Edit::MoveIcon(..)
@@ -408,6 +473,28 @@ impl Edit {
                     format!("Removed the file type {}", shorten(&extensions))
                 }
             }),
+            Edit::RemoveProgram(index) => {
+                settings
+                    .open_with
+                    .get(*index)
+                    .map(|rule| match &rule.target {
+                        Target::Extensions(list) if !list.is_empty() => {
+                            format!("Removed the program for {}", shorten(&list.join(" ")))
+                        }
+                        _ => "Removed a program".to_owned(),
+                    })
+            }
+            Edit::UseFallback(which, false) => settings
+                .open_with
+                .iter()
+                .any(|rule| rule.target == which.target())
+                .then(|| {
+                    match which {
+                        Fallback::NoExtension => "Removed the program for files without extension",
+                        Fallback::Unknown => "Removed the program for unknown extensions",
+                    }
+                    .to_owned()
+                }),
             Edit::RemoveIcon(index) => settings
                 .catalog
                 .icons
@@ -502,7 +589,7 @@ fn set<T: PartialEq>(slot: &mut T, value: T) -> bool {
     true
 }
 
-fn clamp(value: usize, range: &std::ops::RangeInclusive<usize>) -> usize {
+fn clamp<T: Ord + Copy>(value: T, range: &std::ops::RangeInclusive<T>) -> T {
     value.clamp(*range.start(), *range.end())
 }
 
@@ -542,6 +629,54 @@ pub fn apply(draft: &mut Draft, edit: Edit) -> bool {
         }
         Edit::RemoveType(index) => draft.remove_entry(List::FileTypes, index),
         Edit::MoveType(index, down) => draft.move_entry(List::FileTypes, index, down).is_some(),
+        Edit::AddProgram => {
+            let at = draft
+                .settings
+                .open_with
+                .iter()
+                .rposition(|rule| matches!(rule.target, Target::Extensions(_)))
+                .map_or(0, |last| last + 1);
+            draft.insert_open_rule(
+                at,
+                OpenRule {
+                    target: Target::Extensions(Vec::new()),
+                    program: Program {
+                        path: NEW_PROGRAM.to_owned(),
+                        args: String::new(),
+                    },
+                    confirm: false,
+                },
+            );
+            true
+        }
+        Edit::RemoveProgram(index) => draft.remove_open_rule(index),
+        Edit::MoveProgram(index, down) => draft.move_open_program(index, down).is_some(),
+        Edit::UseFallback(which, on) => {
+            let at = draft
+                .settings
+                .open_with
+                .iter()
+                .position(|rule| rule.target == which.target());
+            match (at, on) {
+                (None, true) => {
+                    let end = draft.settings.open_with.len();
+                    draft.insert_open_rule(
+                        end,
+                        OpenRule {
+                            target: which.target(),
+                            program: Program {
+                                path: NEW_PROGRAM.to_owned(),
+                                args: String::new(),
+                            },
+                            confirm: true,
+                        },
+                    );
+                    true
+                }
+                (Some(at), false) => draft.remove_open_rule(at),
+                _ => false,
+            }
+        }
         Edit::AddIcon => {
             let names = draft.settings.catalog.icons.iter().map(|i| &*i.name);
             let name = free("icon", names);
@@ -652,6 +787,21 @@ fn color(settings: &mut Settings, index: usize, change: impl FnOnce(&mut ColorDe
     set(slot, color)
 }
 
+/// `change` made to the rule of `which`, if there is one.
+fn fallback(
+    settings: &mut Settings,
+    which: Fallback,
+    change: impl FnOnce(&mut OpenRule) -> bool,
+) -> bool {
+    match settings
+        .open_with
+        .iter_mut()
+        .find(|rule| rule.target == which.target())
+    {
+        Some(rule) => change(rule),
+        None => false,
+    }
+}
 /// A file type's look with `icon` or `color` changed.
 fn type_look(settings: &mut Settings, index: usize, change: impl FnOnce(&mut Look)) -> bool {
     let Some(rule) = settings.list.types.get_mut(index) else {
@@ -680,6 +830,10 @@ fn apply_to(settings: &mut Settings, edit: Edit) -> bool {
         | Edit::AddType
         | Edit::RemoveType(_)
         | Edit::MoveType(..)
+        | Edit::AddProgram
+        | Edit::RemoveProgram(_)
+        | Edit::MoveProgram(..)
+        | Edit::UseFallback(..)
         | Edit::AddIcon
         | Edit::RemoveIcon(_)
         | Edit::MoveIcon(..)
@@ -697,11 +851,7 @@ fn apply_to(settings: &mut Settings, edit: Edit) -> bool {
         Edit::GitEnabled(on) => set(&mut settings.git.enabled, on),
         Edit::GitProgram(text) => set(&mut settings.git.program, text.trim().replace('/', "\\")),
         Edit::GitEngine(engine) => set(&mut settings.git.engine, engine),
-        Edit::GitTimeout(seconds) => {
-            let seconds = seconds.min(u16::MAX as usize) as u16;
-            let seconds = seconds.clamp(*GIT_TIMEOUT.start(), *GIT_TIMEOUT.end());
-            set(&mut settings.git.timeout, seconds)
-        }
+        Edit::GitTimeout(seconds) => set(&mut settings.git.timeout, clamp(seconds, &GIT_TIMEOUT)),
         Edit::GitIgnored(on) => set(&mut settings.git.ignored, on),
         Edit::GitView(view) => set(&mut settings.git.view, view),
         Edit::GitOverlay(on) => set(&mut settings.git.overlay, on),
@@ -711,11 +861,7 @@ fn apply_to(settings: &mut Settings, edit: Edit) -> bool {
         Edit::GitFolders(on) => set(&mut settings.git.style.folders, on),
         Edit::GitShowDeleted(on) => set(&mut settings.git.show_deleted, on),
         Edit::GitDeletedFade(fade) => set(&mut settings.git.deleted_fade, fade),
-        Edit::BadgeSize(size) => {
-            let size = size.min(u8::MAX as usize) as u8;
-            let size = size.clamp(*BadgeLook::SIZES.start(), *BadgeLook::SIZES.end());
-            badge(settings, |look| look.size = size)
-        }
+        Edit::BadgeSize(size) => set(&mut settings.git.badge.size, clamp(size, &BadgeLook::SIZES)),
         Edit::BadgeEdge(edge) => badge(settings, |look| look.edge = edge),
         Edit::FolderBadge(folder) => badge(settings, |look| look.folder = folder),
         Edit::GitShape(shape) => set(&mut settings.git.style.shape, shape),
@@ -773,6 +919,9 @@ fn apply_to(settings: &mut Settings, edit: Edit) -> bool {
         Edit::Restore(restore) => set(&mut settings.restore, restore),
         Edit::SessionTree(on) => set(&mut settings.session_tree, on),
         Edit::RecentKeep(keep) => set(&mut settings.recent_keep, clamp(keep, &RECENT_KEEP)),
+        Edit::OpenAskAbove(starts) => {
+            set(&mut settings.open_ask_above, clamp(starts, &OPEN_ASK_ABOVE))
+        }
         Edit::NewTabKind(kind, start) => {
             let new_tab = match kind {
                 NewTabKind::SameFolder => NewTab::SameFolder,
@@ -843,14 +992,36 @@ fn apply_to(settings: &mut Settings, edit: Edit) -> bool {
         Edit::SecondPaneAddress(mode) => set(&mut settings.second_pane_address, mode),
         Edit::SecondPaneAddressMin(min) => set(
             &mut settings.second_pane_address_min,
-            u8::try_from(min).map_or(*ADDRESS_MIN.end(), |m| {
-                m.clamp(*ADDRESS_MIN.start(), *ADDRESS_MIN.end())
-            }),
+            clamp(min, &ADDRESS_MIN),
         ),
         Edit::TypeExtensions(index, text) => match settings.list.types.get_mut(index) {
             Some(rule) => set(&mut rule.extensions, extensions(&text).0),
             None => false,
         },
+        Edit::ProgramExtensions(index, text) => match settings.open_with.get_mut(index) {
+            Some(OpenRule {
+                target: Target::Extensions(list),
+                ..
+            }) => set(list, program_extensions(&text).0),
+            _ => false,
+        },
+        Edit::ProgramPath(index, text) => match settings.open_with.get_mut(index) {
+            Some(rule) => set(&mut rule.program.path, text.trim().to_owned()),
+            None => false,
+        },
+        Edit::ProgramArgs(index, text) => match settings.open_with.get_mut(index) {
+            Some(rule) => set(&mut rule.program.args, text),
+            None => false,
+        },
+        Edit::FallbackPath(which, text) => fallback(settings, which, |rule| {
+            set(&mut rule.program.path, text.trim().to_owned())
+        }),
+        Edit::FallbackArgs(which, text) => {
+            fallback(settings, which, |rule| set(&mut rule.program.args, text))
+        }
+        Edit::FallbackConfirm(which, on) => {
+            fallback(settings, which, |rule| set(&mut rule.confirm, on))
+        }
         Edit::TypeIcon(index, icon) => type_look(settings, index, |look| look.icon = icon),
         Edit::TypeColor(index, color) => type_look(settings, index, |look| look.color = color),
         Edit::MarkPreset(kind, name) => match MarkStyle::preset(name, kind.is_cut()) {
@@ -861,8 +1032,7 @@ fn apply_to(settings: &mut Settings, edit: Edit) -> bool {
         Edit::MarkBarColor(kind, color) => mark(settings, kind, |style| style.color = color),
         Edit::MarkBackground(kind, color) => mark(settings, kind, |style| style.background = color),
         Edit::MarkOpacity(kind, opacity) => {
-            let opacity = (opacity.min(u8::MAX as usize) as u8)
-                .clamp(*MARK_OPACITY.start(), *MARK_OPACITY.end());
+            let opacity = clamp(opacity, &MARK_OPACITY);
             mark(settings, kind, |style| style.opacity = opacity)
         }
         Edit::MarkText(kind, color) => mark(settings, kind, |style| style.text = color),
@@ -870,13 +1040,32 @@ fn apply_to(settings: &mut Settings, edit: Edit) -> bool {
     }
 }
 
+/// The whole numbers a control edits, each in the type its setting is kept in.
+pub trait Whole: Copy + 'static {
+    /// The number nearest `value` that the type holds (not a number: 0).
+    fn from_f64(value: f64) -> Self;
+    fn to_f64(self) -> f64;
+}
+
+macro_rules! whole {
+    ($($type:ty),*) => {$(
+        impl Whole for $type {
+            fn from_f64(value: f64) -> Self {
+                // A float's `as` stops at the type's limits.
+                value.round() as $type
+            }
+
+            fn to_f64(self) -> f64 {
+                self as f64
+            }
+        }
+    )*};
+}
+whole!(u8, u16, usize);
+
 /// A control's float as a whole, non-negative number.
-pub fn whole(value: f64) -> usize {
-    if value.is_finite() && value > 0.0 {
-        value.round() as usize
-    } else {
-        0
-    }
+pub fn whole<T: Whole>(value: f64) -> T {
+    T::from_f64(value)
 }
 
 #[cfg(test)]
@@ -921,7 +1110,9 @@ mod tests {
         assert_eq!(draft.settings.quick_jump.max, *QUICK_JUMP_MAX.start());
         assert!(apply(&mut draft, Edit::TreeMaxFolders(usize::MAX)));
         assert_eq!(draft.settings.tree_max_folders, *TREE_MAX_FOLDERS.end());
-        assert!(apply(&mut draft, Edit::MarkOpacity(MarkKind::Cut, 1000)));
+        assert!(apply(&mut draft, Edit::OpenAskAbove(u8::MAX)));
+        assert_eq!(draft.settings.open_ask_above, *OPEN_ASK_ABOVE.end());
+        assert!(apply(&mut draft, Edit::MarkOpacity(MarkKind::Cut, u8::MAX)));
         assert_eq!(draft.settings.marks.cut.opacity, *MARK_OPACITY.end());
         assert!(apply(&mut draft, Edit::MarkOpacity(MarkKind::Cut, 0)));
         assert_eq!(draft.settings.marks.cut.opacity, *MARK_OPACITY.start());
@@ -929,9 +1120,10 @@ mod tests {
         assert!(apply(&mut draft, Edit::Layout(Layout::Grid)));
         assert!(apply(&mut draft, Edit::Size(100)));
         assert_eq!(draft.settings.new_tab_display.size(), 96);
-        assert_eq!(whole(-3.0), 0);
-        assert_eq!(whole(f64::NAN), 0);
-        assert_eq!(whole(11.6), 12);
+        assert_eq!(whole::<u8>(-3.0), 0);
+        assert_eq!(whole::<u8>(f64::NAN), 0);
+        assert_eq!(whole::<u8>(11.6), 12);
+        assert_eq!(whole::<u8>(1000.0), u8::MAX);
     }
 
     #[test]

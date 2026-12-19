@@ -244,8 +244,8 @@ pub fn file_list_view(
             "Least room for the other path (%)",
             "With the split bar: the least share of the address box the other pane's path keeps, so it \
              stays readable. It takes more when the focused path is short. Hover it to see its whole path.",
-            usize::from(settings.second_pane_address_min),
-            &(usize::from(*ADDRESS_MIN.start())..=usize::from(*ADDRESS_MIN.end())),
+            settings.second_pane_address_min,
+            &ADDRESS_MIN,
             1.0,
             context,
             Edit::SecondPaneAddressMin,

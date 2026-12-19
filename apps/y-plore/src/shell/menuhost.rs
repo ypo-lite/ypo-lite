@@ -15,7 +15,8 @@
 //!
 //! `show_menu` is modal: start it through `y_core::window::defer`.
 
-use std::process::{Child, Command};
+use std::io::{Read, Write};
+use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, WPARAM};
@@ -28,6 +29,7 @@ use windows::core::Result;
 use y_core::window::{self, WindowHandler, WindowSpec};
 
 use crate::controls::popmenu::{self, Close, Controller, Item};
+use crate::shell::pathlist;
 use crate::shell::shellmenu::{self, Prepared};
 
 use crate::msgs::{WM_HELPER_PREPARE, WM_HELPER_READY, WM_HELPER_SHOW};
@@ -94,8 +96,14 @@ impl Session {
             .arg(self.args.at.y.to_string())
             .arg(u8::from(self.args.extended).to_string())
             .arg(&self.args.dir)
-            .args(&self.args.paths);
-        if let Ok(child) = command.spawn() {
+            .stdin(Stdio::piped());
+        if let Ok(mut child) = command.spawn() {
+            if let Some(mut input) = child.stdin.take() {
+                let paths = pathlist::encode(&self.args.paths);
+                // On its own thread: the menu does not wait for the helper to
+                // read. Dropping `input` ends what it reads.
+                std::thread::spawn(move || input.write_all(paths.as_bytes()));
+            }
             // SAFETY: lets the helper take the foreground for its menu.
             let _ = unsafe { AllowSetForegroundWindow(child.id()) };
             self.child = Some(child);
@@ -345,12 +353,18 @@ impl WindowHandler for Host {
     }
 }
 
-/// The helper process: `--host <parent hwnd> <x> <y> <extended> <folder>
-/// [paths...]`, the arguments after `--host`.
+/// The helper process: `--host <parent hwnd> <x> <y> <extended> <folder>`, the
+/// arguments after `--host`, and the selected paths on its standard input
+/// ([`pathlist`]).
 pub fn run_host(args: &[String]) -> Result<()> {
-    let [parent, x, y, extended, dir, paths @ ..] = args else {
+    let [parent, x, y, extended, dir] = args else {
         return Ok(());
     };
+    let mut input = String::new();
+    // A part of the selection must not pass for the whole of it.
+    if std::io::stdin().read_to_string(&mut input).is_err() {
+        return Ok(());
+    }
     // SAFETY: once, on this thread, before any window.
     unsafe { OleInitialize(None)? };
     let spec = WindowSpec::new("YpoLite.YPlore.MenuHost", "Y-Plore menu helper")
@@ -365,7 +379,7 @@ pub fn run_host(args: &[String]) -> Result<()> {
             },
             extended: extended == "1",
             dir: dir.clone(),
-            paths: paths.to_vec(),
+            paths: pathlist::decode(&input),
         },
         prepared: None,
         invoked_at: None,

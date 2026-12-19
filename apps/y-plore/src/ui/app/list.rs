@@ -218,6 +218,14 @@ impl App {
         if !deleted && !paths.is_empty() && self.shows_folder(side.other()) {
             menu::add_other_pane(&mut items);
         }
+        if !deleted
+            && !paths.is_empty()
+            && !view.has_selected_folder()
+            && let Some(name) = self.own_program_name(&paths)
+        {
+            // The system's choice is offered for one file.
+            menu::add_open_system(&mut items, &name, paths.len() == 1);
+        }
         let dark = self.frame.is_dark();
         // Shift with a mouse click goes straight to the shell menu; Shift+F10
         // is only the keyboard way to the same menu as the menu key.
@@ -472,6 +480,16 @@ impl App {
                 self.send_to_other_pane(hwnd, side, id == menu::ID_MOVE_OTHER);
                 return;
             }
+            menu::ID_OPEN_SYSTEM => {
+                let Some(path) = self
+                    .view_of(side)
+                    .and_then(|view| view.selected_paths().into_iter().next())
+                else {
+                    return;
+                };
+                y_core::shell::open(Path::new(&path));
+                return;
+            }
             menu::ID_OPEN_SECOND => {
                 let Some(view) = self.view_of(side) else {
                     return;
@@ -485,11 +503,15 @@ impl App {
                 let Some(view) = self.view_of(side) else {
                     return;
                 };
+                if view.has_several_selected() {
+                    self.open_several(hwnd, side);
+                    return;
+                }
                 let Some(path) = view.selected_paths().into_iter().next() else {
                     return;
                 };
                 if !view.first_selected_is_dir() {
-                    y_core::shell::open(Path::new(&path));
+                    self.open_file(hwnd, &path);
                 } else if side == Side::Second {
                     self.navigate_second(hwnd, &path);
                 } else {
@@ -510,6 +532,8 @@ impl App {
         };
         let refused = match event {
             Event::Open(row) => view.is_deleted_row(*row),
+            Event::OpenSelection(row) if !view.has_several_selected() => view.is_deleted_row(*row),
+            Event::OpenSelection(_) => view.only_deleted_selected(),
             Event::Copy { .. }
             | Event::Delete { .. }
             | Event::Rename
@@ -532,6 +556,14 @@ impl App {
         match event {
             Event::HeaderMenu { column, at } => self.on_header_menu(hwnd, side, column, at),
             Event::Open(row) => self.open_row(hwnd, side, row),
+            Event::OpenSelection(row) => {
+                let several = self.view_of(side).is_some_and(View::has_several_selected);
+                if several {
+                    self.open_several(hwnd, side);
+                } else {
+                    self.open_row(hwnd, side, row);
+                }
+            }
             Event::Up if side == Side::Second => self.second_moves(hwnd, Tab::up),
             Event::Up => self.go_up_main(hwnd),
             Event::Refresh if side == Side::Second => {
@@ -606,7 +638,7 @@ impl App {
             return;
         };
         if !is_dir {
-            y_core::shell::open(Path::new(&path));
+            self.open_file(hwnd, &path);
         } else if side == Side::Second {
             self.navigate_second(hwnd, &path);
         } else {

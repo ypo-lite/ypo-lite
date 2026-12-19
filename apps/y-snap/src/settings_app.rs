@@ -1,7 +1,6 @@
 //! Opening the settings app, or the configuration file itself.
 
-use windows::Win32::UI::{Shell::ShellExecuteW, WindowsAndMessaging::SW_SHOWNORMAL};
-use windows::core::HSTRING;
+use y_core::shell;
 use y_core::tray::Notify;
 
 use crate::{YSnap, config, ipc};
@@ -30,7 +29,7 @@ impl YSnap {
             self.open_config();
             return;
         };
-        shell_open(&app);
+        shell::open(&app);
     }
 
     /// Opens `y-snap.xml` in whatever edits `.xml` files.
@@ -45,22 +44,6 @@ impl YSnap {
             return;
         }
 
-        shell_open(&path);
+        shell::open(&path);
     }
-}
-
-/// `ShellExecute`'s "open" on `path` — runs an executable, or opens a file
-/// with its associated application.
-fn shell_open(path: &std::path::Path) {
-    let file = HSTRING::from(path.as_os_str());
-    unsafe {
-        ShellExecuteW(
-            None,
-            windows::core::w!("open"),
-            &file,
-            None,
-            None,
-            SW_SHOWNORMAL,
-        )
-    };
 }

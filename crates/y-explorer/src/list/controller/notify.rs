@@ -18,6 +18,7 @@ impl View {
         match notice {
             // Ctrl+Enter opens tabs instead (see `Event::OpenInTabs`).
             Notice::Activated(row) => (!held(VK_CONTROL.0)).then_some(Event::Open(row)),
+            Notice::Entered(row) => (!held(VK_CONTROL.0)).then_some(Event::OpenSelection(row)),
             Notice::Key(key) => self.on_key(key, held(VK_CONTROL.0), held(VK_SHIFT.0)),
             Notice::HeaderClicked(key) => Some(Event::Sort(key)),
             Notice::HeaderMenu { column, at } => Some(Event::HeaderMenu { column, at }),

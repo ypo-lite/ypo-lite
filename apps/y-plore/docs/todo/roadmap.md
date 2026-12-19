@@ -23,7 +23,7 @@ The first version is simple (the places and recent folders as tiles, drives with
 
 | Feature | State | Notes |
 | --- | --- | --- |
-| Open with | Designed | |
+| Open with | Built, live checks pending | `<open-with>`: own programs, system choice in the menu, no-extension and unknown fallbacks ([design](../docs/design/open-with.md)); settings app: the Open with screen |
 | Properties | To check | In the list, breadcrumb and sidebar menus; `Alt+Enter` |
 | WSL level 1 | In progress | Listed in the sidebar and browsable; "Open terminal here" is not built |
 | Git inside a WSL distribution | Idea | Needs its own plan, trust included ([`git.md`](git.md)) |

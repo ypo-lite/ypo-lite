@@ -36,7 +36,8 @@ pub use super::catalog::glyph_of;
 pub use super::git::is_full_path;
 pub use super::write::{SHAPE_WORDS, STATE_WORDS};
 pub use super::{
-    ADDRESS_MIN, GIT_TIMEOUT, MARK_OPACITY, QUICK_JUMP_MAX, RECENT_KEEP, TREE_MAX_FOLDERS,
+    ADDRESS_MIN, GIT_TIMEOUT, MARK_OPACITY, OPEN_ASK_ABOVE, QUICK_JUMP_MAX, RECENT_KEEP,
+    TREE_MAX_FOLDERS,
 };
 
 /// What the settings app edits: the values and what goes with them.
@@ -179,6 +180,51 @@ impl Draft {
             index,
             icon,
         )
+    }
+
+    /// A rule of `<open-with>` at `index`, with no comments yet.
+    pub fn insert_open_rule(&mut self, index: usize, rule: super::OpenRule) -> usize {
+        insert(
+            &mut self.settings.open_with,
+            &mut self.kept.open_with,
+            index,
+            rule,
+        )
+    }
+
+    pub fn remove_open_rule(&mut self, index: usize) -> bool {
+        remove(
+            &mut self.settings.open_with,
+            &mut self.kept.open_with,
+            index,
+        )
+    }
+
+    /// Moves the `<program>` at `index` past the next (`down`) or previous
+    /// `<program>`: the other kinds of rule are not in its way (only the
+    /// order of programs matters). Its new index.
+    pub fn move_open_program(&mut self, index: usize, down: bool) -> Option<usize> {
+        let is_program =
+            |rule: &super::OpenRule| matches!(rule.target, super::Target::Extensions(_));
+        let rules = &self.settings.open_with;
+        if !is_program(rules.get(index)?) {
+            return None;
+        }
+        let goal = if down {
+            (index + 1..rules.len()).find(|at| is_program(&rules[*at]))?
+        } else {
+            (0..index).rev().find(|at| is_program(&rules[*at]))?
+        };
+        let mut at = index;
+        while at != goal {
+            at = step(
+                &mut self.settings.open_with,
+                &mut self.kept.open_with,
+                at,
+                down,
+            )?;
+        }
+        Some(at)
     }
 
     pub fn insert_color(&mut self, index: usize, color: ColorDef) -> usize {

@@ -13,6 +13,25 @@ impl View {
             .collect()
     }
 
+    /// Whether more than one of the selected rows is **on disk**, without
+    /// building their paths.
+    pub fn has_several_selected(&self) -> bool {
+        let rows = self.model.borrow();
+        self.selected_rows()
+            .filter(|&row| rows.listing.disk_row(row).is_some())
+            .nth(1)
+            .is_some()
+    }
+
+    /// Whether a folder is among the selected rows, without building their
+    /// paths.
+    pub fn has_selected_folder(&self) -> bool {
+        let rows = self.model.borrow();
+        self.selected_rows()
+            .filter_map(|row| rows.listing.disk_row(row))
+            .any(|(_, entry)| entry.is_dir())
+    }
+
     /// The paths of all the selected rows, deleted ones included: **to be
     /// copied as text, and for nothing else.**
     pub fn selected_path_texts(&self) -> Vec<String> {

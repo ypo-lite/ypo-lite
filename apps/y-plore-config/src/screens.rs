@@ -1,4 +1,4 @@
-//! What the navigation pane lists: the eleven screens of `y_plore::ipc::
+//! What the navigation pane lists: the screens of `y_plore::ipc::
 //! Screen` (one table, shared with y-plore's `--screen`), each with a title, a
 //! symbol and a lede, in two groups by the file they edit.
 
@@ -18,6 +18,7 @@ pub fn title(screen: Screen) -> &'static str {
         Screen::Tabs => "Tabs",
         Screen::Sidebar => "Sidebar and navigation",
         Screen::FileList => "File list",
+        Screen::OpenWith => "Open with",
         Screen::Marks => "Cut and copy",
         Screen::Catalog => "Icons and colours",
         Screen::Git => "Git",
@@ -36,6 +37,7 @@ pub fn symbol(screen: Screen) -> Symbol {
         Screen::Tabs => Symbol::NewWindow,
         Screen::Sidebar => Symbol::Map,
         Screen::FileList => Symbol::List,
+        Screen::OpenWith => Symbol::OpenWith,
         Screen::Marks => Symbol::Cut,
         Screen::Catalog => Symbol::FontColor,
         Screen::Git => Symbol::Sync,
@@ -62,6 +64,9 @@ pub fn lede(screen: Screen) -> &'static str {
         }
         Screen::FileList => {
             "Two panes side by side, what a new tab's list looks like, and the colours and icons of file types."
+        }
+        Screen::OpenWith => {
+            "The programs that open files in place of the ones Windows has, and what opens a file with no extension or an unknown one."
         }
         Screen::Marks => "How a file that was cut or copied is marked in the list.",
         Screen::Catalog => {

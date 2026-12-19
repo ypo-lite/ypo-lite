@@ -28,6 +28,9 @@ pub const ID_OPEN_SECOND: u32 = 21;
 /// The selection copied, or moved, into the other pane's folder (dual pane).
 pub const ID_COPY_OTHER: u32 = 22;
 pub const ID_MOVE_OTHER: u32 = 23;
+/// A file opened with the program Windows has, when `<open-with>` gives it
+/// another.
+pub const ID_OPEN_SYSTEM: u32 = 24;
 /// Add the folder to the favourites, or remove it.
 pub const ID_FAVOURITE: u32 = 15;
 /// Put the folder on the shelf, or take it off.
@@ -457,6 +460,34 @@ pub fn add_other_pane(menu: &mut Vec<Item>) {
                 false,
             ),
         ],
+    );
+}
+
+/// For files `<open-with>` opens with the program `program` of its own:
+/// *Open* says which (*Open with y-dit*), and with `system`, *Open with system
+/// choice* comes under it.
+pub fn add_open_system(menu: &mut Vec<Item>, program: &str, system: bool) {
+    let Some(at) = menu
+        .iter()
+        .position(|item| matches!(item, Item::Entry(entry) if entry.id == ID_OPEN))
+    else {
+        return;
+    };
+    if let Item::Entry(open) = &mut menu[at] {
+        open.label = format!("Open with {program}");
+    }
+    if !system {
+        return;
+    }
+    menu.insert(
+        at + 1,
+        entry(
+            ID_OPEN_SYSTEM,
+            '\u{E7AC}',
+            "Open with system choice",
+            "",
+            false,
+        ),
     );
 }
 
