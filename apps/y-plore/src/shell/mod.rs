@@ -7,6 +7,7 @@ pub mod dragdrop;
 pub mod fileops;
 pub mod menuhost;
 pub mod openhost;
+mod pathlist;
 pub mod properties;
 pub mod shellmenu;
 pub use y_git::watch as treewatch;

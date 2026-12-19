@@ -1,7 +1,7 @@
 //! Several files of Windows' own programs opened as Explorer does
 //! ([`shellmenu::open_together`]), in a **helper process**: this same
-//! executable started with [`ARG`], the paths on its standard input (a command
-//! line could not hold hundreds). As for the shell menu (`menuhost.rs`), the
+//! executable started with [`ARG`], the paths on its standard input
+//! ([`pathlist`]). As for the shell menu (`menuhost.rs`), the
 //! shell's extensions stay out of the explorer, and it does not wait.
 
 use std::io::{Read, Write};
@@ -15,7 +15,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
     AllowSetForegroundWindow, DispatchMessageW, MSG, PM_REMOVE, PeekMessageW, TranslateMessage,
 };
 
-use crate::shell::shellmenu;
+use crate::shell::{pathlist, shellmenu};
 
 /// The argument that makes this executable the helper.
 pub const ARG: &str = "--open";
@@ -45,7 +45,7 @@ pub fn open_apart(
     let _ = unsafe { AllowSetForegroundWindow(child.id()) };
     if let Some(mut input) = child.stdin.take() {
         // Dropped at the end of the block: the helper reads to the end.
-        input.write_all(paths.join("\n").as_bytes())?;
+        input.write_all(pathlist::encode(paths).as_bytes())?;
     }
     std::thread::spawn(move || match child.wait_with_output() {
         Ok(output) if !output.status.success() => {
@@ -63,7 +63,7 @@ pub fn run() -> i32 {
         eprintln!("{error}");
         return 1;
     }
-    let paths: Vec<String> = input.lines().map(str::to_string).collect();
+    let paths = pathlist::decode(&input);
     // SAFETY: once, on this thread; balanced below.
     if let Err(error) = unsafe { OleInitialize(None) } {
         eprintln!("{}", error.message());
