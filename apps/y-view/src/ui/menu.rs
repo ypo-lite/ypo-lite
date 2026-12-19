@@ -101,6 +101,7 @@ pub(super) struct Checked {
     pub smooth: bool,
     pub full: bool,
     pub status_bar: bool,
+    pub names: bool,
     pub strip: bool,
     pub browsing: bool,
     pub own_grid: bool,
@@ -212,16 +213,12 @@ fn show_menu(c: &Checked) -> Vec<Item> {
                 show(Kinds::Folders, "Pictures and folders"),
                 show(Kinds::All, "All files and folders"),
             ],
-            &[(Command::HiddenFiles, "Show hidden files", c.show.hidden)],
+            &[
+                (Command::HiddenFiles, "Show hidden files", c.show.hidden),
+                (Command::Names, "File names", c.names),
+            ],
         ],
     )
-}
-
-/// The View button's: what the grid lists, and in which order.
-pub(super) fn view_items(c: &Checked) -> Vec<Item> {
-    let mut items = show_menu(c);
-    items.extend([Item::Separator, submenu("Sort by", sort_menu(c))]);
-    items
 }
 
 fn memory_menu(c: &Checked) -> Vec<Item> {

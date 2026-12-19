@@ -32,6 +32,12 @@ pub enum Command {
     Page(i32),
     /// Between the picture and the grid.
     Browse,
+    /// The View button's popup.
+    ViewMenu,
+    /// The keys to the filter box.
+    Filter,
+    /// Names under the grid's pictures.
+    Names,
     Strip,
     /// The places and folders beside the grid.
     Sidebar,
@@ -88,6 +94,9 @@ const NAMES: &[(&str, Command)] = &[
     ("flip-vertical", Command::Turn(Orientation::FLIP)),
     ("full-screen", Command::FullScreen),
     ("browse", Command::Browse),
+    ("view-menu", Command::ViewMenu),
+    ("filter", Command::Filter),
+    ("file-names", Command::Names),
     ("strip", Command::Strip),
     ("sidebar", Command::Sidebar),
     ("status-bar", Command::StatusBar),
@@ -202,6 +211,8 @@ fn defaults() -> Vec<(Keys, Command)> {
         (alt(VK_RIGHT.0), Command::GoForward),
         (alt(VK_UP.0), Command::GoUp),
         (Keys::ctrl(u16::from(b'H')), Command::HiddenFiles),
+        (Keys::ctrl(u16::from(b'F')), Command::Filter),
+        (alt(u16::from(b'V')), Command::ViewMenu),
     ]
 }
 

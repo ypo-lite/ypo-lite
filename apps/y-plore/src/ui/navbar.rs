@@ -28,12 +28,13 @@ use windows::Win32::UI::Shell::{DefSubclassProc, SetWindowSubclass};
 use windows::Win32::UI::WindowsAndMessaging::{
     ES_AUTOHSCROLL, GetWindowTextLengthW, SW_HIDE, SW_SHOW, SWP_NOACTIVATE, SWP_NOZORDER,
     SendMessageW, SetWindowPos, WINDOW_STYLE, WM_CHAR, WM_KEYDOWN, WM_SETFONT, WM_SYSKEYDOWN,
-    WM_THEMECHANGED, WS_VISIBLE,
+    WM_THEMECHANGED,
 };
 use windows::core::{PCWSTR, Result, w};
 use y_core::menu::PopupMenu;
 use y_core::window::track_mouse_leave;
 
+use y_explorer::filterbox::FilterBox;
 use y_explorer::pathbar::{Hit, Sizes, crumb_parts, field, paint_buttons, paint_crumbs};
 use y_plore::controls::dark::UxDark;
 use y_plore::controls::text::{message_font, wide};
@@ -103,7 +104,7 @@ pub struct NavBar {
     painter: Gdi,
     edit: HWND,
     /// The filter box at the right of the bar, and whether it has the focus.
-    filter: HWND,
+    filter: FilterBox,
     filter_focused: bool,
     popup: Option<Popup>,
     font: HFONT,
@@ -162,36 +163,22 @@ impl NavBar {
             .style(WINDOW_STYLE(ES_AUTOHSCROLL as u32))
             .id(EDIT_ID as isize)
             .create()?;
-        // The filter box: shown all the time (at the right of the bar), with
-        // a cue in it while it is empty.
-        let filter = y_core::window::Control::child(w!("EDIT"), parent)
-            .style(WS_VISIBLE | WINDOW_STYLE(ES_AUTOHSCROLL as u32))
-            .id(FILTER_ID as isize)
-            .create()?;
         // SAFETY: our own children and procedures that outlive them.
         unsafe {
             let _ = SetWindowSubclass(edit, Some(edit_subclass), 1, parent.0 as usize);
-            let _ = SetWindowSubclass(filter, Some(filter_subclass), 2, parent.0 as usize);
         }
         let font = message_font(dpi);
-        let cue = wide("Filter");
-        // SAFETY: our own children; the font outlives them, the cue the call.
+        // SAFETY: our own child; the font outlives it.
         unsafe {
-            for control in [edit, filter] {
-                SendMessageW(
-                    control,
-                    WM_SETFONT,
-                    Some(WPARAM(font.0 as usize)),
-                    Some(LPARAM(1)),
-                );
-            }
             SendMessageW(
-                filter,
-                EM_SETCUEBANNER,
-                Some(WPARAM(1)),
-                Some(LPARAM(cue.as_ptr() as isize)),
+                edit,
+                WM_SETFONT,
+                Some(WPARAM(font.0 as usize)),
+                Some(LPARAM(1)),
             );
         }
+        // Shown all the time, at the right of the bar, when there is room.
+        let filter = FilterBox::new(parent, FILTER_ID, dpi, colors)?;
         Ok(Self {
             parent,
             painter: Gdi::new(),
@@ -288,40 +275,24 @@ impl NavBar {
             )
         };
         // The filter box, if the bar is wide enough for it.
-        let filter = self.filter_box();
-        // SAFETY: our own child.
-        unsafe {
-            if filter.w <= 0.0 {
-                y_core::window::show(self.filter, SW_HIDE);
-            } else {
-                let _ = SetWindowPos(
-                    self.filter,
-                    None,
-                    (filter.x + self.s(28.0)) as i32,
-                    top + (filter.y + (filter.h - h) / 2.0) as i32,
-                    (filter.w - self.s(28.0) - self.s(8.0)) as i32,
-                    h as i32,
-                    SWP_NOZORDER | SWP_NOACTIVATE,
-                );
-                y_core::window::show(self.filter, SW_SHOW);
-            }
-        }
+        let area = self.filter_box();
+        let area = Rect::new(area.x, area.y + top as f32, area.w, area.h);
+        self.filter.place(Some(area));
     }
 
     pub fn set_dpi(&mut self, dpi: u32) {
         self.dpi = dpi;
+        self.filter.set_dpi(dpi);
         let old = self.font;
         self.font = message_font(dpi);
         // SAFETY: our own child; the old font is no longer selected anywhere.
         unsafe {
-            for control in [self.edit, self.filter] {
-                SendMessageW(
-                    control,
-                    WM_SETFONT,
-                    Some(WPARAM(self.font.0 as usize)),
-                    Some(LPARAM(1)),
-                );
-            }
+            SendMessageW(
+                self.edit,
+                WM_SETFONT,
+                Some(WPARAM(self.font.0 as usize)),
+                Some(LPARAM(1)),
+            );
             let _ = DeleteObject(old.into());
         }
     }
@@ -330,21 +301,20 @@ impl NavBar {
     pub fn set_theme(&mut self, ux: &UxDark, dark: bool, colors: Palette) {
         self.colors = colors;
         let name = wide("DarkMode_CFD");
-        for control in [self.edit, self.filter] {
-            ux.allow_for_window(control, dark);
-            // SAFETY: our own control; a NUL-terminated name, or null for the default.
-            unsafe {
-                let _ = SetWindowTheme(
-                    control,
-                    if dark {
-                        PCWSTR(name.as_ptr())
-                    } else {
-                        PCWSTR::null()
-                    },
-                    PCWSTR::null(),
-                );
-                SendMessageW(control, WM_THEMECHANGED, None, None);
-            }
+        self.filter.set_theme(ux, dark, colors);
+        ux.allow_for_window(self.edit, dark);
+        // SAFETY: our own control; a NUL-terminated name, or null for the default.
+        unsafe {
+            let _ = SetWindowTheme(
+                self.edit,
+                if dark {
+                    PCWSTR(name.as_ptr())
+                } else {
+                    PCWSTR::null()
+                },
+                PCWSTR::null(),
+            );
+            SendMessageW(self.edit, WM_THEMECHANGED, None, None);
         }
         // SAFETY: a brush made and freed here.
         unsafe {
@@ -366,7 +336,7 @@ impl NavBar {
         self.invalidate();
     }
 
-    /// `WM_CTLCOLOREDIT` for the box: our colours, whatever the theme does.
+    /// `WM_CTLCOLOREDIT` for a box: our colours, whatever the theme does.
     pub fn ctl_color(&self, hdc: HDC) -> LRESULT {
         // SAFETY: the DC the edit control is painting with.
         unsafe {
@@ -395,26 +365,19 @@ impl NavBar {
         if self.filter_width() <= 0.0 {
             return false;
         }
-        // SAFETY: our own child.
-        unsafe {
-            y_core::window::focus(self.filter);
-            SendMessageW(self.filter, EM_SETSEL, Some(WPARAM(0)), Some(LPARAM(-1)));
-        }
+        self.filter.focus();
         true
     }
 
     /// What is typed in the filter box.
     pub fn filter_text(&self) -> String {
-        y_core::window::text(self.filter)
+        self.filter.text()
     }
 
     /// The filter box shows `text` (a tab brought its own, a folder dropped
     /// the filter). Nothing happens if it already does.
     pub fn set_filter_text(&mut self, text: &str) {
-        if self.filter_text() == text {
-            return;
-        }
-        y_core::window::set_text(self.filter, text);
+        self.filter.set_text(text);
     }
 
     /// The filter box got or lost the focus: its edge shows it.
@@ -466,31 +429,6 @@ unsafe extern "system" fn edit_subclass(
         if handled.0 != 0 {
             return LRESULT(0);
         }
-    }
-    // SAFETY: the default for everything else.
-    unsafe { DefSubclassProc(hwnd, msg, wparam, lparam) }
-}
-
-/// The filter box's subclass: Esc, Enter, Down and Tab are the window's to
-/// decide on (it clears the text or gives the focus back to the list), and
-/// are never typed.
-unsafe extern "system" fn filter_subclass(
-    hwnd: HWND,
-    msg: u32,
-    wparam: WPARAM,
-    lparam: LPARAM,
-    _: usize,
-    parent: usize,
-) -> LRESULT {
-    if msg == WM_KEYDOWN {
-        let key = wparam.0 as u16;
-        if key == VK_ESCAPE.0 || key == VK_RETURN.0 || key == VK_DOWN.0 || key == VK_TAB.0 {
-            y_core::window::post(HWND(parent as _), WM_FILTER_KEY, wparam, LPARAM(0));
-            return LRESULT(0);
-        }
-    }
-    if msg == WM_CHAR && matches!(wparam.0, 0x09 | 0x0D | 0x1B) {
-        return LRESULT(0);
     }
     // SAFETY: the default for everything else.
     unsafe { DefSubclassProc(hwnd, msg, wparam, lparam) }

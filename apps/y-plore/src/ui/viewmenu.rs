@@ -1,47 +1,20 @@
-//! The view menu (`docs/design/display-views.md`, step 1): the popup the
-//! status bar's View button opens, over the button, where the tab's display
-//! is chosen: its layout, the pictures' size, compact or normal spacing, the
-//! sort, hidden files.
-//!
-//! Drawn with the GDI painter, as the look picker (`lookpicker.rs`), whose
-//! pattern it follows: **each choice applies at once** (the owner gets
-//! [`WM_VIEW_CHOSEN`] with what the tab should now show) and the menu stays
-//! open, so choices can be tried; Enter chooses and closes; Esc, a click
-//! elsewhere or the button again close it (the owner gets
-//! [`WM_VIEW_MENU_CLOSED`]). Keys: arrows move between the choices (up and
-//! down by rows), Tab too, Space or Enter chooses, `Ctrl+H` toggles hidden
-//! files as in the list.
+//! The view menu (`docs/design/display-views.md`, step 1): what the status
+//! bar's View button offers for the tab — its layout, the pictures' size,
+//! compact or normal spacing, the sort, hidden files. The popup itself, how it
+//! is drawn and used, is `y_explorer::viewpop`.
 //!
 //! The menu never offers what does nothing: a layout appears when it is built.
-//!
-//! Not done yet: screen readers do not see the choices (the look picker does
-//! not give them either); the plan's step 1 notes it.
 
-use std::cell::Cell as Flag;
-use std::time::{Duration, Instant};
-
-use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
-use windows::Win32::Graphics::Gdi::{BeginPaint, EndPaint, InvalidateRect, PAINTSTRUCT};
-use windows::Win32::UI::Controls::WM_MOUSELEAVE;
-use windows::Win32::UI::Input::KeyboardAndMouse::{
-    GetKeyState, VK_CONTROL, VK_DOWN, VK_END, VK_ESCAPE, VK_HOME, VK_LEFT, VK_RETURN, VK_RIGHT,
-    VK_SHIFT, VK_SPACE, VK_TAB, VK_UP,
-};
-use windows::Win32::UI::WindowsAndMessaging::{
-    DestroyWindow, GetClientRect, HWND_TOP, SWP_SHOWWINDOW, SetWindowPos, WA_INACTIVE,
-    WINDOW_EX_STYLE, WM_ACTIVATE, WM_ERASEBKGND, WM_GETDLGCODE, WM_KEYDOWN, WM_LBUTTONDOWN,
-    WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_NCDESTROY, WM_PAINT, WS_BORDER, WS_EX_TOOLWINDOW, WS_POPUP,
-};
-use y_core::monitor::Monitor;
-use y_core::window::{
-    self, WindowHandler, WindowSpec, hiword, loword, lparam_point, post_box, track_mouse_leave,
-};
+use windows::Win32::Foundation::{HWND, POINT, WPARAM};
+use y_core::window::post_box;
+use y_explorer::viewpop::{self, Choices, Row, Segment, Tile};
 use y_plore::listing::SortKey;
 use y_plore::model::display::{Display, Layout, Spacing};
 
 use crate::ui::frame::Palette;
-use y_plore::controls::paint::{Align, Font, Gdi, Rect, Rgba, glyph};
+use y_plore::controls::paint::glyph;
 
+pub use y_explorer::viewpop::just_closed;
 pub use y_plore::msgs::{WM_VIEW_CHOSEN, WM_VIEW_MENU_CLOSED};
 
 /// What the menu shows, and what it sends back when a choice is made (the
@@ -144,165 +117,6 @@ pub fn button_tip(display: Display, sort: (SortKey, bool)) -> String {
     tip
 }
 
-// --- Geometry, in device-independent pixels (pure, tested) ------------------------
-
-const PAD: f32 = 10.0;
-const WIDTH: f32 = 330.0;
-const TITLE_H: f32 = 22.0;
-const LAYOUT_W: f32 = 72.0;
-const LAYOUT_H: f32 = 54.0;
-const ROW_H: f32 = 32.0;
-const LABEL_W: f32 = 70.0;
-const SEGMENT_H: f32 = 26.0;
-const GAP: f32 = 9.0;
-const DIRECTION_W: f32 = 30.0;
-
-/// Where each choice is, and the popup's size: the same for a menu that
-/// offers the same choices, whatever is chosen.
-struct Grid {
-    items: Vec<(Item, (f32, f32, f32, f32))>,
-    /// The tops of the rows: the layouts, size, spacing, sort, hidden files
-    /// (the check rows under the sort are not labelled).
-    rows: [f32; 5],
-    size: (f32, f32),
-}
-
-impl Grid {
-    /// `sizes`: the current layout's; `git_row`: the git switch is offered.
-    fn new(git: bool, sizes: &[i32], git_row: bool) -> Self {
-        let mut items = Vec::new();
-        let mut y = PAD;
-        // The layouts, under a title.
-        let layouts_top = y;
-        y += TITLE_H;
-        for (n, layout) in Layout::ALL.into_iter().enumerate() {
-            let x = PAD + n as f32 * (LAYOUT_W + 4.0);
-            items.push((Item::Layout(layout), (x, y, LAYOUT_W, LAYOUT_H)));
-        }
-        y += LAYOUT_H;
-        y += GAP;
-        // The sizes, then spacing: segments after their labels.
-        let mut segments = |y: f32, items_of: Vec<Item>| {
-            let w = (WIDTH - 2.0 * PAD - LABEL_W) / items_of.len().max(1) as f32;
-            for (n, item) in items_of.into_iter().enumerate() {
-                let x = PAD + LABEL_W + n as f32 * w;
-                items.push((item, (x, y + (ROW_H - SEGMENT_H) / 2.0, w, SEGMENT_H)));
-            }
-        };
-        let size_top = y;
-        segments(y, sizes.iter().map(|&size| Item::Size(size)).collect());
-        y += ROW_H;
-        let spacing_top = y;
-        segments(y, Spacing::ALL.into_iter().map(Item::Spacing).collect());
-        y += ROW_H;
-        // Sort: the keys, then the direction.
-        let sort_top = y;
-        let keys: Vec<SortKey> = sort_keys(git).collect();
-        let w = (WIDTH - 2.0 * PAD - LABEL_W - DIRECTION_W - 6.0) / keys.len() as f32;
-        for (n, key) in keys.into_iter().enumerate() {
-            let x = PAD + LABEL_W + n as f32 * w;
-            items.push((
-                Item::Sort(key),
-                (x, y + (ROW_H - SEGMENT_H) / 2.0, w, SEGMENT_H),
-            ));
-        }
-        items.push((
-            Item::Direction,
-            (
-                WIDTH - PAD - DIRECTION_W,
-                y + (ROW_H - SEGMENT_H) / 2.0,
-                DIRECTION_W,
-                SEGMENT_H,
-            ),
-        ));
-        y += ROW_H + GAP;
-        items.push((Item::FoldersFirst, (PAD, y, WIDTH - 2.0 * PAD, ROW_H)));
-        y += ROW_H;
-        let hidden_top = y;
-        items.push((Item::Hidden, (PAD, y, WIDTH - 2.0 * PAD, ROW_H)));
-        y += ROW_H;
-        if git_row {
-            items.push((Item::Git, (PAD, y, WIDTH - 2.0 * PAD, ROW_H)));
-            y += ROW_H;
-        }
-        y += PAD;
-        Self {
-            items,
-            rows: [layouts_top, size_top, spacing_top, sort_top, hidden_top],
-            size: (WIDTH, y),
-        }
-    }
-
-    #[cfg(test)]
-    fn rect(&self, item: Item) -> Option<(f32, f32, f32, f32)> {
-        self.items.iter().find(|(i, _)| *i == item).map(|(_, r)| *r)
-    }
-
-    fn item_at(&self, x: f32, y: f32) -> Option<Item> {
-        self.items
-            .iter()
-            .find(|(_, (ix, iy, w, h))| x >= *ix && x < ix + w && y >= *iy && y < iy + h)
-            .map(|(item, _)| *item)
-    }
-
-    fn index(&self, item: Item) -> usize {
-        self.items.iter().position(|(i, _)| *i == item).unwrap_or(0)
-    }
-
-    /// Where the focus goes from `from` by an arrow: left and right to the
-    /// item before or after on the same line, up and down to the nearest
-    /// item of the line above or below.
-    fn step(&self, from: Item, key: u16) -> Item {
-        let at = self.index(from);
-        let (_, (x, y, w, _)) = self.items[at];
-        let center = x + w / 2.0;
-        let same_line = |(_, (_, iy, _, _)): &&(Item, (f32, f32, f32, f32))| (iy - y).abs() < 1.0;
-        match key {
-            k if k == VK_LEFT.0 => {
-                let before = at.checked_sub(1).map(|b| &self.items[b]);
-                before.filter(same_line).map_or(from, |(i, _)| *i)
-            }
-            k if k == VK_RIGHT.0 => {
-                let after = self.items.get(at + 1);
-                after.filter(same_line).map_or(from, |(i, _)| *i)
-            }
-            k if k == VK_UP.0 || k == VK_DOWN.0 => {
-                let down = k == VK_DOWN.0;
-                // The next line's top, then its item nearest the column.
-                let line = self
-                    .items
-                    .iter()
-                    .map(|(_, (_, iy, _, _))| *iy)
-                    .filter(|iy| if down { *iy > y + 1.0 } else { *iy < y - 1.0 })
-                    .fold(None, |best: Option<f32>, iy| match best {
-                        Some(b) if (down && b <= iy) || (!down && b >= iy) => Some(b),
-                        _ => Some(iy),
-                    });
-                let Some(line) = line else { return from };
-                self.items
-                    .iter()
-                    .filter(|(_, (_, iy, _, _))| (iy - line).abs() < 1.0)
-                    .min_by(|(_, a), (_, b)| {
-                        let da = (a.0 + a.2 / 2.0 - center).abs();
-                        let db = (b.0 + b.2 / 2.0 - center).abs();
-                        da.total_cmp(&db)
-                    })
-                    .map_or(from, |(i, _)| *i)
-            }
-            k if k == VK_HOME.0 => self.items[0].0,
-            k if k == VK_END.0 => self.items[self.items.len() - 1].0,
-            _ => from,
-        }
-    }
-
-    /// Tab and Shift+Tab: the next or the previous item, round.
-    fn cycle(&self, from: Item, back: bool) -> Item {
-        let n = self.items.len();
-        let at = self.index(from);
-        self.items[if back { (at + n - 1) % n } else { (at + 1) % n }].0
-    }
-}
-
 impl Shown {
     /// What choosing `item` changes.
     fn chosen(mut self, item: Item) -> Self {
@@ -319,479 +133,153 @@ impl Shown {
         }
         self
     }
-
-    /// Whether `item` is what is chosen now (the direction and the check
-    /// boxes are drawn by their own state).
-    fn is_current(&self, item: Item) -> bool {
-        match item {
-            Item::Layout(layout) => self.display.layout == layout,
-            Item::Size(size) => self.display.size() == size,
-            Item::Spacing(spacing) => self.display.spacing == spacing,
-            Item::Sort(key) => self.sort.0 == key,
-            Item::Direction => false,
-            Item::FoldersFirst => self.folders_first,
-            Item::Hidden => self.hidden_shown,
-            Item::Git => self.git_shown == Some(true),
-        }
-    }
 }
 
-/// A check box, drawn by its own mark rather than as chosen.
-fn is_check(item: Item) -> bool {
-    matches!(item, Item::FoldersFirst | Item::Hidden | Item::Git)
-}
-
-// --- The window --------------------------------------------------------------------
-
-thread_local! {
-    /// The menu that is open, if one is: one at a time.
-    static OPEN: Flag<isize> = const { Flag::new(0) };
-    /// When a menu was last closed because another window came to the front,
-    /// and whose button it was: a click on that button that closed it must
-    /// not open it again at once.
-    static CLOSED: Flag<Option<(isize, Instant)>> = const { Flag::new(None) };
-}
-
-/// Whether a click on `owner`'s View button now would only close the menu
-/// (it was open when the click began).
-pub fn just_closed(owner: HWND) -> bool {
-    CLOSED.get().is_some_and(|(window, when)| {
-        window == owner.0 as isize && when.elapsed() < Duration::from_millis(400)
-    })
-}
-
-/// Closes the open menu, if any.
-pub fn close() {
-    let open = OPEN.get();
-    if open != 0 {
-        // SAFETY: a window of ours, or one already gone (then this fails).
-        let _ = unsafe { DestroyWindow(HWND(open as _)) };
-    }
-}
-
-struct Menu {
-    owner: HWND,
-    shown: Shown,
-    grid: Grid,
-    colors: Palette,
-    painter: Gdi,
-    hover: Option<Item>,
-    /// Where the keys are; drawn only once a key was used.
-    focus: Item,
-    keyboard: bool,
-    scale: f32,
-    tracking: bool,
-}
-
-/// Shows the menu for `owner`, its bottom right corner at the screen point
-/// `corner` (over the button), the focus on the current layout.
-/// `keyboard`: opened by a key, so the focus shows.
-pub fn show(owner: HWND, corner: POINT, shown: Shown, colors: Palette, keyboard: bool) {
-    close();
-    let dpi = y_core::window::dpi(owner);
-    let scale = dpi as f32 / 96.0;
-    let grid = grid_for(&shown);
-    let focus = Item::Layout(shown.display.layout);
-    let (w, h) = grid.size;
-    let menu = Menu {
-        owner,
-        shown,
-        grid,
-        colors,
-        painter: Gdi::new(),
-        hover: None,
-        focus,
-        keyboard,
-        scale,
-        tracking: false,
-    };
-    let spec = WindowSpec::new("YpoLite.YPlore.ViewMenu", "View")
-        .with_style(WS_POPUP | WS_BORDER, WINDOW_EX_STYLE(WS_EX_TOOLWINDOW.0))
-        .with_owner(owner);
-    let Ok(hwnd) = window::create(&spec, Box::new(menu)) else {
-        return;
-    };
-    let (w, h) = (
-        (w * scale).round() as i32 + 2,
-        (h * scale).round() as i32 + 2,
-    );
-    let wanted = POINT {
-        x: corner.x - w,
-        y: corner.y - h - (2.0 * scale) as i32,
-    };
-    let spot = Monitor::from_point(corner).keep_inside(wanted, (w, h));
-    OPEN.set(hwnd.0 as isize);
-    // SAFETY: our own new window.
-    unsafe {
-        let _ = SetWindowPos(hwnd, Some(HWND_TOP), spot.x, spot.y, w, h, SWP_SHOWWINDOW);
-        y_core::window::set_foreground(hwnd);
-    }
-}
-
-/// The menu's places for what it shows: the Size row has the current
-/// layout's sizes.
-fn grid_for(shown: &Shown) -> Grid {
-    Grid::new(
-        shown.git,
-        shown.display.layout.sizes(),
-        shown.git_shown.is_some(),
-    )
-}
-
-fn key_down(key: u16) -> bool {
-    // SAFETY: a plain key state query.
-    unsafe { GetKeyState(i32::from(key)) < 0 }
-}
-
-impl Menu {
-    fn item_at(&self, x: i32, y: i32) -> Option<Item> {
-        self.grid
-            .item_at(x as f32 / self.scale, y as f32 / self.scale)
-    }
-
-    fn invalidate(hwnd: HWND) {
-        // SAFETY: our own window.
-        let _ = unsafe { InvalidateRect(Some(hwnd), None, false) };
-    }
-
-    /// `item` chosen: the owner is told what the tab should show now.
-    fn choose(&mut self, hwnd: HWND, item: Item) {
-        let shown = self.shown.chosen(item);
-        if shown != self.shown {
-            // Another layout has other sizes: the Size row is made again (each
-            // layout has as many, so the menu keeps its size).
-            if shown.display.layout != self.shown.display.layout {
-                self.grid = grid_for(&shown);
-                self.hover = None;
-            }
-            self.shown = shown;
-            let _ = post_box(self.owner, WM_VIEW_CHOSEN, WPARAM(0), shown);
-        }
-        Self::invalidate(hwnd);
-    }
-
-    fn close(&self, hwnd: HWND) {
-        let window = hwnd.0 as isize;
-        // Not inside the handler: the window's handler is dropped with it.
-        window::defer(move || {
-            // SAFETY: our own window (if it is gone already, this fails).
-            let _ = unsafe { DestroyWindow(HWND(window as _)) };
-        });
-    }
-
-    fn key(&mut self, hwnd: HWND, key: u16) -> bool {
-        let ctrl = key_down(VK_CONTROL.0);
-        self.keyboard = true;
-        match key {
-            k if k == VK_ESCAPE.0 => self.close(hwnd),
-            k if k == VK_RETURN.0 => {
-                self.choose(hwnd, self.focus);
-                self.close(hwnd);
-            }
-            k if k == VK_SPACE.0 => self.choose(hwnd, self.focus),
-            k if k == VK_TAB.0 => {
-                self.focus = self.grid.cycle(self.focus, key_down(VK_SHIFT.0));
-                Self::invalidate(hwnd);
-            }
-            k if ctrl && k == u16::from(b'H') => self.choose(hwnd, Item::Hidden),
-            k if ctrl && k == u16::from(b'G') && self.shown.git_shown.is_some() => {
-                self.choose(hwnd, Item::Git);
-            }
-            k if [
-                VK_LEFT.0, VK_RIGHT.0, VK_UP.0, VK_DOWN.0, VK_HOME.0, VK_END.0,
-            ]
-            .contains(&k) =>
-            {
-                self.focus = self.grid.step(self.focus, k);
-                Self::invalidate(hwnd);
-            }
-            _ => return false,
-        }
-        true
-    }
-
-    fn paint(&mut self, hwnd: HWND) {
-        let mut ps = PAINTSTRUCT::default();
-        // SAFETY: paired with EndPaint.
-        let hdc = unsafe { BeginPaint(hwnd, &mut ps) };
-        let mut client = RECT::default();
-        // SAFETY: our own window.
-        let _ = unsafe { GetClientRect(hwnd, &mut client) };
-        let (w, h) = (client.right, client.bottom);
-        let colors = self.colors;
-        let rows = self.grid.rows;
-        let items = self.grid.items.clone();
-        let mut painter = ItemPainter {
-            p: &mut self.painter,
-            scale: self.scale,
-            colors,
-            shown: self.shown,
-            hover: self.hover,
-            focus: self.keyboard.then_some(self.focus),
-        };
-        painter.p.begin(w, h, colors.body);
-        painter.p.clear(colors.body);
-        painter.labels(&rows);
-        for (item, rect) in items {
-            painter.item(item, rect);
-        }
-        painter.p.end(hdc);
-        // SAFETY: paired with BeginPaint.
-        let _ = unsafe { EndPaint(hwnd, &ps) };
-    }
-}
-
-/// Paints the menu's parts, with what it reads of the menu borrowed beside
-/// the painter.
-struct ItemPainter<'a> {
-    p: &'a mut Gdi,
-    scale: f32,
-    colors: Palette,
-    shown: Shown,
-    hover: Option<Item>,
-    /// The keyboard's item, when the keyboard is in use.
-    focus: Option<Item>,
-}
-
-impl ItemPainter<'_> {
-    fn s(&self, v: f32) -> f32 {
-        v * self.scale
-    }
-
-    fn to_px(&self, (x, y, w, h): (f32, f32, f32, f32)) -> Rect {
-        let scale = self.scale;
-        Rect::new(x * scale, y * scale, w * scale, h * scale)
-    }
-
-    /// The title, the rows' labels and the line between the display and the
-    /// rest; `rows` are the rows' tops.
-    fn labels(&mut self, rows: &[f32]) {
-        let colors = self.colors;
-        self.p.text(
-            Rect::new(
-                self.s(PAD),
-                self.s(rows[0]),
-                self.s(WIDTH - 2.0 * PAD),
-                self.s(TITLE_H),
-            ),
-            "Layout",
-            Font::Ui,
-            self.s(11.0),
-            colors.dim,
-            Align::Left,
-        );
-        for (row, text) in [
-            (rows[1], "Size"),
-            (rows[2], "Spacing"),
-            (rows[3], "Sort by"),
-        ] {
-            self.p.text(
-                Rect::new(self.s(PAD), self.s(row), self.s(LABEL_W), self.s(ROW_H)),
-                text,
-                Font::Ui,
-                self.s(12.0),
-                colors.dim,
-                Align::Left,
-            );
-        }
-        // A line between the display and the rest.
-        let line_y = rows[3] - GAP / 2.0 - 2.0;
-        let line = self.to_px((PAD, line_y, WIDTH - 2.0 * PAD, 1.0 / self.scale));
-        self.p.fill(line, 0.0, colors.border);
-    }
-
-    /// One item at `rect` (unscaled): its background, then its face.
-    fn item(&mut self, item: Item, rect: (f32, f32, f32, f32)) {
-        let colors = self.colors;
-        let area = self.to_px(rect);
-        let lit = self.shown.is_current(item) && !is_check(item);
-        let face = Rect::new(
-            area.x + self.s(1.0),
-            area.y + self.s(1.0),
-            area.w - self.s(2.0),
-            area.h - self.s(2.0),
-        );
-        let (round, ring) = (self.s(5.0), self.s(6.0));
-        if self.focus == Some(item) {
-            // The focus: a ring of the accent colour.
-            self.p.fill(area, ring, colors.accent);
-            self.p.fill(face, round, colors.body);
-        }
-        if lit {
-            self.p.fill(face, round, colors.selection);
-        } else if self.hover == Some(item) {
-            self.p.fill(face, round, colors.hover);
-        }
-        let text = if lit {
-            Rgba::rgb(0xFFFFFF)
-        } else {
-            colors.text
-        };
-        match item {
+impl Item {
+    /// The number the popup knows it by.
+    fn id(self) -> u32 {
+        match self {
             Item::Layout(layout) => {
-                let (picture, word) = button_face(layout);
-                let (y6, y30) = (area.y + self.s(6.0), area.y + self.s(30.0));
-                let (h24, h18, big, ui) = (self.s(24.0), self.s(18.0), self.s(18.0), self.s(12.0));
-                self.p.text(
-                    Rect::new(area.x, y6, area.w, h24),
-                    picture,
-                    Font::Icon,
-                    big,
-                    text,
-                    Align::Center,
-                );
-                self.p.text(
-                    Rect::new(area.x, y30, area.w, h18),
-                    word,
-                    Font::Ui,
-                    ui,
-                    text,
-                    Align::Center,
-                );
+                100 + Layout::ALL.iter().position(|&l| l == layout).unwrap_or(0) as u32
             }
-            Item::Size(size) => self.word(area, &size.to_string(), text),
-            Item::Spacing(spacing) => self.word(area, spacing.title(), text),
-            Item::Sort(key) => self.word(area, sort_title(key), text),
-            Item::Direction => {
-                let arrow = if self.shown.sort.1 {
-                    glyph::ARROW_DOWN
-                } else {
-                    glyph::ARROW_UP
-                };
-                let size = self.s(12.0);
-                self.p
-                    .text(area, arrow, Font::Icon, size, text, Align::Center);
+            Item::Size(size) => 1000 + size as u32,
+            Item::Spacing(spacing) => {
+                200 + Spacing::ALL.iter().position(|&s| s == spacing).unwrap_or(0) as u32
             }
-            Item::FoldersFirst | Item::Hidden | Item::Git => self.check_row(item, area),
+            Item::Sort(SortKey::Name) => 300,
+            Item::Sort(SortKey::Modified) => 301,
+            Item::Sort(SortKey::Size) => 302,
+            Item::Sort(SortKey::Git) => 303,
+            Item::Direction => 1,
+            Item::FoldersFirst => 2,
+            Item::Hidden => 3,
+            Item::Git => 4,
         }
     }
 
-    /// A button's word, in its middle.
-    fn word(&mut self, area: Rect, word: &str, color: Rgba) {
-        let size = self.s(12.0);
-        self.p
-            .text(area, word, Font::Ui, size, color, Align::Center);
+    fn of(id: u32) -> Option<Item> {
+        match id {
+            1 => Some(Item::Direction),
+            2 => Some(Item::FoldersFirst),
+            3 => Some(Item::Hidden),
+            4 => Some(Item::Git),
+            100..200 => Layout::ALL.get(id as usize - 100).map(|&l| Item::Layout(l)),
+            200..300 => Spacing::ALL
+                .get(id as usize - 200)
+                .map(|&s| Item::Spacing(s)),
+            300..1000 => sort_keys(true).nth(id as usize - 300).map(Item::Sort),
+            _ => Some(Item::Size(id as i32 - 1000)),
+        }
     }
+}
 
-    /// A check row (hidden files, git): its box, its label and its key.
-    fn check_row(&mut self, item: Item, area: Rect) {
-        let colors = self.colors;
-        let shown = self.shown;
-        let (on, label, keys) = if item == Item::Git {
-            let key = crate::ui::navbar::key_text(crate::ui::navbar::Shortcut::Git);
-            (shown.git_shown == Some(true), "Show git here", key)
-        } else if item == Item::FoldersFirst {
-            (shown.folders_first, "Folders first", String::new())
-        } else {
+impl Choices for Shown {
+    fn rows(&self) -> Vec<Row> {
+        let segment = |item: Item, word: String, on: bool| Segment {
+            id: item.id(),
+            word,
+            on,
+        };
+        let check = |item: Item, label: &'static str, keys: String, on: bool| Row::Check {
+            id: item.id(),
+            label,
+            keys,
+            on,
+        };
+        let layouts = Layout::ALL.into_iter().map(|layout| {
+            let (picture, word) = button_face(layout);
+            Tile {
+                id: Item::Layout(layout).id(),
+                picture,
+                word,
+                on: self.display.layout == layout,
+            }
+        });
+        let sizes = self.display.layout.sizes().iter().map(|&size| {
+            let on = self.display.size() == size;
+            segment(Item::Size(size), size.to_string(), on)
+        });
+        let spacings = Spacing::ALL.into_iter().map(|spacing| {
+            let on = self.display.spacing == spacing;
+            segment(Item::Spacing(spacing), spacing.title().to_string(), on)
+        });
+        let keys = sort_keys(self.git).map(|key| {
+            let word = sort_title(key).to_string();
+            segment(Item::Sort(key), word, self.sort.0 == key)
+        });
+        let mut rows = vec![
+            Row::Tiles("Layout", layouts.collect()),
+            Row::Gap,
+            Row::Segments {
+                label: "Size",
+                segments: sizes.collect(),
+                arrow: None,
+            },
+            Row::Segments {
+                label: "Spacing",
+                segments: spacings.collect(),
+                arrow: None,
+            },
+            // Between the display and the rest.
+            Row::Line,
+            Row::Segments {
+                label: "Sort by",
+                segments: keys.collect(),
+                arrow: Some((Item::Direction.id(), self.sort.1)),
+            },
+            Row::Gap,
+            check(
+                Item::FoldersFirst,
+                "Folders first",
+                String::new(),
+                self.folders_first,
+            ),
             // A key of the list's own, not in `<keys>`.
-            (
-                shown.hidden_shown,
+            check(
+                Item::Hidden,
                 "Show hidden files",
                 "Ctrl+H".to_string(),
-            )
-        };
-        let check = if on {
-            glyph::CHECKBOX_ON
-        } else {
-            glyph::CHECKBOX
-        };
-        let (s4, box_w) = (self.s(4.0), self.s(28.0));
-        let (s14, s12, s11) = (self.s(14.0), self.s(12.0), self.s(11.0));
-        let (label_w, keys_x, keys_w) = (self.s(160.0), self.s(60.0), self.s(52.0));
-        self.p.text(
-            Rect::new(area.x + s4, area.y, box_w, area.h),
-            check,
-            Font::Icon,
-            s14,
-            colors.text,
-            Align::Center,
-        );
-        self.p.text(
-            Rect::new(area.x + s4 + box_w + s4, area.y, label_w, area.h),
-            label,
-            Font::Ui,
-            s12,
-            colors.text,
-            Align::Left,
-        );
-        self.p.text(
-            Rect::new(area.x + area.w - keys_x, area.y, keys_w, area.h),
-            &keys,
-            Font::Ui,
-            s11,
-            colors.dim,
-            Align::Left,
-        );
+                self.hidden_shown,
+            ),
+        ];
+        if let Some(shown) = self.git_shown {
+            let key = crate::ui::navbar::key_text(crate::ui::navbar::Shortcut::Git);
+            rows.push(check(Item::Git, "Show git here", key, shown));
+        }
+        rows
     }
-}
 
-impl WindowHandler for Menu {
-    fn handle_message(
-        &mut self,
-        hwnd: HWND,
-        msg: u32,
-        wparam: WPARAM,
-        lparam: LPARAM,
-    ) -> Option<LRESULT> {
-        let (x, y) = lparam_point(lparam);
-        match msg {
-            WM_MOUSEMOVE => {
-                if !self.tracking {
-                    self.tracking = track_mouse_leave(hwnd);
-                }
-                let over = self.item_at(x, y);
-                if over != self.hover {
-                    self.hover = over;
-                    Self::invalidate(hwnd);
-                }
-                Some(LRESULT(0))
-            }
-            WM_MOUSELEAVE => {
-                self.tracking = false;
-                if self.hover.take().is_some() {
-                    Self::invalidate(hwnd);
-                }
-                Some(LRESULT(0))
-            }
-            // `Ctrl` + wheel, as in the list: the size.
-            WM_MOUSEWHEEL if wparam.0 & 0x8 != 0 => {
-                let up = (hiword(wparam.0) as i16) > 0;
-                let mut display = self.shown.display;
-                display.step_size(up);
-                self.choose(hwnd, Item::Size(display.size()));
-                Some(LRESULT(0))
-            }
-            WM_LBUTTONDOWN => {
-                if let Some(item) = self.item_at(x, y) {
-                    self.focus = item;
-                    self.choose(hwnd, item);
-                }
-                Some(LRESULT(0))
-            }
-            // Tab and the arrows are ours, not the dialog manager's.
-            WM_GETDLGCODE => Some(LRESULT(0x0004 | 0x0001)),
-            WM_KEYDOWN if self.key(hwnd, wparam.0 as u16) => Some(LRESULT(0)),
-            // Another window came to the front: the menu has done its job.
-            WM_ACTIVATE if u32::from(loword(wparam.0)) == WA_INACTIVE => {
-                CLOSED.set(Some((self.owner.0 as isize, Instant::now())));
-                self.close(hwnd);
-                None
-            }
-            WM_PAINT => {
-                self.paint(hwnd);
-                Some(LRESULT(0))
-            }
-            WM_ERASEBKGND => Some(LRESULT(1)),
-            WM_NCDESTROY => {
-                if OPEN.get() == hwnd.0 as isize {
-                    OPEN.set(0);
-                }
-                y_core::window::post(self.owner, WM_VIEW_MENU_CLOSED, WPARAM(0), LPARAM(0));
-                None
-            }
+    /// The owner is told what the tab should show now.
+    fn choose(&mut self, owner: HWND, id: u32) {
+        let Some(item) = Item::of(id) else {
+            return;
+        };
+        let shown = self.chosen(item);
+        if shown != *self {
+            *self = shown;
+            let _ = post_box(owner, WM_VIEW_CHOSEN, WPARAM(0), shown);
+        }
+    }
+
+    fn shortcut(&self, key: u16) -> Option<u32> {
+        match u8::try_from(key).ok()? {
+            b'H' => Some(Item::Hidden.id()),
+            b'G' => self.git_shown.map(|_| Item::Git.id()),
             _ => None,
         }
     }
+
+    /// `Ctrl` + wheel, as in the list: the size.
+    fn wheel(&self, up: bool) -> Option<u32> {
+        let mut display = self.display;
+        display.step_size(up);
+        Some(Item::Size(display.size()).id())
+    }
+}
+
+/// Shows the menu for `owner` over the View button (see `viewpop::show`).
+pub fn show(owner: HWND, corner: POINT, shown: Shown, colors: Palette, keyboard: bool) {
+    viewpop::show(owner, corner, shown, colors, keyboard, WM_VIEW_MENU_CLOSED);
 }
 
 #[cfg(test)]
@@ -809,61 +297,47 @@ mod tests {
         }
     }
 
+    /// The words of the segments of the row labelled `wanted`.
+    fn row(shown: &Shown, wanted: &str) -> Vec<String> {
+        let found = shown.rows().into_iter().find_map(|row| match row {
+            Row::Segments {
+                label, segments, ..
+            } if label == wanted => Some(segments),
+            _ => None,
+        });
+        found.unwrap().into_iter().map(|s| s.word).collect()
+    }
+
     #[test]
-    fn every_choice_is_inside_the_menu_and_none_overlap() {
-        for git in [false, true] {
-            let grid = Grid::new(git, Layout::Details.sizes(), git);
-            let (w, h) = grid.size;
-            for (n, (item, (x, y, iw, ih))) in grid.items.iter().enumerate() {
-                assert!(
-                    *x >= 0.0 && *y >= 0.0 && x + iw <= w && y + ih <= h,
-                    "{item:?}"
-                );
-                for (other, (ox, oy, ow, oh)) in &grid.items[n + 1..] {
-                    let apart = x + iw <= *ox || ox + ow <= *x || y + ih <= *oy || oy + oh <= *y;
-                    assert!(apart, "{item:?} and {other:?}");
-                }
-                let center = (x + iw / 2.0, y + ih / 2.0);
-                assert_eq!(grid.item_at(center.0, center.1), Some(*item));
-            }
+    fn every_item_comes_back_from_its_number() {
+        let items = [
+            Item::Layout(Layout::Grid),
+            Item::Size(48),
+            Item::Spacing(Spacing::Normal),
+            Item::Sort(SortKey::Git),
+            Item::Direction,
+            Item::FoldersFirst,
+            Item::Hidden,
+            Item::Git,
+        ];
+        for item in items {
+            assert_eq!(Item::of(item.id()), Some(item));
         }
     }
 
     #[test]
     fn the_git_sort_is_offered_only_with_a_git_column() {
-        let grid = Grid::new(false, Layout::Details.sizes(), false);
-        assert!(
-            grid.rect(Item::Sort(SortKey::Git)).is_none(),
-            "no git column"
-        );
-        assert!(
-            Grid::new(true, Layout::Details.sizes(), false)
-                .rect(Item::Sort(SortKey::Git))
-                .is_some()
-        );
+        assert_eq!(row(&shown(false), "Sort by").len(), 3);
+        assert_eq!(row(&shown(true), "Sort by").len(), 4);
     }
 
     #[test]
     fn another_layout_offers_its_own_sizes() {
         let details = shown(true);
-        let sizes = |shown: &Shown| -> Vec<i32> {
-            grid_for(shown)
-                .items
-                .iter()
-                .filter_map(|(item, _)| match item {
-                    Item::Size(size) => Some(*size),
-                    _ => None,
-                })
-                .collect()
-        };
-        assert_eq!(sizes(&details), Layout::Details.sizes());
+        let words = |sizes: &[i32]| sizes.iter().map(i32::to_string).collect::<Vec<_>>();
+        assert_eq!(row(&details, "Size"), words(Layout::Details.sizes()));
         let grid = details.chosen(Item::Layout(Layout::Grid));
-        assert_eq!(sizes(&grid), Layout::Grid.sizes());
-        assert_eq!(
-            grid_for(&grid).size,
-            grid_for(&details).size,
-            "the same size"
-        );
+        assert_eq!(row(&grid, "Size"), words(Layout::Grid.sizes()));
     }
 
     #[test]
@@ -882,43 +356,6 @@ mod tests {
                 grid.size()
             )
         );
-    }
-
-    #[test]
-    fn the_arrows_move_by_lines_and_along_them() {
-        let grid = Grid::new(true, Layout::Details.sizes(), false);
-        let details = Item::Layout(Layout::Details);
-        let down = grid.step(details, VK_DOWN.0);
-        assert_eq!(down, Item::Size(16), "the nearest of the line below");
-        assert!(
-            matches!(grid.step(down, VK_UP.0), Item::Layout(_)),
-            "the nearest above"
-        );
-        assert_eq!(grid.step(Item::Size(16), VK_RIGHT.0), Item::Size(20));
-        assert!(matches!(
-            grid.step(Item::Size(48), VK_DOWN.0),
-            Item::Spacing(_)
-        ));
-        let compact = Item::Spacing(Spacing::Compact);
-        assert_eq!(
-            grid.step(compact, VK_RIGHT.0),
-            Item::Spacing(Spacing::Normal)
-        );
-        assert_eq!(grid.step(compact, VK_LEFT.0), compact, "first on its line");
-        let name = Item::Sort(SortKey::Name);
-        assert_eq!(grid.step(name, VK_DOWN.0), Item::FoldersFirst);
-        assert_eq!(grid.step(Item::FoldersFirst, VK_DOWN.0), Item::Hidden);
-        assert_eq!(
-            grid.step(Item::Hidden, VK_DOWN.0),
-            Item::Hidden,
-            "last line"
-        );
-        assert_eq!(
-            grid.step(Item::Sort(SortKey::Git), VK_RIGHT.0),
-            Item::Direction
-        );
-        assert_eq!(grid.cycle(Item::Hidden, false), details, "Tab goes round");
-        assert_eq!(grid.cycle(details, true), Item::Hidden);
     }
 
     #[test]
@@ -946,13 +383,10 @@ mod tests {
         };
         assert_eq!(in_repository.chosen(Item::Git).git_shown, Some(true));
         assert_eq!(start.chosen(Item::Git).git_shown, None, "nothing to switch");
-        assert!(grid_for(&start).rect(Item::Git).is_none());
-        let with_git = grid_for(&in_repository);
-        let (hidden, git) = (
-            with_git.rect(Item::Hidden).unwrap(),
-            with_git.rect(Item::Git).unwrap(),
+        assert_eq!(
+            start.rows().len() + 1,
+            in_repository.rows().len(),
+            "its row"
         );
-        assert!(git.1 > hidden.1, "under the hidden files");
-        assert_eq!(with_git.step(Item::Hidden, VK_DOWN.0), Item::Git);
     }
 }

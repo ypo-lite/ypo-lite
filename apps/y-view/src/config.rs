@@ -189,6 +189,9 @@ pub struct Config {
     pub wheel: Wheel,
     /// What the grid lists.
     pub show: Show,
+    /// Names under the grid's pictures; none: only when more than pictures
+    /// are listed.
+    pub names: Option<bool>,
 }
 
 impl Default for Config {
@@ -212,6 +215,7 @@ impl Default for Config {
             underlay: Underlay::default(),
             wheel: Wheel::default(),
             show: Show::default(),
+            names: None,
         }
     }
 }
@@ -297,6 +301,8 @@ fn folder(element: &Element, config: &mut Config, warnings: &mut Vec<String>) {
             ("show", "pictures") => config.show.kinds = Kinds::Pictures,
             ("show", "folders") => config.show.kinds = Kinds::Folders,
             ("show", "all") => config.show.kinds = Kinds::All,
+            ("names", "no") => config.names = Some(false),
+            ("names", "yes") => config.names = Some(true),
             ("hidden", "no") => config.show.hidden = false,
             ("hidden", "yes") => config.show.hidden = true,
             ("ahead", "none") => config.ahead = ReadAhead::None,

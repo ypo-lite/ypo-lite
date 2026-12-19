@@ -4,6 +4,8 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
+use y_explorer::list::read::{filter_matches, fold_unit};
+
 use crate::folder::{self, Entry, Kind, Sort};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -22,6 +24,10 @@ pub struct Walk {
     /// The file asked for.
     current: Option<PathBuf>,
     entries: Vec<Entry>,
+    /// What is typed to filter the names, as typed.
+    filter: String,
+    /// The entries whose names the filter leaves out.
+    left_out: Vec<Entry>,
     /// The places in `entries` of the pictures, in order.
     pictures: Vec<usize>,
     /// Of `current` in `entries`; none before the listing.
@@ -70,10 +76,54 @@ impl Walk {
         self.entries.get(index)
     }
 
+    pub fn filter(&self) -> &str {
+        &self.filter
+    }
+
+    /// Walks only the entries whose names match `text` (y-plore's rule);
+    /// empty, all of them. A current file that is left out gives its place.
+    /// False if `text` is what it was.
+    pub fn set_filter(&mut self, text: &str) -> bool {
+        if text == self.filter {
+            return false;
+        }
+        self.filter = text.to_string();
+        let was = self.index;
+        self.entries.append(&mut self.left_out);
+        folder::sort(&mut self.entries, self.sort);
+        self.apply_filter();
+        self.find();
+        if self.index.is_none()
+            && let Some(to) = self.stand_in(was.unwrap_or_default())
+        {
+            self.index = Some(to);
+            self.current = self.at(to);
+        }
+        true
+    }
+
+    /// Moves what the filter leaves out aside, and indexes the pictures.
+    fn apply_filter(&mut self) {
+        if !self.filter.is_empty() {
+            let needle: Vec<u16> = self.filter.encode_utf16().map(fold_unit).collect();
+            let matches = |entry: &Entry| {
+                let name: Vec<u16> = entry.name.to_string_lossy().encode_utf16().collect();
+                filter_matches(&name, &needle)
+            };
+            let (kept, out) = std::mem::take(&mut self.entries)
+                .into_iter()
+                .partition(matches);
+            self.entries = kept;
+            self.left_out = out;
+        }
+        self.index_pictures();
+    }
+
     /// Whether an entry of that name is listed, case ignored.
     pub fn lists(&self, name: &str) -> bool {
         let name = name.to_lowercase();
-        let mut names = self.entries.iter().map(|e| e.name.to_string_lossy());
+        let all = self.entries.iter().chain(&self.left_out);
+        let mut names = all.map(|e| e.name.to_string_lossy());
         names.any(|listed| listed.to_lowercase() == name)
     }
 
@@ -115,6 +165,7 @@ impl Walk {
         let changed = self
             .entries
             .iter()
+            .chain(&self.left_out)
             .filter(|old| now.get(old.name.as_os_str()) != Some(&(old.size, old.modified)))
             .map(|old| dir.join(&old.name))
             .collect();
@@ -129,9 +180,13 @@ impl Walk {
         folder::sort(&mut entries, self.sort);
         let was = self.index;
         self.entries = entries;
-        self.index_pictures();
+        self.left_out.clear();
+        self.apply_filter();
         self.find();
-        if self.index.is_none() {
+        // Filtered out is not gone.
+        let name = self.current.as_deref().and_then(Path::file_name);
+        let aside = name.is_some_and(|name| folder::position(&self.left_out, name).is_some());
+        if self.index.is_none() && !(aside && self.entries.is_empty()) {
             // Gone: the picture now in its place. With nothing chosen in a
             // folder just opened, its first entry.
             let unchosen = self.current.as_deref().is_none_or(Path::is_dir);
@@ -165,6 +220,8 @@ impl Walk {
 
     fn forget_entries(&mut self) {
         self.entries.clear();
+        self.left_out.clear();
+        self.filter.clear();
         self.pictures.clear();
     }
 
@@ -297,6 +354,24 @@ mod tests {
         assert!(walk.step(Step::Next), "over the other file");
         assert_eq!(walk.current(), Some(file("3.jpg").as_path()));
         assert!(!walk.step(Step::Next));
+    }
+
+    #[test]
+    fn a_filter_leaves_names_out_until_it_is_emptied() {
+        let mut walk = walk();
+        assert!(walk.set_filter("3"));
+        assert_eq!(walk.current(), Some(file("3.jpg").as_path()));
+        assert_eq!(walk.position(), Some((1, 1)));
+        assert!(walk.lists("1.jpg"), "left out, not gone");
+        // A new listing is filtered too, and tells of what is gone.
+        let changed = walk.list(vec![entry("3.jpg", 1), entry("2.jpg", 1)]);
+        assert_eq!(changed, [file("1.jpg")]);
+        assert_eq!(walk.len(), 1);
+        assert!(walk.set_filter("nothing"));
+        assert!(walk.is_empty());
+        assert!(walk.set_filter(""));
+        assert_eq!(walk.len(), 2);
+        assert_eq!(walk.current(), Some(file("3.jpg").as_path()), "kept");
     }
 
     #[test]

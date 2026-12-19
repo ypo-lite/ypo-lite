@@ -49,6 +49,7 @@ use super::shown::Shown;
 use super::side::folder_menu;
 use super::start::Start as StartShown;
 use super::toolbar::{Toolbar, WM_GO_FOLDER};
+use super::viewing::{ViewButton, ViewChoices, WM_VIEW_CHOSEN, WM_VIEW_CLOSED};
 
 pub(super) const TITLE: &str = "Y-View";
 pub(super) const CLASS: &str = "YpoLite.YView";
@@ -132,6 +133,8 @@ pub(super) struct App {
     /// The page of places of a tab on no folder.
     pub(super) start: StartShown,
     pub(super) toolbar: Toolbar,
+    /// In the status bar, while browsing.
+    pub(super) view_button: ViewButton,
     /// Where the tab shown has been.
     pub(super) trail: Tab,
     /// The letters typed to jump to a name of the grid.
@@ -164,6 +167,7 @@ pub fn run(start: Start) -> windows::core::Result<()> {
         side: None,
         start: StartShown::waiting(!matches!(start, Start::Empty)),
         toolbar: Toolbar::default(),
+        view_button: ViewButton::default(),
         trail: Tab::default(),
         typed: Typed::default(),
         keys: Rc::new(command::key_table(&config.keys).0),
@@ -276,6 +280,9 @@ impl App {
         }
         let mut lines = vec![match &self.shown.ahead.error {
             Some(error) => error.clone(),
+            None if self.gallery.browsing && !self.walk.filter().is_empty() => {
+                "No name matches the filter".to_string()
+            }
             None if self.gallery.browsing && self.config.show.kinds == Kinds::Pictures => {
                 "No pictures in this folder".to_string()
             }
@@ -292,9 +299,13 @@ impl App {
             shelf: self.shelf(hwnd),
             lines: &lines,
             status: status.as_deref(),
+            status_taken: self
+                .view_button_area(hwnd)
+                .map_or(0, |area| area.right - area.left),
         };
         let left = self.side_width(hwnd);
         paint::draw(hwnd, hdc, (left, self.top()), &scene);
+        self.paint_view_button(hwnd, hdc);
         self.paint_toolbar(hwnd, hdc);
         if let Some(side) = self.side.as_mut().filter(|_| left > 0) {
             side.paint(hdc);
@@ -375,6 +386,9 @@ impl App {
             Command::Turn(by) => self.turn(hwnd, by),
             Command::FullScreen => self.toggle_full_screen(hwnd),
             Command::Browse => self.toggle_browse(hwnd),
+            Command::ViewMenu => self.open_view_popup(hwnd, true),
+            Command::Filter => self.focus_filter(hwnd),
+            Command::Names => self.set_names(hwnd, !self.names_shown()),
             Command::Strip => {
                 self.config.strip = !self.config.strip;
                 let value = if self.config.strip { "yes" } else { "no" };
@@ -491,6 +505,7 @@ impl App {
             underlay: self.config.underlay,
             full: self.full.is_some(),
             status_bar: self.config.status_bar,
+            names: self.names_shown(),
             strip: self.config.strip,
             browsing: self.gallery.browsing,
             own_grid: self.config.tabs == TabMode::Folder,
@@ -515,6 +530,7 @@ impl App {
         self.frame.set_dark(hwnd, dark);
         self.recolour_side();
         self.recolour_start();
+        self.recolour_filter();
         if dark != self.dark {
             self.dark = dark;
             // What shows through a picture may have changed with it.
@@ -532,6 +548,12 @@ impl WindowHandler for App {
         wparam: WPARAM,
         lparam: LPARAM,
     ) -> Option<LRESULT> {
+        if let Some(result) = self.filter_message(hwnd, msg, wparam) {
+            return Some(result);
+        }
+        if let Some(result) = self.view_button_message(hwnd, msg, lparam) {
+            return Some(result);
+        }
         if let Some(result) = self.toolbar_message(hwnd, msg, lparam) {
             return Some(result);
         }
@@ -601,6 +623,7 @@ impl WindowHandler for App {
             WM_MOUSELEAVE => {
                 self.leave_bar(hwnd);
                 self.leave_toolbar(hwnd);
+                self.leave_view_button(hwnd);
             }
             // The mouse's back and forward buttons.
             WM_APPCOMMAND => {
@@ -611,6 +634,12 @@ impl WindowHandler for App {
                 }
                 return Some(LRESULT(1));
             }
+            WM_VIEW_CHOSEN => {
+                // SAFETY: posted by the View popup with a `ViewChoices`.
+                let chosen = unsafe { window::take_box::<ViewChoices>(lparam) };
+                self.apply_view(hwnd, *chosen);
+            }
+            WM_VIEW_CLOSED => self.view_popup_closed(hwnd),
             WM_GO_FOLDER => {
                 // SAFETY: posted by the toolbar's menu with a `PathBuf`.
                 let folder = unsafe { window::take_box::<PathBuf>(lparam) };

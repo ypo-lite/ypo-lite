@@ -11,6 +11,7 @@
 use windows::Win32::Graphics::Gdi::HDC;
 
 use crate::ui::frame::Palette;
+use y_explorer::viewpop::Button;
 use y_plore::controls::paint::{Align, Font, Gdi, Rect, glyph};
 
 /// Height in device-independent pixels.
@@ -160,51 +161,18 @@ impl StatusBar {
             colors.dim.with_alpha(50),
         );
         let pad = PAD * scale;
-        // The button, measured: picture, word, chevron.
         let (picture, word) = self.button;
-        let icon_size = 13.0 * scale;
+        let button = Button {
+            picture,
+            word,
+            hover: self.hover,
+            open: self.open,
+        };
         let text_size = 12.0 * scale;
-        let chevron_size = 8.0 * scale;
-        let gap = 6.0 * scale;
-        let inner = 8.0 * scale;
-        let word_width = p.text_width(word, Font::Ui, text_size);
-        let button_w = (inner + icon_size + gap + word_width + gap + chevron_size + inner).ceil();
+        let button_w = button.width(p, scale);
         let button_x = (width as f32 - pad / 2.0 - button_w).max(0.0);
         self.button_at = (button_x as i32, button_w as i32);
-        let face = Rect::new(button_x, 3.0 * scale, button_w, height as f32 - 6.0 * scale);
-        if self.open {
-            p.fill(face, 4.0 * scale, colors.selection.with_alpha(120));
-        } else if self.hover {
-            p.fill(face, 4.0 * scale, colors.hover);
-        }
-        let mut x = button_x + inner;
-        let row = |x: f32, w: f32| Rect::new(x, 1.0, w, height as f32 - 1.0);
-        p.text(
-            row(x, icon_size),
-            picture,
-            Font::Icon,
-            icon_size,
-            colors.text,
-            Align::Center,
-        );
-        x += icon_size + gap;
-        p.text(
-            row(x, word_width + 1.0),
-            word,
-            Font::Ui,
-            text_size,
-            colors.text,
-            Align::Left,
-        );
-        x += word_width + gap;
-        p.text(
-            row(x, chevron_size),
-            glyph::CHEVRON_DOWN,
-            Font::Icon,
-            chevron_size,
-            colors.dim,
-            Align::Center,
-        );
+        button.paint(p, button_x, height as f32, scale, colors);
         // The texts, each in its section, the last cut before the button,
         // never under it.
         let end = button_x - pad;

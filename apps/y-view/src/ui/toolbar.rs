@@ -1,6 +1,6 @@
 //! The browser's toolbar, under the title bar while the grid or the start page
-//! is shown: the sidebar, back, forward and up, the breadcrumb, and the View
-//! button. Its parts are y-explorer's, as y-plore's bar is made of.
+//! is shown: the sidebar, back, forward and up, the breadcrumb, and the filter
+//! box. Its parts are y-explorer's, as y-plore's bar is made of.
 
 use std::path::PathBuf;
 
@@ -12,12 +12,13 @@ use windows::Win32::UI::WindowsAndMessaging::{
 use y_core::ids::WM_APP_FIRST;
 use y_core::window;
 use y_explorer::controls::paint::{Align, Font, Gdi, Rect};
+use y_explorer::filterbox::FilterBox;
 use y_explorer::pathbar::{Hit, Sizes, crumb_parts, field, paint_buttons, paint_crumbs};
 use y_explorer::tab::{Segment, segments};
 use y_view::command::Command;
 
 use super::menu;
-use super::window::{App, WM_CHOSEN};
+use super::window::App;
 
 /// A folder of the breadcrumb's overflow menu: a boxed `PathBuf` in `lParam`.
 pub(super) const WM_GO_FOLDER: u32 = WM_APP_FIRST + 10;
@@ -25,13 +26,17 @@ pub(super) const WM_GO_FOLDER: u32 = WM_APP_FIRST + 10;
 /// Sizes at 96 DPI.
 const HEIGHT: f32 = 40.0;
 const BUTTON: f32 = 34.0;
-const VIEW: f32 = 72.0;
+const FILTER: f32 = 190.0;
+/// The narrowest bar with room for the box beside the address.
+const ROOMY: f32 = 520.0;
 const PAD: f32 = 6.0;
 
 #[derive(Default)]
 pub(super) struct Toolbar {
     hovered: Option<Hit>,
     pressed: Option<Hit>,
+    /// Made when the bar first has room for it.
+    pub filter: Option<FilterBox>,
 }
 
 /// Where the parts are, from the bar's own top left.
@@ -39,7 +44,8 @@ struct Parts {
     buttons: Vec<(Hit, Rect)>,
     states: Vec<bool>,
     boxed: Rect,
-    view: Rect,
+    /// The filter box's field; no width when there is no room.
+    filter: Rect,
     crumbs: Vec<(Hit, Rect)>,
     path: Vec<Segment>,
 }
@@ -84,9 +90,11 @@ impl App {
             self.walk.dir().is_some(),
         ];
         let width = area.right as f32;
-        let view = Rect::new(width - s(PAD) - s(VIEW), y, s(VIEW), h);
+        let room = width >= s(ROOMY) && self.walk.dir().is_some();
+        let taken = if room { s(FILTER) } else { 0.0 };
+        let filter = Rect::new(width - s(PAD) - taken, y, taken, h);
         x += s(PAD);
-        let boxed = Rect::new(x, y, (view.x - s(PAD) - x).max(0.0), h);
+        let boxed = Rect::new(x, y, (filter.x - s(PAD) - x).max(0.0), h);
         let dir = self
             .walk
             .dir()
@@ -105,7 +113,7 @@ impl App {
             buttons,
             states,
             boxed,
-            view,
+            filter,
             crumbs,
             path,
         }
@@ -164,21 +172,25 @@ impl App {
             );
         }
         paint_crumbs(&mut p, &parts.crumbs, &labels, hovered, &colors, &sizes);
-        if hovered == Hit::More {
-            p.fill(parts.view, sizes.radius, colors.hover);
+        if parts.filter.w > 0.0 {
+            let box_ = &self.toolbar.filter;
+            let focused = box_.as_ref().is_some_and(FilterBox::has_focus);
+            FilterBox::paint(&mut p, parts.filter, focused, scale, &colors);
         }
-        p.text(
-            parts.view,
-            "View \u{25be}",
-            Font::Ui,
-            sizes.ui,
-            colors.text,
-            Align::Center,
-        );
         p.end_at(hdc, 0, area.top);
     }
 
-    /// What is under a point of the window: `Hit::More` is the View button.
+    /// The filter box's field in the window, if the bar has one.
+    pub(super) fn filter_field(&self, hwnd: HWND) -> Option<Rect> {
+        if self.toolbar_height() == 0 {
+            return None;
+        }
+        let field = self.toolbar_parts(hwnd, &mut Gdi::new()).filter;
+        let top = self.toolbar_area(hwnd).top as f32;
+        (field.w > 0.0).then(|| Rect::new(field.x, field.y + top, field.w, field.h))
+    }
+
+    /// What is under a point of the window: `Hit::More` is the filter's field.
     fn toolbar_hit(&self, hwnd: HWND, (x, y): (i32, i32)) -> Option<Hit> {
         let area = self.toolbar_area(hwnd);
         if y < area.top || y >= area.bottom {
@@ -186,7 +198,7 @@ impl App {
         }
         let parts = self.toolbar_parts(hwnd, &mut Gdi::new());
         let (x, y) = (x as f32, (y - area.top) as f32);
-        if parts.view.contains(x, y) {
+        if parts.filter.contains(x, y) {
             return Some(Hit::More);
         }
         let mut all = parts.buttons.iter().chain(&parts.crumbs);
@@ -252,7 +264,7 @@ impl App {
             Hit::Back => self.go_back(hwnd),
             Hit::Forward => self.go_forward(hwnd),
             Hit::Up => self.go_up(hwnd),
-            Hit::More => self.view_menu(hwnd),
+            Hit::More => self.focus_filter(hwnd),
             Hit::Segment(index) => {
                 let path = self.toolbar_parts(hwnd, &mut Gdi::new()).path;
                 if let Some(part) = path.get(index) {
@@ -268,19 +280,6 @@ impl App {
     fn under_toolbar(&self, hwnd: HWND, x: f32) -> POINT {
         let y = self.toolbar_area(hwnd).bottom;
         window::to_screen(hwnd, POINT { x: x as i32, y })
-    }
-
-    fn view_menu(&self, hwnd: HWND) {
-        let view = self.toolbar_parts(hwnd, &mut Gdi::new()).view;
-        let at = self.under_toolbar(hwnd, view.x);
-        let checked = self.checked();
-        let dark = self.dark;
-        window::defer(move || {
-            let items = menu::view_items(&checked);
-            if let Some(id) = menu::choose_from(hwnd, &items, at, dark) {
-                window::post(hwnd, WM_CHOSEN, WPARAM(id as usize), LPARAM(0));
-            }
-        });
     }
 
     /// The folders that do not fit in the breadcrumb.

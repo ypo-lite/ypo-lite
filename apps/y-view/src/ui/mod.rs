@@ -10,6 +10,7 @@
 
 mod browse;
 mod chrome;
+mod filtering;
 mod fullscreen;
 mod gallery;
 mod looking;
@@ -22,6 +23,7 @@ mod side;
 mod start;
 mod tabs;
 mod toolbar;
+mod viewing;
 mod window;
 
 pub use window::{Start, run};

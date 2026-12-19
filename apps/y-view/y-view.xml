@@ -25,7 +25,9 @@
        ahead: none, next or both: the neighbours read in advance, each one
        held in memory, so that moving to it is immediate (menu: Memory)
        show: pictures, folders (with the pictures) or all (files too)
-       hidden: yes or no, hidden and system entries (Ctrl+H) -->
+       hidden: yes or no, hidden and system entries (Ctrl+H)
+       names: yes or no, under the grid's pictures; left out, only when
+       folders or files are listed too -->
   <folder sort="name" order="ascending" ahead="none" show="pictures" hidden="no"/>
   <!-- What the wheel does over the picture, alone and with Ctrl or Shift:
        zoom, rotate, picture (the next or previous one) or none. Over the
@@ -42,7 +44,8 @@
        flip-horizontal (H), flip-vertical (V), full-screen (F11),
        browse (Tab, Enter), strip (T), sidebar (S), status-bar (Ctrl+B),
        settings, go-back (Alt+Left), go-forward (Alt+Right), go-up (Alt+Up),
-       show-pictures, show-folders, show-all, hidden-files (Ctrl+H), new-tab (Ctrl+T), close-tab (Ctrl+W), next-tab (Ctrl+Tab),
+       show-pictures, show-folders, show-all, hidden-files (Ctrl+H), file-names,
+       view-menu (Alt+V), filter (Ctrl+F), new-tab (Ctrl+T), close-tab (Ctrl+W), next-tab (Ctrl+Tab),
        previous-tab (Ctrl+Shift+Tab), back (Esc: leaves the full screen, then
        the grid, then closes the tab), close-window.
        Without a key of their own: keep-zoom, smooth, sort-name, sort-date,

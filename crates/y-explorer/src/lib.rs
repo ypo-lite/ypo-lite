@@ -11,6 +11,7 @@
 //! | `look` | How a folder looks (`look`), the catalog of looks kept for the process (`looks`) |
 //! | `vcs` | How git's states look: `style`, `marks`, `badge`, `gitcolumn`, `gitstyle` (git itself is `y_git`) |
 //! | `icons` | The shell's icons (`system`), a file's own (`own`), the list's image lists (`listimages`), their cache (`filecache`) and its bookkeeping (`imagecache`) |
+//! | `viewpop`, `filterbox` | The View button and its popup of choices; a toolbar's filter box |
 //! | `pathbar` | The breadcrumb's layout and painting |
 //! | `controls` | Text as shown, the painter, our popup menu, dark mode for controls |
 //! | `win_msgs` | Every private window message of y-plore, the library's and the app's |
@@ -21,6 +22,7 @@
 //! UI thread, which all of an application's windows run on.
 
 pub mod controls;
+pub mod filterbox;
 pub mod icons;
 pub mod list;
 pub mod look;
@@ -33,4 +35,5 @@ pub mod startpage;
 pub mod tab;
 pub mod threads;
 pub mod vcs;
+pub mod viewpop;
 pub mod win_msgs;

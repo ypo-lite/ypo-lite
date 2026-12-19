@@ -26,7 +26,7 @@ const INDENT: i32 = 8;
 pub(super) struct Greys {
     pub back: u8,
     ink: u8,
-    status: u8,
+    pub status: u8,
     /// A thumbnail not read yet.
     hollow: u8,
     /// The scroll bar's thumb, and the same under the pointer.
@@ -82,6 +82,8 @@ pub(super) struct Cell<'a> {
     pub pad: i32,
     /// For what has no thumbnail: a folder, another file.
     pub label: Option<Label>,
+    /// The name under a picture's thumbnail.
+    pub caption: Option<Label>,
     /// None until it is read.
     pub picture: Option<&'a Picture>,
     /// The file the window is on: framed.
@@ -115,6 +117,13 @@ pub(super) struct Scene<'a> {
     pub shelf: Option<Shelf<'a>>,
     /// The status bar's text; none, no bar.
     pub status: Option<&'a str>,
+    /// The width at the bar's right end that is another's to paint.
+    pub status_taken: i32,
+}
+
+/// The height of the line a thumbnail's name takes.
+pub(super) fn caption_height(dpi: u32) -> i32 {
+    font::scale(LINE, dpi)
 }
 
 /// The height of the status bar, if `shown`.
@@ -204,8 +213,9 @@ pub(super) fn draw(hwnd: HWND, hdc: HDC, (left, top): (i32, i32), scene: &Scene)
         }
     }
     if let Some(status) = scene.status {
-        fill(hdc, &[rect(-left, bottom, width, height)], greys.status);
-        let mut area = rect(font::scale(INDENT, dpi) - left, bottom, width, height);
+        let end = width - scene.status_taken;
+        fill(hdc, &[rect(-left, bottom, end, height)], greys.status);
+        let mut area = rect(font::scale(INDENT, dpi) - left, bottom, end, height);
         draw_text(hdc, status, &mut area, DT_VCENTER);
     }
     // SAFETY: what was there is put back.
@@ -271,7 +281,8 @@ fn draw_shelf(hdc: HDC, shelf: &Shelf, back: u8, greys: &Greys, dpi: u32) {
                 }
                 Some(picture) => {
                     let (w, h) = (picture.size.0 as i32, picture.size.1 as i32);
-                    let (px, py) = (x + (side - w) / 2, y + (side - h) / 2);
+                    let under = cell.caption.as_ref().map_or(0, |_| caption_height(dpi));
+                    let (px, py) = (x + (side - w) / 2, y + (side - under - h) / 2);
                     stretch(hdc, picture, (px, py, w, h), COLORONCOLOR);
                     rect(px, py, px + w, py + h)
                 }
@@ -281,6 +292,17 @@ fn draw_shelf(hdc: HDC, shelf: &Shelf, back: u8, greys: &Greys, dpi: u32) {
                 }
             };
             ExcludeClipRect(hdc, shown.left, shown.top, shown.right, shown.bottom);
+            if let Some(caption) = &cell.caption {
+                let painter = painter.get_or_insert_with(Gdi::new);
+                let line = rect(
+                    inner.left,
+                    inner.bottom - caption_height(dpi),
+                    inner.right,
+                    inner.bottom,
+                );
+                draw_caption(painter, hdc, caption, line, (back, greys.ink), dpi);
+                ExcludeClipRect(hdc, line.left, line.top, line.right, line.bottom);
+            }
             if cell.current {
                 let ring = pad / 2;
                 let framed = rect(x + ring, y + ring, x + side - ring, y + side - ring);
@@ -292,6 +314,25 @@ fn draw_shelf(hdc: HDC, shelf: &Shelf, back: u8, greys: &Greys, dpi: u32) {
         let _ = DeleteObject(frame.into());
         let _ = RestoreDC(hdc, saved);
     }
+}
+
+/// A name alone, in the middle of `area`.
+fn draw_caption(p: &mut Gdi, hdc: HDC, label: &Label, area: RECT, grey: (u8, u8), dpi: u32) {
+    let shade = |level: u8| Rgba::rgb(u32::from(level) * 0x01_01_01);
+    let (back, ink) = (shade(grey.0), shade(grey.1));
+    let ink = if label.dim { ink.with_alpha(110) } else { ink };
+    let (width, height) = (area.right - area.left, area.bottom - area.top);
+    p.begin(width, height, back);
+    p.clear(back);
+    p.text(
+        Rect::new(0.0, 0.0, width as f32, height as f32),
+        &label.name,
+        Font::Ui,
+        font::message_font_height(dpi),
+        ink,
+        Align::Center,
+    );
+    p.end_at(hdc, area.left, area.top);
 }
 
 /// The glyph over the name, filling `area`.

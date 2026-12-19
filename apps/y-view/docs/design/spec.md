@@ -78,9 +78,14 @@ decoding, whatever the size of the result.
 ## Browser toolbar and display modes (built 2026-12-19)
 
 - A toolbar over the grid and the start page: sidebar, back, forward, up,
-  breadcrumb, **View**.
-- View lists: pictures only, pictures and folders, or all files and folders;
-  show hidden files (Ctrl+H); sort order. Saved in `<folder show hidden>`.
+  breadcrumb, **Filter** (Ctrl+F).
+- The status bar's **View** button (Alt+V), y-plore's popup: pictures only,
+  with folders, or all files; sort order; hidden files (Ctrl+H); file names.
+  It stays open while choices are tried. Saved in `<folder>`.
+- File names are under the pictures when folders or files are listed too,
+  unless chosen otherwise (`<folder names="yes|no">`).
+- Filter: only the matching names are walked (a part of the name, or a glob
+  with `*` and `?`), also in the picture view; a folder left drops it.
 - Folders come first. Folders and other files are a glyph and a name, not a
   Windows icon. A file that is no picture opens with Windows.
 - Typing on the grid jumps to the next name that starts so, as in y-plore's

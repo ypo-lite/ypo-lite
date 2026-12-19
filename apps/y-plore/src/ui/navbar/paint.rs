@@ -150,12 +150,8 @@ impl NavBar {
         let hovered = self.hover;
         let editing = self.is_open();
         let filter = self.filter_box();
-        let filter_edge = if self.filter_focused {
-            colors.accent
-        } else {
-            colors.border
-        };
-        let (s6, s10, s20) = (self.s(6.0), self.s(10.0), self.s(20.0));
+        let (filter_focused, scale) = (self.filter_focused, self.s(1.0));
+        let (s6, s20) = (self.s(6.0), self.s(20.0));
         let width = self.width;
 
         let p = &mut self.painter;
@@ -184,15 +180,7 @@ impl NavBar {
         }
         // The filter box: a field with a magnifier, lit when it has the focus.
         if filter.w > 0.0 {
-            field(p, filter, s5, filter_edge, colors.field);
-            p.text(
-                Rect::new(filter.x + s6, filter.y, s20, filter.h),
-                "\u{E71C}",
-                Font::Icon,
-                s10,
-                colors.dim,
-                Align::Center,
-            );
+            FilterBox::paint(p, filter, filter_focused, scale, &colors);
         }
         // The start page has no path to cut into crumbs: its name.
         if !editing && is_start(&self.location) {

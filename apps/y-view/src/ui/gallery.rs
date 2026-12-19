@@ -174,8 +174,15 @@ impl App {
             cell = tiles.cell;
         }
         let side = (cell - 2 * font::scale(PAD, window::dpi(hwnd))).max(1) as u32;
+        // A name takes a line under the grid's pictures.
+        let named = self.gallery.browsing && self.names_shown();
+        let under = if named {
+            paint::caption_height(window::dpi(hwnd)) as u32
+        } else {
+            0
+        };
         let setting = Setting {
-            room: (side, side),
+            room: (side, side.saturating_sub(under).max(1)),
             ..self.setting(hwnd)
         };
         let missing = self.gallery.thumbs.want(files, setting);
@@ -210,6 +217,7 @@ impl App {
         let tiles = self.tiles(hwnd)?;
         let scroll = self.scroll(tiles);
         let pad = font::scale(PAD, window::dpi(hwnd));
+        let named = !tiles.strip && self.names_shown();
         let cells = tiles
             .visible(scroll)
             .filter_map(|cell| Some((cell, self.entry_of(tiles, cell)?)))
@@ -228,8 +236,18 @@ impl App {
                         dim: entry.hidden,
                     })
                 });
+                let caption = self
+                    .walk
+                    .entry(index)
+                    .filter(|entry| named && entry.kind == Kind::Picture)
+                    .map(|entry| Label {
+                        glyph: ' ',
+                        name: entry.name.to_string_lossy().into_owned(),
+                        dim: entry.hidden,
+                    });
                 Cell {
                     x,
+                    caption,
                     y,
                     side: tiles.cell,
                     pad,
