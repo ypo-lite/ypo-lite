@@ -120,9 +120,9 @@
 pub mod app;
 pub mod apps_folder;
 pub mod clipboard;
-pub mod companion;
 pub mod color;
 pub mod com;
+pub mod companion;
 pub mod config;
 pub mod dialog;
 pub mod file_info;

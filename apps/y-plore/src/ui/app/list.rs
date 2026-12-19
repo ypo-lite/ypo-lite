@@ -840,6 +840,14 @@ impl App {
         self.submit(hwnd, Job::Rename { item, name });
     }
 
+    /// Selects `name` in the focus pane once it is listed (`--select`).
+    pub(super) fn select_name(&mut self, name: &str) {
+        let side = self.focus_side();
+        if let Some(view) = self.view_of_mut(side) {
+            view.select_when_listed(name, false);
+        }
+    }
+
     /// The filter box's text changed: the list shows the names that contain it.
     pub(super) fn on_filter_changed(&mut self, hwnd: HWND) {
         let Some(text) = self.navbar.as_ref().map(NavBar::filter_text) else {

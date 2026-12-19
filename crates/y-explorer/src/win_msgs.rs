@@ -115,6 +115,8 @@ pub const WM_STRIP_OPEN: u32 = WM_APP + 29;
 /// A folder handed over by a second start (`Box<Option<String>>` in
 /// `lParam`), posted to the most recently active window.
 pub const WM_INSTANCE_OPEN: u32 = WM_APP + 30;
+/// A name to select once listed: a boxed `String` in `LPARAM`.
+pub const WM_SELECT_NAME: u32 = WM_APP + 65;
 
 // --- The sidebar, the settings, the looks --------------------------------------
 

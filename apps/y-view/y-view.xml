@@ -49,7 +49,9 @@
        show-pictures, show-folders, show-all, hidden-files (Ctrl+H), file-names,
        view-menu (Alt+V), filter (Ctrl+F), delete (Del),
        delete-permanently (Shift+Del), rename (F2), copy (Ctrl+C),
-       copy-picture (Ctrl+Shift+C), copy-path (Ctrl+Alt+C), new-tab (Ctrl+T), close-tab (Ctrl+W), next-tab (Ctrl+Tab),
+       copy-picture (Ctrl+Shift+C), copy-path (Ctrl+Alt+C),
+       show-in-explorer (Ctrl+E), show-in-y-plore (Ctrl+Shift+E),
+       open-with (Ctrl+Shift+O), new-tab (Ctrl+T), close-tab (Ctrl+W), next-tab (Ctrl+Tab),
        previous-tab (Ctrl+Shift+Tab), back (Esc: leaves the full screen, then
        the grid, then closes the tab), close-window.
        Without a key of their own: keep-zoom, smooth, sort-name, sort-date,

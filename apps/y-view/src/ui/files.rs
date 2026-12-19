@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, WPARAM};
 use windows::Win32::UI::WindowsAndMessaging::WM_CLOSE;
 use y_core::ids::WM_APP_FIRST;
-use y_core::{clipboard, window};
+use y_core::{clipboard, shell, window};
 use y_explorer::list::clipfiles;
 use y_explorer::list::fileops::{self, FileOps, Job};
 use y_view::decode;
@@ -21,6 +21,12 @@ pub(super) const WM_WHOLE: u32 = WM_APP_FIRST + 15;
 
 /// A picture at its full size, or why it cannot be had.
 type Whole = Result<decode::Whole, String>;
+
+/// Where Y-Plore is: beside us, or on the `PATH`.
+pub(super) fn plore() -> Option<String> {
+    let found = shell::find_program("y-plore.exe")?;
+    Some(found.to_string_lossy().into_owned())
+}
 
 #[derive(Default)]
 pub(super) struct Files {
@@ -157,6 +163,41 @@ impl App {
             }
             Err(why) => self.cannot_copy(hwnd, &why),
         }
+    }
+
+    pub(super) fn show_in_explorer(&self) {
+        if let Some(path) = self.target() {
+            shell::reveal(&path);
+        }
+    }
+
+    /// Y-Plore, on the folder with the file selected.
+    pub(super) fn show_in_plore(&mut self, hwnd: HWND) {
+        let Some(path) = self.target() else {
+            return;
+        };
+        let Some(program) = plore() else {
+            self.warnings.push("Y-Plore is not found".into());
+            window::invalidate(hwnd, None);
+            return;
+        };
+        // A file name has no quote in it.
+        let arguments = format!("--select \"{}\"", path.display());
+        if let Err(error) = shell::spawn(&program, Some(&arguments), None) {
+            self.warnings.push(format!("Y-Plore: {}", error.message()));
+            window::invalidate(hwnd, None);
+        }
+    }
+
+    pub(super) fn open_with(&self, hwnd: HWND) {
+        let Some(path) = self.target().filter(|path| path.is_file()) else {
+            return;
+        };
+        // The dialog is modal: outside this message. Closed with nothing
+        // chosen, it says so as an error, which is none of ours.
+        window::defer(move || {
+            let _ = shell::open_with(hwnd, &path);
+        });
     }
 
     /// Before a menu at a point of the screen: what is under it is chosen, so

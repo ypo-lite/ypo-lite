@@ -15,6 +15,7 @@ use windows::Win32::UI::Shell::{
     ASSOCF_INIT_IGNOREUNKNOWN, ASSOCSTR_EXECUTABLE, AssocQueryStringW, SEE_MASK_FLAG_LOG_USAGE,
     SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW, ShellExecuteExW, ShellExecuteW,
 };
+use windows::Win32::UI::Shell::{OAIF_ALLOW_REGISTRATION, OAIF_EXEC, OPENASINFO, SHOpenWithDialog};
 use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
 use windows::core::{HSTRING, PCWSTR, PWSTR, Result, w};
 
@@ -26,6 +27,24 @@ pub fn open(path: &Path) {
     // SAFETY: every argument is a valid, NUL-terminated wide string or null,
     // and the call does not retain any of them.
     unsafe { ShellExecuteW(None, w!("open"), &file, None, None, SW_SHOWNORMAL) };
+}
+
+/// Windows' *Open with* dialog for the file `path`, over `owner`: it opens the
+/// file with what is chosen. Modal, with its own message loop: not to be
+/// called from inside a message.
+///
+/// # Errors
+///
+/// The shell's error; the dialog closed with nothing chosen is one too.
+pub fn open_with(owner: HWND, path: &Path) -> Result<()> {
+    let file = HSTRING::from(path);
+    let info = OPENASINFO {
+        pcszFile: PCWSTR(file.as_ptr()),
+        pcszClass: PCWSTR::null(),
+        oaifInFlags: OAIF_EXEC | OAIF_ALLOW_REGISTRATION,
+    };
+    // SAFETY: the structure and its name live through the call.
+    unsafe { SHOpenWithDialog(Some(owner), &info) }
 }
 
 /// Opens Explorer on the folder holding `path`, with `path` selected — "show

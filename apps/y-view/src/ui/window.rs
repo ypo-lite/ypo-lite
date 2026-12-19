@@ -403,6 +403,9 @@ impl App {
             Command::Copy => self.copy_file(hwnd),
             Command::CopyPicture => self.copy_picture(hwnd),
             Command::CopyPath => self.copy_path(hwnd),
+            Command::ShowInExplorer => self.show_in_explorer(),
+            Command::ShowInPlore => self.show_in_plore(hwnd),
+            Command::OpenWith => self.open_with(hwnd),
             Command::Strip => {
                 self.config.strip = !self.config.strip;
                 let value = if self.config.strip { "yes" } else { "no" };
@@ -520,6 +523,7 @@ impl App {
             full: self.full.is_some(),
             status_bar: self.config.status_bar,
             names: self.names_shown(),
+            plore: super::files::plore().is_some(),
             strip: self.config.strip,
             browsing: self.gallery.browsing,
             own_grid: self.config.tabs == TabMode::Folder,

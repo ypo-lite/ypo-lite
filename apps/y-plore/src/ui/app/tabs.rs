@@ -371,6 +371,13 @@ impl App {
                 return;
             }
         }
+        let (folder, select) = match folder {
+            Some(handed) => match handed.split_once('|') {
+                Some((folder, name)) => (Some(folder.to_string()), Some(name.to_string())),
+                None => (Some(handed), None),
+            },
+            None => (None, None),
+        };
         let place = instance::where_to(
             self.settings.instance_open,
             toplevel::count(),
@@ -391,6 +398,13 @@ impl App {
             }
         };
         if let Some(front) = front {
+            match select {
+                // This window is at hand; another is sent it, before any of
+                // its listing is read.
+                Some(name) if front == hwnd => self.select_name(&name),
+                Some(name) => toplevel::select_name(front, name),
+                None => {}
+            }
             // SAFETY: our own window; the second start allowed us the front.
             unsafe {
                 if IsIconic(front).as_bool() {

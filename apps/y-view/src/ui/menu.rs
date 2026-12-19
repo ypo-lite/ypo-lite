@@ -67,6 +67,9 @@ const IN_MENU: &[Command] = &[
     Command::CopyPath,
     Command::Rename,
     Command::Delete,
+    Command::ShowInExplorer,
+    Command::ShowInPlore,
+    Command::OpenWith,
 ];
 
 /// Its menu id; 0 is Windows' "nothing chosen".
@@ -108,6 +111,8 @@ pub(super) struct Checked {
     pub full: bool,
     pub status_bar: bool,
     pub names: bool,
+    /// Y-Plore is there to show a file in.
+    pub plore: bool,
     pub strip: bool,
     pub browsing: bool,
     pub own_grid: bool,
@@ -293,6 +298,15 @@ fn build(c: &Checked) -> Vec<Item> {
             (Command::Delete, "Delete", false),
         ],
     ));
+    items.push(Item::Separator);
+    let mut elsewhere = vec![
+        (Command::OpenWith, "Open with\u{2026}", false),
+        (Command::ShowInExplorer, "Show in Explorer", false),
+    ];
+    if c.plore {
+        elsewhere.push((Command::ShowInPlore, "Show in Y-Plore", false));
+    }
+    items.extend(rows(c, &elsewhere));
     items.extend([
         Item::Separator,
         submenu("Tabs", tab_menu(c)),
@@ -382,6 +396,7 @@ mod tests {
             full: false,
             status_bar: true,
             names: false,
+            plore: true,
             strip: false,
             browsing: false,
             own_grid: false,

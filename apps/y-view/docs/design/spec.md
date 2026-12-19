@@ -97,6 +97,11 @@ Ctrl+C (the file), Ctrl+Shift+C (the picture at full size, as turned),
 Ctrl+Alt+C (the path). One file or folder at a time: the grid has no
 multiple selection.
 
+**Elsewhere** (F6, F7, built 2026-12-20): Open with (Ctrl+Shift+O), Show in
+Explorer (Ctrl+E), Show in Y-Plore (Ctrl+Shift+E, when `y-plore.exe` is beside
+Y-View or on the `PATH`; `y-plore --select <path>`). File properties, the rest
+of F6, are not built.
+
 **Next:** batch rename as a crate shared with y-plore.
 
 **Not yet**, of y-plore's bar: typing a path (Ctrl+L), a chevron listing the

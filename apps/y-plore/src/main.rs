@@ -7,7 +7,7 @@
 //! executable (see `stats.rs`); F9 then trims the working set.
 //!
 //! ```text
-//! y-plore [folder] [--stats] [--config <y-plore.xml>]
+//! y-plore [folder | --select <path>] [--stats] [--config <y-plore.xml>]
 //! ```
 //!
 //! Without a folder, the last session's windows come back (phase 4, see
@@ -43,18 +43,55 @@ use crate::ui::navbar::{FAVOURITE_BASE, WM_NAV_SHORTCUT, favourite_for, shortcut
 use crate::ui::stats::Stats;
 use crate::ui::{instance, settings_watch, toplevel};
 
+/// What the command line asks to be shown: a folder, or with `--select
+/// <path>` the folder of `path` and the name to select there.
+struct Asked {
+    folder: String,
+    select: Option<String>,
+}
+
 /// The folder given on the command line, if any (not a switch, nor the path
 /// after `--config`).
-fn folder_argument() -> Option<String> {
+fn folder_argument() -> Option<Asked> {
     let mut arguments = std::env::args().skip(1);
     while let Some(argument) = arguments.next() {
         if argument.eq_ignore_ascii_case("--config") {
             arguments.next();
+        } else if argument.eq_ignore_ascii_case("--select") {
+            return arguments.next().map(selected);
         } else if !argument.starts_with("--") {
-            return Some(argument);
+            return Some(Asked {
+                folder: absolute(argument),
+                select: None,
+            });
         }
     }
     None
+}
+
+/// The folder `path` is in, and its name; a root is only opened.
+fn selected(path: String) -> Asked {
+    let path = absolute(path);
+    let parts = std::path::Path::new(&path);
+    match (parts.parent(), parts.file_name()) {
+        (Some(folder), Some(name)) => Asked {
+            folder: folder.display().to_string(),
+            select: Some(name.to_string_lossy().into_owned()),
+        },
+        _ => Asked {
+            folder: path,
+            select: None,
+        },
+    }
+}
+
+/// What is handed to a running y-plore: the folder, then the name to select
+/// after a `|`, which no name has.
+fn handed(asked: Asked) -> String {
+    match asked.select {
+        Some(name) => format!("{}|{name}", asked.folder),
+        None => asked.folder,
+    }
 }
 
 /// `folder` made absolute against this process's current directory (which
@@ -65,11 +102,8 @@ fn absolute(folder: String) -> String {
 
 /// The folder to open: the one given, else the user's profile.
 fn start_folder(given: Option<String>) -> String {
-    absolute(
-        given
-            .or_else(|| std::env::var("USERPROFILE").ok())
-            .unwrap_or_else(|| "C:\\".into()),
-    )
+    given
+        .unwrap_or_else(|| absolute(std::env::var("USERPROFILE").unwrap_or_else(|_| "C:\\".into())))
 }
 
 /// Opens the start's windows: the last session's (see `state::at_start`),
@@ -84,7 +118,9 @@ fn open_windows(stats: Option<Stats>) -> Result<()> {
     settings_watch::apply_process_wide(&mut loaded);
     settings_watch::start(settings_file, folders_file);
     loaded.warnings.extend(notice);
-    let given = folder_argument();
+    let asked = folder_argument();
+    let select = asked.as_ref().and_then(|asked| asked.select.clone());
+    let given = asked.map(|asked| asked.folder);
     let (session, state) = state::at_start(state, loaded.settings.restore, given.is_some());
     toplevel::begin_session(
         state,
@@ -115,6 +151,11 @@ fn open_windows(stats: Option<Stats>) -> Result<()> {
         let tabs = TabSet::new(first);
         toplevel::open(tabs, None, stats, next_loaded(), Default::default())?;
     }
+    if let Some(name) = select
+        && let Some(window) = toplevel::most_recent()
+    {
+        toplevel::select_name(window, name);
+    }
     Ok(())
 }
 
@@ -132,7 +173,7 @@ fn main() -> Result<()> {
     let started = Instant::now();
     // One process: a y-plore already running takes the folder (see
     // instance.rs), and this one has nothing left to do.
-    if !instance::own_process() && instance::hand_over(folder_argument().map(absolute).as_deref()) {
+    if !instance::own_process() && instance::hand_over(folder_argument().map(handed).as_deref()) {
         return Ok(());
     }
     // `--stats`: memory in the status line and a log of timings (stats.rs).

@@ -47,6 +47,9 @@ pub enum Command {
     Copy,
     CopyPicture,
     CopyPath,
+    ShowInExplorer,
+    ShowInPlore,
+    OpenWith,
     Strip,
     /// The places and folders beside the grid.
     Sidebar,
@@ -112,6 +115,9 @@ const NAMES: &[(&str, Command)] = &[
     ("copy", Command::Copy),
     ("copy-picture", Command::CopyPicture),
     ("copy-path", Command::CopyPath),
+    ("show-in-explorer", Command::ShowInExplorer),
+    ("show-in-y-plore", Command::ShowInPlore),
+    ("open-with", Command::OpenWith),
     ("strip", Command::Strip),
     ("sidebar", Command::Sidebar),
     ("status-bar", Command::StatusBar),
@@ -234,6 +240,9 @@ fn defaults() -> Vec<(Keys, Command)> {
         (Keys::ctrl(u16::from(b'C')), Command::Copy),
         (Keys::ctrl_shift(u16::from(b'C')), Command::CopyPicture),
         (alt_ctrl(u16::from(b'C')), Command::CopyPath),
+        (Keys::ctrl(u16::from(b'E')), Command::ShowInExplorer),
+        (Keys::ctrl_shift(u16::from(b'E')), Command::ShowInPlore),
+        (Keys::ctrl_shift(u16::from(b'O')), Command::OpenWith),
     ]
 }
 
