@@ -4,7 +4,7 @@
 //!
 //! | Module | What |
 //! | --- | --- |
-//! | `list` | The file list: `read` (a folder's entries and its reader thread), `controller` (the list of a folder shown, sorted, filtered; what the application is told), `control` (the list's window: layouts, painting, mouse and keyboard, renaming, accessibility), `marks`, `clipmarks`, `clipfiles` (files cut or copied, and the clipboard's list), `name_box` (the rename box) |
+//! | `list` | The file list: `read` (a folder's entries and its reader thread), `watch` (its changes), `controller` (the list of a folder shown, sorted, filtered; what the application is told), `control` (the list's window: layouts, painting, mouse and keyboard, renaming, accessibility), `marks`, `clipmarks`, `clipfiles` (files cut or copied, and the clipboard's list), `name_box` (the rename box) |
 //! | `sidebar` | The pane left of the list: `places` (known folders, drives read on a worker, WSL) or `tree` (the folder tree and the folder cache the windows share) |
 //! | `startpage` | The page of places shown for no folder: its layout and its window |
 //! | `tab` | A tab, the path helpers, the go-to box and its completion, the history: no window, no disk |

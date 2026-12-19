@@ -12,7 +12,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
     CW_USEDEFAULT, DestroyWindow, SW_SHOW, WM_APPCOMMAND, WM_CAPTURECHANGED, WM_CHAR,
     WM_CONTEXTMENU, WM_DESTROY, WM_DROPFILES, WM_ENTERSIZEMOVE, WM_ERASEBKGND, WM_EXITSIZEMOVE,
     WM_KEYDOWN, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_PAINT, WM_SETFOCUS,
-    WM_SETTINGCHANGE, WM_SIZE, WM_SYSKEYDOWN, WS_CLIPCHILDREN, WS_EX_ACCEPTFILES,
+    WM_SETTINGCHANGE, WM_SIZE, WM_SYSKEYDOWN, WM_TIMER, WS_CLIPCHILDREN, WS_EX_ACCEPTFILES,
     WS_OVERLAPPEDWINDOW,
 };
 use y_core::frame::Frame;
@@ -31,8 +31,7 @@ use y_view::backdrop::Backdrop;
 use y_view::command::{self, Command};
 use y_view::config::{self, Background, Config, TabMode, Transparency};
 use y_view::decode::{Reply, Setting};
-use y_view::folder::{Entry, Kinds, Show, Sort};
-use y_view::lister::Lister;
+use y_view::folder::{Kinds, Show, Sort};
 use y_view::orientation::Orientation;
 use y_view::pages::{Page, Pages};
 use y_view::status;
@@ -45,6 +44,7 @@ use super::gallery::Gallery;
 use super::looking::Pointer;
 use super::menu::{self, Checked};
 use super::paint::{self, Placed, Scene};
+use super::reading::{FOLDER_TIMER, Reading, WM_FOLDER_CHANGED};
 use super::shown::Shown;
 use super::side::folder_menu;
 use super::start::Start as StartShown;
@@ -60,7 +60,7 @@ const WM_OPEN_FIRST: u32 = WM_APP_FIRST;
 pub(super) const WM_CHOSEN: u32 = WM_APP_FIRST + 1;
 /// The decoder's answer: a boxed [`Reply`] in `lParam`.
 pub(super) const WM_DECODED: u32 = WM_APP_FIRST + 2;
-/// A folder's pictures: a boxed `(PathBuf, Vec<Entry>)` in `lParam`.
+/// The folder's reader: see `y_explorer::list::read::lister`.
 pub(super) const WM_LISTED: u32 = WM_APP_FIRST + 3;
 /// A thumbnail: a boxed [`Reply`] in `lParam`.
 pub(super) const WM_THUMB: u32 = WM_APP_FIRST + 4;
@@ -107,8 +107,8 @@ pub(super) struct App {
     pub(super) dark: bool,
     pub(super) shown: Shown,
     pub(super) walk: Walk,
-    /// Follows the folder of the current file.
-    pub(super) lister: Option<Lister>,
+    /// The folder of the current file, read and followed.
+    pub(super) reading: Reading,
     /// What went wrong with the settings.
     pub(super) warnings: Vec<String>,
     /// The window is being moved or resized by hand.
@@ -156,7 +156,7 @@ pub fn run(start: Start) -> windows::core::Result<()> {
     chrome::init();
     let app = App {
         walk: Walk::new(config.sort),
-        lister: None,
+        reading: Reading::default(),
         dark: is_dark(config.background),
         frame: Frame::new(),
         pages: Pages::default(),
@@ -654,11 +654,9 @@ impl WindowHandler for App {
                 let reply = unsafe { window::take_box::<Reply>(lparam) };
                 self.thumb_read(hwnd, *reply);
             }
-            WM_LISTED => {
-                // SAFETY: posted by the lister with a listing, taken once.
-                let listing = unsafe { window::take_box::<(PathBuf, Vec<Entry>)>(lparam) };
-                self.listed(hwnd, *listing);
-            }
+            WM_LISTED => self.listed(hwnd, wparam, lparam),
+            WM_FOLDER_CHANGED => self.folder_changed(hwnd),
+            WM_TIMER if wparam.0 == FOLDER_TIMER => self.reread(hwnd),
             WM_DESTROY => window::quit(0),
             _ => return None,
         }

@@ -2,7 +2,8 @@
 //! messages, `browse` moves through the folder, `looking` zooms, pans and
 //! turns, `gallery` is the thumbnails, `side` the sidebar beside them,
 //! `start` the page of places of a tab on no folder,
-//! `toolbar` the bar over them, `navigate` the way between folders, `fullscreen` covers the monitor,
+//! `toolbar` the bar over them, `navigate` the way between folders,
+//! `reading` reads and follows the folder shown, `fullscreen` covers the monitor,
 //! `tabs` are the tabs, `chrome` the title bar's messages and what other
 //! processes hand over, `shown` is the way to the decoder, `menu` the
 //! commands and their menu, `paint` what is drawn.
@@ -15,6 +16,7 @@ mod looking;
 mod menu;
 mod navigate;
 mod paint;
+mod reading;
 mod shown;
 mod side;
 mod start;

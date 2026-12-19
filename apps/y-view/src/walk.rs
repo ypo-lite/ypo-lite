@@ -70,6 +70,13 @@ impl Walk {
         self.entries.get(index)
     }
 
+    /// Whether an entry of that name is listed, case ignored.
+    pub fn lists(&self, name: &str) -> bool {
+        let name = name.to_lowercase();
+        let mut names = self.entries.iter().map(|e| e.name.to_string_lossy());
+        names.any(|listed| listed.to_lowercase() == name)
+    }
+
     /// The places of the pictures among the entries.
     pub fn pictures(&self) -> &[usize] {
         &self.pictures

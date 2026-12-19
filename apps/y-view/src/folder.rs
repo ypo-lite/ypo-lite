@@ -1,13 +1,13 @@
 //! What is listed of a folder, in order.
 
 use std::ffi::{OsStr, OsString};
-use std::os::windows::ffi::OsStrExt;
-use std::os::windows::fs::MetadataExt;
+use std::os::windows::ffi::{OsStrExt, OsStringExt};
 use std::path::Path;
-use std::time::SystemTime;
 
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use windows::Win32::UI::Shell::StrCmpLogicalW;
 use windows::core::PCWSTR;
+use y_explorer::list::read::Listing;
 
 use crate::formats;
 
@@ -106,7 +106,7 @@ impl Entry {
     /// The entry of a file named by its path, if there is such a file.
     pub fn of(file: &Path) -> Option<Entry> {
         let found = std::fs::metadata(file).ok().filter(|m| m.is_file())?;
-        let modified = found.modified().unwrap_or(SystemTime::UNIX_EPOCH);
+        let modified = found.modified().unwrap_or(UNIX_EPOCH);
         Some(Entry::new(file.file_name()?.into(), found.len(), modified))
     }
 
@@ -118,27 +118,32 @@ impl Entry {
     }
 }
 
-/// What `show` asks of `dir`, unsorted. An entry that cannot be asked about
-/// is left out.
-///
-/// # Errors
-///
-/// The folder cannot be listed.
-pub fn read(dir: &Path, show: Show) -> std::io::Result<Vec<Entry>> {
+/// A listing's time (`FILETIME`: 100 ns since 1601), exactly as the standard
+/// library reads it, so that the two compare.
+fn system_time(filetime: i64) -> SystemTime {
+    const TO_1970: i64 = 116_444_736_000_000_000;
+    const PER_SECOND: u64 = 10_000_000;
+    let since = filetime.saturating_sub(TO_1970);
+    let ticks = since.unsigned_abs();
+    let away = Duration::new(ticks / PER_SECOND, (ticks % PER_SECOND) as u32 * 100);
+    if since < 0 {
+        UNIX_EPOCH - away
+    } else {
+        UNIX_EPOCH + away
+    }
+}
+
+/// What `show` asks of a folder's listing, unsorted.
+pub fn entries(listing: &Listing, show: Show) -> Vec<Entry> {
     let mut entries = Vec::new();
-    for found in std::fs::read_dir(dir)?.flatten() {
-        // On Windows all of it comes with the listing: no file is opened.
-        let Ok(about) = found.metadata() else {
-            continue;
-        };
-        let hidden = about.file_attributes() & HIDDEN_OR_SYSTEM != 0;
+    for index in 0..listing.len() {
+        let about = listing.entry(index);
+        let hidden = about.attributes & HIDDEN_OR_SYSTEM != 0;
         if hidden && !show.hidden {
             continue;
         }
-        let name = found.file_name();
-        // A link to a folder is a folder to browse.
-        let folder = about.is_dir() || about.is_symlink() && found.path().is_dir();
-        let kind = if folder {
+        let name = OsString::from_wide(listing.name(index));
+        let kind = if about.is_dir() {
             Kind::Folder
         } else if formats::is_picture(&name) {
             Kind::Picture
@@ -153,13 +158,12 @@ pub fn read(dir: &Path, show: Show) -> std::io::Result<Vec<Entry>> {
         if !listed {
             continue;
         }
-        let modified = about.modified().unwrap_or(SystemTime::UNIX_EPOCH);
-        let mut entry = Entry::new(name, about.len(), modified);
+        let mut entry = Entry::new(name, about.size, system_time(about.modified));
         entry.kind = kind;
         entry.hidden = hidden;
         entries.push(entry);
     }
-    Ok(entries)
+    entries
 }
 
 /// Explorer's order of names: 2 before 10.
@@ -196,11 +200,9 @@ pub fn position(entries: &[Entry], name: &OsStr) -> Option<usize> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::time::Duration;
 
     fn entry(name: &str, size: u64, age: u64) -> Entry {
-        let modified = SystemTime::UNIX_EPOCH + Duration::from_secs(age);
-        Entry::new(name.into(), size, modified)
+        Entry::new(name.into(), size, UNIX_EPOCH + Duration::from_secs(age))
     }
 
     fn sorted(key: SortKey, descending: bool) -> Vec<String> {
@@ -217,27 +219,34 @@ mod tests {
     }
 
     #[test]
+    fn a_listing_time_is_the_one_the_file_system_says() {
+        use std::os::windows::fs::MetadataExt;
+        let found = std::fs::metadata(env!("CARGO_MANIFEST_DIR")).unwrap();
+        let listed = system_time(found.last_write_time() as i64);
+        assert_eq!(listed, found.modified().unwrap());
+    }
+
+    #[test]
     fn folders_come_first_and_each_mode_lists_its_kinds() {
-        let dir = std::env::temp_dir().join(format!("y-view-kinds-{}", std::process::id()));
-        std::fs::create_dir_all(dir.join("z")).expect("folder");
-        std::fs::write(dir.join("a.jpg"), "a").expect("write");
-        std::fs::write(dir.join("b.txt"), "b").expect("write");
-        let names = |kinds| {
-            let show = Show {
-                kinds,
-                hidden: false,
-            };
-            let mut entries = read(&dir, show).expect("listed");
+        const HIDDEN: u32 = 0x2;
+        const FOLDER: u32 = 0x10;
+        let mut listing = Listing::default();
+        for (name, attributes) in [("b.txt", 0), ("a.jpg", 0), ("z", FOLDER), ("h.jpg", HIDDEN)] {
+            let name: Vec<u16> = name.encode_utf16().collect();
+            listing.push(&name, attributes, 1, 0);
+        }
+        let names = |kinds, hidden| {
+            let mut entries = entries(&listing, Show { kinds, hidden });
             sort(&mut entries, Sort::default());
             entries
                 .iter()
                 .map(|e| e.name.to_string_lossy().into_owned())
                 .collect::<Vec<_>>()
         };
-        assert_eq!(names(Kinds::Pictures), ["a.jpg"]);
-        assert_eq!(names(Kinds::Folders), ["z", "a.jpg"]);
-        assert_eq!(names(Kinds::All), ["z", "a.jpg", "b.txt"]);
-        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(names(Kinds::Pictures, false), ["a.jpg"]);
+        assert_eq!(names(Kinds::Pictures, true), ["a.jpg", "h.jpg"]);
+        assert_eq!(names(Kinds::Folders, false), ["z", "a.jpg"]);
+        assert_eq!(names(Kinds::All, false), ["z", "a.jpg", "b.txt"]);
     }
 
     #[test]

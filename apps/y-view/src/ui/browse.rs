@@ -1,17 +1,16 @@
 //! Going from picture to picture: opening a file, the folder around it, and
 //! asking the decoder for what is to be seen.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
-use windows::Win32::Foundation::{HWND, WPARAM};
+use windows::Win32::Foundation::HWND;
 use y_core::window;
 use y_view::config::{self, ReadAhead, Underlay};
 use y_view::decode::{Depth, Setting};
-use y_view::folder::{Entry, Sort};
-use y_view::lister::Lister;
+use y_view::folder::Sort;
 use y_view::walk::Step;
 
-use super::window::{App, TITLE, WM_DECODED, WM_LISTED};
+use super::window::{App, TITLE, WM_DECODED};
 
 impl App {
     pub(super) fn open(&mut self, hwnd: HWND, file: &Path) {
@@ -27,39 +26,6 @@ impl App {
         self.record();
         self.look_afresh();
         self.list_folder(hwnd);
-        self.arrive(hwnd);
-    }
-
-    /// Follows the folder of the current file, unless it is followed already.
-    pub(super) fn list_folder(&mut self, hwnd: HWND) {
-        let Some(dir) = self.walk.dir() else {
-            self.lister = None;
-            return;
-        };
-        if self.lister.as_ref().is_some_and(|l| l.dir() == dir) {
-            return;
-        }
-        let window = hwnd.0 as isize;
-        self.lister = Lister::start(dir, self.config.show, move |dir, entries| {
-            // Undelivered, it is dropped: the window is gone.
-            let listing = (dir, entries);
-            let _ = window::post_box(HWND(window as _), WM_LISTED, WPARAM(0), listing);
-        });
-    }
-
-    pub(super) fn listed(&mut self, hwnd: HWND, (dir, entries): (PathBuf, Vec<Entry>)) {
-        // Of a folder that has been left meanwhile.
-        if self.walk.dir() != Some(dir.as_path()) {
-            return;
-        }
-        let before = self.walk.current().map(Path::to_path_buf);
-        for file in self.walk.list(entries) {
-            self.shown.ahead.forget(&file);
-            self.forget_thumb(&file);
-        }
-        if self.walk.current() != before.as_deref() {
-            self.look_afresh();
-        }
         self.arrive(hwnd);
     }
 

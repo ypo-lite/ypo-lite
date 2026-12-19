@@ -82,7 +82,7 @@ impl App {
         // Not the picture of the tab left.
         self.shown.ahead.picture = None;
         // Its listing may be of the same folder: it has to come again.
-        self.lister = None;
+        self.reading.forget();
         self.list_folder(hwnd);
         self.arrive(hwnd);
         window::invalidate(hwnd, None);

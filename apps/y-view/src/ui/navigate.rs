@@ -88,7 +88,7 @@ impl App {
         {
             self.walk.open_dir(dir);
         }
-        self.lister = None;
+        self.reading.forget();
         self.list_folder(hwnd);
         self.arrive(hwnd);
         window::invalidate(hwnd, None);

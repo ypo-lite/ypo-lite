@@ -132,7 +132,7 @@ impl App {
         self.look_afresh();
         self.shown.ahead.picture = None;
         self.shown.ahead.error = None;
-        self.lister = None;
+        self.reading.forget();
         self.warnings.clear();
         self.record();
         self.arrive(hwnd);
