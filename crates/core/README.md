@@ -1,8 +1,7 @@
 # Y-Core
 
-What every Ypo-Lite application would otherwise write again: the `skeleton/`
-reference application, made reusable. The `unsafe` and the Win32 plumbing live
-here; the applications stay plain Rust with a `match` on messages.
+What every Ypo-Lite application would otherwise write again. The `unsafe` and
+the Win32 plumbing live here; the applications stay plain Rust with a `match` on messages.
 
 ```rust
 use y_core::prelude::*;
@@ -98,6 +97,18 @@ Each module documents its own details at the top of its file in `src/`.
 | `xml` | Reads and writes XML settings, keeping the comments. |
 | `matcher` | Fuzzy search: matches a typed word against a text. |
 
+## Examples
+
+Small applications to start from, in `examples/`. Run one with
+`cargo run -p y-core --example tray_app`.
+
+| Example | Shows |
+| --- | --- |
+| [`tray_app`](examples/tray_app.rs) | an icon near the clock, its menu and a notification |
+| [`popup_menu`](examples/popup_menu.rs) | a window with a right-click menu and icon buttons |
+| [`tabbed_window`](examples/tabbed_window.rs) | a window with our title bar and tabs |
+| [`overlay`](examples/overlay.rs) | a translucent message on screen for three seconds |
+
 ## Documentation
 
 | Page | About |
@@ -114,8 +125,8 @@ What is left to do is in [docs/todo/](docs/todo/later.md).
 The Win32 rationale behind each of these — why a hidden top-level window and
 not `HWND_MESSAGE`, why notification icon version 4, why the tray menu needs
 `SetForegroundWindow`, what the keyboard hook has to get right, why trimming
-the working set is cosmetic — is in `skeleton/README.md` and in the module
-docs, which are worth reading before changing anything.
+the working set is cosmetic — is in [`docs/design/skeleton.md`](docs/design/skeleton.md) and in
+the module docs, which are worth reading before changing anything.
 
 ## Overlays
 
@@ -140,7 +151,8 @@ opaque to begin with, and only if the corners are cut after the text.
 
 ## Resources
 
-An application that wants its own icon, manifest and version info copies
-`skeleton/rsc/` and `build.rs`, then calls `y_build::embed_resources`.
+A new application starts from [`docs/app-template/`](docs/app-template), which
+has an icon, a manifest, version information and the `build.rs` that embeds
+them with `y_build::embed_resources`.
 Until then `resources::app_icon_or_stock` falls back to the generic system
 icon: an icon is cosmetic, and failing to start over one would be absurd.

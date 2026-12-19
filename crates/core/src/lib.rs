@@ -1,8 +1,8 @@
 //! Shared Win32 plumbing for the Ypo-Lite applications.
 //!
-//! Everything here comes from the `skeleton/` reference application, made
-//! reusable: the `unsafe` and the Win32 idioms live in this crate, the
-//! applications stay plain Rust with a `match` on messages.
+//! The `unsafe` and the Win32 idioms live in this crate, the applications stay
+//! plain Rust with a `match` on messages. Small applications to start from are
+//! in `examples/`.
 //!
 //! # Shape of an application
 //!

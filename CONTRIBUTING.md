@@ -54,10 +54,10 @@ file, `touch` the changed `.rs` files and run it again.
 | `apps/y-snap`, `apps/y-pop` | the tools (every application lives under `apps/`). Each has a `docs/development.md` explaining how its code is organised |
 | `apps/y-snap-config`, `apps/y-pop-config` | the WinUI 3 settings apps |
 | `crates/ui-kit` | the toolkit shared by the settings apps. Read [`crates/ui-kit/docs/ui-toolkit.md`](crates/ui-kit/docs/ui-toolkit.md) before touching a screen |
-| `skeleton` | a self-contained reference application. It is **not** a workspace member and must keep building on its own |
+| `crates/core/examples` | small applications built on `y-core`: a place to start |
 
 The [main README](README.md#repository-layout) has the full layout, and
-[`skeleton/README.md`](skeleton/README.md) explains the Win32 reasoning behind
+[`crates/core/docs/design/skeleton.md`](crates/core/docs/design/skeleton.md) explains the Win32 reasoning behind
 `core`.
 
 ## House rules for the code

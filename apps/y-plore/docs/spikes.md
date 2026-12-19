@@ -1629,7 +1629,7 @@ today's gives, within the memory bar.
 **Not tried:** selecting all of 100 000 rows then asking for the selection,
 groups, the other layouts.
 
-## S21 — the lean ways of getting an icon, against `y-core`'s `IconCache` (`crates/core/examples/icon_probe.rs`) — run 2026-12-06
+## S21 — the lean ways of getting an icon, against `y-core`'s `IconCache` (`crates/core/examples/icon_probe.rs`, since removed: it is in git) — run 2026-12-06
 
 For `crates/core/docs/design/icons.md`, phase 0. Each way in a process of its
 own, after the system image list and the lookups by extension (as S11). Slot 51

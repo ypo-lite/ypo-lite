@@ -340,7 +340,7 @@ impl PopupMenu {
     /// formatting) drawn after the label. `None` (or an empty string) draws
     /// exactly as [`PopupMenu::add_item`] does — a separate method rather
     /// than a plain extra parameter on it, so the many callers with no
-    /// shortcut to show (`y-term`, `y-snap`, `skeleton`, this module's own
+    /// shortcut to show (`y-term`, `y-snap`, this module's own
     /// tests) needed no change. On the native (unthemed) path this is a
     /// `"{text}\t{shortcut}"` composed once, up front — Win32 already
     /// right-aligns anything after a menu item's `\t` as an accelerator

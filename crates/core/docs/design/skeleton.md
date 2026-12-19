@@ -1,3 +1,6 @@
+> The `skeleton/` application this describes was removed on 2026-12-19; its
+> code is in git. See `crates/core/examples/` instead.
+
 # win-rust-min
 
 Minimal Windows tray application in Rust, built directly on the `windows`

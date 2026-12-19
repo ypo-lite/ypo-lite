@@ -6,9 +6,6 @@ members = [
     "apps/y-snap", "apps/y-snap-config", "apps/y-term", "apps/y-plore", "apps/y-plore-config",
     "apps/y-dit", "apps/y-dit-config"
 ]
-# The skeleton is a self-contained reference copy, not a workspace member:
-# it must keep building on its own when copied out of the repository.
-exclude = ["skeleton"]
 
 [workspace.package]
 version = "0.6.0-rc2"

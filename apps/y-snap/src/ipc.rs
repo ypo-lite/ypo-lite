@@ -7,7 +7,7 @@
 //! menu. It's a registered window message broadcast to top-level windows —
 //! the same mechanism `y_core::app` uses for its "activate" message, and why
 //! y-snap's main window is hidden top-level rather than message-only (see
-//! `skeleton/README.md`). Any process can send it; the worst it can do is
+//! `crates/core/docs/design/skeleton.md`). Any process can send it; the worst it can do is
 //! make y-snap re-read its own file.
 //!
 //! A y-snap running elevated won't receive it from a non-elevated sender

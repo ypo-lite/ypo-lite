@@ -172,12 +172,12 @@ code, how to build and test, and what a pull request needs to be merged.
 | [`crates/`](crates) | the libraries: what is not an application goes here |
 | [`crates/core`](crates/core/README.md) | shared Win32 plumbing: tray icon, hotkeys, overlays, menus, configuration |
 | [`crates/ui-kit`](crates/ui-kit/README.md) | the WinUI toolkit shared by the settings apps ([guide](crates/ui-kit/docs/ui-toolkit.md)) |
-| [`skeleton`](skeleton/README.md) | a self-contained reference application, with the Win32 rationale behind `core` |
 | [`docs/`](docs) | what spans the apps: [coding rules](docs/coding-rules.md), [design notes](docs/design) |
 
-If you want to write a Win32 tray utility in Rust yourself, `skeleton` and
-`core` are meant to be read: the rationale for each design choice is written
-down.
+If you want to write a Win32 tray utility in Rust yourself, `core` and its
+[examples](crates/core/examples) are meant to be read, and the rationale for
+each design choice is
+[written down](crates/core/docs/design/skeleton.md).
 
 ## License
 
