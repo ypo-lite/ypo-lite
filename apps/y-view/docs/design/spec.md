@@ -92,8 +92,12 @@ decoding, whatever the size of the result.
   list.
 - Previous, next, the strip and the status bar's count go by pictures only.
 
-**Next** (decided order): delete and rename in y-view (F1, F2), then batch
-rename as a crate shared with y-plore.
+**File actions** (F1–F3, built 2026-12-20): Del (recycle), Shift+Del, F2,
+Ctrl+C (the file), Ctrl+Shift+C (the picture at full size, as turned),
+Ctrl+Alt+C (the path). One file or folder at a time: the grid has no
+multiple selection.
+
+**Next:** batch rename as a crate shared with y-plore.
 
 **Not yet**, of y-plore's bar: typing a path (Ctrl+L), a chevron listing the
 subfolders.

@@ -9,9 +9,9 @@ use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, WPARAM};
 use windows::Win32::Graphics::Gdi::HDC;
 use windows::Win32::UI::Controls::WM_MOUSELEAVE;
 use windows::Win32::UI::WindowsAndMessaging::{
-    CW_USEDEFAULT, DestroyWindow, SW_SHOW, WM_APPCOMMAND, WM_CAPTURECHANGED, WM_CHAR,
-    WM_CONTEXTMENU, WM_DESTROY, WM_DROPFILES, WM_ENTERSIZEMOVE, WM_ERASEBKGND, WM_EXITSIZEMOVE,
-    WM_KEYDOWN, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_PAINT, WM_SETFOCUS,
+    CW_USEDEFAULT, SW_SHOW, WM_APPCOMMAND, WM_CAPTURECHANGED, WM_CHAR, WM_CLOSE, WM_CONTEXTMENU,
+    WM_DESTROY, WM_DROPFILES, WM_ENTERSIZEMOVE, WM_ERASEBKGND, WM_EXITSIZEMOVE, WM_KEYDOWN,
+    WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_PAINT, WM_SETFOCUS,
     WM_SETTINGCHANGE, WM_SIZE, WM_SYSKEYDOWN, WM_TIMER, WS_CLIPCHILDREN, WS_EX_ACCEPTFILES,
     WS_OVERLAPPEDWINDOW,
 };
@@ -39,12 +39,14 @@ use y_view::view::{Part, View};
 use y_view::walk::{Step, Walk};
 
 use super::chrome;
+use super::files::Files;
 use super::fullscreen::Before;
 use super::gallery::Gallery;
 use super::looking::Pointer;
 use super::menu::{self, Checked};
 use super::paint::{self, Placed, Scene};
 use super::reading::{FOLDER_TIMER, Reading, WM_FOLDER_CHANGED};
+use super::renaming::Renaming;
 use super::shown::Shown;
 use super::side::folder_menu;
 use super::start::Start as StartShown;
@@ -133,6 +135,10 @@ pub(super) struct App {
     /// The page of places of a tab on no folder.
     pub(super) start: StartShown,
     pub(super) toolbar: Toolbar,
+    /// Deleting, renaming, copying.
+    pub(super) files: Files,
+    /// The box of F2, while it is open.
+    pub(super) renaming: Option<Renaming>,
     /// In the status bar, while browsing.
     pub(super) view_button: ViewButton,
     /// Where the tab shown has been.
@@ -168,6 +174,8 @@ pub fn run(start: Start) -> windows::core::Result<()> {
         start: StartShown::waiting(!matches!(start, Start::Empty)),
         toolbar: Toolbar::default(),
         view_button: ViewButton::default(),
+        files: Files::default(),
+        renaming: None,
         trail: Tab::default(),
         typed: Typed::default(),
         keys: Rc::new(command::key_table(&config.keys).0),
@@ -389,6 +397,12 @@ impl App {
             Command::ViewMenu => self.open_view_popup(hwnd, true),
             Command::Filter => self.focus_filter(hwnd),
             Command::Names => self.set_names(hwnd, !self.names_shown()),
+            Command::Delete => self.delete(hwnd, false),
+            Command::DeletePermanently => self.delete(hwnd, true),
+            Command::Rename => self.begin_rename(hwnd),
+            Command::Copy => self.copy_file(hwnd),
+            Command::CopyPicture => self.copy_picture(hwnd),
+            Command::CopyPath => self.copy_path(hwnd),
             Command::Strip => {
                 self.config.strip = !self.config.strip;
                 let value = if self.config.strip { "yes" } else { "no" };
@@ -454,10 +468,8 @@ impl App {
                 };
                 self.remember(hwnd, "window", "open", value);
             }
-            // SAFETY: our own window.
-            Command::Close => window::defer(move || unsafe {
-                let _ = DestroyWindow(hwnd);
-            }),
+            // Asked, not destroyed: a file operation may refuse.
+            Command::Close => window::post(hwnd, WM_CLOSE, WPARAM(0), LPARAM(0)),
         }
     }
 
@@ -478,13 +490,15 @@ impl App {
         shell::open(&path);
     }
 
-    fn context_menu(&self, hwnd: HWND, lparam: LPARAM) {
+    fn context_menu(&mut self, hwnd: HWND, lparam: LPARAM) {
         let (x, y) = window::lparam_point(lparam);
         // (-1, -1) is the menu key: no pointer to open at.
         let at = if (x, y) == (-1, -1) {
             window::to_screen(hwnd, POINT::default())
         } else {
-            POINT { x, y }
+            let at = POINT { x, y };
+            self.choose_under(hwnd, at);
+            at
         };
         self.menu_at(hwnd, at);
     }
@@ -548,6 +562,12 @@ impl WindowHandler for App {
         wparam: WPARAM,
         lparam: LPARAM,
     ) -> Option<LRESULT> {
+        if let Some(result) = self.rename_message(hwnd, msg, wparam, lparam) {
+            return Some(result);
+        }
+        if let Some(result) = self.files_message(hwnd, msg, lparam) {
+            return Some(result);
+        }
         if let Some(result) = self.filter_message(hwnd, msg, wparam) {
             return Some(result);
         }
@@ -607,6 +627,15 @@ impl WindowHandler for App {
             WM_CHAR => self.type_ahead(hwnd, wparam.0),
             WM_KEYDOWN => {
                 let command = menu::of_key(&self.keys, wparam.0 as u16)?;
+                let on_side = self.side.as_ref().is_some_and(Sidebar::is_active);
+                if on_side
+                    && matches!(
+                        command,
+                        Command::Delete | Command::DeletePermanently | Command::Rename
+                    )
+                {
+                    return None;
+                }
                 self.run_command(hwnd, command);
             }
             // A key with Alt: ours only if `<keys>` gives it to a command.

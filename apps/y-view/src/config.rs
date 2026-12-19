@@ -192,6 +192,8 @@ pub struct Config {
     /// Names under the grid's pictures; none: only when more than pictures
     /// are listed.
     pub names: Option<bool>,
+    /// Asks before a delete to the recycle bin; a permanent one always asks.
+    pub confirm_delete: bool,
 }
 
 impl Default for Config {
@@ -216,6 +218,7 @@ impl Default for Config {
             wheel: Wheel::default(),
             show: Show::default(),
             names: None,
+            confirm_delete: true,
         }
     }
 }
@@ -301,6 +304,8 @@ fn folder(element: &Element, config: &mut Config, warnings: &mut Vec<String>) {
             ("show", "pictures") => config.show.kinds = Kinds::Pictures,
             ("show", "folders") => config.show.kinds = Kinds::Folders,
             ("show", "all") => config.show.kinds = Kinds::All,
+            ("confirm-delete", "no") => config.confirm_delete = false,
+            ("confirm-delete", "yes") => config.confirm_delete = true,
             ("names", "no") => config.names = Some(false),
             ("names", "yes") => config.names = Some(true),
             ("hidden", "no") => config.show.hidden = false,

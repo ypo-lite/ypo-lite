@@ -7,6 +7,7 @@ pub mod clipfiles;
 pub mod clipmarks;
 pub mod control;
 pub mod controller;
+pub mod fileops;
 pub mod marks;
 pub mod name_box;
 pub mod read;

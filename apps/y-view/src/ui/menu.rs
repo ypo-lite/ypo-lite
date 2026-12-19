@@ -16,7 +16,7 @@ use y_view::view::Mode;
 use y_view::walk::Step;
 
 /// The commands of the menu, their ids being their places here.
-const IN_MENU: [Command; 44] = [
+const IN_MENU: &[Command] = &[
     Command::Go(Step::Previous),
     Command::Go(Step::Next),
     Command::Go(Step::First),
@@ -61,6 +61,12 @@ const IN_MENU: [Command; 44] = [
     Command::OwnGrid,
     Command::OpenInTab,
     Command::Close,
+    Command::Names,
+    Command::Copy,
+    Command::CopyPicture,
+    Command::CopyPath,
+    Command::Rename,
+    Command::Delete,
 ];
 
 /// Its menu id; 0 is Windows' "nothing chosen".
@@ -276,9 +282,20 @@ fn build(c: &Checked) -> Vec<Item> {
             (Command::Go(Step::Last), "Last", false),
         ]],
     );
+    items.push(Item::Separator);
+    items.extend(rows(
+        c,
+        &[
+            (Command::Copy, "Copy", false),
+            (Command::CopyPicture, "Copy the picture", false),
+            (Command::CopyPath, "Copy the path", false),
+            (Command::Rename, "Rename\u{2026}", false),
+            (Command::Delete, "Delete", false),
+        ],
+    ));
     items.extend([
-        submenu("Tabs", tab_menu(c)),
         Item::Separator,
+        submenu("Tabs", tab_menu(c)),
         submenu("Zoom", zoom_menu(c)),
         submenu("Turn", turn_menu(c)),
     ]);
@@ -329,4 +346,47 @@ pub(super) fn choose_from(owner: HWND, items: &[Item], at: POINT, dark: bool) ->
 /// The window's menu at `at`; as [`choose_from`].
 pub(super) fn track(owner: HWND, at: POINT, checked: Checked) -> Option<Command> {
     of_id(choose_from(owner, &build(&checked), at, checked.dark)?)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The entries that no choice would come back from.
+    fn dead(items: &[Item]) -> Vec<String> {
+        let mut found = Vec::new();
+        for item in items {
+            match item {
+                Item::Entry(entry) if of_id(entry.id).is_none() => found.push(entry.label.clone()),
+                Item::Submenu(menu) => found.extend(dead(&menu.items)),
+                _ => {}
+            }
+        }
+        found
+    }
+
+    #[test]
+    fn every_entry_of_the_menu_does_something() {
+        let checked = Checked {
+            keys: Rc::new(command::key_table(&[]).0),
+            dark: false,
+            show: Show::default(),
+            sidebar: true,
+            sort: Sort::default(),
+            ahead: ReadAhead::None,
+            depth: Depth::Bits24,
+            mode: Mode::Fit,
+            keep_zoom: false,
+            smooth: true,
+            underlay: Underlay::None,
+            full: false,
+            status_bar: true,
+            names: false,
+            strip: false,
+            browsing: false,
+            own_grid: false,
+            open_in_tab: false,
+        };
+        assert_eq!(dead(&build(&checked)), Vec::<String>::new());
+    }
 }

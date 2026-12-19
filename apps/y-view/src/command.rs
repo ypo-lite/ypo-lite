@@ -2,8 +2,9 @@
 //! in `y-view.xml`, and their keys.
 
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    VK_ADD, VK_BACK, VK_DOWN, VK_END, VK_ESCAPE, VK_F11, VK_HOME, VK_LEFT, VK_NEXT, VK_NUMPAD0,
-    VK_OEM_MINUS, VK_OEM_PLUS, VK_PRIOR, VK_RETURN, VK_RIGHT, VK_SPACE, VK_SUBTRACT, VK_TAB, VK_UP,
+    VK_ADD, VK_BACK, VK_DELETE, VK_DOWN, VK_END, VK_ESCAPE, VK_F2, VK_F11, VK_HOME, VK_LEFT,
+    VK_NEXT, VK_NUMPAD0, VK_OEM_MINUS, VK_OEM_PLUS, VK_PRIOR, VK_RETURN, VK_RIGHT, VK_SPACE,
+    VK_SUBTRACT, VK_TAB, VK_UP,
 };
 use y_core::keys::{Clash, KeyEntry, KeyTable, Keys};
 
@@ -38,6 +39,14 @@ pub enum Command {
     Filter,
     /// Names under the grid's pictures.
     Names,
+    /// To the recycle bin.
+    Delete,
+    DeletePermanently,
+    Rename,
+    /// The file or folder, to the clipboard.
+    Copy,
+    CopyPicture,
+    CopyPath,
     Strip,
     /// The places and folders beside the grid.
     Sidebar,
@@ -97,6 +106,12 @@ const NAMES: &[(&str, Command)] = &[
     ("view-menu", Command::ViewMenu),
     ("filter", Command::Filter),
     ("file-names", Command::Names),
+    ("delete", Command::Delete),
+    ("delete-permanently", Command::DeletePermanently),
+    ("rename", Command::Rename),
+    ("copy", Command::Copy),
+    ("copy-picture", Command::CopyPicture),
+    ("copy-path", Command::CopyPath),
     ("strip", Command::Strip),
     ("sidebar", Command::Sidebar),
     ("status-bar", Command::StatusBar),
@@ -213,7 +228,20 @@ fn defaults() -> Vec<(Keys, Command)> {
         (Keys::ctrl(u16::from(b'H')), Command::HiddenFiles),
         (Keys::ctrl(u16::from(b'F')), Command::Filter),
         (alt(u16::from(b'V')), Command::ViewMenu),
+        (plain(VK_DELETE), Command::Delete),
+        (Keys::shift(VK_DELETE.0), Command::DeletePermanently),
+        (plain(VK_F2), Command::Rename),
+        (Keys::ctrl(u16::from(b'C')), Command::Copy),
+        (Keys::ctrl_shift(u16::from(b'C')), Command::CopyPicture),
+        (alt_ctrl(u16::from(b'C')), Command::CopyPath),
     ]
+}
+
+fn alt_ctrl(key: u16) -> Keys {
+    Keys {
+        alt: true,
+        ..Keys::ctrl(key)
+    }
 }
 
 /// The keys in use: the defaults, with `given` over them.

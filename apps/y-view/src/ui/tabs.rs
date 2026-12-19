@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use windows::Win32::Foundation::{HWND, LPARAM, POINT, RECT, WPARAM};
 use windows::Win32::UI::WindowsAndMessaging::{
-    DestroyWindow, GetWindowRect, IsZoomed, SW_RESTORE, SWP_NOSIZE, SWP_NOZORDER, SetWindowPos,
+    GetWindowRect, IsZoomed, SW_RESTORE, SWP_NOSIZE, SWP_NOZORDER, SetWindowPos, WM_CLOSE,
 };
 use y_core::frame::{StripEvent, TabLabel, carry};
 use y_core::popmenu::Item;
@@ -141,10 +141,7 @@ impl App {
         self.stash();
         let shown = index == self.pages.active();
         if !self.pages.close(index) {
-            // SAFETY: our own window.
-            window::defer(move || unsafe {
-                let _ = DestroyWindow(hwnd);
-            });
+            window::post(hwnd, WM_CLOSE, WPARAM(0), LPARAM(0));
         } else if shown {
             self.show_page(hwnd);
         } else {

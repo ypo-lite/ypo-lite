@@ -10,6 +10,7 @@
 
 mod browse;
 mod chrome;
+mod files;
 mod filtering;
 mod fullscreen;
 mod gallery;
@@ -18,6 +19,7 @@ mod menu;
 mod navigate;
 mod paint;
 mod reading;
+mod renaming;
 mod shown;
 mod side;
 mod start;

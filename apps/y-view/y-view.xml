@@ -26,6 +26,8 @@
        held in memory, so that moving to it is immediate (menu: Memory)
        show: pictures, folders (with the pictures) or all (files too)
        hidden: yes or no, hidden and system entries (Ctrl+H)
+       confirm-delete: yes or no, before a delete to the recycle bin (Del);
+       a permanent one (Shift+Del) always asks
        names: yes or no, under the grid's pictures; left out, only when
        folders or files are listed too -->
   <folder sort="name" order="ascending" ahead="none" show="pictures" hidden="no"/>
@@ -45,7 +47,9 @@
        browse (Tab, Enter), strip (T), sidebar (S), status-bar (Ctrl+B),
        settings, go-back (Alt+Left), go-forward (Alt+Right), go-up (Alt+Up),
        show-pictures, show-folders, show-all, hidden-files (Ctrl+H), file-names,
-       view-menu (Alt+V), filter (Ctrl+F), new-tab (Ctrl+T), close-tab (Ctrl+W), next-tab (Ctrl+Tab),
+       view-menu (Alt+V), filter (Ctrl+F), delete (Del),
+       delete-permanently (Shift+Del), rename (F2), copy (Ctrl+C),
+       copy-picture (Ctrl+Shift+C), copy-path (Ctrl+Alt+C), new-tab (Ctrl+T), close-tab (Ctrl+W), next-tab (Ctrl+Tab),
        previous-tab (Ctrl+Shift+Tab), back (Esc: leaves the full screen, then
        the grid, then closes the tab), close-window.
        Without a key of their own: keep-zoom, smooth, sort-name, sort-date,

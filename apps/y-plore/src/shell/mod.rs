@@ -4,7 +4,7 @@
 
 pub use y_explorer::list::clipfiles;
 pub mod dragdrop;
-pub mod fileops;
+pub use y_explorer::list::fileops;
 pub mod menuhost;
 pub mod openhost;
 mod pathlist;

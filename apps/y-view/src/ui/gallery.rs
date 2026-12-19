@@ -82,6 +82,18 @@ impl App {
         }
     }
 
+    /// The grid's cell of the current entry: left, top, right and bottom of
+    /// what is inside its margin, from the grid's own top left.
+    pub(super) fn current_cell(&self, hwnd: HWND) -> Option<(i32, i32, i32, i32)> {
+        if !self.gallery.browsing {
+            return None;
+        }
+        let tiles = self.grid(hwnd).0;
+        let (x, y) = tiles.at(self.walk.index()?, self.scroll(tiles));
+        let pad = font::scale(PAD, window::dpi(hwnd));
+        Some((x + pad, y + pad, x + tiles.cell - pad, y + tiles.cell - pad))
+    }
+
     /// Where the thumbnails are now, if they are shown.
     fn tiles(&self, hwnd: HWND) -> Option<Tiles> {
         let (width, height) = window::client_size(hwnd);

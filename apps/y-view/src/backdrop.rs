@@ -10,12 +10,15 @@ pub enum Backdrop {
     Plain(u8),
     /// Squares of this side, in pixels.
     Checkerboard(u32),
+    /// Nothing: the transparency stays, for a copy.
+    Keep,
 }
 
 impl Backdrop {
     fn grey(self, x: u32, y: u32) -> u8 {
         match self {
             Backdrop::Plain(grey) => grey,
+            Backdrop::Keep => 0,
             Backdrop::Checkerboard(side) => {
                 let side = side.max(1);
                 CHECKER[((x / side + y / side) % 2) as usize]
@@ -25,6 +28,9 @@ impl Backdrop {
 
     /// Puts it under premultiplied BGRA rows `width` wide.
     pub fn put_under(self, pixels: &mut [u8], width: u32) {
+        if self == Backdrop::Keep {
+            return;
+        }
         for (at, pixel) in (0u32..).zip(pixels.chunks_exact_mut(4)) {
             let through = 255 - u32::from(pixel[3]);
             if through == 0 {
