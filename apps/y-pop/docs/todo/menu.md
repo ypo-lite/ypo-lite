@@ -12,7 +12,7 @@ parts of the original plan are not.
   `WM_MIN_HOVER`). The workers call the plain functions of `y_core::icon`
   (`load`, `link`, `locate`, and `guard::is_remote` to skip a share) from a
   thread with COM, not `IconCache`, which stays the synchronous map over them
-  (see `crates/core/docs/icons.md`). Native refresh technique (from
+  (see `crates/core/docs/design/icons.md`). Native refresh technique (from
   PortAL's `menu.cpp::RefreshTrayMenuItem`): a no-op
   `GetMenuItemInfo`/`SetMenuItemInfoW` re-commit on one item makes Windows
   re-issue `WM_MEASUREITEM`/`WM_DRAWITEM` for that item only, with no flicker,

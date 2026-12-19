@@ -381,7 +381,7 @@ grandchild, one that never exits) and can be tested with those.
   fragile (Explorer shell automation, IDE title parsing); not v1.
 * **Notifications on completion.** The toast covers an attentive user; a long
   build finished while the user is in another app might warrant a Windows
-  toast notification as well. Interacts with `crates/core/docs/notifications.md`.
+  toast notification as well. Interacts with `crates/core/docs/design/notifications.md`.
 * **Should a run keep running if `y-term` quits?** Current design: no (Job
   Object kills it), which is simple and safe. Detached long-running tasks
   (a dev server) argue for an opt-in `detached` mode, which would give up the

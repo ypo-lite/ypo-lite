@@ -125,7 +125,7 @@ file) and where Explorer spends its time (per-file handlers). The plan:
    / SHIL_EXTRALARGE)` to match the DPI.
    *(Since 2026-12-07 `y_core::icon` reads the place of a type's icon and
    extracts it instead, which loads no DLL and takes no slot; see
-   `crates/core/docs/icons.md`. This design's list still uses the
+   `crates/core/docs/design/icons.md`. This design's list still uses the
    system image list for the rows.)*
 2. **A per-extension cache** of that index, exactly the reasoning already
    documented in `y_core::icon::IconCache` (one shell lookup per extension,

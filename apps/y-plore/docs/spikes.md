@@ -1631,7 +1631,7 @@ groups, the other layouts.
 
 ## S21 — the lean ways of getting an icon, against `y-core`'s `IconCache` (`crates/core/examples/icon_probe.rs`) — run 2026-12-06
 
-For `crates/core/docs/icons.md`, phase 0. Each way in a process of its
+For `crates/core/docs/design/icons.md`, phase 0. Each way in a process of its
 own, after the system image list and the lookups by extension (as S11). Slot 51
 is "none taken". One run, one machine (Windows 11, with Office, Firefox, 7-Zip,
 VS Code, TortoiseGit and a file-sync client installed).

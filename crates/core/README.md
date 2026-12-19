@@ -18,23 +18,98 @@ fn main() -> ! {
 message window, the start-up error box, the working-set trim, the message
 loop. Everything else is picked à la carte.
 
-| Module | Role |
-| ------ | ---- |
-| `app` | start-up, and the `TrayApp` trait that handles what every tray app handles the same way |
-| `window` | window classes, the window procedure, the message loop; the message parameters (`loword`, `lparam_point`, …) and the plain window calls without `unsafe` (`set_timer`, `kill_timer`, `invalidate`, `to_client`, `to_screen`, `show`, `focus`) |
-| `tray` | notification area icon, RAII; balloons through a `Notification` builder (custom icon, silent, quiet time) with click events — see `docs/notifications.md` |
-| `process` | the process behind a window: its name, and whether UIPI lets us drive it |
-| `menu` | popup menus — items, check marks, submenus — RAII |
-| `hotkey` | system-wide hotkeys, low-level-hook override, `"Win+Shift+F12"` parsing |
-| `overlay` | layered click-through windows drawn from a pixel buffer |
-| `monitor` | monitor bounds, work areas, per-monitor DPI, cursor placement |
-| `config` | `.ini` settings, portable first, comment-preserving |
-| `startup` | run at logon (`HKCU\...\Run`) |
-| `icon` | an `Icon` and its conversions (bitmap, pixels, PNG); `IconCache`, the synchronous map that finds the icon of a file, folder, stock icon or Store app; and what it is made of, for a loader that must not wait: `locate` (where an icon is), `load` (a type's, folder's, stock icon at a size), `link` (a `.lnk`, and the shortcut arrow), `guard` (is a path on a share, is a file only online). Lean: no DLL and no system-list slot except for the types with no icon file and Store logos — see `crates/core/docs/icons.md` |
-| `resources` | icons embedded by `build.rs` |
-| `memory` | one-shot working set trim |
-| `scrollbar` | the arithmetic of a self-drawn scroll bar: the thumb, what a point of the track is on, where a dragged thumb scrolls to |
-| `ids` | message and command ids reserved by the core |
+## Modules
+
+Each module documents its own details at the top of its file in `src/`.
+
+### Application
+
+| Module | What it does |
+| --- | --- |
+| `app` | Starts an application: single instance, message window, message loop and error box. |
+| `prelude` | The imports that almost every `main.rs` needs. |
+| `window` | Windows and child controls, the message loop, timers, cursors and focus. |
+| `single_instance` | Keeps one process per user, and lets a second launch talk to the first. |
+| `ids` | The message and command ids `core` reserves, and those left to applications. |
+| `startup` | Runs the application at logon. |
+| `resources` | The icons and version that `build.rs` embeds. |
+| `memory` | Trims the working set. |
+| `log` | A small file logger, for programs that have no console. |
+
+### Keyboard and mouse
+
+| Module | What it does |
+| --- | --- |
+| `hotkey` | System-wide hotkeys, with a low-level hook for the combinations Windows keeps. |
+| `keys` | A window's own shortcuts, and how settings files write them. |
+| `hook` | Installs low-level mouse and keyboard hooks. |
+| `keyboard` | Stops a lone Win or Alt tap from opening a menu, and repairs missed key states. |
+| `modifier_guard` | The same protection after an Alt or Win mouse gesture. |
+
+### Windows and screens
+
+| Module | What it does |
+| --- | --- |
+| `target` | Chooses the window an action applies to: focused, or under the pointer. |
+| `process` | Tells which process owns a window, and whether we are allowed to control it. |
+| `open_windows` | Lists the programs that have a window open, as the taskbar does. |
+| `monitor` | Monitor positions, work areas and DPI scaling. |
+| `virtual_desktop` | Switches virtual desktops, and moves or pins windows. |
+
+### Interface
+
+| Module | What it does |
+| --- | --- |
+| `tray` | The notification area icon and its notifications. |
+| `popmenu` | Our own popup menu, with icon buttons and a light or dark look. See [popup menus](docs/popup-menus.md). |
+| `menu` | Windows popup menus, plain or skinned. See [popup menus](docs/popup-menus.md). |
+| `frame` | A title bar we draw ourselves, with tabs. |
+| `paint` | Draws the parts of a window: rounded shapes, text and icons. |
+| `overlay` | Transparent, click-through windows drawn from a pixel buffer. |
+| `scrollbar` | The calculations behind a scroll bar we draw ourselves. |
+| `gdi` | GDI objects that free themselves. |
+| `font` | Fonts, text measurement and the list of monospaced fonts. |
+| `color` | The colour type for overlays and menus. |
+| `theme` | Tells whether Windows is in dark mode. |
+| `icon` | The icon of a file, a file type, a folder or an application. |
+| `png` | A small PNG reader and writer. |
+| `symbols` | The symbols and colours a user can pick by name. |
+
+### Files and system
+
+| Module | What it does |
+| --- | --- |
+| `shell` | Opens files, folders and programs. |
+| `dialog` | The Open and Save As dialogs, and confirmation questions. |
+| `clipboard` | Reads and writes text, file lists and pictures. |
+| `known_folders` | The paths of Documents, Windows and other known folders. |
+| `file_info` | Where a shortcut points, and a program's description. |
+| `apps_folder` | The installed Store applications. |
+| `recent` | Recently opened files and launched programs. |
+| `registry` | Opens keys under `HKEY_CURRENT_USER`. |
+| `com` | Prepares COM on a thread. |
+
+### Text and settings
+
+| Module | What it does |
+| --- | --- |
+| `text` | Converts text for Windows, joins paths and expands `%variables%`. |
+| `config` | Reads and writes `.ini` settings. |
+| `xml` | Reads and writes XML settings, keeping the comments. |
+| `matcher` | Fuzzy search: matches a typed word against a text. |
+
+## Documentation
+
+| Page | About |
+| --- | --- |
+| [Which module do I use?](docs/which-one.md) | the modules that look alike |
+| [Popup menus](docs/popup-menus.md) | `popmenu` and `menu`: which to use, and how |
+| [Icons](docs/icons.md) | the icon of a file, a type, a folder or an application, and what it costs |
+| [Notifications](docs/notifications.md) | notifications from the tray icon, and their clicks |
+
+Design notes and history, not usage pages:
+[icons](docs/design/icons.md), [notifications](docs/design/notifications.md).
+What is left to do is in [docs/todo/](docs/todo/later.md).
 
 The Win32 rationale behind each of these — why a hidden top-level window and
 not `HWND_MESSAGE`, why notification icon version 4, why the tray menu needs
@@ -58,7 +133,9 @@ opaque to begin with, and only if the corners are cut after the text.
 
 ## Features
 
-* `win` (default) — everything above.
+* `win` (default) — every module that talks to Win32. `log`, `matcher`, `png`,
+  `scrollbar`, `symbols`, `text` and `xml` are built without it.
+* `color-text` — colour emoji in overlays, through DirectWrite.
 (The `build.rs` helper is its own crate, `crates/y-build`.)
 
 ## Resources

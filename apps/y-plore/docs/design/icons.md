@@ -99,7 +99,7 @@ image list in place of the system's:
 
 ### Since 2026-12-07: the lean reading is in `y-core`
 
-What S11 and S12 found is now `y_core::icon` (`crates/core/docs/
+What S11 and S12 found is now `y_core::icon` (`crates/core/docs/design/
 icons.md`, measures: S21 of `docs/spikes.md`), so every app has
 it, not only this one: `locate` (the place of a type's, a folder's, a stock
 icon's, a known folder's icon), `link` (`of_link`, `link_arrow`), `guard`

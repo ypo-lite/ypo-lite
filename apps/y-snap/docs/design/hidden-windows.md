@@ -3,7 +3,7 @@
 Port of HulK's `iconize.cpp`, `menu.cpp` and `ShowAbout`. Code: `src/hidden.rs`
 (the registry), `src/about.rs`, `src/tray_menu.rs`, `src/window.rs`
 (`hide_window`/`show_window`), `main.rs` (the callbacks). The balloon and icon-id
-plumbing is in [`crates/core/docs/notifications.md`](../../../../crates/core/docs/notifications.md).
+plumbing is in [`crates/core/docs/design/notifications.md`](../../../../crates/core/docs/design/notifications.md).
 Not built: [`../todo/hidden-windows.md`](../todo/hidden-windows.md).
 
 ## The two modes

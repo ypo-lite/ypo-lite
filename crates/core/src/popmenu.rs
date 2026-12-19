@@ -1,27 +1,35 @@
-//! The internal context menu (spike S10): a popup drawn by us with GDI, so it
-//! can have what a native `HMENU` cannot: a first row of icon buttons (Cut,
-//! Copy, Paste, Rename, Delete, as in Windows 11's Explorer), our own order
-//! and grouping, and the dark theme. Sub-menus open beside their row.
+//! Our own popup menu, drawn with GDI. Unlike a Windows menu it can start with
+//! a row of icon buttons (Cut, Copy, Paste…, as in Windows 11's Explorer), and
+//! it has a light and a dark look. Sub-menus open beside their row.
 //!
-//! [`track`] is modal, like `TrackPopupMenu`: it creates a topmost,
-//! non-activating popup, captures the mouse, runs its own message loop and
-//! returns what was chosen. Keyboard messages that go to the focused window of
-//! the owner are taken in that loop (↑ ↓ ← → Home End Enter Space Esc Tab).
-//! The caller's [`Controller`] sees every message first and a tick every
-//! 20 ms: that is where the helper process of the shell menu is started and
-//! watched while this menu is open.
+//! # Use
 //!
-//! `levels` holds the open menus and what the pointer and the keys do to
-//! them; `draw` paints one; here are the windows and the loop. The mouse is
-//! captured by the first popup alone, so where it is comes from the screen
-//! point, not from the window under it.
+//! Build a list of [`Item`]s and give it to [`track`], which shows the menu and
+//! returns what was chosen. Like `TrackPopupMenu`, `track` runs its own message
+//! loop until the menu is closed, so call it through
+//! [`window::defer`](crate::window::defer) from a window's handler. The owner
+//! must be the foreground window, or the menu closes at once.
 //!
-//! It draws with the app's painter ([`Gdi`]): the text in the system's
-//! message font size, the glyphs in the icon face of the rest of the app, the
-//! hover with anti-aliased corners.
+//! The mouse and the keys (↑ ↓ ← → Home End Enter Space Esc Tab) work the menu.
+//! A [`Controller`] can watch it while it is open: it sees every message first
+//! and gets a tick every 20 ms. y-plore uses this to start and watch the helper
+//! process of the Windows shell menu.
 //!
-//! Not done (yet): tooltips on the icon buttons; the shadow is DWM's
-//! (Windows 11).
+//! A full example is in `crates/core/docs/popup-menus.md`. To choose between
+//! this menu and a Windows one, see `crates/core/docs/which-one.md`.
+//!
+//! # Limits
+//!
+//! No screen reader support, no scrolling when the menu is taller than the
+//! screen, a fixed width, and no tooltips on the icon buttons yet. The shadow
+//! is the one of Windows 11.
+//!
+//! # Inside
+//!
+//! This file has the windows and the loop, `levels` the open menus and what the
+//! mouse and the keys do to them, `draw` the painting ([`Gdi`]). The first
+//! popup alone captures the mouse, so the position of the mouse comes from the
+//! screen point, not from the window under it.
 
 mod draw;
 mod levels;
