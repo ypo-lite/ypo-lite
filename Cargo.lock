@@ -767,3 +767,15 @@ dependencies = [
  "y-core",
  "y-explorer",
 ]
+
+[[package]]
+name = "y-view-config"
+version = "0.6.0-rc2"
+dependencies = [
+ "ui-kit",
+ "windows",
+ "windows-reactor",
+ "y-build",
+ "y-core",
+ "y-view",
+]

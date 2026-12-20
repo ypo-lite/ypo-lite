@@ -20,7 +20,7 @@ use y_core::frame::tip::TabTip;
 use y_core::keys::KeyTable;
 use y_core::resources::{IconSize, app_icon_or_stock};
 use y_core::window::{self, WindowHandler, WindowIcons, WindowSpec};
-use y_core::{clipboard, font, memory, shell, theme};
+use y_core::{clipboard, font, memory, theme};
 use y_explorer::list::control::Typed;
 use y_explorer::sidebar::Sidebar;
 use y_explorer::startpage::TileMenu;
@@ -31,6 +31,7 @@ use y_view::command::{self, Command};
 use y_view::config::{self, Background, Config, TabMode, Transparency};
 use y_view::decode::{Reply, Setting};
 use y_view::folder::{Kinds, Show, Sort};
+use y_view::ipc::{self, CLASS};
 use y_view::orientation::Orientation;
 use y_view::pages::{Page, Pages};
 use y_view::status;
@@ -59,7 +60,6 @@ use super::viewing::{ViewButton, ViewChoices};
 use super::zooming::ZoomChoices;
 
 pub(super) const TITLE: &str = "Y-View";
-pub(super) const CLASS: &str = "YpoLite.YView";
 /// Side of a square of the checkerboard, at 96 DPI.
 const SQUARE: i32 = 8;
 
@@ -129,7 +129,7 @@ pub(super) struct App {
     pub(super) trail: Tab,
     /// The letters typed to jump to a name of the grid.
     pub(super) typed: Typed,
-    keys: Rc<KeyTable<Command>>,
+    pub(super) keys: Rc<KeyTable<Command>>,
 }
 
 /// Opens the window for `start`, until it is closed; or hands the file to the
@@ -478,23 +478,6 @@ impl App {
         }
     }
 
-    /// Opens `y-view.xml` in whatever edits it, written first if absent.
-    fn open_settings(&mut self, hwnd: HWND) {
-        let path = config::path();
-        if !path.exists() {
-            let written = path
-                .parent()
-                .map_or(Ok(()), std::fs::create_dir_all)
-                .and_then(|()| std::fs::write(&path, config::SAMPLE));
-            if let Err(error) = written {
-                self.warnings.push(format!("Settings not written: {error}"));
-                window::invalidate(hwnd, None);
-                return;
-            }
-        }
-        shell::open(&path);
-    }
-
     fn context_menu(&mut self, hwnd: HWND, lparam: LPARAM) {
         let (x, y) = window::lparam_point(lparam);
         // (-1, -1) is the menu key: no pointer to open at.
@@ -550,7 +533,7 @@ impl App {
         });
     }
 
-    fn follow_system_theme(&mut self, hwnd: HWND) {
+    pub(super) fn follow_system_theme(&mut self, hwnd: HWND) {
         let dark = is_dark(self.config.background);
         // The frame has taken Windows' look: ours may be another.
         self.frame.set_dark(hwnd, dark);
@@ -738,6 +721,8 @@ impl WindowHandler for App {
             WM_FOLDER_CHANGED => self.folder_changed(hwnd),
             WM_TIMER if wparam.0 == FOLDER_TIMER => self.reread(hwnd),
             WM_DESTROY => window::quit(0),
+            // The settings app has saved.
+            m if m == ipc::reload_message() => self.reload_settings(hwnd),
             _ => return None,
         }
         Some(LRESULT(0))

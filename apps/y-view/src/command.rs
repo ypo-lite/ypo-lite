@@ -1,6 +1,10 @@
 //! What the window can be told to do, the names `<keys>` gives these commands
 //! in `y-view.xml`, and their keys.
 
+mod titles;
+
+pub use titles::{GROUPS, all};
+
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     VK_ADD, VK_BACK, VK_DELETE, VK_DOWN, VK_END, VK_ESCAPE, VK_F2, VK_F4, VK_F11, VK_HOME, VK_LEFT,
     VK_NEXT, VK_NUMPAD0, VK_OEM_MINUS, VK_OEM_PLUS, VK_PRIOR, VK_RETURN, VK_RIGHT, VK_SPACE,
@@ -276,6 +280,14 @@ fn alt_ctrl(key: u16) -> Keys {
         alt: true,
         ..Keys::ctrl(key)
     }
+}
+
+/// The keys `command` has when the file gives it none of its own.
+pub fn defaults_of(command: Command) -> Vec<Keys> {
+    let keys = defaults().into_iter();
+    keys.filter(|&(_, other)| other == command)
+        .map(|(keys, _)| keys)
+        .collect()
 }
 
 /// The keys in use: the defaults, with `given` over them.

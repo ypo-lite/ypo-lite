@@ -36,7 +36,7 @@ pub const CONFIG_INSTANCE: &str = "YpoLite.YSnapConfig";
 
 /// The settings app's window title — what a second launch finds the open
 /// one by (a WinUI window's class name is the framework's, not ours).
-pub const CONFIG_TITLE: &str = "Y-Snap — Configuration";
+pub const CONFIG_TITLE: &str = "Y-Snap - Configuration";
 
 /// The registered message that asks a running y-snap to reload its
 /// configuration. Same id in every process that asks for it.

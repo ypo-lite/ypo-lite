@@ -4,7 +4,7 @@ members = [
     "crates/core", "crates/ui-kit", "crates/build", "crates/y-git", "crates/y-explorer",
     "apps/y-coustic", "apps/y-coustic-config", "apps/y-pop", "apps/y-pop-config",
     "apps/y-snap", "apps/y-snap-config", "apps/y-term", "apps/y-plore", "apps/y-plore-config",
-    "apps/y-dit", "apps/y-dit-config", "apps/y-view"
+    "apps/y-dit", "apps/y-dit-config", "apps/y-view", "apps/y-view-config"
 ]
 
 [workspace.package]

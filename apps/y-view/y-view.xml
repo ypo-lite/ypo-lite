@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Y-View's settings. Kept next to y-view.exe, or in %APPDATA%\Ypo-Lite.
-     Read when Y-View starts. -->
+     Read when Y-View starts, and again when its settings app has saved. -->
 <y-view>
   <!-- background: system (follows Windows), dark or light
        status-bar: yes or no (Ctrl+B shows or hides it)

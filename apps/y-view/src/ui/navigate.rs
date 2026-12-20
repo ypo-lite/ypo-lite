@@ -88,6 +88,11 @@ impl App {
         self.save(hwnd, "folder", "show", show.kinds.name());
         let hidden = if show.hidden { "yes" } else { "no" };
         self.save(hwnd, "folder", "hidden", hidden);
+        self.relist(hwnd);
+    }
+
+    /// The folder is read again: what is to be listed of it has changed.
+    pub(super) fn relist(&mut self, hwnd: HWND) {
         // What is selected may not be listed any more.
         if self.walk.picture().is_none()
             && let Some(dir) = self.walk.dir().map(Path::to_path_buf)

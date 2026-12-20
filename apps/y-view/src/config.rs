@@ -2,11 +2,14 @@
 //! that is wrong is a warning, and the rest is read.
 
 mod edit;
+mod write;
+
+pub use write::save_changes;
 
 use crate::command::{self, Command};
 use crate::decode::Depth;
 use crate::folder::{Kinds, Show, Sort, SortKey};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use y_core::keys::{KeyEntry, parse_key_list};
 use y_core::xml::{Document, Element};
@@ -178,8 +181,14 @@ impl Default for Wheel {
     }
 }
 
+/// The narrowest and the widest the sidebar is, at 96 DPI.
+pub const SIDEBAR_WIDTH: (u16, u16) = (
+    y_explorer::sidebar::MIN_W as u16,
+    y_explorer::sidebar::MAX_W as u16,
+);
+
 /// The settings.
-#[derive(Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Config {
     pub background: Background,
     pub status_bar: bool,
@@ -275,6 +284,23 @@ pub fn load() -> (Config, Vec<String>) {
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Default::default(),
         Err(error) => (Config::default(), vec![format!("{FILE_NAME}: {error}")]),
     }
+}
+
+/// The settings of the file at `path` and its warnings, for the settings app:
+/// the defaults if there is no file.
+///
+/// # Errors
+///
+/// The file cannot be read or is not well formed: it must not be written.
+pub fn read(path: &Path) -> Result<(Config, Vec<String>), String> {
+    let text = match std::fs::read_to_string(path) {
+        Ok(text) => text,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Default::default()),
+        Err(error) => return Err(format!("{FILE_NAME}: {error}")),
+    };
+    Document::parse(text.trim_start_matches('\u{feff}'))
+        .map_err(|error| format!("{FILE_NAME} not read, {error}"))?;
+    Ok(parse(&text))
 }
 
 fn parse(text: &str) -> (Config, Vec<String>) {
@@ -376,8 +402,9 @@ fn picture(element: &Element, config: &mut Config, warnings: &mut Vec<String>) {
     }
 }
 
-/// Sizes in percent, separated by spaces.
-fn percents(list: &str) -> Option<Vec<f64>> {
+/// Sizes in percent, separated by spaces, as `zoom-stops` holds them; none if
+/// one is not a size.
+pub fn percents(list: &str) -> Option<Vec<f64>> {
     let stops: Option<Vec<f64>> = list
         .split_whitespace()
         .map(|word| {
@@ -481,18 +508,7 @@ fn unknown(element: &Element, what: &str) -> String {
 /// The file cannot be read or written, or is not well formed enough to be
 /// changed.
 pub fn save(element: &str, name: &str, value: &str) -> std::io::Result<()> {
-    let path = path();
-    let text = match std::fs::read_to_string(&path) {
-        Ok(text) => text,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => SAMPLE.to_string(),
-        Err(error) => return Err(error),
-    };
-    let new = edit::set(&text, element, name, value)
-        .ok_or_else(|| std::io::Error::other("the file is not well formed"))?;
-    if let Some(dir) = path.parent() {
-        std::fs::create_dir_all(dir)?;
-    }
-    std::fs::write(&path, new)
+    write::save_value(&path(), element, name, value)
 }
 
 #[cfg(test)]

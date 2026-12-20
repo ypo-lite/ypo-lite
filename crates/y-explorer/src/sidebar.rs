@@ -57,6 +57,7 @@ use tree::{Ask, Expander, FolderCache, Note, Reveal, Root, TabTree, ToVerify, Tr
 use crate::controls::paint::{Align, Font, Gdi, Rect, fill_dc};
 use crate::look::looks;
 use layout::{EDGE_W, Geometry, Hit, ROW_H, width_dip, width_px};
+pub use layout::{MAX_W, MIN_W};
 use y_core::frame::Palette;
 
 pub use crate::win_msgs::{WM_PLACES, WM_TREE_LISTED};

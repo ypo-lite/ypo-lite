@@ -15,10 +15,11 @@ use y_core::frame::tip::TabTip;
 use y_core::frame::{self, FrameIdentity, TabIcon, carry};
 use y_core::{single_instance, window};
 use y_view::formats;
+use y_view::ipc::CLASS;
 use y_view::pages::Page;
 
 use super::messages::{WM_OPEN_TAB, WM_TAB_HOVER};
-use super::window::{App, CLASS};
+use super::window::App;
 
 /// The timer of the tabs' slide.
 const ANIM_TIMER: usize = 1;

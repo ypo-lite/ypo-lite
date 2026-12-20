@@ -7,6 +7,7 @@ pub mod config;
 pub mod decode;
 pub mod folder;
 pub mod formats;
+pub mod ipc;
 pub mod orientation;
 pub mod pages;
 pub mod status;

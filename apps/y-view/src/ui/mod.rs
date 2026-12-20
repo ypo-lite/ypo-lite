@@ -23,6 +23,7 @@ mod navigate;
 mod paint;
 mod reading;
 mod renaming;
+mod settings;
 mod shown;
 mod side;
 mod start;

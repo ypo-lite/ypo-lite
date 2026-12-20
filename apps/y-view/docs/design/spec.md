@@ -205,7 +205,7 @@ start page). The command is `go-box` in `<keys>`.
 | I10 | Integrated browser: a thumbnail grid with a folder sidebar, in the window | v1 |
 | I6 | Pixel colour and position under the pointer; measure | later |
 | I7 | Configurable keys and mouse buttons | v2 |
-| I8 | Settings app `y-view-config` | later (`y-view.xml` by hand before) |
+| I8 | Settings app `y-view-config` | built 2026-12-20 (`apps/y-view-config`) |
 | I9 | Command line: full screen, slideshow | v2 |
 
 ### The browser (decided: its shape and its turn)

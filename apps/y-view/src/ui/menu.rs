@@ -374,7 +374,10 @@ fn view_menu(c: &Checked) -> Vec<Item> {
 
 fn settings_menu(c: &Checked) -> Vec<Item> {
     let mut items = vec![submenu("Memory", memory_menu(c))];
-    items.extend(rows(c, &[(Command::Settings, "Settings file", false)]));
+    items.extend(rows(
+        c,
+        &[(Command::Settings, "All settings\u{2026}", false)],
+    ));
     items
 }
 

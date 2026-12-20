@@ -21,7 +21,7 @@ pub const CONFIG_INSTANCE: &str = "YpoLite.YPloreConfig";
 
 /// The settings app's window title: what a second launch finds the open one
 /// by (a WinUI window's class name is the framework's).
-pub const CONFIG_TITLE: &str = "Y-Plore — Settings";
+pub const CONFIG_TITLE: &str = "Y-Plore - Settings";
 
 /// A screen of the settings app, as `--screen` names it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
