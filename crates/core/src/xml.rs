@@ -50,6 +50,7 @@
 
 use std::fmt;
 
+pub mod edit;
 pub mod kept;
 mod parse;
 mod warn;

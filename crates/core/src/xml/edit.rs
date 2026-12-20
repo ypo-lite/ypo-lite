@@ -1,6 +1,7 @@
-//! Changing the text of the settings file in place, for what is chosen in the
-//! application or edited in its settings app: the rest of the file, comments
-//! and layout, stays as it is. The text is one that parses.
+//! Changing the text of a settings file in place: the value of an attribute, or
+//! one element and what it holds. The rest of the file, comments and layout,
+//! stays as it is, unlike a file read and written again with [`super::Writer`].
+//! The text given must be one that parses.
 
 use std::ops::Range;
 
@@ -123,7 +124,7 @@ fn root_end(tags: &[Tag]) -> Option<usize> {
 /// the element added if absent. Where the element is written more than once,
 /// the last to state the attribute is the one read, and the one changed. None
 /// if there is no place for it.
-pub(super) fn set(text: &str, element: &str, name: &str, value: &str) -> Option<String> {
+pub fn set(text: &str, element: &str, name: &str, value: &str) -> Option<String> {
     let tags = tags(text);
     let value = escaped(value);
     let elements = || tags.iter().filter(|t| !t.closing && t.name == element);
@@ -144,7 +145,7 @@ pub(super) fn set(text: &str, element: &str, name: &str, value: &str) -> Option<
 }
 
 /// `text` without the attribute `name` of any `element`.
-pub(super) fn remove(text: &str, element: &str, name: &str) -> String {
+pub fn remove(text: &str, element: &str, name: &str) -> String {
     let tags = tags(text);
     let mut new = text.to_string();
     // From the end, so that the places before stay right.
@@ -164,7 +165,7 @@ pub(super) fn remove(text: &str, element: &str, name: &str) -> String {
 
 /// `text` with every element `element` and what it holds replaced by `block`,
 /// written where the first was, or before the end of the root if there is none.
-pub(super) fn replace(text: &str, element: &str, block: &str) -> Option<String> {
+pub fn replace(text: &str, element: &str, block: &str) -> Option<String> {
     let tags = tags(text);
     let mut spans: Vec<Range<usize>> = Vec::new();
     let mut opened = None;
@@ -191,7 +192,7 @@ pub(super) fn replace(text: &str, element: &str, block: &str) -> Option<String> 
 mod tests {
     use super::*;
 
-    const FILE: &str = "<y-view>\n  <!-- <folder ahead=\"x\"/> -->\n  <folder sort=\"name\"\n      ahead=\"none\"/>\n</y-view>\n";
+    const FILE: &str = "<app>\n  <!-- <folder ahead=\"x\"/> -->\n  <folder sort=\"name\"\n      ahead=\"none\"/>\n</app>\n";
 
     #[test]
     fn a_value_is_changed_and_the_rest_left_alone() {
@@ -207,23 +208,20 @@ mod tests {
             "{new}"
         );
         let new = set(FILE, "picture", "bits", "32").expect("set");
-        assert!(
-            new.ends_with("  <picture bits=\"32\"/>\n</y-view>\n"),
-            "{new}"
-        );
-        assert_eq!(set("<y-view", "picture", "bits", "32"), None);
+        assert!(new.ends_with("  <picture bits=\"32\"/>\n</app>\n"), "{new}");
+        assert_eq!(set("<app", "picture", "bits", "32"), None);
     }
 
     #[test]
     fn a_file_written_by_hand_is_followed() {
-        let text = "<y-view><window strip = 'no' x='a>b'/><window strip='yes'/></y-view>";
+        let text = "<app><window strip = 'no' x='a>b'/><window strip='yes'/></app>";
         assert_eq!(
             set(text, "window", "strip", "no").expect("set"),
-            "<y-view><window strip = 'no' x='a>b'/><window strip='no'/></y-view>"
+            "<app><window strip = 'no' x='a>b'/><window strip='no'/></app>"
         );
         assert_eq!(
             remove(text, "window", "strip"),
-            "<y-view><window x='a>b'/><window/></y-view>"
+            "<app><window x='a>b'/><window/></app>"
         );
         let new = set(text, "window", "open", "a\"&b").expect("set");
         assert!(
@@ -234,14 +232,14 @@ mod tests {
 
     #[test]
     fn a_block_is_replaced_where_it_was() {
-        let text = "<y-view>\n  <keys>\n    <!-- </keys> -->\n    <key/>\n  </keys>\n  <a/>\n  <keys/>\n</y-view>";
+        let text = "<app>\n  <keys>\n    <!-- </keys> -->\n    <key/>\n  </keys>\n  <a/>\n  <keys/>\n</app>";
         assert_eq!(
             replace(text, "keys", "<keys/>").expect("replaced"),
-            "<y-view>\n  <keys/>\n  <a/>\n  \n</y-view>"
+            "<app>\n  <keys/>\n  <a/>\n  \n</app>"
         );
         assert_eq!(
-            replace("<y-view>\n</y-view>", "keys", "<keys/>").expect("added"),
-            "<y-view>\n  <keys/>\n</y-view>"
+            replace("<app>\n</app>", "keys", "<keys/>").expect("added"),
+            "<app>\n  <keys/>\n</app>"
         );
     }
 }

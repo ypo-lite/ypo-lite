@@ -1,13 +1,13 @@
 //! Writing the settings: only what differs from what was read is changed in the
-//! file's text (`edit`), and the file is replaced whole, never half written.
+//! file's text (`y_core::xml::edit`), and the file is replaced whole, never half written.
 
 use std::path::Path;
 
 use y_core::file::{beside, replace};
 use y_core::keys::key_list_text;
-use y_core::xml::Document;
+use y_core::xml::{Document, edit};
 
-use super::{Background, Config, FILE_NAME, SAMPLE, Transparency, WheelAction, edit};
+use super::{Background, Config, FILE_NAME, SAMPLE, Transparency, WheelAction};
 
 /// An attribute of the file and its value; none: not written.
 type Attribute = (&'static str, &'static str, Option<String>);

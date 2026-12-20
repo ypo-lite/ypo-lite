@@ -1,7 +1,6 @@
 //! `y-view.xml`. A malformed document is refused as a whole; anything else
 //! that is wrong is a warning, and the rest is read.
 
-mod edit;
 mod write;
 
 pub use write::save_changes;
