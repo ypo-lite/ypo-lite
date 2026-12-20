@@ -514,39 +514,16 @@ impl ConfigApp {
     /// Reload, Save.
     fn bar(&self, status: &str, healthy: bool, context: &ViewContext<Self>) -> View {
         let question: Option<View> = self.confirming_reload.then(|| {
-            Stack::horizontal(space::S)
-                .child("ask", text::body("Discard unsaved changes?"))
-                .child(
-                    "yes",
-                    button(
-                        "Discard",
-                        true,
-                        true,
-                        context.callback(|()| Msg::ReloadConfirmed),
-                    ),
-                )
-                .child(
-                    "no",
-                    button(
-                        "Keep editing",
-                        false,
-                        true,
-                        context.callback(|()| Msg::ReloadCancelled),
-                    ),
-                )
-                .into()
+            shell::discard_question(
+                context.callback(|()| Msg::ReloadConfirmed),
+                context.callback(|()| Msg::ReloadCancelled),
+            )
         });
         // The question first; else the way back from what was just lost.
         let extra = question.or_else(|| {
-            self.undo.as_ref().map(|undo| {
-                Stack::horizontal(space::S)
-                    .child("what", text::body(undo.label))
-                    .child(
-                        "undo",
-                        button("Undo", false, true, context.callback(|()| Msg::Undo)),
-                    )
-                    .into()
-            })
+            self.undo
+                .as_ref()
+                .map(|undo| shell::bar_undo(undo.label, context.callback(|()| Msg::Undo)))
         });
         let detail = format!("{status}\n{}", self.path.display());
         shell::action_bar(

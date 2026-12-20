@@ -145,6 +145,37 @@ pub fn startup_toggle(on: bool, on_toggle: Callback<bool>) -> View {
     labeled_switch("Start with Windows", on, on_toggle)
 }
 
+/// A question asked in the bar, for [`BarStatus::extra`]: `yes` and `no` are
+/// the two buttons' words and what each does, `yes` being the one stressed.
+pub fn bar_question(
+    question: &str,
+    (yes, on_yes): (&str, Callback<()>),
+    (no, on_no): (&str, Callback<()>),
+) -> View {
+    Stack::horizontal(space::S)
+        .child("ask", text::body(question))
+        .child("yes", button(yes, true, true, on_yes))
+        .child("no", button(no, false, true, on_no))
+        .into()
+}
+
+/// Asked before a reload throws away what was not saved.
+pub fn discard_question(on_discard: Callback<()>, on_keep: Callback<()>) -> View {
+    bar_question(
+        "Discard unsaved changes?",
+        ("Discard", on_discard),
+        ("Keep editing", on_keep),
+    )
+}
+
+/// What was just lost, and the way back, for [`BarStatus::extra`].
+pub fn bar_undo(label: &str, on_undo: Callback<()>) -> View {
+    Stack::horizontal(space::S)
+        .child("what", text::body(label))
+        .child("undo", button("Undo", false, true, on_undo))
+        .into()
+}
+
 /// The status / Reload / Save bar along the bottom of the window — one for
 /// the whole app, so an edit on one screen can be saved from another.
 pub fn action_bar(bar: BarStatus<'_>, on_reload: Callback<()>, on_save: Callback<()>) -> View {

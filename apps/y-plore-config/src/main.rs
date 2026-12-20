@@ -1346,42 +1346,21 @@ impl ConfigApp {
         draft: Option<&Draft>,
         context: &ViewContext<Self>,
     ) -> View {
-        let ask = |question: &str, yes: (&str, fn() -> Msg), no: (&str, fn() -> Msg)| -> View {
-            let ((yes_label, yes), (no_label, no)) = (yes, no);
-            Stack::horizontal(space::S)
-                .child("ask", text::body(question))
-                .child(
-                    "yes",
-                    button(yes_label, true, true, context.callback(move |()| yes())),
-                )
-                .child(
-                    "no",
-                    button(no_label, false, true, context.callback(move |()| no())),
-                )
-                .into()
-        };
         let extra: Option<View> = if self.changed_on_disk {
-            Some(ask(
+            Some(shell::bar_question(
                 "Read it again?",
-                ("Reload", || Msg::ReloadConfirmed),
-                ("Keep mine", || Msg::KeepMine),
+                ("Reload", context.callback(|()| Msg::ReloadConfirmed)),
+                ("Keep mine", context.callback(|()| Msg::KeepMine)),
             ))
         } else if self.confirming_reload {
-            Some(ask(
-                "Discard unsaved changes?",
-                ("Discard", || Msg::ReloadConfirmed),
-                ("Keep editing", || Msg::ReloadCancelled),
+            Some(shell::discard_question(
+                context.callback(|()| Msg::ReloadConfirmed),
+                context.callback(|()| Msg::ReloadCancelled),
             ))
         } else {
-            self.undo.as_ref().map(|undo| {
-                Stack::horizontal(space::S)
-                    .child("what", text::body(undo.label.clone()))
-                    .child(
-                        "undo",
-                        button("Undo", false, true, context.callback(|()| Msg::Undo)),
-                    )
-                    .into()
-            })
+            self.undo
+                .as_ref()
+                .map(|undo| shell::bar_undo(&undo.label, context.callback(|()| Msg::Undo)))
         };
 
         let detail = format!(
