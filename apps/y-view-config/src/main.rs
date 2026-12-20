@@ -5,7 +5,7 @@
 //!
 //! - [`edit`]: what a screen changes, as data and one function.
 //! - [`simple`]: the screens that are forms.
-//! - [`keys_view`] and [`keys`]: the Keys screen, and what it does to `<keys>`.
+//! - [`keys_view`]: what the Keys screen shows.
 //! - [`prefs`]: the screen that was open, in `y-view-config.ini`.
 //!
 //! **Save changes only what was edited**: the settings are compared with those
@@ -15,7 +15,6 @@
 #![windows_subsystem = "windows"]
 
 mod edit;
-mod keys;
 mod keys_view;
 mod prefs;
 mod simple;
@@ -27,12 +26,13 @@ use std::path::{Path, PathBuf};
 use ui::shell;
 use windows_reactor::*;
 use y_core::single_instance;
+use y_view::command::Command;
 use y_view::config::{self, Config};
 use y_view::ipc;
 use ypo_ui as ui;
+use ypo_ui::keys_screen::{self, KeysMsg, KeysUi};
 
 use edit::Edit;
-use keys_view::{KeysMsg, KeysUi};
 use ui::prelude::*;
 
 fn main() {
@@ -148,7 +148,7 @@ struct ConfigApp {
     /// What is typed in the box of zoom sizes, until it is read anew.
     zoom_stops: Option<String>,
     /// What the Keys screen lists, and its dialog.
-    keys: KeysUi,
+    keys: KeysUi<Command>,
     /// The state before the last edit that lost something.
     undo: Option<Undo>,
     /// The file of before the first save is kept once.
@@ -177,7 +177,7 @@ enum Msg {
     /// A screen changed a value.
     Edit(Edit),
     ZoomStopsTyped(String),
-    Keys(KeysMsg),
+    Keys(KeysMsg<Command>),
     Undo,
     OpenConfigFolder,
     EditConfigXml,
@@ -212,8 +212,9 @@ impl Component for ConfigApp {
             Msg::ZoomStopsTyped(text) => self.type_zoom_stops(text),
             Msg::Undo => self.undo(),
             Msg::Keys(message) => {
-                if let Some(edit) = keys_view::settle(&mut self.keys, message) {
-                    self.apply_edit(edit);
+                let new = keys_view::NEW_MODIFIERS;
+                if let Some(edit) = keys_screen::settle(&mut self.keys, message, new) {
+                    self.apply_edit(Edit::Key(edit));
                 }
             }
             Msg::OpenConfigFolder => {
@@ -290,7 +291,9 @@ impl Component for ConfigApp {
             .into();
         // The key picker, over the whole window.
         let window = Viewport::new(self.window_width);
-        let dialog = keys_view::dialog(&edited.config, &self.keys, window, context);
+        let commands = keys_view::commands(&edited.config);
+        let send = context.callback(Msg::Keys);
+        let dialog = keys_screen::dialog(&commands, &self.keys, window, send);
         let mut layers = vec![("app", app)];
         layers.extend(dialog.map(|dialog| ("dialog", dialog)));
         let layers: View = Grid::new()
@@ -380,7 +383,11 @@ impl ConfigApp {
             }
             Screen::Memory => simple::memory_view(config, viewport, context),
             Screen::Mouse => simple::mouse_view(config, viewport, context),
-            Screen::Keys => keys_view::view(config, &self.keys, viewport, context),
+            Screen::Keys => {
+                let commands = keys_view::commands(config);
+                let send = context.callback(Msg::Keys);
+                keys_screen::view(&commands, &self.keys, viewport, send)
+            }
         }
     }
 

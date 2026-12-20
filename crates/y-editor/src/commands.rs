@@ -421,6 +421,11 @@ pub fn defaults_of(command: Command) -> Vec<Keys> {
         .collect()
 }
 
+/// Whether `keys` is taken as a shortcut: anything else is typing.
+pub fn is_shortcut(keys: Keys) -> bool {
+    keys.ctrl || keys.alt || (0x70..=0x87).contains(&keys.key)
+}
+
 /// The defaults with the file's entries over them.
 pub fn table(given: &[KeyEntry<Command>]) -> (KeyTable<Command>, Vec<Clash<Command>>) {
     KeyTable::new(&defaults(), given)

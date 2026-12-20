@@ -17,6 +17,7 @@
 //! | [`glyphs`] | The icon font's glyphs and a paged grid to pick one. |
 //! | [`shell`] | The window frame: nav pane modes, page scroller, status bar, warnings banner. |
 //! | [`keys`] | The key catalog behind the key picker. |
+//! | [`keys_screen`] | A settings app's whole Keys screen, over its own list of commands. |
 //! | [`key_picker`] | The key/modifier picker, driven by [`key_picker::KeyPickerEvents`] callbacks. |
 
 pub mod controls;
@@ -24,6 +25,7 @@ pub mod editor;
 pub mod glyphs;
 pub mod key_picker;
 pub mod keys;
+pub mod keys_screen;
 pub mod layout;
 pub mod shell;
 pub mod surfaces;

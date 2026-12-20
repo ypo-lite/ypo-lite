@@ -10,9 +10,9 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
     VK_NEXT, VK_NUMPAD0, VK_OEM_MINUS, VK_OEM_PLUS, VK_PRIOR, VK_RETURN, VK_RIGHT, VK_SPACE,
     VK_SUBTRACT, VK_TAB, VK_UP,
 };
-use y_core::keys::{Clash, KeyEntry, KeyTable, Keys};
+use y_core::keys::{Clash, KeyEntry, KeyList, KeyTable, Keys};
 
-use crate::config::{ReadAhead, StripSide, Underlay};
+use crate::config::{Config, ReadAhead, StripSide, Underlay};
 use crate::decode::Depth;
 use crate::folder::{Kinds, SortKey};
 use crate::orientation::Orientation;
@@ -277,6 +277,33 @@ pub fn defaults_of(command: Command) -> Vec<Keys> {
 /// The keys in use: the defaults, with `given` over them.
 pub fn key_table(given: &[KeyEntry<Command>]) -> (KeyTable<Command>, Vec<Clash<Command>>) {
     KeyTable::new(&defaults(), given)
+}
+
+/// `<keys>` as the settings app changes it.
+impl KeyList<Command> for Config {
+    fn entries(&self) -> &[KeyEntry<Command>] {
+        &self.keys
+    }
+
+    fn replace_keys(&mut self, at: usize, keys: Vec<Keys>) {
+        self.keys[at].keys = keys;
+    }
+
+    fn remove_entry(&mut self, at: usize) {
+        self.keys.remove(at);
+    }
+
+    fn add_entry(&mut self, entry: KeyEntry<Command>) {
+        self.keys.push(entry);
+    }
+
+    fn table(&self) -> KeyTable<Command> {
+        key_table(&self.keys).0
+    }
+
+    fn defaults_of(&self, action: Command) -> Vec<Keys> {
+        defaults_of(action)
+    }
 }
 
 /// The command of a key. Shift held with a key that has none of its own is

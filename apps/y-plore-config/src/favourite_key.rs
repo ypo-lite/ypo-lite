@@ -7,9 +7,7 @@
 //! by y-plore's own table (`y_plore::shortcuts`); it is a warning and not a
 //! refusal, as y-plore only leaves such a key out.
 
-use windows::Win32::UI::Input::KeyboardAndMouse::{
-    HOT_KEY_MODIFIERS, MOD_ALT, MOD_CONTROL, MOD_SHIFT, VIRTUAL_KEY,
-};
+use windows::Win32::UI::Input::KeyboardAndMouse::{HOT_KEY_MODIFIERS, MOD_CONTROL, VIRTUAL_KEY};
 use windows_reactor::*;
 use y_plore::folders::Folders;
 use y_plore::settings::favourites::{Favourite, Keys, same_folder};
@@ -17,22 +15,11 @@ use y_plore::shortcuts::{KeyTable, favourite_keys};
 
 use crate::folders_edit::FolderEdit;
 use crate::ui::editor::modal;
-use crate::ui::key_picker::{
-    KeyPickerEvents, KeyPickerUi, KeyRules, combo_labels, key_picker_with,
-};
+use crate::ui::key_picker::{KeyPickerEvents, KeyPickerUi, key_picker_with};
 use crate::ui::keys::{self, KeyCategory};
+use crate::ui::keys_screen::{SHORTCUT_RULES, combined, labels, parts};
 use crate::ui::prelude::*;
 use crate::{ConfigApp, Msg};
-
-/// A favourite's key holds Ctrl, Alt and Shift: a window gets no Win key.
-pub(crate) const RULES: KeyRules = KeyRules {
-    modifiers: &[
-        ("Ctrl", MOD_CONTROL),
-        ("Alt", MOD_ALT),
-        ("Shift", MOD_SHIFT),
-    ],
-    allows: |_| true,
-};
 
 /// The dialog: the favourite it is open on (by its folder), the combination
 /// so far, and the picker's category and search.
@@ -53,36 +40,6 @@ pub enum KeyMsg {
     Search(String),
     SearchChosen(String),
     Closed { accepted: bool },
-}
-
-/// A favourite's key as the picker holds one.
-pub fn parts(keys: Keys) -> (HOT_KEY_MODIFIERS, VIRTUAL_KEY) {
-    let mut modifiers = 0;
-    for (on, modifier) in [
-        (keys.ctrl, MOD_CONTROL),
-        (keys.alt, MOD_ALT),
-        (keys.shift, MOD_SHIFT),
-    ] {
-        if on {
-            modifiers |= modifier.0;
-        }
-    }
-    (HOT_KEY_MODIFIERS(modifiers), VIRTUAL_KEY(keys.key))
-}
-
-pub(crate) fn keys_of(modifiers: HOT_KEY_MODIFIERS, key: VIRTUAL_KEY) -> Keys {
-    Keys {
-        ctrl: modifiers.0 & MOD_CONTROL.0 != 0,
-        alt: modifiers.0 & MOD_ALT.0 != 0,
-        shift: modifiers.0 & MOD_SHIFT.0 != 0,
-        key: key.0,
-    }
-}
-
-/// As keycaps' labels.
-pub fn labels(keys: Keys) -> Vec<String> {
-    let (modifiers, key) = parts(keys);
-    combo_labels(modifiers, Some(key))
 }
 
 /// What y-plore would say of `keys` for the favourite `path`, if anything.
@@ -151,7 +108,7 @@ pub fn settle(folders: &Folders, ui: &mut KeyEditUi, message: KeyMsg) -> Option<
             if accepted && let (Some(path), Some(key)) = (done.open, done.key) {
                 return Some(FolderEdit::FavouriteKey(
                     path,
-                    Some(keys_of(done.modifiers, key)),
+                    Some(combined(done.modifiers, key)),
                 ));
             }
         }
@@ -169,9 +126,14 @@ pub fn key_modal(
 ) -> Option<View> {
     let path = ui.open.as_deref()?;
     let favourite = folders.favourite(path)?;
-    let problem = ui
-        .key
-        .and_then(|key| key_problem(table, &folders.favourites, path, keys_of(ui.modifiers, key)));
+    let problem = ui.key.and_then(|key| {
+        key_problem(
+            table,
+            &folders.favourites,
+            path,
+            combined(ui.modifiers, key),
+        )
+    });
     let events = KeyPickerEvents {
         on_key: context.callback(|key| Msg::Key(KeyMsg::Key(key))),
         on_modifier: context.callback(|modifier| Msg::Key(KeyMsg::Modifier(modifier))),
@@ -186,7 +148,7 @@ pub fn key_modal(
             key_picker_with(
                 ui.key,
                 Some(ui.modifiers),
-                &RULES,
+                &SHORTCUT_RULES,
                 problem.as_deref(),
                 &ui.picker,
                 viewport,
@@ -203,6 +165,7 @@ pub fn key_modal(
 mod tests {
     use super::*;
     use crate::folders_edit::apply;
+    use windows::Win32::UI::Input::KeyboardAndMouse::MOD_ALT;
 
     fn letter(ctrl: bool, alt: bool, c: u8) -> Keys {
         Keys {

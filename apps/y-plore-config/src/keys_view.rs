@@ -18,10 +18,10 @@ use y_plore::settings::favourites::Keys;
 use y_plore::shortcuts::{DEFAULTS, KeyTable, Shortcut, favourite_keys};
 
 use crate::edit::Edit;
-use crate::favourite_key::{RULES, labels, parts};
 use crate::ui::editor::modal;
 use crate::ui::key_picker::{KeyPickerEvents, KeyPickerUi, key_picker_with};
 use crate::ui::keys::{self, KeyCategory};
+use crate::ui::keys_screen::{SHORTCUT_RULES, combined, labels, parts};
 use crate::ui::prelude::*;
 use crate::{ConfigApp, Msg};
 
@@ -206,7 +206,7 @@ pub enum KeysMsg {
 }
 
 fn keys_of_parts(modifiers: HOT_KEY_MODIFIERS, key: VIRTUAL_KEY) -> Keys {
-    crate::favourite_key::keys_of(modifiers, key)
+    combined(modifiers, key)
 }
 
 /// Settles a message of the dialog; the edit to make when OK is pressed.
@@ -291,7 +291,7 @@ pub fn keys_modal(
             key_picker_with(
                 ui.key,
                 Some(ui.modifiers),
-                &RULES,
+                &SHORTCUT_RULES,
                 problem.as_deref(),
                 &ui.picker,
                 viewport,

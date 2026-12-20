@@ -2,7 +2,7 @@
 //! unchanged value is not an edit**: a control reports its value when it is
 //! first set.
 
-use y_core::keys::Keys;
+use y_core::keys::{KeyEdit, KeyList};
 use y_view::command::Command;
 use y_view::config::{
     Background, Config, ReadAhead, SIDEBAR_WIDTH, StripSide, TabMode, Transparency, Underlay,
@@ -11,8 +11,6 @@ use y_view::config::{
 use y_view::decode::Depth;
 use y_view::folder::{Kinds, SortKey};
 use y_view::zoom;
-
-use crate::keys;
 
 /// Which of the wheel's three: alone, with Ctrl, with Shift.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -50,10 +48,8 @@ pub enum Edit {
     Depth(Depth),
     Underlay(Underlay),
     Wheel(Held, WheelAction),
-    /// A command's key in the place of another, or (`None`) one more.
-    SetKey(Command, Option<Keys>, Keys),
-    RemoveKey(Command, Keys),
-    ResetKeys(Command),
+    /// A change of the Keys screen.
+    Key(KeyEdit<Command>),
 }
 
 impl Edit {
@@ -62,9 +58,9 @@ impl Edit {
         match self {
             Edit::DefaultZoomStops => Some("Zoom sizes back to the default"),
             // It may take the key from another command.
-            Edit::SetKey(..) => Some("Key changed"),
-            Edit::RemoveKey(..) => Some("Key removed"),
-            Edit::ResetKeys(..) => Some("Keys put back"),
+            Edit::Key(KeyEdit::Set(..)) => Some("Key changed"),
+            Edit::Key(KeyEdit::Remove(..)) => Some("Key removed"),
+            Edit::Key(KeyEdit::Reset(..)) => Some("Keys put back"),
             _ => None,
         }
     }
@@ -111,9 +107,7 @@ pub fn apply(config: &mut Config, edit: Edit) -> bool {
             Held::Ctrl => config.wheel.ctrl = action,
             Held::Shift => config.wheel.shift = action,
         },
-        Edit::SetKey(command, old, new) => keys::set(config, command, old, new),
-        Edit::RemoveKey(command, old) => keys::remove(config, command, old),
-        Edit::ResetKeys(command) => keys::reset(config, command),
+        Edit::Key(edit) => config.apply(edit),
     }
     *config != before
 }

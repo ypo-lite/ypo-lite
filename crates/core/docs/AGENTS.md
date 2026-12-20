@@ -91,6 +91,7 @@ When two modules look alike, see [which-one.md](which-one.md).
 | replace a file without ever leaving half of it | `file::replace` |
 | find the settings app beside the program | `shell::beside_us` |
 | show a popup menu and get the id chosen | `popmenu::choose` |
+| change the `<key>` entries of a settings file (its screen: `ypo_ui::keys_screen`) | `keys::KeyList` |
 | the tooltip of a frame's tabs | `frame::tip::TabTip::relay_tabs`, `on_notify` |
 | place a window for a tab dragged out | `frame::carry::dropped_at`, `move_window` |
 | ask a running application to reload its settings | `single_instance::request_reload` |

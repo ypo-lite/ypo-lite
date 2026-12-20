@@ -109,16 +109,18 @@ fn a_key_changed_is_saved_and_can_be_undone() {
     let mut app = ConfigApp::over(path.clone());
     let s = y_core::keys::Keys::plain(u16::from(b'S'));
     let rename = y_view::command::Command::Rename;
-    app.apply_edit(Edit::SetKey(rename, None, s));
+    let key = Edit::Key(y_core::keys::KeyEdit::Set(rename, None, s));
+    app.apply_edit(key.clone());
     assert!(app.dirty());
     app.undo();
     assert!(!app.dirty());
-    app.apply_edit(Edit::SetKey(rename, None, s));
+    app.apply_edit(key);
     app.save();
     assert!(!app.dirty() && app.save_error.is_none());
     let edited = app.edited.as_ref().expect("loads");
     assert!(edited.warnings.is_empty(), "{:?}", edited.warnings);
-    assert_eq!(keys::holder(&edited.config, s), Some(rename));
+    let table = y_view::command::key_table(&edited.config.keys).0;
+    assert_eq!(table.find(s), Some(rename));
     assert!(read(&path).contains("action=\"rename\""));
     let _ = std::fs::remove_dir_all(&directory);
 }

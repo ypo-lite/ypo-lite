@@ -23,12 +23,13 @@ use y_plore::shortcuts::{KeyTable, favourite_keys};
 use y_plore::vcs::trust::Entry;
 
 use crate::edit::{TextField, Typing, shown};
-use crate::favourite_key::{KeyMsg, key_problem, labels};
+use crate::favourite_key::{KeyMsg, key_problem};
 use crate::folders_edit::{FolderEdit, FolderKind};
 use crate::pickers::{
     Pick, Pictures, color_choices, color_field_button, icon_choices, icon_field_button,
     icon_picture, swatch,
 };
+use crate::ui::keys_screen::labels;
 use crate::ui::prelude::*;
 use crate::{ConfigApp, Msg};
 

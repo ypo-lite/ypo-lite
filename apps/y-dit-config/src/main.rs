@@ -13,7 +13,7 @@
 //! - [`colours`], [`colours_view`]: the Colours screen.
 //! - [`themes`], [`themes_view`]: the theme files and the Themes screen.
 //! - [`icons`], [`icons_view`]: the tab icons, on Tabs.
-//! - [`keys`], [`keys_view`]: the Keys screen and its key picker.
+//! - [`keys_view`]: what the Keys screen shows.
 //! - [`edit`]: what the screens change, as data and one function, tested
 //!   without a window.
 //! - [`problems`]: what is marked as wrong, as it is edited.
@@ -34,7 +34,6 @@ mod edit;
 mod editor_view;
 mod icons;
 mod icons_view;
-mod keys;
 mod keys_view;
 mod languages;
 mod prefs;
@@ -54,8 +53,10 @@ use ypo_ui as ui;
 use std::path::{Path, PathBuf};
 
 use windows_reactor::*;
+use y_core::keys::KeyEdit;
 use y_core::paint::Rgba;
 use y_core::single_instance;
+use y_editor::commands::Command;
 use y_editor::config::theme::{NAMES, painted};
 use y_editor::config::{self, Settings, SettingsFile};
 use y_editor::identity::names;
@@ -63,6 +64,7 @@ use y_editor::startup::ipc;
 
 use prefs::Prefs;
 use screens::Screen;
+use ui::keys_screen::{self, KeysMsg, KeysUi};
 use ui::prelude::*;
 
 fn main() {
@@ -123,7 +125,7 @@ struct ConfigApp {
     /// text yet.
     draft: String,
     /// What the Keys screen lists, and its dialog.
-    keys_ui: keys_view::KeysUi,
+    keys_ui: KeysUi<Command>,
     /// Renders what is copied while the window is alive: see
     /// `y_core::shell::ClipboardFlusher`. Held only for its `Drop`.
     _clipboard: Option<y_core::shell::ClipboardFlusher>,
@@ -169,7 +171,7 @@ enum Msg {
     Picked(Rgba),
     AddIcon,
     Draft(String),
-    Keys(keys_view::KeysMsg),
+    Keys(KeysMsg<Command>),
     Themes(themes_view::ThemesMsg),
     PreviewMarkdown(bool),
     /// A control reported "nothing chosen": not an edit.
@@ -206,7 +208,7 @@ impl ConfigApp {
             themes,
             themes_ui: themes_view::ThemesUi::default(),
             draft: String::new(),
-            keys_ui: keys_view::KeysUi::default(),
+            keys_ui: KeysUi::default(),
             _clipboard: None,
             window_width: shell::INITIAL_WINDOW.0,
         }
@@ -251,8 +253,9 @@ impl Component for ConfigApp {
             Msg::AddIcon => self.add_icon(),
             Msg::Draft(text) => self.typed(text),
             Msg::Keys(message) => {
-                if let Some(edit) = keys_view::settle(&mut self.keys_ui, message) {
-                    self.apply_edit(edit);
+                let new = keys_view::NEW_MODIFIERS;
+                if let Some(edit) = keys_screen::settle(&mut self.keys_ui, message, new) {
+                    self.apply_edit(edit::Edit::Key(edit));
                 }
             }
             Msg::Themes(message) => self.themes_msg(message),
@@ -361,7 +364,9 @@ impl Component for ConfigApp {
         // lost.
         let mut layers = vec![("app", app)];
         let window = Viewport::new(self.window_width);
-        if let Some(dialog) = keys_view::dialog(&file.settings, &self.keys_ui, window, context) {
+        let commands = keys_view::commands(&file.settings);
+        let send = context.callback(Msg::Keys);
+        if let Some(dialog) = keys_screen::dialog(&commands, &self.keys_ui, window, send) {
             layers.push(("dialog", dialog));
         }
         let layers: View = Grid::new()
@@ -406,7 +411,11 @@ impl ConfigApp {
                 };
                 themes_view::view(&shown, viewport, context)
             }
-            Screen::Keys => keys_view::view(settings, &self.keys_ui, viewport, context),
+            Screen::Keys => {
+                let commands = keys_view::commands(settings);
+                let send = context.callback(Msg::Keys);
+                keys_screen::view(&commands, &self.keys_ui, viewport, send)
+            }
             Screen::Colours => {
                 let shown = self.colours(settings);
                 colours_view::view(&shown, viewport, context)
@@ -429,8 +438,8 @@ impl ConfigApp {
             edit::Edit::RemoveLanguage(_) => Some("Deleted a language's face"),
             edit::Edit::ClearColours(_) => Some("Took your colours away"),
             edit::Edit::RemoveIcon(_) => Some("Deleted a tab icon"),
-            edit::Edit::RemoveKey(..) => Some("Removed a key"),
-            edit::Edit::ResetKeys(_) => Some("Put a command's keys back"),
+            edit::Edit::Key(KeyEdit::Remove(..)) => Some("Removed a key"),
+            edit::Edit::Key(KeyEdit::Reset(_)) => Some("Put a command's keys back"),
             _ => None,
         };
         let before = removed.map(|label| Undo {
