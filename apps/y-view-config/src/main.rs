@@ -6,7 +6,7 @@
 //! - [`edit`]: what a screen changes, as data and one function.
 //! - [`simple`]: the screens that are forms.
 //! - [`keys_view`]: what the Keys screen shows.
-//! - [`prefs`]: the screen that was open, in `y-view-config.ini`.
+//! - `ypo_ui::remembered`: the screen that was open, in `y-view-config.ini`.
 //!
 //! **Save changes only what was edited**: the settings are compared with those
 //! loaded, so the rest of the file, and what Y-View wrote meanwhile, stays. The
@@ -16,14 +16,13 @@
 
 mod edit;
 mod keys_view;
-mod prefs;
 mod simple;
 #[cfg(test)]
 mod tests;
 
 use std::path::{Path, PathBuf};
 
-use ui::shell;
+use ui::{remembered, shell};
 use windows_reactor::*;
 use y_core::single_instance;
 use y_view::command::Command;
@@ -34,6 +33,9 @@ use ypo_ui::keys_screen::{self, KeysMsg, KeysUi};
 
 use edit::Edit;
 use ui::prelude::*;
+
+/// Keeps the screen open, next to `y-view.xml`.
+const PREFS: &str = "y-view-config.ini";
 
 fn main() {
     // One editor at a time: a second launch brings the open one forward.
@@ -309,7 +311,9 @@ impl ConfigApp {
         Self {
             edited: load(&path),
             missing: !path.exists(),
-            screen: prefs::last_screen(&path),
+            screen: remembered::screen(&path, PREFS)
+                .and_then(|tag| Screen::from_tag(&tag))
+                .unwrap_or_default(),
             path,
             save_error: None,
             warnings_dismissed: false,
@@ -334,7 +338,7 @@ impl ConfigApp {
     /// Changes screen and remembers it for the next run.
     fn go(&mut self, screen: Screen) {
         self.screen = screen;
-        prefs::remember_screen(&self.path, screen);
+        remembered::keep_screen(&self.path, PREFS, screen.tag());
     }
 
     /// The navigation pane around `screen`.

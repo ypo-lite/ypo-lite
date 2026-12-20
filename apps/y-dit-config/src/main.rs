@@ -17,7 +17,7 @@
 //! - [`edit`]: what the screens change, as data and one function, tested
 //!   without a window.
 //! - [`problems`]: what is marked as wrong, as it is edited.
-//! - [`prefs`]: the screen that was open, in `y-dit-config.ini` next to the
+//! - `ypo_ui::remembered`: the screen that was open, in `y-dit-config.ini` next to the
 //!   XML, never in it.
 //!
 //! State lives in [`ConfigApp`]; every screen is a function of that state and
@@ -36,7 +36,6 @@ mod icons;
 mod icons_view;
 mod keys_view;
 mod languages;
-mod prefs;
 mod preview;
 mod problems;
 mod screens;
@@ -47,7 +46,7 @@ mod themes;
 mod themes_view;
 mod widgets;
 
-use ui::shell;
+use ui::{remembered, shell};
 use ypo_ui as ui;
 
 use std::path::{Path, PathBuf};
@@ -62,10 +61,12 @@ use y_editor::config::{self, Settings, SettingsFile};
 use y_editor::identity::names;
 use y_editor::startup::ipc;
 
-use prefs::Prefs;
 use screens::Screen;
 use ui::keys_screen::{self, KeysMsg, KeysUi};
 use ui::prelude::*;
+
+/// Keeps the screen open, next to `y-dit.xml`.
+const PREFS: &str = "y-dit-config.ini";
 
 fn main() {
     // One editor at a time: two windows over one file would overwrite each
@@ -93,7 +94,6 @@ struct ConfigApp {
     path: PathBuf,
     /// The file didn't exist when it was loaded.
     missing: bool,
-    prefs: Prefs,
     screen: Screen,
     /// Whether anything has changed since the last load or save.
     dirty: bool,
@@ -181,7 +181,9 @@ enum Msg {
 impl ConfigApp {
     /// Over the file at `path`, with no window yet.
     fn new(path: PathBuf) -> Self {
-        let prefs = Prefs::load(&prefs::path_for(&path));
+        let screen = remembered::screen(&path, PREFS)
+            .and_then(|tag| Screen::from_tag(&tag))
+            .unwrap_or_default();
         // Before reading: a change in between is then seen at Save.
         let seen = disk::fingerprint(&path);
         let loaded = document::load(&path);
@@ -191,8 +193,7 @@ impl ConfigApp {
             warnings: loaded.warnings,
             path,
             missing: loaded.missing,
-            screen: prefs.last_screen,
-            prefs,
+            screen,
             dirty: false,
             seen,
             confirming_overwrite: false,
@@ -595,8 +596,7 @@ impl ConfigApp {
         self.keys_ui.open = None;
         self.themes_ui.confirm = None;
         self.screen = screen;
-        self.prefs.last_screen = screen;
-        self.prefs.save(&prefs::path_for(&self.path));
+        remembered::keep_screen(&self.path, PREFS, screen.tag());
     }
 
     /// Writes, unless the files were changed by something else: then it

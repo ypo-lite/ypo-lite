@@ -11,7 +11,7 @@
 //! - [`mouse_view`]: the Mouse screen.
 //! - [`hud_view`]: the HUD screen and its preview.
 //! - [`colours`], [`colours_view`]: the Colours screen and what it edits.
-//! - [`prefs`]: the screen that was open, in `y-coustic-config.ini` next to
+//! - `ypo_ui::remembered`: the screen that was open, in `y-coustic-config.ini` next to
 //!   the XML, never in it.
 //!
 //! State lives in [`ConfigApp`]: the loaded `Settings` plus page-local UI
@@ -35,10 +35,9 @@ mod hud_view;
 mod key_edit;
 mod keys_view;
 mod mouse_view;
-mod prefs;
 mod simple;
 
-use ui::shell;
+use ui::{remembered, shell};
 use ypo_ui as ui;
 
 use std::path::PathBuf;
@@ -48,8 +47,10 @@ use y_core::single_instance;
 use y_coustic::config::{self, LoadError, Settings};
 use y_coustic::ipc;
 
-use prefs::Prefs;
 use ui::prelude::*;
+
+/// Keeps the screen open, next to `y-coustic.xml`.
+const PREFS: &str = "y-coustic-config.ini";
 
 fn main() {
     // One editor at a time: two windows over one file would overwrite each
@@ -145,7 +146,6 @@ struct ConfigApp {
     path: PathBuf,
     /// The file didn't exist when it was loaded.
     missing: bool,
-    prefs: Prefs,
     screen: Screen,
     /// Whether anything has changed since the last load or save.
     dirty: bool,
@@ -219,14 +219,15 @@ impl Component for ConfigApp {
 
     fn create(_input: &(), _context: &ComponentContext<Self>) -> Self {
         let path = config::path();
-        let prefs = Prefs::load(&prefs::path_for(&path));
+        let screen = remembered::screen(&path, PREFS)
+            .and_then(|tag| Screen::from_tag(&tag))
+            .unwrap_or_default();
         let (settings, missing) = load(&path);
         Self {
             settings,
             path,
             missing,
-            screen: prefs.last_screen,
-            prefs,
+            screen,
             dirty: false,
             save_error: None,
             warnings_dismissed: false,
@@ -496,8 +497,7 @@ impl ConfigApp {
         self.key_edit = key_edit::KeyEditUi::default();
         self.colours_ui = colours::ColoursUi::default();
         self.screen = screen;
-        self.prefs.last_screen = screen;
-        self.prefs.save(&prefs::path_for(&self.path));
+        remembered::keep_screen(&self.path, PREFS, screen.tag());
     }
 
     fn save(&mut self) {
@@ -676,7 +676,6 @@ fn test_app(settings: Settings, path: PathBuf) -> ConfigApp {
         settings: Ok(settings),
         path,
         missing: false,
-        prefs: Prefs::default(),
         screen: Screen::General,
         dirty: false,
         save_error: None,
@@ -909,8 +908,8 @@ mod tests {
         app.go(Screen::Hud);
         assert_eq!(app.screen, Screen::Hud);
         assert_eq!(
-            Prefs::load(&prefs::path_for(&path)).last_screen,
-            Screen::Hud
+            remembered::screen(&path, PREFS).as_deref(),
+            Some(Screen::Hud.tag())
         );
         let _ = std::fs::remove_dir_all(&directory);
     }

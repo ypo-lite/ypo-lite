@@ -21,7 +21,7 @@
 //! - [`file_icons`]: the icons read from files, in the background.
 //! - [`screens`]: the navigation pane's screens, their titles and ledes.
 //! - [`watch`]: noticing that either file changed on disk.
-//! - [`prefs`]: the screen that was open, in `y-plore-config.ini` next to
+//! - `ypo_ui::remembered`: the screen that was open, in `y-plore-config.ini` next to
 //!   `y-plore.xml`, never in it.
 //!
 //! **Two files.** `y-plore.xml` holds the settings: only this app (or a
@@ -62,7 +62,6 @@ mod marks_view;
 mod open_with_view;
 mod pickers;
 mod places_view;
-mod prefs;
 mod problems;
 mod screens;
 mod simple;
@@ -88,9 +87,12 @@ use y_plore::look::Source;
 use y_plore::settings::Settings;
 use y_plore::settings::edit::Draft;
 
-use prefs::Prefs;
 use ui::prelude::*;
+use ui::remembered;
 use watch::{Files, Stamps};
+
+/// Keeps the screen open, next to `y-plore.xml`.
+const PREFS: &str = "y-plore-config.ini";
 
 fn main() {
     // One editor at a time: two windows over one file would overwrite each
@@ -127,7 +129,6 @@ struct ConfigApp {
     folders: folders::Loaded,
     /// The files' stamps when last looked at, for telling which one changed.
     stamps: Stamps,
-    prefs: Prefs,
     screen: Screen,
     /// Whether the settings changed since the last load or save.
     dirty: bool,
@@ -596,7 +597,9 @@ impl ConfigApp {
     fn open(files: Files, screen: Option<Screen>) -> ConfigApp {
         // Before reading, so that a change made while reading is seen.
         let stamps = files.stamps();
-        let prefs = Prefs::load(&prefs::path_for(&files.settings));
+        let last = remembered::screen(&files.settings, PREFS)
+            .and_then(|word| Screen::parse(&word))
+            .unwrap_or(Screen::General);
         let read = read_settings(&files.settings);
         let folders = folders::load_from(&files.folders);
         ConfigApp {
@@ -606,8 +609,7 @@ impl ConfigApp {
             settings_warnings: read.warnings,
             folders,
             stamps,
-            screen: screen.unwrap_or(prefs.last_screen),
-            prefs,
+            screen: screen.unwrap_or(last),
             files,
             dirty: false,
             save_error: None,
@@ -1194,8 +1196,7 @@ impl ConfigApp {
     fn go(&mut self, screen: Screen) {
         self.close_editors();
         self.screen = screen;
-        self.prefs.last_screen = screen;
-        self.prefs.save(&prefs::path_for(&self.files.settings));
+        remembered::keep_screen(&self.files.settings, PREFS, screen.word());
     }
 
     /// Writes `y-plore.xml`, unless it changed on disk since it was read: then

@@ -15,6 +15,7 @@
 //! | [`table`] | Flexing table that turns into cards when it can't fit. |
 //! | [`editor`] | The inline Cancel/Done editor shell. |
 //! | [`glyphs`] | The icon font's glyphs and a paged grid to pick one. |
+//! | [`remembered`] | The screen a settings app had open, for its next run. |
 //! | [`shell`] | The window frame: nav pane modes, page scroller, status bar, warnings banner. |
 //! | [`keys`] | The key catalog behind the key picker. |
 //! | [`keys_screen`] | A settings app's whole Keys screen, over its own list of commands. |
@@ -27,6 +28,7 @@ pub mod key_picker;
 pub mod keys;
 pub mod keys_screen;
 pub mod layout;
+pub mod remembered;
 pub mod shell;
 pub mod surfaces;
 pub mod table;
