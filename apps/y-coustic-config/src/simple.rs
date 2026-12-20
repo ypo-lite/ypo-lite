@@ -42,14 +42,6 @@ pub(crate) fn choose<T: Copy + 'static>(
     )
 }
 
-pub(crate) fn labels<T>(options: &[(T, &'static str)]) -> Vec<&'static str> {
-    options.iter().map(|(_, label)| *label).collect()
-}
-
-pub(crate) fn position<T: PartialEq>(options: &[(T, &'static str)], value: T) -> Option<usize> {
-    options.iter().position(|(option, _)| *option == value)
-}
-
 const WATCH: &[(WatchMode, &str)] = &[
     (WatchMode::Off, "Off"),
     (WatchMode::Tray, "Tray icon"),

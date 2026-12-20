@@ -198,7 +198,7 @@ fn wrapping(settings: &Settings, viewport: Viewport, context: &ViewContext<Confi
         .collect();
     let starts = segmented(
         &choices,
-        crate::widgets::position(WRAP_INDENTS, options.wrap_indent),
+        position(WRAP_INDENTS, options.wrap_indent),
         context.callback(|index: usize| match WRAP_INDENTS.get(index) {
             Some((value, _)) => Msg::Edit(Edit::WrapIndent(*value)),
             None => Msg::Ignored,

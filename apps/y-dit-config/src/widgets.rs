@@ -12,10 +12,6 @@ pub fn whole(value: f64) -> u32 {
     value.round().max(0.0) as u32
 }
 
-pub fn position<T: PartialEq>(options: &[(T, &'static str)], value: T) -> Option<usize> {
-    options.iter().position(|(option, _)| *option == value)
-}
-
 /// A combo box over `options`.
 pub fn choose<T: Clone + PartialEq + 'static>(
     context: &ViewContext<ConfigApp>,
@@ -23,14 +19,8 @@ pub fn choose<T: Clone + PartialEq + 'static>(
     current: T,
     make: fn(T) -> Edit,
 ) -> View {
-    let chosen = context.callback(move |index: Option<usize>| {
-        match index.and_then(|index| options.get(index)) {
-            Some((value, _)) => Msg::Edit(make(value.clone())),
-            None => Msg::Ignored,
-        }
-    });
-    let labels = options.iter().map(|(_, label)| *label);
-    combo(labels, position(options, current), chosen).into()
+    let picked = context.callback(move |value| Msg::Edit(make(value)));
+    combo_of(options, current, picked)
 }
 
 /// A short row of choices over `options`.
@@ -40,18 +30,8 @@ pub fn row<T: Clone + PartialEq + 'static>(
     current: T,
     make: fn(T) -> Edit,
 ) -> View {
-    let choices: Vec<Choice<'_>> = options
-        .iter()
-        .map(|(_, label)| Choice::new(label))
-        .collect();
-    segmented(
-        &choices,
-        position(options, current),
-        context.callback(move |index: usize| match options.get(index) {
-            Some((value, _)) => Msg::Edit(make(value.clone())),
-            None => Msg::Ignored,
-        }),
-    )
+    let picked = context.callback(move |value| Msg::Edit(make(value)));
+    segmented_of(options, current, picked)
 }
 
 pub fn toggle(context: &ViewContext<ConfigApp>, on: bool, make: fn(bool) -> Edit) -> View {

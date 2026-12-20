@@ -14,7 +14,7 @@ use y_coustic::model::{Action, Target};
 
 use crate::edit::{ActionKind, Edit, GroupKey, ScopeKind, whole};
 use crate::key_edit::{KeyMsg, KeyTarget};
-use crate::simple::{choose, labels, position};
+use crate::simple::choose;
 use crate::ui::key_picker::combo_labels;
 use crate::ui::prelude::*;
 use crate::{ConfigApp, Msg};

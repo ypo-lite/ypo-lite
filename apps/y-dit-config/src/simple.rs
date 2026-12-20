@@ -12,7 +12,7 @@ use y_text::encoding::{Encoding, LineEnding};
 use ypo_ui::prelude::*;
 
 use crate::edit::{Edit, NewEncoding, Size, Unit, WidthKind, split};
-use crate::widgets::{choose, position, range, row, toggle};
+use crate::widgets::{choose, range, row, toggle};
 use crate::{ConfigApp, Msg};
 
 /// The largest number a size's box takes, in any unit.

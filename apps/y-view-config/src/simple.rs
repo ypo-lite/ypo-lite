@@ -29,18 +29,8 @@ fn pick<T: Copy + PartialEq + 'static>(
     current: T,
     make: fn(T) -> Edit,
 ) -> View {
-    let choices: Vec<Choice<'_>> = options
-        .iter()
-        .map(|(_, label)| Choice::new(label))
-        .collect();
-    segmented(
-        &choices,
-        options.iter().position(|(value, _)| *value == current),
-        context.callback(move |index: usize| match options.get(index) {
-            Some((value, _)) => Msg::Edit(make(*value)),
-            None => Msg::Ignored,
-        }),
-    )
+    let picked = context.callback(move |value| Msg::Edit(make(value)));
+    segmented_of(options, current, picked)
 }
 
 /// The same as a combo box, for longer names.
@@ -50,17 +40,8 @@ fn choose<T: Copy + PartialEq + 'static>(
     current: T,
     make: impl Fn(T) -> Edit + 'static,
 ) -> View {
-    combo(
-        options.iter().map(|(_, label)| *label),
-        options.iter().position(|(value, _)| *value == current),
-        context.callback(move |index: Option<usize>| {
-            match index.and_then(|index| options.get(index)) {
-                Some((value, _)) => Msg::Edit(make(*value)),
-                None => Msg::Ignored,
-            }
-        }),
-    )
-    .into()
+    let picked = context.callback(move |value| Msg::Edit(make(value)));
+    combo_of(options, current, picked)
 }
 
 const NEW_TAB: &[(bool, &str)] = &[(false, "Same tab"), (true, "New tab")];
