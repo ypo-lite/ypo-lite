@@ -6,18 +6,13 @@ use std::path::{Path, PathBuf};
 
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, WPARAM};
 use windows::Win32::UI::WindowsAndMessaging::WM_CLOSE;
-use y_core::ids::WM_APP_FIRST;
 use y_core::{clipboard, shell, window};
 use y_explorer::list::clipfiles;
 use y_explorer::list::fileops::{self, FileOps, Job};
 use y_view::decode;
 
+use super::messages::{WM_FILE_DONE, WM_WHOLE};
 use super::window::App;
-
-/// An [`fileops::Outcome`], boxed in `lParam`.
-pub(super) const WM_FILE_DONE: u32 = WM_APP_FIRST + 14;
-/// The picture to copy, decoded: a boxed [`Whole`] in `lParam`.
-pub(super) const WM_WHOLE: u32 = WM_APP_FIRST + 15;
 
 /// A picture at its full size, or why it cannot be had.
 type Whole = Result<decode::Whole, String>;

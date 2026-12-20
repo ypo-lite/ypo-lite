@@ -152,7 +152,7 @@ start page). The command is `go-box` in `<keys>`.
 
 | Id | Feature | When |
 | --- | --- | --- |
-| D1 | Fit to window (shrink only), fit width, fill, 100 %, free zoom | v1 |
+| D1 | A picture opens fitted, never enlarged; "Fit" asked for shows it as large as the window allows; fit width, fill, 100 %; wheel and keys step through fixed sizes (`<picture zoom-stops>`) and the computed ones (whole picture, width, fill), free zoom on the slider | v1 |
 | D2 | Zoom with the wheel at the pointer, keys; pan by dragging and arrows | v1 |
 | D3 | Zoom kept or reset from one picture to the next (setting) | v1 |
 | D4 | Full screen (F11, double-click), no chrome | v1 |
@@ -197,7 +197,7 @@ start page). The command is `go-box` in `<keys>`.
 
 | Id | Feature | When |
 | --- | --- | --- |
-| I1 | Status bar: name, pixels, file size, zoom, position in folder (can be hidden) | v1 |
+| I1 | Status bar: name, pixels, file size, position in folder (can be hidden); on a picture a zoom button (Alt+V) opens a slider, Fit / Width / Fill / 100 % and "keep for the next picture" | v1 |
 | I2 | Context menu with every action and its key; grouped in sub-menus, and without what does not apply to the view (grid: no Zoom, Turn or picture copy; picture: no Sidebar, Show or Sort by) | v1 |
 | I3 | Properties panel: EXIF (camera, date, exposure, GPS) | v2 |
 | I4 | Slideshow: delay, loop, random | v2 |

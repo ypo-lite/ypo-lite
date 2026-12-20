@@ -1,5 +1,5 @@
-//! A popup of choices that stays open: rows of tiles, of segments and of check
-//! boxes, drawn with the GDI painter, shown over a status bar's View button.
+//! A popup of choices that stays open: rows of tiles, of segments, of check
+//! boxes and sliders, drawn with the GDI painter, shown over a status bar's View button.
 //! **Each choice applies at once** and the popup stays, so choices can be
 //! tried; Enter chooses and closes; Esc, a click elsewhere or the button again
 //! close it. Keys: arrows move between the choices (up and down by rows), Tab
@@ -10,6 +10,7 @@
 //!
 //! Not done yet: screen readers do not see the choices.
 
+use std::borrow::Cow;
 use std::cell::Cell as Flag;
 use std::time::{Duration, Instant};
 
@@ -17,13 +18,14 @@ use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows::Win32::Graphics::Gdi::{BeginPaint, EndPaint, InvalidateRect, PAINTSTRUCT};
 use windows::Win32::UI::Controls::WM_MOUSELEAVE;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    GetKeyState, VK_CONTROL, VK_DOWN, VK_END, VK_ESCAPE, VK_HOME, VK_LEFT, VK_RETURN, VK_RIGHT,
-    VK_SHIFT, VK_SPACE, VK_TAB, VK_UP,
+    GetKeyState, ReleaseCapture, SetCapture, VK_CONTROL, VK_DOWN, VK_END, VK_ESCAPE, VK_HOME,
+    VK_LEFT, VK_RETURN, VK_RIGHT, VK_SHIFT, VK_SPACE, VK_TAB, VK_UP,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     DestroyWindow, GetClientRect, HWND_TOP, SWP_SHOWWINDOW, SetWindowPos, WA_INACTIVE,
-    WINDOW_EX_STYLE, WM_ACTIVATE, WM_ERASEBKGND, WM_GETDLGCODE, WM_KEYDOWN, WM_LBUTTONDOWN,
-    WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_NCDESTROY, WM_PAINT, WS_BORDER, WS_EX_TOOLWINDOW, WS_POPUP,
+    WINDOW_EX_STYLE, WM_ACTIVATE, WM_CAPTURECHANGED, WM_ERASEBKGND, WM_GETDLGCODE, WM_KEYDOWN,
+    WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_NCDESTROY, WM_PAINT, WS_BORDER,
+    WS_EX_TOOLWINDOW, WS_POPUP,
 };
 use y_core::frame::Palette;
 use y_core::monitor::Monitor;
@@ -65,6 +67,17 @@ pub enum Row {
         keys: String,
         on: bool,
     },
+    /// `value` written over a slider, with a button at each end. The buttons
+    /// are choices like the others; the slider between them is the mouse's
+    /// ([`Choices::slide`]). One in a popup.
+    Slider {
+        value: String,
+        less: u32,
+        more: u32,
+        /// The knob and the marks, from 0 to 1.
+        at: f32,
+        marks: Vec<f32>,
+    },
     /// A line across, taking no room.
     Line,
     Gap,
@@ -84,6 +97,12 @@ pub trait Choices {
     fn wheel(&self, _up: bool) -> Option<u32> {
         None
     }
+    /// Whether the wheel does so only with Ctrl.
+    fn wheel_needs_ctrl(&self) -> bool {
+        true
+    }
+    /// The slider was pressed or dragged to `at`, from 0 to 1.
+    fn slide(&mut self, _owner: HWND, _at: f32) {}
 }
 
 // --- Geometry, in device-independent pixels (pure, tested) ------------------------
@@ -98,6 +117,8 @@ const LABEL_W: f32 = 70.0;
 const SEGMENT_H: f32 = 26.0;
 const GAP: f32 = 9.0;
 const DIRECTION_W: f32 = 30.0;
+/// The side of a slider's knob.
+const KNOB: f32 = 12.0;
 
 type Area = (f32, f32, f32, f32);
 
@@ -118,11 +139,32 @@ struct Item {
     on: bool,
 }
 
+/// A slider's line: where it is, its knob and its marks.
+struct Track {
+    area: Area,
+    at: f32,
+    marks: Vec<f32>,
+}
+
+impl Track {
+    fn holds(&self, x: f32, y: f32) -> bool {
+        let (ix, iy, w, h) = self.area;
+        x >= ix && x < ix + w && y >= iy && y < iy + h
+    }
+
+    /// Where along the slider `x` is.
+    fn at(&self, x: f32) -> f32 {
+        let (left, _, width, _) = self.area;
+        ((x - left - KNOB / 2.0) / (width - KNOB)).clamp(0.0, 1.0)
+    }
+}
+
 /// Where each choice is, what is written beside them, and the popup's size.
 struct Grid {
+    track: Option<Track>,
     items: Vec<Item>,
     /// Titles and labels, dimmed, with their sizes of letters.
-    texts: Vec<(&'static str, Area, f32)>,
+    texts: Vec<(Cow<'static, str>, Area, f32)>,
     lines: Vec<f32>,
     size: (f32, f32),
 }
@@ -132,11 +174,12 @@ impl Grid {
         let mut items = Vec::new();
         let mut texts = Vec::new();
         let mut lines = Vec::new();
+        let mut track = None;
         let mut y = PAD;
         for row in rows {
             match row {
                 Row::Tiles(title, tiles) => {
-                    texts.push((title, (PAD, y, WIDTH - 2.0 * PAD, TITLE_H), 11.0));
+                    texts.push((title.into(), (PAD, y, WIDTH - 2.0 * PAD, TITLE_H), 11.0));
                     y += TITLE_H;
                     for (n, tile) in tiles.into_iter().enumerate() {
                         let x = PAD + n as f32 * (TILE_W + 4.0);
@@ -154,7 +197,7 @@ impl Grid {
                     segments,
                     arrow,
                 } => {
-                    texts.push((label, (PAD, y, LABEL_W, ROW_H), 12.0));
+                    texts.push((label.into(), (PAD, y, LABEL_W, ROW_H), 12.0));
                     let top = y + (ROW_H - SEGMENT_H) / 2.0;
                     let taken = arrow.map_or(0.0, |_| DIRECTION_W + 6.0);
                     let w = (WIDTH - 2.0 * PAD - LABEL_W - taken) / segments.len().max(1) as f32;
@@ -192,11 +235,39 @@ impl Grid {
                     });
                     y += ROW_H;
                 }
+                Row::Slider {
+                    value,
+                    less,
+                    more,
+                    at,
+                    marks,
+                } => {
+                    texts.push((value.into(), (PAD, y, WIDTH - 2.0 * PAD, TITLE_H), 12.0));
+                    y += TITLE_H;
+                    let top = y + (ROW_H - SEGMENT_H) / 2.0;
+                    let ends = [
+                        (less, PAD, "\u{2212}"),
+                        (more, WIDTH - PAD - DIRECTION_W, "+"),
+                    ];
+                    for (end, x, sign) in ends {
+                        items.push(Item {
+                            id: end,
+                            area: (x, top, DIRECTION_W, SEGMENT_H),
+                            face: Face::Word(sign.to_string()),
+                            on: false,
+                        });
+                    }
+                    let left = PAD + DIRECTION_W + 4.0;
+                    let area = (left, top, WIDTH - 2.0 * left, SEGMENT_H);
+                    track = Some(Track { area, at, marks });
+                    y += ROW_H;
+                }
                 Row::Line => lines.push(y - GAP / 2.0 - 2.0),
                 Row::Gap => y += GAP,
             }
         }
         Self {
+            track,
             items,
             texts,
             lines,
@@ -320,6 +391,8 @@ struct Menu<C> {
     keyboard: bool,
     scale: f32,
     tracking: bool,
+    /// The slider's knob is held.
+    sliding: bool,
 }
 
 /// Shows `choices` for `owner`, the popup's bottom right corner at the screen
@@ -353,6 +426,7 @@ pub fn show<C: Choices + 'static>(
         keyboard,
         scale,
         tracking: false,
+        sliding: false,
     };
     let spec = WindowSpec::new("YpoLite.ViewPopup", "View")
         .with_style(WS_POPUP | WS_BORDER, WINDOW_EX_STYLE(WS_EX_TOOLWINDOW.0))
@@ -391,6 +465,17 @@ impl<C: Choices> Menu<C> {
     fn invalidate(hwnd: HWND) {
         // SAFETY: our own window.
         let _ = unsafe { InvalidateRect(Some(hwnd), None, false) };
+    }
+
+    /// The slider is held at the window's `x`.
+    fn slide(&mut self, hwnd: HWND, x: i32) {
+        let Some(track) = &self.grid.track else {
+            return;
+        };
+        let at = track.at(x as f32 / self.scale);
+        self.choices.slide(self.owner, at);
+        self.grid = Grid::new(self.choices.rows());
+        Self::invalidate(hwnd);
     }
 
     fn choose(&mut self, hwnd: HWND, id: u32) {
@@ -462,6 +547,9 @@ impl<C: Choices> Menu<C> {
         for item in &self.grid.items {
             painter.item(item);
         }
+        if let Some(track) = &self.grid.track {
+            painter.track(track);
+        }
         painter.p.end(hdc);
         // SAFETY: paired with BeginPaint.
         let _ = unsafe { EndPaint(hwnd, &ps) };
@@ -492,8 +580,8 @@ impl ItemPainter<'_> {
     /// The titles, the rows' labels and the lines.
     fn labels(&mut self, grid: &Grid) {
         let colors = self.colors;
-        for &(text, area, size) in &grid.texts {
-            let area = self.to_px(area);
+        for (text, area, size) in &grid.texts {
+            let (area, size) = (self.to_px(*area), *size);
             self.p
                 .text(area, text, Font::Ui, self.s(size), colors.dim, Align::Left);
         }
@@ -501,6 +589,24 @@ impl ItemPainter<'_> {
             let line = self.to_px((PAD, y, WIDTH - 2.0 * PAD, 1.0 / self.scale));
             self.p.fill(line, 0.0, colors.border);
         }
+    }
+
+    /// A slider: its line, filled up to the knob, its marks and its knob.
+    fn track(&mut self, track: &Track) {
+        let colors = self.colors;
+        let (x, y, w, h) = track.area;
+        let (from, length, middle) = (x + KNOB / 2.0, w - KNOB, y + h / 2.0);
+        let line = self.to_px((from, middle - 1.5, length, 3.0));
+        self.p.fill(line, self.s(1.5), colors.border);
+        let done = self.to_px((from, middle - 1.5, length * track.at, 3.0));
+        self.p.fill(done, self.s(1.5), colors.accent);
+        for &mark in &track.marks {
+            let tick = self.to_px((from + length * mark - 0.5, middle + 4.0, 1.0, 5.0));
+            self.p.fill(tick, 0.0, colors.dim);
+        }
+        let knob = (from + length * track.at - KNOB / 2.0, middle - KNOB / 2.0);
+        let knob = self.to_px((knob.0, knob.1, KNOB, KNOB));
+        self.p.fill(knob, self.s(KNOB / 2.0), colors.accent);
     }
 
     /// One item: its background, then its face.
@@ -625,6 +731,9 @@ impl<C: Choices> WindowHandler for Menu<C> {
                 if !self.tracking {
                     self.tracking = track_mouse_leave(hwnd);
                 }
+                if self.sliding {
+                    self.slide(hwnd, x);
+                }
                 let over = self.item_at(x, y);
                 if over != self.hover {
                     self.hover = over;
@@ -639,7 +748,7 @@ impl<C: Choices> WindowHandler for Menu<C> {
                 }
                 Some(LRESULT(0))
             }
-            WM_MOUSEWHEEL if wparam.0 & 0x8 != 0 => {
+            WM_MOUSEWHEEL if wparam.0 & 0x8 != 0 || !self.choices.wheel_needs_ctrl() => {
                 let up = (hiword(wparam.0) as i16) > 0;
                 if let Some(id) = self.choices.wheel(up) {
                     self.choose(hwnd, id);
@@ -651,6 +760,23 @@ impl<C: Choices> WindowHandler for Menu<C> {
                     self.focus = id;
                     self.choose(hwnd, id);
                 }
+                let (px, py) = (x as f32 / self.scale, y as f32 / self.scale);
+                if self.grid.track.as_ref().is_some_and(|t| t.holds(px, py)) {
+                    self.sliding = true;
+                    // SAFETY: our own window.
+                    unsafe { SetCapture(hwnd) };
+                    self.slide(hwnd, x);
+                }
+                Some(LRESULT(0))
+            }
+            WM_LBUTTONUP if self.sliding => {
+                self.sliding = false;
+                // SAFETY: releases this thread's capture.
+                let _ = unsafe { ReleaseCapture() };
+                Some(LRESULT(0))
+            }
+            WM_CAPTURECHANGED => {
+                self.sliding = false;
                 Some(LRESULT(0))
             }
             // Tab and the arrows are ours, not the dialog manager's.
@@ -685,7 +811,7 @@ impl<C: Choices> WindowHandler for Menu<C> {
 pub struct Button {
     /// A glyph of the icon font, and a word.
     pub picture: &'static str,
-    pub word: &'static str,
+    pub word: Cow<'static, str>,
     pub hover: bool,
     /// The popup is open: the button shows it.
     pub open: bool,
@@ -701,7 +827,7 @@ const CHEVRON: f32 = 8.0;
 impl Button {
     /// How wide it is, in physical pixels.
     pub fn width(&self, p: &mut Gdi, scale: f32) -> f32 {
-        let word = p.text_width(self.word, Font::Ui, LETTERS * scale);
+        let word = p.text_width(&self.word, Font::Ui, LETTERS * scale);
         ((INNER + ICON + BETWEEN + BETWEEN + CHEVRON + INNER) * scale + word).ceil()
     }
 
@@ -728,10 +854,10 @@ impl Button {
             Align::Center,
         );
         x += icon + gap;
-        let word = p.text_width(self.word, Font::Ui, letters);
+        let word = p.text_width(&self.word, Font::Ui, letters);
         p.text(
             row(x, word + 1.0),
-            self.word,
+            &self.word,
             Font::Ui,
             letters,
             colors.text,

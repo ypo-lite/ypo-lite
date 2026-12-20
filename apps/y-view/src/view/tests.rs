@@ -30,7 +30,7 @@ fn a_fitted_picture_is_drawn_at_the_size_it_was_decoded() {
 #[test]
 fn zooming_keeps_the_point_under_the_pointer() {
     let mut view = View::default();
-    view.zoom(5.0, (200, 150), PHOTO, ROOM);
+    view.zoom_to(Mode::Zoom(1.0), (200, 150), PHOTO, ROOM);
     assert_eq!(view.mode, Mode::Zoom(1.0));
     // (200, 150) showed (1000, 750) of the picture.
     let layout = view.layout(PHOTO, ROOM);

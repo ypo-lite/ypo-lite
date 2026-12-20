@@ -15,7 +15,8 @@ use y_view::pages::{Page, Place};
 use y_view::walk::Walk;
 
 use super::menu;
-use super::window::{App, WM_TAB_CHOSEN};
+use super::messages::WM_TAB_CHOSEN;
+use super::window::App;
 
 /// What a tab's menu does, in the low byte of `WM_TAB_CHOSEN`'s `wParam`;
 /// the tab is above it.

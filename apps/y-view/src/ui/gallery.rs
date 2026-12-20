@@ -18,8 +18,9 @@ use y_view::thumbs::Thumbs;
 use y_view::tiles::Tiles;
 use y_view::walk::Step;
 
+use super::messages::WM_THUMB;
 use super::paint::{self, Bar, Cell, Label, Shelf};
-use super::window::{App, WM_THUMB};
+use super::window::App;
 
 /// Sides at 96 DPI: a cell of the strip, of the grid, and the space kept
 /// around the picture in it.

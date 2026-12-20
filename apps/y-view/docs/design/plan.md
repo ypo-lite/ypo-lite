@@ -128,6 +128,8 @@ Within the 32 MB of a photo with its neighbours.
 Step 4, by the user: memory acceptable; rotation and flip work. Two things to
 do: areas blink while a zoomed picture is dragged; **later**, the wheel's zoom
 is to go through fixed stops, 100 % among them, as in `y-plore`.
+Built 2026-12-20 (`zoom.rs`), with a slider popup on the status bar; live check
+pending.
 
 Step 7, first part (2026-12-18): strip and grid built, both off until asked for; their memory is not measured. The folder sidebar is still to do.
 

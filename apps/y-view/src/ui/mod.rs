@@ -6,7 +6,8 @@
 //! `reading` reads and follows the folder shown, `fullscreen` covers the monitor,
 //! `tabs` are the tabs, `chrome` the title bar's messages and what other
 //! processes hand over, `shown` is the way to the decoder, `menu` the
-//! commands and their menu, `paint` what is drawn.
+//! commands and their menu, `paint` what is drawn, `messages` numbers the
+//! window's private messages.
 
 mod browse;
 mod browser;
@@ -17,6 +18,7 @@ mod fullscreen;
 mod gallery;
 mod looking;
 mod menu;
+mod messages;
 mod navigate;
 mod paint;
 mod reading;
@@ -29,5 +31,6 @@ mod toolbar;
 mod typing;
 mod viewing;
 mod window;
+mod zooming;
 
 pub use window::{Start, run};

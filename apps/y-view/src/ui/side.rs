@@ -26,8 +26,9 @@ use y_explorer::tab::{self, is_start};
 use y_view::pages::{Page, Place};
 
 use super::menu;
+use super::messages::WM_SIDE_OPEN_TAB;
 use super::paint;
-use super::window::{App, WM_SIDE_OPEN_TAB};
+use super::window::App;
 
 /// Every tab of the window shares what is open in the tree.
 const TREE: u64 = 1;

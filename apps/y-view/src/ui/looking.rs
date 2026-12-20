@@ -9,12 +9,11 @@ use y_view::config::WheelAction;
 use y_view::orientation::Orientation;
 use y_view::view::{Mode, Part, View};
 use y_view::walk::Step;
+use y_view::zoom;
 
 use super::fullscreen;
 use super::window::App;
 
-/// The zoom of one step: a notch of the wheel, a press of a key.
-const STEP: f64 = 1.25;
 /// An arrow moves by this share of the window.
 const ARROW: i32 = 8;
 /// What the wheel counts for one notch.
@@ -70,20 +69,28 @@ impl App {
         self.request(hwnd);
     }
 
-    /// Zooms by `factor` around `at`, the middle of the window if none.
-    pub(super) fn zoom(&mut self, hwnd: HWND, factor: f64, at: Option<POINT>) {
+    /// Looks in `mode` around `at`, the middle of the window if none.
+    pub(super) fn zoom_to(&mut self, hwnd: HWND, mode: Mode, at: Option<POINT>) {
         let Some(natural) = self.natural() else {
             return;
         };
         let room = self.room(hwnd);
         let at = at.map_or((room.0 as i32 / 2, room.1 as i32 / 2), |p| (p.x, p.y));
-        self.view.zoom(factor, at, natural, room);
+        self.view.zoom_to(mode, at, natural, room);
         self.request(hwnd);
     }
 
-    pub(super) fn zoom_step(&mut self, hwnd: HWND, closer: bool) {
-        let factor = if closer { STEP } else { 1.0 / STEP };
-        self.zoom(hwnd, factor, None);
+    /// One stop closer or further: a notch of the wheel, a press of a key.
+    pub(super) fn zoom_step(&mut self, hwnd: HWND, closer: bool, at: Option<POINT>) {
+        let Some(natural) = self.natural() else {
+            return;
+        };
+        let room = self.room(hwnd);
+        let scale = self.view.layout(natural, room).scale;
+        let stops = &self.config.zoom_stops;
+        if let Some(mode) = zoom::next(stops, scale, closer, natural, room) {
+            self.zoom_to(hwnd, mode, at);
+        }
     }
 
     pub(super) fn wheel(&mut self, hwnd: HWND, wparam: WPARAM, lparam: LPARAM) {
@@ -107,7 +114,11 @@ impl App {
             wheel.plain
         };
         match action {
-            WheelAction::Zoom => self.zoom(hwnd, STEP.powf(notches), Some(at)),
+            WheelAction::Zoom => {
+                for _ in 0..self.whole_notches(notches).abs() {
+                    self.zoom_step(hwnd, notches > 0.0, Some(at));
+                }
+            }
             WheelAction::Rotate => {
                 for _ in 0..self.whole_notches(notches).abs() {
                     let by = if notches < 0.0 {

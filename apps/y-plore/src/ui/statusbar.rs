@@ -164,7 +164,7 @@ impl StatusBar {
         let (picture, word) = self.button;
         let button = Button {
             picture,
-            word,
+            word: word.into(),
             hover: self.hover,
             open: self.open,
         };

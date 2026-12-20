@@ -208,6 +208,8 @@ pub struct Config {
     pub depth: Depth,
     /// The zoom stays from one picture to the next.
     pub keep_zoom: bool,
+    /// The fixed sizes a zoom steps through, in percent.
+    pub zoom_stops: Vec<f64>,
     /// An enlarged picture is smoothed instead of showing square pixels.
     pub smooth: bool,
     pub underlay: Underlay,
@@ -241,6 +243,7 @@ impl Default for Config {
             ahead: ReadAhead::default(),
             depth: Depth::default(),
             keep_zoom: false,
+            zoom_stops: crate::zoom::PERCENTS.to_vec(),
             smooth: false,
             underlay: Underlay::default(),
             wheel: Wheel::default(),
@@ -359,6 +362,10 @@ fn picture(element: &Element, config: &mut Config, warnings: &mut Vec<String>) {
             ("bits", "32") => config.depth = Depth::Bits32,
             ("zoom", "reset") => config.keep_zoom = false,
             ("zoom", "keep") => config.keep_zoom = true,
+            ("zoom-stops", list) => match percents(list) {
+                Some(stops) => config.zoom_stops = stops,
+                None => warnings.push(unknown(element, &format!("{name}=\"{value}\""))),
+            },
             ("enlarge", "pixels") => config.smooth = false,
             ("enlarge", "smooth") => config.smooth = true,
             ("underlay", "none") => config.underlay = Underlay::None,
@@ -367,6 +374,19 @@ fn picture(element: &Element, config: &mut Config, warnings: &mut Vec<String>) {
             _ => warnings.push(unknown(element, &format!("{name}=\"{value}\""))),
         }
     }
+}
+
+/// Sizes in percent, separated by spaces.
+fn percents(list: &str) -> Option<Vec<f64>> {
+    let stops: Option<Vec<f64>> = list
+        .split_whitespace()
+        .map(|word| {
+            word.parse()
+                .ok()
+                .filter(|p: &f64| p.is_finite() && *p > 0.0)
+        })
+        .collect();
+    stops.filter(|stops| !stops.is_empty())
 }
 
 fn mouse(element: &Element, config: &mut Config, warnings: &mut Vec<String>) {

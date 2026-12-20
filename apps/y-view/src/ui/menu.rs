@@ -14,6 +14,7 @@ use y_view::folder::{Kinds, Show, Sort, SortKey};
 use y_view::orientation::Orientation;
 use y_view::view::Mode;
 use y_view::walk::Step;
+use y_view::zoom;
 
 /// The commands of the menu, their ids being their places here.
 const IN_MENU: &[Command] = &[
@@ -23,7 +24,7 @@ const IN_MENU: &[Command] = &[
     Command::Go(Step::Last),
     Command::ZoomIn,
     Command::ZoomOut,
-    Command::Look(Mode::Fit),
+    Command::Look(Mode::Whole),
     Command::Look(Mode::Zoom(1.0)),
     Command::Look(Mode::Width),
     Command::Look(Mode::Fill),
@@ -75,6 +76,7 @@ const IN_MENU: &[Command] = &[
     Command::StripSide(StripSide::Bottom),
     Command::StripSide(StripSide::Left),
     Command::StripSide(StripSide::Right),
+    Command::ViewMenu,
 ];
 
 /// Its menu id; 0 is Windows' "nothing chosen".
@@ -111,6 +113,8 @@ pub(super) struct Checked {
     pub depth: Depth,
     pub underlay: Underlay,
     pub mode: Mode,
+    /// The picture's size and the window's, when a picture is shown.
+    pub picture: Option<((u32, u32), (u32, u32))>,
     pub keep_zoom: bool,
     pub smooth: bool,
     pub full: bool,
@@ -170,16 +174,22 @@ fn submenu(label: &str, items: Vec<Item>) -> Item {
 }
 
 fn zoom_menu(c: &Checked) -> Vec<Item> {
-    let look = |mode: Mode, text| (Command::Look(mode), text, c.mode == mode);
+    // Ticked by the size shown, as in the zoom popup.
+    let shown = |mode: Mode| match c.picture {
+        Some((natural, room)) => zoom::same(mode.scale(natural, room), c.mode.scale(natural, room)),
+        None => c.mode == mode,
+    };
+    let look = |mode: Mode, text| (Command::Look(mode), text, shown(mode));
     grouped(
         c,
         &[
             &[
                 (Command::ZoomIn, "Zoom in", false),
                 (Command::ZoomOut, "Zoom out", false),
+                (Command::ViewMenu, "Zoom slider\u{2026}", false),
             ],
             &[
-                look(Mode::Fit, "Fit the window"),
+                look(Mode::Whole, "Fit the window"),
                 look(Mode::Zoom(1.0), "Actual size (100 %)"),
                 look(Mode::Width, "Fit width"),
                 look(Mode::Fill, "Fill the window"),
@@ -437,6 +447,7 @@ mod tests {
             ahead: ReadAhead::None,
             depth: Depth::Bits24,
             mode: Mode::Fit,
+            picture: None,
             keep_zoom: false,
             smooth: true,
             underlay: Underlay::None,

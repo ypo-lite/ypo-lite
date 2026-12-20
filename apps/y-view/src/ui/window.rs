@@ -17,7 +17,6 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 use y_core::frame::Frame;
 use y_core::frame::tip::TabTip;
-use y_core::ids::WM_APP_FIRST;
 use y_core::keys::KeyTable;
 use y_core::resources::{IconSize, app_icon_or_stock};
 use y_core::window::{self, WindowHandler, WindowIcons, WindowSpec};
@@ -44,40 +43,25 @@ use super::fullscreen::Before;
 use super::gallery::Gallery;
 use super::looking::Pointer;
 use super::menu::{self, Checked};
+use super::messages::{
+    WM_CHOSEN, WM_DECODED, WM_FOLDER_CHANGED, WM_GO_FOLDER, WM_LISTED, WM_OPEN_FIRST,
+    WM_SIDE_OPEN_TAB, WM_TAB_CHOSEN, WM_TAKE_TAB, WM_THUMB, WM_VIEW_CHOSEN, WM_VIEW_CLOSED,
+    WM_ZOOM_CHOSEN,
+};
 use super::paint::{self, Placed, Scene};
-use super::reading::{FOLDER_TIMER, Reading, WM_FOLDER_CHANGED};
+use super::reading::{FOLDER_TIMER, Reading};
 use super::renaming::Renaming;
 use super::shown::Shown;
 use super::side::folder_menu;
 use super::start::Start as StartShown;
-use super::toolbar::{Toolbar, WM_GO_FOLDER};
-use super::viewing::{ViewButton, ViewChoices, WM_VIEW_CHOSEN, WM_VIEW_CLOSED};
+use super::toolbar::Toolbar;
+use super::viewing::{ViewButton, ViewChoices};
+use super::zooming::ZoomChoices;
 
 pub(super) const TITLE: &str = "Y-View";
 pub(super) const CLASS: &str = "YpoLite.YView";
 /// Side of a square of the checkerboard, at 96 DPI.
 const SQUARE: i32 = 8;
-/// The file the window is started with: a boxed `PathBuf` in `lParam`.
-const WM_OPEN_FIRST: u32 = WM_APP_FIRST;
-/// The command chosen in the context menu, in `wParam`.
-pub(super) const WM_CHOSEN: u32 = WM_APP_FIRST + 1;
-/// The decoder's answer: a boxed [`Reply`] in `lParam`.
-pub(super) const WM_DECODED: u32 = WM_APP_FIRST + 2;
-/// The folder's reader: see `y_explorer::list::read::lister`.
-pub(super) const WM_LISTED: u32 = WM_APP_FIRST + 3;
-/// A thumbnail: a boxed [`Reply`] in `lParam`.
-pub(super) const WM_THUMB: u32 = WM_APP_FIRST + 4;
-/// A tab of another window over the strip (see the frame's identity).
-pub(super) const WM_TAB_HOVER: u32 = WM_APP_FIRST + 5;
-/// What was chosen for a tab, in `wParam`.
-pub(super) const WM_TAB_CHOSEN: u32 = WM_APP_FIRST + 6;
-/// A path another process handed over: a boxed `PathBuf` in `lParam`.
-pub(super) const WM_OPEN_TAB: u32 = WM_APP_FIRST + 7;
-/// The tab the window is started with: a boxed [`Page`] in `lParam`.
-const WM_TAKE_TAB: u32 = WM_APP_FIRST + 8;
-
-/// A folder of the sidebar to open in a tab: a boxed `String` in `lParam`.
-pub(super) const WM_SIDE_OPEN_TAB: u32 = WM_APP_FIRST + 9;
 
 /// What the program was started for.
 pub enum Start {
@@ -350,7 +334,6 @@ impl App {
             &name.to_string_lossy(),
             picture.natural,
             picture.bytes,
-            placed.layout.scale,
             place,
         );
         if let Some(warning) = self.warnings.first() {
@@ -377,8 +360,8 @@ impl App {
                 self.set_show(hwnd, show);
             }
             Command::Arrow(dx, dy) => self.arrow(hwnd, (dx, dy)),
-            Command::ZoomIn => self.zoom_step(hwnd, true),
-            Command::ZoomOut => self.zoom_step(hwnd, false),
+            Command::ZoomIn => self.zoom_step(hwnd, true, None),
+            Command::ZoomOut => self.zoom_step(hwnd, false, None),
             Command::Look(mode) => self.set_mode(hwnd, mode),
             Command::KeepZoom => {
                 self.config.keep_zoom = !self.config.keep_zoom;
@@ -526,7 +509,7 @@ impl App {
     }
 
     /// What the menus show as chosen.
-    pub(super) fn checked(&self) -> Checked {
+    pub(super) fn checked(&self, hwnd: HWND) -> Checked {
         Checked {
             dark: self.dark,
             show: self.config.show,
@@ -536,6 +519,7 @@ impl App {
             ahead: self.config.ahead,
             depth: self.config.depth,
             mode: self.view.mode,
+            picture: self.natural().map(|natural| (natural, self.room(hwnd))),
             keep_zoom: self.config.keep_zoom,
             smooth: self.config.smooth,
             underlay: self.config.underlay,
@@ -557,7 +541,7 @@ impl App {
 
     /// The menu, at a point of the screen.
     pub(super) fn menu_at(&self, hwnd: HWND, at: POINT) {
-        let checked = self.checked();
+        let checked = self.checked(hwnd);
         window::defer(move || {
             if let Some(command) = menu::track(hwnd, at, checked) {
                 let id = menu::id(command) as usize;
@@ -700,6 +684,11 @@ impl WindowHandler for App {
                 // SAFETY: posted by the View popup with a `ViewChoices`.
                 let chosen = unsafe { window::take_box::<ViewChoices>(lparam) };
                 self.apply_view(hwnd, *chosen);
+            }
+            WM_ZOOM_CHOSEN => {
+                // SAFETY: posted by the zoom popup with a `ZoomChoices`.
+                let chosen = unsafe { window::take_box::<ZoomChoices>(lparam) };
+                self.apply_zoom(hwnd, *chosen);
             }
             WM_VIEW_CLOSED => self.view_popup_closed(hwnd),
             WM_GO_FOLDER => {

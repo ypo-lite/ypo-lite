@@ -1,21 +1,18 @@
-//! The status bar's View button and its popup (y-explorer's, as y-plore's):
-//! what the grid lists, in which order, hidden files and the names.
+//! The status bar's button and its popup (y-explorer's, as y-plore's). Over
+//! the grid it is View: what is listed, in which order, hidden files and the
+//! names. Over a picture it is the zoom (`zooming`).
 
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows::Win32::Graphics::Gdi::HDC;
 use windows::Win32::UI::WindowsAndMessaging::{WM_LBUTTONDOWN, WM_MOUSEMOVE};
-use y_core::ids::WM_APP_FIRST;
 use y_core::window;
 use y_explorer::controls::paint::{Gdi, Rgba, glyph};
 use y_explorer::viewpop::{self, Button, Choices, Row, Segment, Tile};
 use y_view::folder::{Kinds, Show, Sort, SortKey};
 
+use super::messages::{WM_VIEW_CHOSEN, WM_VIEW_CLOSED};
 use super::paint;
 use super::window::App;
-
-/// What the popup now shows: a boxed [`ViewChoices`] in `lParam`.
-pub(super) const WM_VIEW_CHOSEN: u32 = WM_APP_FIRST + 12;
-pub(super) const WM_VIEW_CLOSED: u32 = WM_APP_FIRST + 13;
 
 #[derive(Default)]
 pub(super) struct ViewButton {
@@ -137,12 +134,11 @@ impl App {
         }
     }
 
-    fn button(&self) -> Button {
-        let kinds = self.config.show.kinds;
-        let (_, picture, word) = KINDS
-            .into_iter()
-            .find(|&(k, ..)| k == kinds)
-            .unwrap_or(KINDS[0]);
+    fn button(&self, hwnd: HWND) -> Button {
+        let (picture, word) = match self.zoom_shown(hwnd) {
+            Some(percent) => ("\u{E71E}", format!("{percent} %").into()),
+            None => self.view_face(),
+        };
         Button {
             picture,
             word,
@@ -151,15 +147,36 @@ impl App {
         }
     }
 
+    /// The zoom of the picture shown, in percent; none over the grid.
+    fn zoom_shown(&self, hwnd: HWND) -> Option<f64> {
+        if self.gallery.browsing {
+            return None;
+        }
+        let natural = self.natural()?;
+        let layout = self.view.layout(natural, self.room(hwnd));
+        Some((layout.scale * 100.0).round())
+    }
+
+    fn view_face(&self) -> (&'static str, std::borrow::Cow<'static, str>) {
+        let kinds = self.config.show.kinds;
+        let (_, picture, word) = KINDS
+            .into_iter()
+            .find(|&(k, ..)| k == kinds)
+            .unwrap_or(KINDS[0]);
+        (picture, word.into())
+    }
+
     /// Where the button is in the window, if it is shown.
     pub(super) fn view_button_area(&self, hwnd: HWND) -> Option<RECT> {
-        let shown = self.gallery.browsing && self.bar() && !self.start_wanted();
+        let shown = (self.gallery.browsing || self.natural().is_some())
+            && self.bar()
+            && !self.start_wanted();
         if !shown {
             return None;
         }
         let (right, bottom) = window::client_size(hwnd);
         let width = self
-            .button()
+            .button(hwnd)
             .width(&mut Gdi::new(), self.frame.scale())
             .ceil() as i32;
         Some(RECT {
@@ -182,15 +199,19 @@ impl App {
         p.begin(width, height, Rgba::rgb(back));
         p.clear(Rgba::rgb(back));
         let scale = self.frame.scale();
-        self.button()
+        self.button(hwnd)
             .paint(&mut p, 0.0, height as f32, scale, &colors);
         p.end_at(hdc, area.left, area.top);
     }
 
     pub(super) fn open_view_popup(&mut self, hwnd: HWND, keyboard: bool) {
-        if !self.gallery.browsing {
-            return;
-        }
+        let zoom = match self.gallery.browsing {
+            true => None,
+            false => match self.zoom_choices(hwnd) {
+                Some(choices) => Some(choices),
+                None => return,
+            },
+        };
         let (right, bottom) = window::client_size(hwnd);
         let corner = POINT {
             x: right,
@@ -201,8 +222,9 @@ impl App {
         self.view_button.open = true;
         window::invalidate(hwnd, None);
         // Its window is made outside this message.
-        window::defer(move || {
-            viewpop::show(hwnd, corner, choices, colors, keyboard, WM_VIEW_CLOSED);
+        window::defer(move || match zoom {
+            Some(zoom) => viewpop::show(hwnd, corner, zoom, colors, keyboard, WM_VIEW_CLOSED),
+            None => viewpop::show(hwnd, corner, choices, colors, keyboard, WM_VIEW_CLOSED),
         });
     }
 

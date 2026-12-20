@@ -5,17 +5,15 @@ use std::os::windows::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 
 use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
-use y_core::ids::WM_APP_FIRST;
 use y_core::window;
 use y_explorer::list::read::Listing;
 use y_explorer::list::read::lister::{Lister, Update, take};
 use y_explorer::list::watch::Watcher;
 use y_view::folder;
 
-use super::window::{App, WM_LISTED};
+use super::messages::{WM_FOLDER_CHANGED, WM_LISTED};
+use super::window::App;
 
-/// The watcher saw a change.
-pub(super) const WM_FOLDER_CHANGED: u32 = WM_APP_FIRST + 11;
 /// Changes that follow one another are read once.
 pub(super) const FOLDER_TIMER: usize = 2;
 const PAUSE_MS: u32 = 300;

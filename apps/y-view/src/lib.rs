@@ -14,3 +14,4 @@ pub mod thumbs;
 pub mod tiles;
 pub mod view;
 pub mod walk;
+pub mod zoom;

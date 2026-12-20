@@ -17,7 +17,8 @@ use y_core::{single_instance, window};
 use y_view::formats;
 use y_view::pages::Page;
 
-use super::window::{App, CLASS, WM_OPEN_TAB, WM_TAB_HOVER};
+use super::messages::{WM_OPEN_TAB, WM_TAB_HOVER};
+use super::window::{App, CLASS};
 
 /// The timer of the tabs' slide.
 const ANIM_TIMER: usize = 1;

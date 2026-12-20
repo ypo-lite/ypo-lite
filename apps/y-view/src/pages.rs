@@ -76,6 +76,7 @@ impl Page {
     pub fn encode(&self) -> String {
         let (mode, zoom) = match self.view.mode {
             Mode::Fit => ("fit", 0.0),
+            Mode::Whole => ("whole", 0.0),
             Mode::Width => ("width", 0.0),
             Mode::Fill => ("fill", 0.0),
             Mode::Zoom(zoom) => ("zoom", zoom),
@@ -106,6 +107,7 @@ impl Page {
         let zoom: f64 = next()?.parse().ok()?;
         let mode = match mode {
             "fit" => Mode::Fit,
+            "whole" => Mode::Whole,
             "width" => Mode::Width,
             "fill" => Mode::Fill,
             "zoom" if zoom.is_finite() && zoom > 0.0 => Mode::Zoom(zoom),

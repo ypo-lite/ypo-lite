@@ -10,7 +10,6 @@ use windows::Win32::Graphics::Gdi::HDC;
 use windows::Win32::UI::WindowsAndMessaging::{
     WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_MOUSEWHEEL,
 };
-use y_core::ids::WM_APP_FIRST;
 use y_core::window;
 use y_explorer::controls::paint::{Align, Font, Gdi, Rect};
 use y_explorer::filterbox::FilterBox;
@@ -20,10 +19,8 @@ use y_explorer::tab::{Segment, segments};
 use y_view::command::Command;
 
 use super::menu;
+use super::messages::WM_GO_FOLDER;
 use super::window::App;
-
-/// A folder of the breadcrumb's overflow menu: a boxed `PathBuf` in `lParam`.
-pub(super) const WM_GO_FOLDER: u32 = WM_APP_FIRST + 10;
 
 /// Sizes at 96 DPI.
 const HEIGHT: f32 = 40.0;

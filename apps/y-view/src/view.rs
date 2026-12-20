@@ -3,7 +3,7 @@
 //! whatever the DPI.
 
 /// The smallest and largest zooms.
-const ZOOM: (f64, f64) = (0.02, 32.0);
+pub const LIMITS: (f64, f64) = (0.02, 32.0);
 /// How much of the visible size is decoded beyond each of its sides, so that
 /// a short pan finds the pixels there.
 const MARGIN: u32 = 6;
@@ -18,9 +18,11 @@ pub fn fitted(natural: (u32, u32), room: (u32, u32)) -> (u32, u32) {
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub enum Mode {
-    /// The whole picture, never enlarged.
+    /// The whole picture, never enlarged: how one is first shown.
     #[default]
     Fit,
+    /// The whole picture as large as the window allows: "Fit" when asked for.
+    Whole,
     /// As wide as the window.
     Width,
     /// The window covered.
@@ -35,6 +37,7 @@ impl Mode {
         let down = f64::from(room.1) / f64::from(natural.1.max(1));
         match self {
             Mode::Fit => across.min(down).min(1.0),
+            Mode::Whole => across.min(down),
             Mode::Width => across,
             Mode::Fill => across.max(down),
             Mode::Zoom(zoom) => zoom,
@@ -182,16 +185,19 @@ impl View {
         self.settle(layout.scale, held, natural, room);
     }
 
-    /// Zooms by `factor`, the point of the picture at `at` staying there.
-    pub fn zoom(&mut self, factor: f64, at: (i32, i32), natural: (u32, u32), room: (u32, u32)) {
+    /// Looks in `mode`, the point of the picture at `at` staying there.
+    pub fn zoom_to(&mut self, mode: Mode, at: (i32, i32), natural: (u32, u32), room: (u32, u32)) {
         let layout = self.layout(natural, room);
-        let scale = (layout.scale * factor).clamp(ZOOM.0, ZOOM.1);
+        let scale = mode.scale(natural, room).clamp(LIMITS.0, LIMITS.1);
         let side = |at: i32, origin: f64| {
             let point = (f64::from(at) - origin) / layout.scale;
             f64::from(at) - point * scale
         };
         let origin = (side(at.0, layout.origin.0), side(at.1, layout.origin.1));
-        self.mode = Mode::Zoom(scale);
+        self.mode = match mode {
+            Mode::Zoom(_) => Mode::Zoom(scale),
+            fitted => fitted,
+        };
         self.settle(scale, origin, natural, room);
     }
 }

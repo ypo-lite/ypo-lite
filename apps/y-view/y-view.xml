@@ -18,10 +18,13 @@
        bits: 24 or 32 for each pixel held; 24 takes a quarter less memory,
        32 spares a conversion (menu: Settings, Memory)
        zoom: reset or keep from one picture to the next
+       zoom-stops: the sizes in percent a notch or a key goes through, beside
+       the ones that fit the window, separated by spaces
        enlarge: pixels (square) or smooth
        underlay: none, soft or full: a copy of the whole picture kept while
        zoomed, seen where a drag outruns the reading (menu: Settings, Memory) -->
-  <picture transparency="checkerboard" bits="24" zoom="reset" enlarge="pixels" underlay="none"/>
+  <picture transparency="checkerboard" bits="24" zoom="reset" enlarge="pixels" underlay="none"
+           zoom-stops="2 5 10 15 25 33.33 50 66.67 75 100 125 150 200 300 400 600 800 1200 1600 2000 2400 3200"/>
   <!-- sort: name, date, size or type; order: ascending or descending
        ahead: none, next or both: the neighbours read in advance, each one
        held in memory, so that moving to it is immediate (menu: Settings, Memory)

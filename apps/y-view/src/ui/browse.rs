@@ -10,7 +10,8 @@ use y_view::decode::{Depth, Setting};
 use y_view::folder::Sort;
 use y_view::walk::Step;
 
-use super::window::{App, TITLE, WM_DECODED};
+use super::messages::WM_DECODED;
+use super::window::{App, TITLE};
 
 impl App {
     pub(super) fn open(&mut self, hwnd: HWND, file: &Path) {
