@@ -12,16 +12,28 @@ your other programs.**
     </picture>
 </p>
 
+## The tools
+
+| Tool | What it does | Docs | Settings app |
+| --- | --- | --- | --- |
+| **[Y-Snap](apps/y-snap/README.md)**<br>rewrite of HulK | Window management by hotkey, mouse gesture and overlay | [manual](apps/y-snap/docs/user-manual.md) | [manual](apps/y-snap-config/docs/user-manual.md) |
+| **[Y-Pop](apps/y-pop/README.md)**<br>rewrite of PortAL | A launcher: tray menus, and a search window that finds programs as you type | [manual](apps/y-pop/docs/user-manual.md) | [manual](apps/y-pop-config/docs/user-manual.md) |
+| **[Y-Coustic](apps/y-coustic/README.md)**<br>rewrite of VulCan | Volume of the system, the microphone and each application | [manual](apps/y-coustic/docs/user-manual.md) | [manual](apps/y-coustic-config/docs/user-manual.md) |
+| **[Y-Dit](apps/y-dit/README.md)**<br>in development | A small text editor that opens large files without loading them | [manual](apps/y-dit/docs/user-manual.md) | [manual](apps/y-dit-config/docs/user-manual.md) |
+| **[Y-Plore](apps/y-plore/README.md)**<br>in development | A light file explorer, with tabs, two panes and git status | [manual](apps/y-plore/docs/user-manual.md) | [manual](apps/y-plore-config/docs/user-manual.md) |
+| **[Y-View](apps/y-view/README.md)**<br>in development | A light image viewer, with tabs and a grid of thumbnails | [manual](apps/y-view/docs/user-manual.md) | [manual](apps/y-view-config/docs/user-manual.md) |
+
+Each tool is configured through XML files you can edit by hand. The settings
+apps are WinUI 3 editors for those files.
+
 |  |  |
 | --- | --- |
 | ![Y-Pop's popup menu](apps/y-pop/docs/images/y-pop_menu_01.png) | ![Y-Pop's search window](apps/y-pop/docs/images/y-pop_search_01.png) |
-| **Y-Pop**: light launcher with popup menus | **Y-Pop**: launch anything from tray menus, or by typing a few letters |
+| **Y-Pop**: menus | **Y-Pop**: search |
 | ![Y-Snap's action overlay](apps/y-snap/docs/images/y-snap_overlay_01.png) | ![Y-Plore's window](apps/y-plore/docs/images/y-plore_main.png) |
-| **Y-Snap**: move, resize, roll up, fade or pin the window under your pointer | **Y-Plore**: explore your files |
-| ![Y-Dit's window](apps/y-dit/docs/images/y-dit_main.png) | |
-| **Y-Dit**: edit code, notes and logs, whatever their size | |
-
-<!-- Replace with a short GIF of Y-Snap once recorded, see docs/todo/media-shots.md -->
+| **Y-Snap** | **Y-Plore** |
+| ![Y-Dit's window](apps/y-dit/docs/images/y-dit_main.png) | ![Y-View's window](apps/y-view/docs/images/y-view_main.png) |
+| **Y-Dit** | **Y-View** |
 
 ## Why Ypo-Lite
 
@@ -65,7 +77,7 @@ PowerToys' Command Palette, a launcher with a comparable job to Y-Pop's search:
 | | |
 | --- | --- |
 | ![Y-Snap, Y-Pop, Y-Coustic and Y-Plore in Process Explorer](docs/images/ypo-lite_memory.png) | ![PowerToys Command Palette, 190 MB private](docs/images/powertoys-palette_memory.png) |
-| **Ypo-Lite**, private bytes / working set: Y-Snap 2.1 / 6.6 MB, Y-Pop 2.3 / 4.8 MB, Y-Coustic 1.7 / 3.4 MB, Y-Plore 6.7 / 29.8 MB | **PowerToys**: Command Palette (`Microsoft.CmdPal.UI.exe`) 190.3 / 270.6 MB |
+| **Ypo-Lite**, private bytes / working set:<br>Y-Snap 2.1 / 6.6 MB, Y-Pop 2.3 / 4.8 MB,<br>Y-Coustic 1.7 / 3.4 MB, Y-Plore 6.7 / 29.8 MB | **PowerToys**: Command Palette (`Microsoft.CmdPal.UI.exe`) 190.3 / 270.6 MB |
 
 Y-Dit, which is not in that picture, holds 2760 K (about 2.7 MB) of private
 memory.
@@ -77,32 +89,6 @@ The programs do not do exactly the same things. Command
 Palette is built on a UI framework and an extension system, which Ypo-Lite
 leaves out on purpose.
 
-## The tools
-
-| Tool | What it does | Rewrite of | State |
-| --- | --- | --- | --- |
-| **[Y-Snap](apps/y-snap/README.md)** | Window management by hotkey, mouse gesture and overlay: move and resize from anywhere inside a window, minimize, maximize, roll up, fade, strip the frame, hide behind a tray icon, pin to every virtual desktop or send to another one or to another monitor | HulK | Usable |
-| **[Y-Pop](apps/y-pop/README.md)** | A tray icon whose menu launches your programs, and a search window that finds them as you type | PortAL | Usable |
-| **[Y-Coustic](apps/y-coustic/README.md)** | Volume manager: steps or mutes the master volume, the microphone and any application from hotkeys, the mouse wheel and the tray icon, with a small on-screen bar | VulCan | Usable |
-| **[Y-Dit](apps/y-dit/README.md)** | A small text editor: tabs, large files without loading them, a Markdown preview, a hex view, and unsaved text that comes back | *none* | In development |
-| **[Y-Plore](apps/y-plore/README.md)** | A light file explorer: tabs, two panes side by side, a sidebar with your places and a folder tree, quick jump, and git status in the file list | *none* | In development |
-
-Each tool is configured through one XML file (two for Y-Plore; Y-Dit's colour
-themes are files of their own).
-[`y-snap-config`](apps/y-snap-config/README.md),
-[`y-pop-config`](apps/y-pop-config/README.md),
-[`y-coustic-config`](apps/y-coustic-config/README.md),
-[`y-plore-config`](apps/y-plore-config/README.md) and
-[`y-dit-config`](apps/y-dit-config/README.md) are the WinUI 3 settings apps that
-edit those files, if you would rather not edit them by hand.
-
-Their manuals:
-[Y-Snap-config](apps/y-snap-config/docs/user-manual.md),
-[Y-Pop-config](apps/y-pop-config/docs/user-manual.md),
-[Y-Coustic-config](apps/y-coustic-config/docs/user-manual.md),
-[Y-Plore-config](apps/y-plore-config/docs/user-manual.md) and
-[Y-Dit-config](apps/y-dit-config/docs/user-manual.md).
-
 ## Install
 
 Ypo-Lite needs Windows 10 or 11 (x64). Download one of these from the
@@ -113,14 +99,14 @@ Ypo-Lite needs Windows 10 or 11 (x64). Download one of these from the
   default configuration, and downloads the Windows App Runtime (about 125 MB)
   if the settings apps need it.
 - **The portable zip**, `ypo-lite-<version>-x64.zip`. Extract it to a folder of
-  your own and run `y-snap.exe`, `y-pop.exe`, `y-coustic.exe`, `y-plore.exe`
-  or `y-dit.exe`; the first three appear in the notification area, Y-Plore and
-  Y-Dit open their window. The configuration files stay next to the executables.
+  your own and run `y-snap.exe`, `y-pop.exe`, `y-coustic.exe`, `y-plore.exe`,
+  `y-dit.exe` or `y-view.exe`; the first three appear in the notification area,
+  the others open their window. The configuration files stay next to the executables.
 
 The settings apps need the
 [Windows App Runtime](https://learn.microsoft.com/windows/apps/windows-app-sdk/downloads)
 2.6.4 or later. If you use the zip and it is missing, they offer to open that
-page. Y-Snap, Y-Pop, Y-Coustic, Y-Plore and Y-Dit don't need it.
+page. The tools themselves don't need it.
 
 ### Trust and verification
 
@@ -136,8 +122,8 @@ confirms a file was built by this repository's release workflow.
 
 Each tool uses the first of these that exists:
 
-1. the path given with `-config <file>` on the command line;
-2. `y-snap.xml`, `y-pop.xml`, `y-coustic.xml`, `y-plore.xml` or `y-dit.xml` next to the executable, which keeps a copy
+1. the path given with `-config <file>` on the command line (not Y-View);
+2. `y-snap.xml`, `y-pop.xml`, `y-coustic.xml`, `y-plore.xml`, `y-dit.xml` or `y-view.xml` next to the executable, which keeps a copy
    portable;
 3. `%APPDATA%\Ypo-Lite\`.
 
@@ -165,14 +151,21 @@ code, how to build and test, and what a pull request needs to be merged.
 
 | Path | Content |
 | --- | --- |
-| [`apps/`](apps) | the applications, one folder each |
-| `apps/y-snap`, `apps/y-pop`, `apps/y-coustic`, `apps/y-plore`, `apps/y-dit` | the tools |
-| [`y-snap-config`](apps/y-snap-config/README.md), [`y-pop-config`](apps/y-pop-config/README.md), [`y-coustic-config`](apps/y-coustic-config/README.md), [`y-plore-config`](apps/y-plore-config/README.md), [`y-dit-config`](apps/y-dit-config/README.md) | their WinUI 3 settings apps ([manual](apps/y-snap-config/docs/user-manual.md), [manual](apps/y-pop-config/docs/user-manual.md), [manual](apps/y-coustic-config/docs/user-manual.md)) |
-| `apps/y-term` | placeholder for the next tool |
-| [`crates/`](crates) | the libraries: what is not an application goes here |
-| [`crates/core`](crates/core/README.md) | shared Win32 plumbing: tray icon, hotkeys, overlays, menus, configuration |
-| [`crates/ui-kit`](crates/ui-kit/README.md) | the WinUI toolkit shared by the settings apps ([guide](crates/ui-kit/docs/ui-toolkit.md)) |
+| [`apps/`](apps) | one folder per tool and per settings app (`<tool>-config`) |
+| [`crates/`](crates) | the shared libraries |
 | [`docs/`](docs) | what spans the apps: [coding rules](docs/coding-rules.md), [design notes](docs/design) |
+| [`installer/`](installer), [`scripts/`](scripts) | the installer and the release script |
+
+### Libraries
+
+| Library | For |
+| --- | --- |
+| [`core`](crates/core/README.md) | shared Win32 plumbing: tray icon, hotkeys, overlays, menus, configuration |
+| [`ui-kit`](crates/ui-kit/README.md) | the WinUI toolkit of the settings apps ([guide](crates/ui-kit/docs/ui-toolkit.md)) |
+| [`y-text`](crates/y-text/README.md), [`y-textedit`](crates/y-textedit/README.md), [`y-editor`](crates/y-editor/README.md) | text of any size, the edit control, the editor application |
+| [`y-markdown`](crates/y-markdown/README.md) | Markdown preview |
+| [`y-explorer`](crates/y-explorer/README.md), [`y-git`](crates/y-git/README.md) | file list and sidebar, git status |
+| [`build`](crates/build/README.md) | resources and version of the executables |
 
 If you want to write a Win32 tray utility in Rust yourself, `core` and its
 [examples](crates/core/examples) are meant to be read, and the rationale for

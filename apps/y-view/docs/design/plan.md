@@ -68,6 +68,12 @@ Memory is measured at steps 1, 2, 7 and 9 against the spec's budget.
 | 8 | Animated GIF; one window or several | D9, O8 | |
 | 9 | README, user manual, configuration reference, sample `y-view.xml`; installer, file associations, winget | O10 | release candidate |
 
+Step 9, 2026-12-20: the documents (`../../README.md`, `../user-manual.md`,
+`../configuration.md`, `../development.md`), the installer's components and
+"Open with" registration, and the release script are written; the installer is
+not compiled or tried yet. winget needs nothing: it ships the same installer.
+Step 8 (animated GIF) is left for after the release.
+
 Order: 1 → 2 → 3 → 4, then 7, 6 and 8 in any order; 5 after 4.
 
 ### Step 7b: the browser (added 2026-12-19)

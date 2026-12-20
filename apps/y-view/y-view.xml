@@ -56,6 +56,7 @@
        browse (Tab), open (Enter), open-in-new-tab (Ctrl+Enter), pin-tab,
        strip (T), strip-bottom, strip-left, strip-right, sidebar (S), status-bar (Ctrl+B),
        settings, go-back (Alt+Left), go-forward (Alt+Right), go-up (Alt+Up),
+       go-box (Ctrl+L, Alt+D, F4),
        show-pictures, show-folders, show-all, hidden-files (Ctrl+H), file-names,
        view-menu (Alt+V), filter (Ctrl+F), delete (Del),
        delete-permanently (Shift+Del), rename (F2), copy (Ctrl+C),

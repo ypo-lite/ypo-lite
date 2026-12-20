@@ -27,7 +27,8 @@ default.
 | [`todo/`](docs/todo/) | what to look at in a real window |
 | [UI toolkit](../../crates/ui-kit/docs/ui-toolkit.md) | the shared `ui-kit` the screens are built from |
 
-The settings themselves are described in the comments of
+The settings themselves are described in Y-View's
+[configuration reference](../y-view/docs/configuration.md), and in the comments of
 [`y-view.xml`](../y-view/y-view.xml).
 
 ## Build
