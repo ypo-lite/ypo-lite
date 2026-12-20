@@ -266,14 +266,7 @@ impl Default for Config {
 /// Where the settings are: beside the program if a file is there (portable),
 /// else in `%APPDATA%\Ypo-Lite`.
 pub fn path() -> PathBuf {
-    let portable = std::env::current_exe()
-        .ok()
-        .and_then(|exe| Some(exe.parent()?.join(FILE_NAME)))
-        .filter(|file| file.is_file());
-    portable.unwrap_or_else(|| match std::env::var_os("APPDATA") {
-        Some(appdata) => PathBuf::from(appdata).join("Ypo-Lite").join(FILE_NAME),
-        None => PathBuf::from(FILE_NAME),
-    })
+    y_core::config::file_path(FILE_NAME)
 }
 
 /// The settings of [`path`], the defaults if there is no file, and what is to

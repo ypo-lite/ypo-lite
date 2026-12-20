@@ -10,8 +10,9 @@
 //! variable only sees the ones above it, and the menus and search use them).
 
 use std::io;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
+use y_core::file::{beside, replace};
 use y_core::overlay::Color;
 use y_core::xml::Writer;
 
@@ -60,26 +61,12 @@ impl Settings {
         }
 
         if !self.backed_up && path.is_file() {
-            std::fs::copy(path, sibling(path, ".bak"))?;
+            std::fs::copy(path, beside(path, ".bak"))?;
         }
         self.backed_up = true;
 
-        let temporary = sibling(path, ".tmp");
-        std::fs::write(&temporary, self.to_xml())?;
-        std::fs::rename(&temporary, path).inspect_err(|_| {
-            // The rename's error is the one to report; a leftover `.tmp` is
-            // harmless and is overwritten by the next save.
-            let _ = std::fs::remove_file(&temporary);
-        })
+        replace(path, self.to_xml())
     }
-}
-
-/// `path` with `suffix` appended to its file name (`y-pop.xml` →
-/// `y-pop.xml.bak`).
-fn sibling(path: &Path, suffix: &str) -> PathBuf {
-    let mut name = path.file_name().unwrap_or_default().to_owned();
-    name.push(suffix);
-    path.with_file_name(name)
 }
 
 /// Attributes written so far on the open element, so an `extra_attrs` entry

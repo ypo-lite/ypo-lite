@@ -125,6 +125,7 @@ pub mod com;
 pub mod companion;
 pub mod config;
 pub mod dialog;
+pub mod file;
 pub mod file_info;
 pub mod font;
 pub mod frame;

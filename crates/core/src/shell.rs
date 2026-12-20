@@ -222,6 +222,13 @@ fn pcwstr(value: Option<&HSTRING>) -> PCWSTR {
     value.map_or(PCWSTR::null(), |value| PCWSTR(value.as_ptr()))
 }
 
+/// The file `name` in the running program's folder, if it is there: an
+/// application's settings app, which ships beside it.
+pub fn beside_us(name: &str) -> Option<PathBuf> {
+    let exe = std::env::current_exe().ok()?;
+    Some(exe.parent()?.join(name)).filter(|file| file.is_file())
+}
+
 /// Where the program called `name` (`notepad.exe`, `services.msc`) is, found
 /// the way a launch would: the application's folder, the system folders, then
 /// `PATH`. `None` if it is not found, or if `name` is too long for a path.

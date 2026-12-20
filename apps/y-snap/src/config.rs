@@ -629,19 +629,7 @@ pub fn path() -> PathBuf {
         return path;
     }
 
-    if let Ok(exe) = std::env::current_exe()
-        && let Some(directory) = exe.parent()
-    {
-        let portable = directory.join(FILE_NAME);
-        if portable.is_file() {
-            return portable;
-        }
-    }
-
-    match std::env::var_os("APPDATA") {
-        Some(appdata) => PathBuf::from(appdata).join("Ypo-Lite").join(FILE_NAME),
-        None => PathBuf::from(FILE_NAME),
-    }
+    y_core::config::file_path(FILE_NAME)
 }
 
 /// `-config <path>`, with `%VARIABLES%` expanded.

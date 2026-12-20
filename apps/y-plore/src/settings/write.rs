@@ -657,7 +657,7 @@ fn save_to(
         copy.push(".bak");
         std::fs::copy(path, copy)?;
     }
-    crate::state::store::write_atomically(path, &to_xml(settings, kept))
+    y_core::file::replace(path, to_xml(settings, kept))
 }
 
 #[cfg(test)]

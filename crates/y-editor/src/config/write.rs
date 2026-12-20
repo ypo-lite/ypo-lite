@@ -6,6 +6,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
+use y_core::file::{beside, replace};
 use y_core::xml::Writer;
 use y_core::xml::kept::{self, Part};
 
@@ -135,12 +136,6 @@ pub(super) fn entry<T>(
 /// Whether this run has kept the file as it was found.
 static BACKED_UP: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
 
-fn beside(path: &Path, suffix: &str) -> PathBuf {
-    let mut name = path.as_os_str().to_owned();
-    name.push(suffix);
-    name.into()
-}
-
 /// Puts `text` in `path`, its folder made if need be: written beside it and
 /// renamed over it, so that half a file is never where the whole one was. The
 /// first save of a run keeps what was there as `<name>.bak`.
@@ -159,10 +154,5 @@ pub fn save(path: &Path, text: &str) -> io::Result<()> {
         std::fs::copy(path, beside(path, ".bak"))?;
         backed.push(path.to_path_buf());
     }
-    let temporary = beside(path, ".tmp");
-    std::fs::write(&temporary, text)?;
-    std::fs::rename(&temporary, path).inspect_err(|_| {
-        // The error to report is the rename's.
-        let _ = std::fs::remove_file(&temporary);
-    })
+    replace(path, text)
 }

@@ -41,7 +41,7 @@ pub const CONFIG_TITLE: &str = "Y-Snap - Configuration";
 /// The registered message that asks a running y-snap to reload its
 /// configuration. Same id in every process that asks for it.
 pub fn reload_message() -> u32 {
-    single_instance::broadcast_message(&format!("{CLASS}.Reload"))
+    single_instance::reload_message(CLASS)
 }
 
 /// Whether y-snap is running in this logon session.
@@ -53,11 +53,7 @@ pub fn is_running() -> bool {
 /// one to ask — not whether the reload succeeded: y-snap reports a broken
 /// file itself, in its own notification.
 pub fn request_reload() -> bool {
-    if !is_running() {
-        return false;
-    }
-    single_instance::notify_running_instance(reload_message());
-    true
+    single_instance::request_reload(CLASS, is_running())
 }
 
 /// The registered message that asks a running y-snap to play a finder look

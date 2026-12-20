@@ -196,6 +196,5 @@ fn a_save_is_whole_and_keeps_the_file_it_found() {
     }
     let backup = std::fs::read_to_string(path.with_file_name("test-editor.xml.bak")).unwrap();
     assert_eq!(backup, first, "of before the first save over a file");
-    assert!(!path.with_file_name("test-editor.xml.tmp").exists());
     std::fs::remove_dir_all(folder).unwrap();
 }

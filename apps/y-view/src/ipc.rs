@@ -21,17 +21,13 @@ pub const CONFIG_TITLE: &str = "Y-View - Configuration";
 /// The registered message that asks a window to read its settings again.
 pub fn reload_message() -> u32 {
     static MESSAGE: OnceLock<u32> = OnceLock::new();
-    *MESSAGE.get_or_init(|| single_instance::broadcast_message(&format!("{CLASS}.Reload")))
+    *MESSAGE.get_or_init(|| single_instance::reload_message(CLASS))
 }
 
 /// Asks every open Y-View to read `y-view.xml` again. Returns whether there was
 /// one to ask; each keeps its settings and says why if the file is broken.
 pub fn request_reload() -> bool {
-    if !single_instance::window_exists(CLASS) {
-        return false;
-    }
-    single_instance::notify_running_instance(reload_message());
-    true
+    single_instance::request_reload(CLASS, single_instance::window_exists(CLASS))
 }
 
 #[cfg(test)]

@@ -132,6 +132,21 @@ pub fn broadcast_message(name: &str) -> u32 {
     }
 }
 
+/// The registered message that asks the programs whose window class is
+/// `class` to read their settings again. Same id in every process.
+pub fn reload_message(class: &str) -> u32 {
+    broadcast_message(&format!("{class}.Reload"))
+}
+
+/// Sends [`reload_message`] if `running` (the program says how it knows);
+/// returns `running`: whether there was one to ask, not whether it reloaded.
+pub fn request_reload(class: &str, running: bool) -> bool {
+    if running {
+        notify_running_instance(reload_message(class));
+    }
+    running
+}
+
 /// Whether a top-level window of class `class` exists in this session, of any
 /// program: for a settings app asking about an application that may have
 /// several windows and no one mutex.

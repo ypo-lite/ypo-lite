@@ -1,6 +1,5 @@
 //! The settings app, and reading `y-view.xml` again when it has saved.
 
-use std::path::PathBuf;
 use std::rc::Rc;
 
 use windows::Win32::Foundation::HWND;
@@ -10,18 +9,11 @@ use y_view::{command, config, ipc};
 
 use super::window::App;
 
-/// The settings app, if it is beside the program.
-fn editor() -> Option<PathBuf> {
-    let exe = std::env::current_exe().ok()?;
-    let editor = exe.parent()?.join(ipc::CONFIG_EXE);
-    editor.is_file().then_some(editor)
-}
-
 impl App {
     /// Starts the settings app; without it, opens `y-view.xml` in whatever
     /// edits it, written first if absent.
     pub(super) fn open_settings(&mut self, hwnd: HWND) {
-        if let Some(editor) = editor() {
+        if let Some(editor) = shell::beside_us(ipc::CONFIG_EXE) {
             shell::open(&editor);
             return;
         }

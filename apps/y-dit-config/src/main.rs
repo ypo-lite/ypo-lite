@@ -781,10 +781,7 @@ impl ConfigApp {
 /// Opens the file as text: in the y-dit next to this app, else in whatever
 /// takes `.xml`.
 fn edit_text(path: &Path) {
-    let editor = std::env::current_exe()
-        .ok()
-        .map(|exe| exe.with_file_name("y-dit.exe"))
-        .filter(|editor| editor.is_file());
+    let editor = y_core::shell::beside_us("y-dit.exe");
     let started = editor.and_then(|editor| {
         let argument = format!("\"{}\"", path.display());
         y_core::shell::spawn(editor.to_str()?, Some(&argument), None).ok()

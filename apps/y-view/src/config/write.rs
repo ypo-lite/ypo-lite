@@ -1,8 +1,9 @@
 //! Writing the settings: only what differs from what was read is changed in the
 //! file's text (`edit`), and the file is replaced whole, never half written.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
+use y_core::file::{beside, replace};
 use y_core::keys::key_list_text;
 use y_core::xml::Document;
 
@@ -156,26 +157,6 @@ fn current(path: &Path) -> std::io::Result<String> {
     Ok(text)
 }
 
-/// `path` followed by `suffix`.
-fn beside(path: &Path, suffix: &str) -> PathBuf {
-    let mut name = path.as_os_str().to_owned();
-    name.push(suffix);
-    PathBuf::from(name)
-}
-
-/// Replaces `path` by `text`: a temporary file beside it, renamed over it.
-fn replace_file(path: &Path, text: &str) -> std::io::Result<()> {
-    if let Some(directory) = path.parent() {
-        std::fs::create_dir_all(directory)?;
-    }
-    // Its own name: several windows may be writing.
-    let temporary = beside(path, &format!(".{}.tmp", std::process::id()));
-    std::fs::write(&temporary, text)?;
-    std::fs::rename(&temporary, path).inspect_err(|_| {
-        let _ = std::fs::remove_file(&temporary);
-    })
-}
-
 /// Writes to `path` what `edited` changed from `loaded`, a value written by
 /// another meanwhile being kept unless it is one of those. `backup`: what was
 /// there is kept as `y-view.xml.bak`.
@@ -194,7 +175,7 @@ pub fn save_changes(
     if backup && path.is_file() {
         std::fs::copy(path, beside(path, ".bak"))?;
     }
-    replace_file(path, &new)
+    replace(path, new)
 }
 
 #[cfg(test)]

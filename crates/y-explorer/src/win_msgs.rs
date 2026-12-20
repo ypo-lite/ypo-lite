@@ -77,7 +77,7 @@ pub const WM_CHANGED: u32 = WM_APP + 18;
 pub const WM_DRAGDONE: u32 = WM_APP + 19;
 /// Files could not be opened (by a program of `<open-with>` or by Windows'
 /// own): `lParam` a `Box<String>`, what the status bar says.
-pub const WM_OPEN_FAILED: u32 = WM_APP + 65;
+pub const WM_OPEN_FAILED: u32 = WM_APP + 66;
 
 // --- The shell menu's helper process (`shell/menuhost.rs`) ---------------------
 

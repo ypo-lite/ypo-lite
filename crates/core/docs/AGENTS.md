@@ -86,4 +86,8 @@ When two modules look alike, see [which-one.md](which-one.md).
 | pass text to Win32, join a path, expand `%variables%` | `text` |
 | read or write `.ini` settings | `config` |
 | read or write XML settings, keeping comments | `xml` |
+| find a settings file (portable, else `%APPDATA%`) | `config::file_path` |
+| replace a file without ever leaving half of it | `file::replace` |
+| find the settings app beside the program | `shell::beside_us` |
+| ask a running application to reload its settings | `single_instance::request_reload` |
 | match a typed word, fuzzily | `matcher` |

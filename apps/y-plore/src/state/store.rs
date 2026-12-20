@@ -49,21 +49,6 @@ pub fn load(path: &Path) -> (State, Option<String>) {
     }
 }
 
-/// Writes `text` to `path` through a temporary file next to it.
-pub(crate) fn write_atomically(path: &Path, text: &str) -> std::io::Result<()> {
-    if let Some(directory) = path.parent()
-        && !directory.as_os_str().is_empty()
-    {
-        std::fs::create_dir_all(directory)?;
-    }
-    let mut temporary = path.as_os_str().to_owned();
-    temporary.push(".tmp");
-    let temporary = PathBuf::from(temporary);
-    std::fs::write(&temporary, text)?;
-    // Replaces the old file (MoveFileExW with MOVEFILE_REPLACE_EXISTING).
-    std::fs::rename(&temporary, path)
-}
-
 /// The thread that writes the state file. Dropping it writes what is still
 /// waiting and waits for that, so the last session is on disk when the
 /// process ends.
@@ -97,7 +82,7 @@ impl Writer {
                 let mut waiting: Option<State> = None;
                 let write = |waiting: &mut Option<State>| {
                     if let Some(state) = waiting.take() {
-                        let _ = write_atomically(&path, &encode(&state));
+                        let _ = y_core::file::replace(&path, encode(&state));
                     }
                 };
                 loop {
@@ -195,7 +180,6 @@ mod tests {
         let (read, notice) = load(&path);
         assert_eq!(notice, None);
         assert_eq!(read, state(r"C:\two"));
-        assert!(!path.with_file_name(format!("{FILE_NAME}.tmp")).exists());
         let _ = std::fs::remove_dir_all(path.parent().unwrap().parent().unwrap());
     }
 
