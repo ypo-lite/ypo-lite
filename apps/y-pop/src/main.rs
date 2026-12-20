@@ -558,10 +558,7 @@ impl YPop {
     /// `y-pop-config.exe`, expected next to this executable — the two ship
     /// together. `None` when it is not there.
     fn settings_app(&self) -> Option<std::path::PathBuf> {
-        std::env::current_exe()
-            .ok()
-            .map(|exe| exe.with_file_name(ipc::CONFIG_EXE))
-            .filter(|app| app.is_file())
+        y_core::companion::beside(ipc::CONFIG_EXE)
     }
 
     /// The *About* balloon: version, what is loaded, what it costs. Clicking
@@ -604,28 +601,11 @@ impl YPop {
     /// [`Self::open_settings`], asking it to do `request` too. The settings
     /// app hands a request to the window already open when there is one.
     fn open_settings_with(&self, request: Option<&ipc::Request>) {
-        match self.settings_app() {
-            Some(app) => match request {
-                Some(request) => {
-                    if let Err(error) = std::process::Command::new(&app)
-                        .args(request.to_args())
-                        .spawn()
-                    {
-                        y_core::log::line(format_args!(
-                            "{} didn't start: {error}",
-                            ipc::CONFIG_EXE
-                        ));
-                    }
-                }
-                None => y_core::shell::open(&app),
-            },
-            None => {
-                y_core::log::line(format_args!(
-                    "{} isn't installed next to Y-Pop — opening the file instead",
-                    ipc::CONFIG_EXE
-                ));
-                y_core::shell::open(&config::path());
-            }
+        let arguments = request.map(ipc::Request::to_args).unwrap_or_default();
+        if let Some(message) =
+            y_core::companion::open_settings_with(ipc::CONFIG_EXE, arguments, &config::path())
+        {
+            y_core::log::line(message);
         }
     }
 }

@@ -33,7 +33,6 @@ use y_core::memory;
 use y_core::monitor;
 use y_core::prelude::*;
 use y_core::resources::{IconSize, app_icon_or_stock, load_icon, product_version};
-use y_core::shell;
 use y_core::startup;
 use y_core::tray::{Notification, Notify, TrayEvent};
 use y_core::window::{self, kill_timer, set_timer};

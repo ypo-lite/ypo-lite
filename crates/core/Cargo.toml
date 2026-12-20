@@ -9,20 +9,17 @@ description = "Shared Win32 plumbing for the Ypo-Lite applications"
 name = "y_core"
 
 [features]
-default = ["win"]
-# The application-side library: everything that talks to Win32.
-win = ["dep:windows", "dep:windows-core"]
 # `overlay::ColorFont`/`Canvas::draw_text_color` through DirectWrite, so emoji
 # keep their colours. Off: the same API falls back to GDI (monochrome emoji)
 # and Direct2D/DirectWrite are never loaded. Not a default: an application
 # opts in (see y-snap's own `color-text`).
-color-text = ["win"]
+color-text = []
 
 [dependencies]
-windows = { workspace = true, optional = true }
+windows = { workspace = true }
 # Only needed for `windows::core::interface!`-declared custom COM interfaces
 # (see `virtual_desktop.rs`): that macro's expansion refers to `windows_core`
 # by its own crate name, which `windows` alone does not put in scope — this
 # has to be the *same* version windows itself depends on, or the
 # `Interface`/`GUID` types it produces are a different, incompatible copy.
-windows-core = { workspace = true, optional = true }
+windows-core = { workspace = true }

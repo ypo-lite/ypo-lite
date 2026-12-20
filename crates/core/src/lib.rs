@@ -92,6 +92,7 @@
 //! | Module | For |
 //! | ------ | --- |
 //! | [`shell`] | "open this file/folder/program" through `ShellExecute` |
+//! | [`companion`] | start the program that ships beside the app (its settings app) with `CreateProcess`, not `ShellExecute` |
 //! | [`dialog`] | the common "Open" file dialog, as one blocking call |
 //! | [`clipboard`] | the clipboard's text: read it, replace it |
 //! | [`known_folders`] | Win32 "known folder" paths, resolved lazily and cached |
@@ -111,94 +112,52 @@
 //!
 //! # Features
 //!
-//! * `win` (default) — every module that talks to Win32.
 //! * `color-text` — colour emoji in overlays, through DirectWrite (see
 //!   [`overlay`]).
-//!
-//! [`log`], [`matcher`], [`png`], [`scrollbar`], [`text`] and [`xml`] are plain
-//! Rust and are built without `win` too.
 
 #![cfg_attr(docsrs, feature(doc_cfg))]
 
-#[cfg(feature = "win")]
 pub mod app;
-#[cfg(feature = "win")]
 pub mod apps_folder;
-#[cfg(feature = "win")]
 pub mod clipboard;
-#[cfg(feature = "win")]
+pub mod companion;
 pub mod color;
-#[cfg(feature = "win")]
 pub mod com;
-#[cfg(feature = "win")]
 pub mod config;
-#[cfg(feature = "win")]
 pub mod dialog;
-#[cfg(feature = "win")]
 pub mod file_info;
-#[cfg(feature = "win")]
 pub mod font;
-#[cfg(feature = "win")]
 pub mod frame;
-#[cfg(feature = "win")]
 pub mod gdi;
-#[cfg(feature = "win")]
 pub mod hook;
-#[cfg(feature = "win")]
 pub mod hotkey;
-#[cfg(feature = "win")]
 pub mod icon;
-#[cfg(feature = "win")]
 pub mod ids;
-#[cfg(feature = "win")]
 pub mod keyboard;
-#[cfg(feature = "win")]
 pub mod keys;
-#[cfg(feature = "win")]
 pub mod known_folders;
-#[cfg(feature = "win")]
 pub mod memory;
-#[cfg(feature = "win")]
 pub mod menu;
-#[cfg(feature = "win")]
 pub mod modifier_guard;
-#[cfg(feature = "win")]
 pub mod monitor;
-#[cfg(feature = "win")]
 pub mod open_windows;
-#[cfg(feature = "win")]
 pub mod overlay;
-#[cfg(feature = "win")]
 pub mod paint;
 pub mod png;
-#[cfg(feature = "win")]
 pub mod popmenu;
-#[cfg(feature = "win")]
 pub mod prelude;
-#[cfg(feature = "win")]
 pub mod process;
-#[cfg(feature = "win")]
 pub mod recent;
-#[cfg(feature = "win")]
 pub mod registry;
-#[cfg(feature = "win")]
 pub mod resources;
-#[cfg(feature = "win")]
 pub mod shell;
-#[cfg(feature = "win")]
 pub mod single_instance;
-#[cfg(feature = "win")]
 pub mod startup;
 pub mod symbols;
-#[cfg(feature = "win")]
 pub mod target;
-#[cfg(feature = "win")]
 pub mod theme;
-#[cfg(feature = "win")]
 pub mod tray;
-#[cfg(feature = "win")]
 pub mod virtual_desktop;
-#[cfg(feature = "win")]
 pub mod window;
 
 // Pure Rust, no Win32: useful to a build script and to a test on any host.
@@ -208,5 +167,4 @@ pub mod scrollbar;
 pub mod text;
 pub mod xml;
 
-#[cfg(feature = "win")]
 pub use windows::core::{Error, Result};

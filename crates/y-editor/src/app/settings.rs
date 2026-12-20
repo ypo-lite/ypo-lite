@@ -5,7 +5,7 @@ use std::io;
 use std::path::Path;
 
 use windows::Win32::Foundation::HWND;
-use y_core::{shell, window};
+use y_core::window;
 use y_textedit::Options;
 
 use super::{App, Document};
@@ -117,22 +117,18 @@ impl App {
     /// Starts the settings app, which brings itself forward if it is open;
     /// without one next to the application, opens the file and says why.
     pub(super) fn open_settings(&mut self, hwnd: HWND) {
-        let app = std::env::current_exe()
-            .ok()
-            .map(|exe| exe.with_file_name(names::get().config_exe))
-            .filter(|app| app.is_file());
-        match app {
-            Some(app) => shell::open(&app),
-            None => {
-                self.open_settings_file(hwnd);
-                self.notice.get_or_insert_with(|| {
-                    let ours = names::get();
-                    format!(
-                        "{} is not next to {}: this is the settings file",
-                        ours.config_exe, ours.title
-                    )
-                });
-            }
+        let ours = names::get();
+        let notice = y_core::companion::open_settings_or(ours.config_exe, [] as [&str; 0], || {
+            self.open_settings_file(hwnd);
+            self.notice.take().or_else(|| {
+                Some(format!(
+                    "{} is not next to {}: this is the settings file",
+                    ours.config_exe, ours.title
+                ))
+            })
+        });
+        if notice.is_some() {
+            self.notice = notice;
         }
     }
 

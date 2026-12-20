@@ -40,7 +40,7 @@ has `gdi.rs` (RAII `MemoryDc`, `Owned`) that it builds on.
 
 ## Where: `core` — decided (user, 2026-12-11), with one cost
 
-Two modules in `y-core`, behind its `win` feature:
+Two modules in `y-core`:
 
 * `y_core::paint` — the GDI painter and its types (from `controls/paint.rs`).
 * `y_core::frame` — the title bar, tabs and carry (from `ui/frame*`).

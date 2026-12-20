@@ -149,10 +149,13 @@ pub fn spawn(program: &str, arguments: Option<&str>, directory: Option<&str>) ->
         command_line.push(' ');
         command_line.push_str(arguments);
     }
+    spawn_line(crate::text::wide(&command_line), directory)
+}
+
+/// [`spawn`] with the command line already built (wide, NUL-terminated).
+pub(crate) fn spawn_line(mut command_line: Vec<u16>, directory: Option<&str>) -> Result<()> {
     // CreateProcessW may write into this buffer (it can rewrite argv[0] in
-    // place), so it has to be an owned, mutable, nul-terminated buffer, not
-    // a borrowed HSTRING.
-    let mut command_line = crate::text::wide(&command_line);
+    // place), so it has to be an owned, mutable buffer, not a borrowed HSTRING.
     let directory = directory.map(HSTRING::from);
     let startup_info = STARTUPINFOW {
         cb: size_of::<STARTUPINFOW>() as u32,

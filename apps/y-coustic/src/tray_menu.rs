@@ -108,34 +108,22 @@ impl YCoustic {
         self.load(hwnd);
     }
 
-    /// Opens the configuration file, creating it from the shipped default
-    /// first when there is none: the file a user wants to edit is the one
-    /// that already says what the app is doing.
-    /// `y-coustic-config.exe`, expected next to this executable: the two ship
-    /// together. `None` when it is not there.
-    fn settings_app(&self) -> Option<std::path::PathBuf> {
-        std::env::current_exe()
-            .ok()
-            .map(|exe| exe.with_file_name(ipc::CONFIG_EXE))
-            .filter(|app| app.is_file())
-    }
-
     /// Opens the settings app, which is single-instance: a second click brings the
     /// open window forward. Without it, falls back to the file itself and says
     /// why, so *Settings…* never silently does nothing.
     fn open_settings(&mut self) {
-        let Some(app) = self.settings_app() else {
-            let message = format!(
-                "{} is not next to Y-Coustic: opening the file instead.",
-                ipc::CONFIG_EXE
-            );
+        let file = self
+            .settings
+            .as_ref()
+            .map_or_else(config::path, |settings| settings.path.clone());
+        if let Some(message) = y_core::companion::open_settings(ipc::CONFIG_EXE, &file) {
             self.notify("Settings", &message, Notify::Info);
-            self.open_config();
-            return;
-        };
-        shell::open(&app);
+        }
     }
 
+    /// Opens the configuration file, creating it from the shipped default
+    /// first when there is none: the file a user wants to edit is the one
+    /// that already says what the app is doing.
     fn open_config(&mut self) {
         let path = self
             .settings
@@ -153,7 +141,7 @@ impl YCoustic {
                 return;
             }
         }
-        shell::open(&path);
+        y_core::shell::open(&path);
     }
 
     /// Flips the `Run` registration, telling the user when it fails.

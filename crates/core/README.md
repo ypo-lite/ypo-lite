@@ -144,8 +144,6 @@ opaque to begin with, and only if the corners are cut after the text.
 
 ## Features
 
-* `win` (default) — every module that talks to Win32. `log`, `matcher`, `png`,
-  `scrollbar`, `symbols`, `text` and `xml` are built without it.
 * `color-text` — colour emoji in overlays, through DirectWrite.
 (The `build.rs` helper is its own crate, `crates/y-build`.)
 

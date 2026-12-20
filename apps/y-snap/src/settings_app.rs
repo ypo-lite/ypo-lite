@@ -9,10 +9,7 @@ impl YSnap {
     /// `y-snap-config.exe`, expected next to this executable — the two ship
     /// together. `None` when it is not there.
     pub(crate) fn settings_app(&self) -> Option<std::path::PathBuf> {
-        std::env::current_exe()
-            .ok()
-            .map(|exe| exe.with_file_name(ipc::CONFIG_EXE))
-            .filter(|app| app.is_file())
+        y_core::companion::beside(ipc::CONFIG_EXE)
     }
 
     /// Opens the settings app. Without it, falls back to the
@@ -20,16 +17,12 @@ impl YSnap {
     /// The settings app is single-instance: a second click brings the open
     /// window forward rather than opening another.
     pub(crate) fn open_settings(&mut self) {
-        let Some(app) = self.settings_app() else {
-            let message = format!(
-                "{} isn't installed next to Y-Snap — opening the file instead.",
-                ipc::CONFIG_EXE
-            );
+        let file = self
+            .settings()
+            .map_or_else(config::path, |settings| settings.path.clone());
+        if let Some(message) = y_core::companion::open_settings(ipc::CONFIG_EXE, &file) {
             self.notify("Settings", &message, Notify::Info);
-            self.open_config();
-            return;
-        };
-        shell::open(&app);
+        }
     }
 
     /// Opens `y-snap.xml` in whatever edits `.xml` files.
