@@ -16,77 +16,14 @@ use y_view::view::Mode;
 use y_view::walk::Step;
 use y_view::zoom;
 
-/// The commands of the menu, their ids being their places here.
-const IN_MENU: &[Command] = &[
-    Command::Go(Step::Previous),
-    Command::Go(Step::Next),
-    Command::Go(Step::First),
-    Command::Go(Step::Last),
-    Command::ZoomIn,
-    Command::ZoomOut,
-    Command::Look(Mode::Whole),
-    Command::Look(Mode::Zoom(1.0)),
-    Command::Look(Mode::Width),
-    Command::Look(Mode::Fill),
-    Command::KeepZoom,
-    Command::Smooth,
-    Command::Turn(Orientation::RIGHT),
-    Command::Turn(Orientation::LEFT),
-    Command::Turn(Orientation::MIRROR),
-    Command::Turn(Orientation::FLIP),
-    Command::FullScreen,
-    Command::Show(Kinds::Pictures),
-    Command::Show(Kinds::Folders),
-    Command::Show(Kinds::All),
-    Command::HiddenFiles,
-    Command::Browse,
-    Command::Strip,
-    Command::Sidebar,
-    Command::SortBy(SortKey::Name),
-    Command::SortBy(SortKey::Date),
-    Command::SortBy(SortKey::Size),
-    Command::SortBy(SortKey::Type),
-    Command::Descending,
-    Command::ReadAhead(ReadAhead::None),
-    Command::ReadAhead(ReadAhead::Next),
-    Command::ReadAhead(ReadAhead::Both),
-    Command::Depth(Depth::Bits24),
-    Command::Depth(Depth::Bits32),
-    Command::Underlay(Underlay::None),
-    Command::Underlay(Underlay::Soft),
-    Command::Underlay(Underlay::Full),
-    Command::StatusBar,
-    Command::Settings,
-    Command::NewTab,
-    Command::CloseTab,
-    Command::OneBrowser,
-    Command::OpenInTab,
-    Command::Close,
-    Command::Names,
-    Command::Copy,
-    Command::CopyPicture,
-    Command::CopyPath,
-    Command::Rename,
-    Command::Delete,
-    Command::ShowInExplorer,
-    Command::ShowInPlore,
-    Command::OpenWith,
-    Command::Properties,
-    Command::PinTab,
-    Command::StripSide(StripSide::Bottom),
-    Command::StripSide(StripSide::Left),
-    Command::StripSide(StripSide::Right),
-    Command::ViewMenu,
-];
-
-/// Its menu id; 0 is Windows' "nothing chosen".
+/// Its menu id, its place in [`command::all`]; 0 is Windows' "nothing chosen".
 pub(super) fn id(command: Command) -> u32 {
-    let at = IN_MENU.iter().position(|&other| other == command);
+    let at = command::all().position(|other| other == command);
     at.map_or(0, |at| at as u32 + 1)
 }
 
 pub(super) fn of_id(id: u32) -> Option<Command> {
-    IN_MENU.get((id as usize).checked_sub(1)?).copied()
+    command::all().nth((id as usize).checked_sub(1)?)
 }
 
 /// The command of `key` pressed, with what is held down.

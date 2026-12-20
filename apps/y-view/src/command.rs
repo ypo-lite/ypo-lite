@@ -198,15 +198,6 @@ const fn letter(c: u8) -> Keys {
     Keys::plain(c as u16)
 }
 
-const fn alt(key: u16) -> Keys {
-    Keys {
-        ctrl: false,
-        alt: true,
-        shift: false,
-        key,
-    }
-}
-
 fn defaults() -> Vec<(Keys, Command)> {
     let plain = |key: windows::Win32::UI::Input::KeyboardAndMouse::VIRTUAL_KEY| Keys::plain(key.0);
     // A digit of the row, and the same of the pad.
@@ -253,33 +244,26 @@ fn defaults() -> Vec<(Keys, Command)> {
         (Keys::ctrl_shift(VK_TAB.0), Command::NextTab(-1)),
         (Keys::ctrl(VK_PRIOR.0), Command::NextTab(-1)),
         (plain(VK_ESCAPE), Command::Escape),
-        (alt(VK_LEFT.0), Command::GoBack),
-        (alt(VK_RIGHT.0), Command::GoForward),
-        (alt(VK_UP.0), Command::GoUp),
+        (Keys::alt(VK_LEFT.0), Command::GoBack),
+        (Keys::alt(VK_RIGHT.0), Command::GoForward),
+        (Keys::alt(VK_UP.0), Command::GoUp),
         (Keys::ctrl(u16::from(b'H')), Command::HiddenFiles),
         (Keys::ctrl(u16::from(b'F')), Command::Filter),
         (Keys::ctrl(u16::from(b'L')), Command::TypePath),
-        (alt(u16::from(b'D')), Command::TypePath),
+        (Keys::alt(u16::from(b'D')), Command::TypePath),
         (plain(VK_F4), Command::TypePath),
-        (alt(u16::from(b'V')), Command::ViewMenu),
+        (Keys::alt(u16::from(b'V')), Command::ViewMenu),
         (plain(VK_DELETE), Command::Delete),
         (Keys::shift(VK_DELETE.0), Command::DeletePermanently),
         (plain(VK_F2), Command::Rename),
         (Keys::ctrl(u16::from(b'C')), Command::Copy),
         (Keys::ctrl_shift(u16::from(b'C')), Command::CopyPicture),
-        (alt_ctrl(u16::from(b'C')), Command::CopyPath),
+        (Keys::ctrl_alt(u16::from(b'C')), Command::CopyPath),
         (Keys::ctrl(u16::from(b'E')), Command::ShowInExplorer),
         (Keys::ctrl_shift(u16::from(b'E')), Command::ShowInPlore),
         (Keys::ctrl_shift(u16::from(b'O')), Command::OpenWith),
-        (alt(VK_RETURN.0), Command::Properties),
+        (Keys::alt(VK_RETURN.0), Command::Properties),
     ]
-}
-
-fn alt_ctrl(key: u16) -> Keys {
-    Keys {
-        alt: true,
-        ..Keys::ctrl(key)
-    }
 }
 
 /// The keys `command` has when the file gives it none of its own.

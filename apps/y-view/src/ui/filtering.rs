@@ -9,9 +9,9 @@ use y_core::window;
 use y_explorer::controls::dark::UxDark;
 use y_explorer::filterbox::{FilterBox, WM_FILTER_KEY};
 
+use super::messages::FILTER_ID;
 use super::window::App;
 
-const FILTER_ID: i32 = 201;
 const EN_CHANGE: u16 = 0x0300;
 /// The box's focus came or went: its field is painted again.
 const EN_SETFOCUS: u16 = 0x0100;

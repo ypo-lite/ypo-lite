@@ -5,7 +5,7 @@ use std::path::Path;
 
 use windows::Win32::Foundation::HWND;
 use y_core::window;
-use y_view::config::{self, ReadAhead, Underlay};
+use y_view::config::{self, Config, ReadAhead, Underlay};
 use y_view::decode::{Depth, Setting};
 use y_view::folder::Sort;
 use y_view::walk::Step;
@@ -50,39 +50,33 @@ impl App {
 
     pub(super) fn resort(&mut self, hwnd: HWND, sort: Sort) {
         self.walk.resort(sort);
-        self.config.sort = sort;
-        let order = if sort.descending {
-            "descending"
-        } else {
-            "ascending"
-        };
         self.warnings.clear();
-        self.save(hwnd, "folder", "sort", sort.key.name());
-        self.save(hwnd, "folder", "order", order);
+        self.keep(hwnd, |config| config.sort = sort);
         self.arrive(hwnd);
     }
 
     pub(super) fn set_read_ahead(&mut self, hwnd: HWND, ahead: ReadAhead) {
-        self.config.ahead = ahead;
-        self.remember(hwnd, "folder", "ahead", ahead.name());
+        self.remember(hwnd, |config| config.ahead = ahead);
     }
 
     pub(super) fn set_depth(&mut self, hwnd: HWND, depth: Depth) {
-        self.config.depth = depth;
-        self.remember(hwnd, "picture", "bits", &depth.bits().to_string());
+        self.remember(hwnd, |config| config.depth = depth);
     }
 
-    /// Writes a memory setting and applies it at once.
-    pub(super) fn remember(&mut self, hwnd: HWND, element: &str, name: &str, value: &str) {
+    /// Writes a setting and applies it at once.
+    pub(super) fn remember(&mut self, hwnd: HWND, change: impl FnOnce(&mut Config)) {
         self.warnings.clear();
-        self.save(hwnd, element, name, value);
+        self.keep(hwnd, change);
         self.request(hwnd);
         window::invalidate(hwnd, None);
     }
 
-    /// Writes a choice made in the window.
-    pub(super) fn save(&mut self, hwnd: HWND, element: &str, name: &str, value: &str) {
-        if let Err(error) = config::save(element, name, value) {
+    /// Changes the settings as a choice made in the window says, and writes
+    /// that to the file.
+    pub(super) fn keep(&mut self, hwnd: HWND, change: impl FnOnce(&mut Config)) {
+        let before = self.config.clone();
+        change(&mut self.config);
+        if let Err(error) = config::save(&before, &self.config) {
             self.warnings.push(format!("Settings not written: {error}"));
             window::invalidate(hwnd, None);
         }
@@ -144,8 +138,7 @@ impl App {
     }
 
     pub(super) fn set_underlay(&mut self, hwnd: HWND, underlay: Underlay) {
-        self.config.underlay = underlay;
-        self.remember(hwnd, "picture", "underlay", underlay.name());
+        self.remember(hwnd, |config| config.underlay = underlay);
     }
 
     /// The current file as `current` says, the neighbours `fitted`.

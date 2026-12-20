@@ -248,8 +248,7 @@ impl App {
     }
 
     pub(super) fn set_names(&mut self, hwnd: HWND, shown: bool) {
-        self.config.names = Some(shown);
-        self.save(hwnd, "folder", "names", if shown { "yes" } else { "no" });
+        self.keep(hwnd, |config| config.names = Some(shown));
         self.request_thumbs(hwnd);
         window::invalidate(hwnd, None);
     }

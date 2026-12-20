@@ -16,9 +16,9 @@ use y_explorer::look::Look;
 use y_explorer::pathbox::{PathBox, Reply, WM_NAV_CHANGED, WM_NAV_KEY, WM_NAV_RESULT};
 use y_explorer::suggest::WM_NAV_PICK;
 
+use super::messages::PATH_ID;
 use super::window::App;
 
-const PATH_ID: i32 = 202;
 const EN_CHANGE: u16 = 0x0300;
 const EN_KILLFOCUS: u16 = 0x0200;
 

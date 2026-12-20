@@ -500,15 +500,18 @@ fn unknown(element: &Element, what: &str) -> String {
     format!("{FILE_NAME} line {}: unknown {what}", element.line())
 }
 
-/// Writes one value chosen in the application, the file made first if there
-/// is none.
+/// Writes what was chosen in the application: what `edited` changed from
+/// `loaded`, the file made first if there is none.
 ///
 /// # Errors
 ///
 /// The file cannot be read or written, or is not well formed enough to be
 /// changed.
-pub fn save(element: &str, name: &str, value: &str) -> std::io::Result<()> {
-    write::save_value(&path(), element, name, value)
+pub fn save(loaded: &Config, edited: &Config) -> std::io::Result<()> {
+    if loaded == edited {
+        return Ok(());
+    }
+    write::save_changes(&path(), loaded, edited, false)
 }
 
 #[cfg(test)]

@@ -132,8 +132,7 @@ impl App {
     }
 
     pub(super) fn set_strip_side(&mut self, hwnd: HWND, side: StripSide) {
-        self.config.strip_side = side;
-        self.remember(hwnd, "window", "strip-side", side.name());
+        self.remember(hwnd, |config| config.strip_side = side);
         self.follow(hwnd);
         self.request_thumbs(hwnd);
         window::invalidate(hwnd, None);

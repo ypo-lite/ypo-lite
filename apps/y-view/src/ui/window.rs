@@ -364,22 +364,10 @@ impl App {
             Command::ZoomOut => self.zoom_step(hwnd, false, None),
             Command::Look(mode) => self.set_mode(hwnd, mode),
             Command::KeepZoom => {
-                self.config.keep_zoom = !self.config.keep_zoom;
-                let value = if self.config.keep_zoom {
-                    "keep"
-                } else {
-                    "reset"
-                };
-                self.remember(hwnd, "picture", "zoom", value);
+                self.remember(hwnd, |config| config.keep_zoom = !config.keep_zoom);
             }
             Command::Smooth => {
-                self.config.smooth = !self.config.smooth;
-                let value = if self.config.smooth {
-                    "smooth"
-                } else {
-                    "pixels"
-                };
-                self.remember(hwnd, "picture", "enlarge", value);
+                self.remember(hwnd, |config| config.smooth = !config.smooth);
             }
             Command::Turn(by) => self.turn(hwnd, by),
             Command::FullScreen => self.toggle_full_screen(hwnd),
@@ -404,9 +392,7 @@ impl App {
             Command::OpenWith => self.open_with(hwnd),
             Command::Properties => self.properties(hwnd),
             Command::Strip => {
-                self.config.strip = !self.config.strip;
-                let value = if self.config.strip { "yes" } else { "no" };
-                self.remember(hwnd, "window", "strip", value);
+                self.remember(hwnd, |config| config.strip = !config.strip);
                 self.follow(hwnd);
                 self.request_thumbs(hwnd);
             }
@@ -439,16 +425,12 @@ impl App {
             Command::Depth(depth) => self.set_depth(hwnd, depth),
             Command::Underlay(underlay) => self.set_underlay(hwnd, underlay),
             Command::StatusBar => {
-                self.config.status_bar = !self.config.status_bar;
-                let value = if self.config.status_bar { "yes" } else { "no" };
-                self.remember(hwnd, "window", "status-bar", value);
+                self.remember(hwnd, |config| config.status_bar = !config.status_bar);
             }
             Command::Sidebar => {
                 // It is only beside the grid: nothing to see elsewhere.
                 if self.gallery.browsing || self.start_wanted() {
-                    self.config.sidebar = !self.config.sidebar;
-                    let value = if self.config.sidebar { "yes" } else { "no" };
-                    self.remember(hwnd, "window", "sidebar", value);
+                    self.remember(hwnd, |config| config.sidebar = !config.sidebar);
                     self.follow(hwnd);
                     self.request_thumbs(hwnd);
                 }
@@ -458,20 +440,14 @@ impl App {
             Command::CloseTab => self.close_tab(hwnd, self.pages.active()),
             Command::NextTab(by) => self.next_tab(hwnd, by),
             Command::OneBrowser => {
-                self.config.tabs = match self.config.tabs {
+                let tabs = match self.config.tabs {
                     TabMode::Browsers => TabMode::OneBrowser,
                     TabMode::OneBrowser => TabMode::Browsers,
                 };
-                self.remember(hwnd, "window", "tabs", self.config.tabs.name());
+                self.remember(hwnd, |config| config.tabs = tabs);
             }
             Command::OpenInTab => {
-                self.config.open_in_tab = !self.config.open_in_tab;
-                let value = if self.config.open_in_tab {
-                    "tab"
-                } else {
-                    "window"
-                };
-                self.remember(hwnd, "window", "open", value);
+                self.remember(hwnd, |config| config.open_in_tab = !config.open_in_tab);
             }
             // Asked, not destroyed: a file operation may refuse.
             Command::Close => window::post(hwnd, WM_CLOSE, WPARAM(0), LPARAM(0)),

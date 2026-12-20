@@ -1,7 +1,8 @@
 use super::*;
 use crate::command::Command;
 use crate::config::{ReadAhead, StripSide, TabMode, Underlay, Wheel, parse};
-use crate::folder::{Show, Sort};
+use crate::decode::Depth;
+use crate::folder::{Kinds, Show, Sort, SortKey};
 use y_core::keys::{KeyEntry, parse_key_list};
 
 /// Every setting at another value than its default.
@@ -88,7 +89,11 @@ fn a_save_keeps_what_was_written_meanwhile_and_a_backup() {
     let _ = std::fs::remove_dir_all(&directory);
     let loaded = Config::default();
     // No file yet: the sample is written.
-    save_value(&path, "folder", "ahead", "next").expect("saved");
+    let ahead = Config {
+        ahead: ReadAhead::Next,
+        ..loaded.clone()
+    };
+    save_changes(&path, &loaded, &ahead, false).expect("saved");
     let edited = Config {
         strip: true,
         ..loaded.clone()

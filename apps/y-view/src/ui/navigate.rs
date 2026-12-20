@@ -83,11 +83,8 @@ impl App {
 
     /// Lists the folder again as `show` says.
     pub(super) fn set_show(&mut self, hwnd: HWND, show: Show) {
-        self.config.show = show;
         self.warnings.clear();
-        self.save(hwnd, "folder", "show", show.kinds.name());
-        let hidden = if show.hidden { "yes" } else { "no" };
-        self.save(hwnd, "folder", "hidden", hidden);
+        self.keep(hwnd, |config| config.show = show);
         self.relist(hwnd);
     }
 

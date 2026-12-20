@@ -21,10 +21,10 @@ use y_explorer::controls::paint::colorref;
 use y_explorer::list::name_box::{self, WM_RENAME_KEY};
 use y_explorer::tab::names::{self, NameError};
 
+use super::messages::RENAME_ID;
 use super::paint;
 use super::window::App;
 
-const RENAME_ID: i32 = 202;
 const EN_KILLFOCUS: u16 = 0x0200;
 const ESCAPE: u32 = 0x1B;
 const TAB: u32 = 0x09;

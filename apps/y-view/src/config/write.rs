@@ -7,8 +7,6 @@ use y_core::keys::key_list_text;
 use y_core::xml::Document;
 
 use super::{Background, Config, FILE_NAME, SAMPLE, Transparency, WheelAction, edit};
-use crate::decode::Depth;
-use crate::folder::{Kinds, SortKey};
 
 /// An attribute of the file and its value; none: not written.
 type Attribute = (&'static str, &'static str, Option<String>);
@@ -83,43 +81,19 @@ fn attributes(config: &Config) -> Vec<Attribute> {
                 Transparency::Plain => "plain",
             },
         ),
-        text(
-            "picture",
-            "bits",
-            match depth {
-                Depth::Bits24 => "24",
-                Depth::Bits32 => "32",
-            },
-        ),
+        text("picture", "bits", &depth.bits().to_string()),
         text("picture", "zoom", one(*keep_zoom, "keep", "reset")),
         text("picture", "zoom-stops", &stops.join(" ")),
         text("picture", "enlarge", one(*smooth, "smooth", "pixels")),
         text("picture", "underlay", underlay.name()),
-        text(
-            "folder",
-            "sort",
-            match sort.key {
-                SortKey::Name => "name",
-                SortKey::Date => "date",
-                SortKey::Size => "size",
-                SortKey::Type => "type",
-            },
-        ),
+        text("folder", "sort", sort.key.name()),
         text(
             "folder",
             "order",
             one(sort.descending, "descending", "ascending"),
         ),
         text("folder", "ahead", ahead.name()),
-        text(
-            "folder",
-            "show",
-            match show.kinds {
-                Kinds::Pictures => "pictures",
-                Kinds::Folders => "folders",
-                Kinds::All => "all",
-            },
-        ),
+        text("folder", "show", show.kinds.name()),
         text("folder", "hidden", yes(show.hidden)),
         ("folder", "names", names.map(|n| yes(n).to_string())),
         text("folder", "confirm-delete", yes(*confirm_delete)),
@@ -220,18 +194,6 @@ pub fn save_changes(
     if backup && path.is_file() {
         std::fs::copy(path, beside(path, ".bak"))?;
     }
-    replace_file(path, &new)
-}
-
-/// Writes one value chosen in the application to `path`.
-pub(super) fn save_value(
-    path: &Path,
-    element: &str,
-    name: &str,
-    value: &str,
-) -> std::io::Result<()> {
-    let new = edit::set(&current(path)?, element, name, value)
-        .ok_or_else(|| invalid("has no root element"))?;
     replace_file(path, &new)
 }
 

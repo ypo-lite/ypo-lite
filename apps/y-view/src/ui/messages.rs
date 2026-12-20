@@ -3,6 +3,9 @@
 //! a boxed value then be freed as another type, which corrupts the heap.
 //!
 //! The shared controls have their own, below `WM_APP_FIRST`.
+//!
+//! The ids of the window's child controls are here too: `WM_COMMAND` tells
+//! them apart by these alone.
 
 use y_core::ids::WM_APP_FIRST;
 
@@ -54,6 +57,13 @@ messages! {
     WM_ZOOM_CHOSEN = 16;
 }
 
+/// The filter box of the toolbar.
+pub(super) const FILTER_ID: i32 = 201;
+/// The box a path is typed in.
+pub(super) const PATH_ID: i32 = 202;
+/// The box a file is renamed in.
+pub(super) const RENAME_ID: i32 = 203;
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -63,6 +73,14 @@ mod tests {
         for (at, (name, message)) in ALL.iter().enumerate() {
             let twin = ALL[at + 1..].iter().find(|(_, other)| other == message);
             assert_eq!(twin, None, "the number of {name} is taken twice");
+        }
+    }
+
+    #[test]
+    fn no_two_controls_have_the_same_id() {
+        let ids = [FILTER_ID, PATH_ID, RENAME_ID];
+        for (at, id) in ids.iter().enumerate() {
+            assert!(!ids[at + 1..].contains(id), "{id} is taken twice");
         }
     }
 }

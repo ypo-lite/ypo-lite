@@ -280,18 +280,15 @@ impl App {
             }
             Event::Resized => {
                 if let Some(side) = &self.side {
-                    self.config.sidebar_width = side.pane().width;
-                    let width = self.config.sidebar_width.to_string();
-                    self.remember(hwnd, "window", "sidebar-width", &width);
+                    let width = side.pane().width;
+                    self.remember(hwnd, |config| config.sidebar_width = width);
                 }
             }
             Event::ViewChanged => {
                 if let Some(side) = &self.side {
                     let folders = side.pane().folders;
                     if folders != self.config.sidebar_folders {
-                        self.config.sidebar_folders = folders;
-                        let view = if folders { "folders" } else { "places" };
-                        self.remember(hwnd, "window", "sidebar-view", view);
+                        self.remember(hwnd, |config| config.sidebar_folders = folders);
                     }
                 }
             }
