@@ -99,8 +99,24 @@ multiple selection.
 
 **Elsewhere** (F6, F7, built 2026-12-20): Open with (Ctrl+Shift+O), Show in
 Explorer (Ctrl+E), Show in Y-Plore (Ctrl+Shift+E, when `y-plore.exe` is beside
-Y-View or on the `PATH`; `y-plore --select <path>`). File properties, the rest
-of F6, are not built.
+Y-View or on the `PATH`; `y-plore --select <path>`). Properties (Alt+Enter, built
+2026-12-20): Windows' dialog, for the file or folder; its pages are loaded in
+Y-View, memory not measured.
+
+**Browser mode** (built 2026-12-20, plan step 7b):
+
+- Menu Tabs, **One browser tab** (`<window tabs="browsers|one-browser">`). Off,
+  as before, any tab shows the grid of its folder. On, one tab is the browser:
+  `Tab` shows it (made first if there is none) and, from it, goes back to the
+  picture tab last shown; `+`, `Ctrl+T` and `Ctrl+O` show it too; `Esc` leaves
+  it for that picture tab. Back, forward and up do nothing in a picture tab.
+- On the grid, double-click or `Enter` shows the picture in the same tab (with
+  one browser: in the picture tab last shown, one being made if there is none);
+  middle-click or `Ctrl+Enter` opens a tab behind. Both ways configurable.
+- Pinned tabs (the tab's menu): first, narrow, not closed until unpinned, never
+  given another picture from the grid.
+- The thumbnail strip at the bottom, the left or the right
+  (`<window strip-side>`, menu View, Thumbnail strip).
 
 **Next:** batch rename as a crate shared with y-plore.
 
@@ -182,7 +198,7 @@ start page). The command is `go-box` in `<keys>`.
 | Id | Feature | When |
 | --- | --- | --- |
 | I1 | Status bar: name, pixels, file size, zoom, position in folder (can be hidden) | v1 |
-| I2 | Context menu with every action and its key | v1 |
+| I2 | Context menu with every action and its key; grouped in sub-menus, and without what does not apply to the view (grid: no Zoom, Turn or picture copy; picture: no Sidebar, Show or Sort by) | v1 |
 | I3 | Properties panel: EXIF (camera, date, exposure, GPS) | v2 |
 | I4 | Slideshow: delay, loop, random | v2 |
 | I5 | Thumbnail strip of the folder (can be hidden) | v1 |

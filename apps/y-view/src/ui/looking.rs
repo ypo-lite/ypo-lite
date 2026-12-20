@@ -92,9 +92,11 @@ impl App {
         let mut at = window::to_client(hwnd, POINT { x, y });
         at.y -= self.top();
         at.x -= self.side_width(hwnd);
-        if self.scroll_tiles(hwnd, at.y, notches) {
+        if self.scroll_tiles(hwnd, (at.x, at.y), notches) {
             return;
         }
+        // From here on, from the picture's own left.
+        at.x -= self.strip_insets(hwnd).0;
         let held = window::loword(wparam.0) as u32;
         let wheel = self.config.wheel;
         let action = if held & MK_CONTROL.0 != 0 {

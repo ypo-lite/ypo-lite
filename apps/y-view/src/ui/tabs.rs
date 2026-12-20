@@ -11,7 +11,6 @@ use y_core::frame::{StripEvent, TabLabel, carry};
 use y_core::popmenu::Item;
 use y_core::window;
 use y_explorer::tab::{Tab, same_folder};
-use y_view::config::TabMode;
 use y_view::pages::{Page, Place};
 use y_view::walk::Walk;
 
@@ -25,6 +24,7 @@ const CLOSE: usize = 2;
 const CLOSE_OTHERS: usize = 3;
 const DUPLICATE: usize = 4;
 const MOVE_OUT: usize = 5;
+const PIN: usize = 6;
 
 /// How far a window made from a dragged tab starts above and left of the
 /// drop, at 96 DPI.
@@ -43,23 +43,22 @@ impl App {
             view: self.view,
             turn: self.turn,
             browsing: self.gallery.browsing,
+            // The list of tabs keeps these two.
+            pinned: false,
+            seen: 0,
             trail: self.trail.clone(),
         }
     }
 
-    fn stash(&mut self) {
+    pub(super) fn stash(&mut self) {
         let page = self.page_now();
         self.pages.put(page);
     }
 
     /// Puts the active tab in the window. Its folder is listed and its
     /// picture read again.
-    fn show_page(&mut self, hwnd: HWND) {
+    pub(super) fn show_page(&mut self, hwnd: HWND) {
         let page = self.pages.current();
-        let browsing = match self.config.tabs {
-            TabMode::Folder => page.browsing,
-            TabMode::Picture => self.gallery.browsing,
-        };
         self.walk = Walk::new(self.walk.sort());
         match page.place {
             Place::File(file) => {
@@ -68,15 +67,15 @@ impl App {
             Place::Folder(dir) => self.walk.open_dir(dir),
             Place::Nowhere => {}
         }
+        self.trail = page.trail;
         // A tab made elsewhere has no history of its folder yet.
         if !same_folder(self.trail.location(), &self.location()) {
             self.trail = Tab::new(&self.location());
         }
         self.gallery.rewind();
-        self.gallery.browsing = browsing && self.walk.dir().is_some();
+        self.gallery.browsing = page.browsing && self.walk.dir().is_some();
         self.view = page.view;
         self.turn = page.turn;
-        self.trail = page.trail;
         self.part = None;
         self.warnings.clear();
         // Not the picture of the tab left.
@@ -117,8 +116,7 @@ impl App {
     /// A new last tab, shown or not.
     pub(super) fn add_tab(&mut self, hwnd: HWND, page: Page, show: bool) {
         self.stash();
-        let last = self.pages.count();
-        self.pages.insert(last, page);
+        let last = self.pages.insert(self.pages.count(), page);
         if show {
             self.pages.activate(last);
             self.show_page(hwnd);
@@ -128,16 +126,37 @@ impl App {
     }
 
     /// A file or folder asked for from outside: in the empty tab if the
-    /// window has only that, else in a tab of its own.
+    /// window has only that, else in a tab of its own. With one browser a
+    /// folder goes to it.
     pub(super) fn open_in_tab(&mut self, hwnd: HWND, path: &Path) {
+        if self.one_browser() && path.is_dir() {
+            self.open(hwnd, path);
+            return;
+        }
         if self.pages.count() > 1 || self.walk.dir().is_some() {
             self.add_tab(hwnd, Page::default(), true);
         }
         self.open(hwnd, path);
     }
 
-    /// Closes a tab; the window goes with the last one.
+    /// `+` or Ctrl+T: an empty tab, or the one browser.
+    pub(super) fn new_tab(&mut self, hwnd: HWND) {
+        if self.one_browser() {
+            self.show_browser(hwnd, None);
+        } else {
+            self.add_tab(hwnd, Page::default(), true);
+        }
+    }
+
+    /// Closes a tab, unless it is pinned.
     pub(super) fn close_tab(&mut self, hwnd: HWND, index: usize) {
+        if !self.pages.get(index).is_some_and(|page| page.pinned) {
+            self.remove_tab(hwnd, index);
+        }
+    }
+
+    /// Takes a tab out of the window, which goes with the last one.
+    fn remove_tab(&mut self, hwnd: HWND, index: usize) {
         self.stash();
         let shown = index == self.pages.active();
         if !self.pages.close(index) {
@@ -152,10 +171,17 @@ impl App {
     /// Puts a copy of tab `index` at place `at`.
     fn duplicate(&mut self, hwnd: HWND, index: usize, at: usize) {
         self.stash();
-        if let Some(page) = self.pages.get(index).cloned() {
-            self.pages.insert(at, page);
-            self.sync_tabs(hwnd);
+        if let Some(page) = self.pages.get(index).cloned()
+            // There is one browser only.
+            && !(self.one_browser() && page.is_browser())
+        {
+            let copy = Page {
+                pinned: false,
+                ..page
+            };
+            self.pages.insert(at, copy);
         }
+        self.sync_tabs(hwnd);
     }
 
     pub(super) fn take_strip_event(&mut self, hwnd: HWND) {
@@ -165,7 +191,7 @@ impl App {
         match event {
             StripEvent::Activate(index) => self.switch_tab(hwnd, index),
             StripEvent::Close(index) => self.close_tab(hwnd, index),
-            StripEvent::NewTab => self.add_tab(hwnd, Page::default(), true),
+            StripEvent::NewTab => self.new_tab(hwnd),
             StripEvent::Menu(x, y) => {
                 let at = window::to_screen(hwnd, POINT { x, y });
                 self.menu_at(hwnd, at);
@@ -211,7 +237,15 @@ impl App {
     fn tab_menu(&self, hwnd: HWND, index: usize, at: POINT) {
         let at = window::to_screen(hwnd, at);
         let item = |id: usize, text| menu::item(id as u32, text, String::new(), false);
-        let mut items = vec![item(DUPLICATE, "Duplicate")];
+        let Some(page) = self.pages.get(index) else {
+            return;
+        };
+        let mut items = Vec::new();
+        if !(self.one_browser() && page.is_browser()) {
+            items.push(item(DUPLICATE, "Duplicate"));
+        }
+        let pin = if page.pinned { "Unpin tab" } else { "Pin tab" };
+        items.push(item(PIN, pin));
         if self.pages.count() > 1 {
             items.extend([
                 item(MOVE_OUT, "Move to a new window"),
@@ -219,12 +253,14 @@ impl App {
                 item(CLOSE_OTHERS, "Close the others"),
             ]);
         }
-        items.push(menu::item(
-            CLOSE as u32,
-            "Close",
-            "Ctrl+W".to_string(),
-            false,
-        ));
+        if !page.pinned {
+            items.push(menu::item(
+                CLOSE as u32,
+                "Close",
+                "Ctrl+W".to_string(),
+                false,
+            ));
+        }
         let dark = self.dark;
         window::defer(move || {
             if let Some(action) = menu::choose_from(hwnd, &items, at, dark) {
@@ -244,15 +280,16 @@ impl App {
             CLOSE => self.close_tab(hwnd, index),
             CLOSE_OTHERS => {
                 self.stash();
-                let shown = index == self.pages.active();
+                let shown = self.pages.current();
                 self.pages.close_others(index);
-                if shown {
+                if self.pages.current() == shown {
                     self.sync_tabs(hwnd);
                 } else {
                     self.show_page(hwnd);
                 }
             }
             DUPLICATE => self.duplicate(hwnd, index, index + 1),
+            PIN => self.toggle_pin(hwnd, index),
             MOVE_OUT => {
                 let area = window_area(hwnd);
                 let step = self.frame.strip_height();
@@ -261,6 +298,12 @@ impl App {
             }
             _ => {}
         }
+    }
+
+    pub(super) fn toggle_pin(&mut self, hwnd: HWND, index: usize) {
+        self.stash();
+        self.pages.toggle_pin(index);
+        self.sync_tabs(hwnd);
     }
 
     /// A tab dragged out of the strip was dropped at screen `at`: on the
@@ -283,7 +326,7 @@ impl App {
             if carry::send(hwnd, target, &text) {
                 window::set_foreground(target);
                 if !copy {
-                    self.close_tab(hwnd, index);
+                    self.remove_tab(hwnd, index);
                 }
             } else {
                 self.warn(hwnd, "The other window did not take the tab".to_string());
@@ -324,7 +367,7 @@ impl App {
                 .spawn()
         });
         match started {
-            Ok(_) if !copy => self.close_tab(hwnd, index),
+            Ok(_) if !copy => self.remove_tab(hwnd, index),
             Ok(_) => {}
             Err(error) => self.warn(hwnd, format!("No window could be started: {error}")),
         }
@@ -340,12 +383,13 @@ impl App {
         let Some(page) = Page::decode(text) else {
             return false;
         };
-        let at = self.frame.drop_index(hwnd, x.parse().unwrap_or(0), false);
+        let at = self
+            .frame
+            .drop_index(hwnd, x.parse().unwrap_or(0), page.pinned);
         self.stash();
         // The empty tab of a window with nothing open gives way.
         let empty = self.pages.count() == 1 && self.walk.dir().is_none();
-        let at = at.min(self.pages.count());
-        self.pages.insert(at, page);
+        let at = self.pages.insert(at, page);
         self.pages.activate(at);
         if empty {
             let other = 1 - self.pages.active();
@@ -386,7 +430,7 @@ fn label(page: &Page) -> TabLabel {
     TabLabel {
         title: page.title(),
         path: path.unwrap_or_default(),
-        pinned: false,
+        pinned: page.pinned,
         full: false,
         modified: false,
         // The icon says whether it is the folder that is shown.

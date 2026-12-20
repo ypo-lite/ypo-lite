@@ -126,6 +126,9 @@ impl App {
 
     /// Takes the tab shown back to the start page.
     pub(super) fn go_start(&mut self, hwnd: HWND) {
+        if self.one_browser() && !self.on_browser() {
+            self.show_browser(hwnd, None);
+        }
         self.walk = Walk::new(self.walk.sort());
         self.gallery.rewind();
         self.gallery.browsing = false;

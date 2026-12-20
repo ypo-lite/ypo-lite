@@ -189,6 +189,13 @@ impl App {
         }
     }
 
+    /// Windows' dialog about the file or folder.
+    pub(super) fn properties(&self, hwnd: HWND) {
+        if let Some(path) = self.target() {
+            shell::properties(hwnd, &path);
+        }
+    }
+
     pub(super) fn open_with(&self, hwnd: HWND) {
         let Some(path) = self.target().filter(|path| path.is_file()) else {
             return;

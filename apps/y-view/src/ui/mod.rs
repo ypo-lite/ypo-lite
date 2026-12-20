@@ -9,6 +9,7 @@
 //! commands and their menu, `paint` what is drawn.
 
 mod browse;
+mod browser;
 mod chrome;
 mod files;
 mod filtering;

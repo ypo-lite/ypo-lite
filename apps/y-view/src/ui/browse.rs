@@ -16,6 +16,16 @@ impl App {
     pub(super) fn open(&mut self, hwnd: HWND, file: &Path) {
         self.warnings.clear();
         let file = std::path::absolute(file).unwrap_or_else(|_| file.into());
+        if self.one_browser() {
+            if file.is_dir() {
+                if !self.on_browser() {
+                    self.show_browser(hwnd, None);
+                }
+            } else if self.gallery.browsing {
+                self.show_picture(hwnd, file);
+                return;
+            }
+        }
         // A folder is browsed; a file is shown.
         self.gallery.browsing = file.is_dir();
         if self.gallery.browsing {

@@ -302,7 +302,12 @@ impl App {
     }
 
     /// A folder in a tab of its own, behind the one shown.
+    /// With one browser, it goes there instead.
     pub(super) fn open_folder_tab(&mut self, hwnd: HWND, path: String) {
+        if self.one_browser() {
+            self.open(hwnd, Path::new(&path));
+            return;
+        }
         let page = Page {
             place: Place::Folder(path.into()),
             browsing: true,

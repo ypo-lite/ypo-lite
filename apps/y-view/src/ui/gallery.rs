@@ -11,6 +11,7 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
 use y_core::scrollbar::TrackHit;
 use y_core::{font, keyboard, window};
 use y_explorer::sidebar::places::find_prefix;
+use y_view::config::StripSide;
 use y_view::decode::{Reply, Setting, Worker};
 use y_view::folder::Kind;
 use y_view::thumbs::Thumbs;
@@ -57,20 +58,31 @@ impl App {
     pub(super) fn tile_file(&self, hwnd: HWND, (x, y): (i32, i32)) -> Option<std::path::PathBuf> {
         let tiles = self.tiles(hwnd)?;
         let cell = tiles.hit(x, y, self.scroll(tiles))?;
-        self.walk.file(self.entry_of(tiles, cell)?)
+        self.walk.file(self.entry_of(cell)?)
     }
 
     /// The entry a cell stands for: the strip has the pictures only.
-    fn entry_of(&self, tiles: Tiles, cell: usize) -> Option<usize> {
-        if tiles.strip {
+    fn entry_of(&self, cell: usize) -> Option<usize> {
+        if !self.gallery.browsing {
             self.walk.pictures().get(cell).copied()
         } else {
             Some(cell)
         }
     }
 
-    /// The height of the strip, 0 when there is none.
-    pub(super) fn strip_height(&self, hwnd: HWND) -> i32 {
+    /// What the strip takes of the window at the picture's left, right and
+    /// bottom: nothing when there is none.
+    pub(super) fn strip_insets(&self, hwnd: HWND) -> (i32, i32, i32) {
+        let size = self.strip_size(hwnd);
+        match self.config.strip_side {
+            StripSide::Left => (size, 0, 0),
+            StripSide::Right => (0, size, 0),
+            StripSide::Bottom => (0, 0, size),
+        }
+    }
+
+    /// The side of a cell of the strip, 0 when there is none.
+    fn strip_size(&self, hwnd: HWND) -> i32 {
         let shown = self.config.strip
             && !self.gallery.browsing
             && self.full.is_none()
@@ -101,12 +113,18 @@ impl App {
         if self.gallery.browsing {
             return Some(self.grid(hwnd).0);
         }
-        let strip = self.strip_height(hwnd);
-        (strip > 0).then_some(Tiles {
-            cell: strip,
-            area: (0, bottom - strip, width, strip),
+        let cell = self.strip_size(hwnd);
+        // At a side it is a grid of one column.
+        let (area, row) = match self.config.strip_side {
+            StripSide::Left => ((0, 0, cell, bottom), false),
+            StripSide::Right => ((width - cell, 0, cell, bottom), false),
+            StripSide::Bottom => ((0, bottom - cell, width, cell), true),
+        };
+        (cell > 0).then(|| Tiles {
+            cell,
+            area,
             count: self.walk.pictures().len(),
-            strip: true,
+            strip: row,
         })
     }
 
@@ -125,7 +143,7 @@ impl App {
     }
 
     fn scroll(&self, tiles: Tiles) -> i32 {
-        tiles.clamp(if tiles.strip {
+        tiles.clamp(if !self.gallery.browsing {
             self.gallery.strip_scroll
         } else {
             self.gallery.grid_scroll
@@ -133,7 +151,7 @@ impl App {
     }
 
     fn set_scroll(&mut self, tiles: Tiles, scroll: i32) {
-        if tiles.strip {
+        if !self.gallery.browsing {
             self.gallery.strip_scroll = tiles.clamp(scroll);
         } else {
             self.gallery.grid_scroll = tiles.clamp(scroll);
@@ -148,7 +166,8 @@ impl App {
             return;
         };
         // The strip counts the pictures only.
-        let index = if tiles.strip {
+        let strip = !self.gallery.browsing;
+        let index = if strip {
             match self.walk.pictures().binary_search(&index) {
                 Ok(cell) => cell,
                 Err(_) => return,
@@ -156,7 +175,7 @@ impl App {
         } else {
             index
         };
-        let scroll = if tiles.strip {
+        let scroll = if strip {
             tiles.centre(index)
         } else {
             tiles.reveal(index, self.scroll(tiles))
@@ -176,7 +195,7 @@ impl App {
             files = seen
                 .chain(after)
                 .chain(before)
-                .filter_map(|cell| self.entry_of(tiles, cell))
+                .filter_map(|cell| self.entry_of(cell))
                 .filter(|&at| {
                     let entry = self.walk.entry(at);
                     entry.is_some_and(|e| e.kind == Kind::Picture)
@@ -229,10 +248,10 @@ impl App {
         let tiles = self.tiles(hwnd)?;
         let scroll = self.scroll(tiles);
         let pad = font::scale(PAD, window::dpi(hwnd));
-        let named = !tiles.strip && self.names_shown();
+        let named = self.gallery.browsing && self.names_shown();
         let cells = tiles
             .visible(scroll)
-            .filter_map(|cell| Some((cell, self.entry_of(tiles, cell)?)))
+            .filter_map(|cell| Some((cell, self.entry_of(cell)?)))
             .map(|(cell, index)| {
                 let (x, y) = tiles.at(cell, scroll);
                 let file = self.walk.file(index);
@@ -286,13 +305,17 @@ impl App {
         Some(Shelf {
             bar,
             area: tiles.area,
-            grid: !tiles.strip,
+            grid: self.gallery.browsing,
             cells,
         })
     }
 
     /// Goes between the picture and the grid.
     pub(super) fn toggle_browse(&mut self, hwnd: HWND) {
+        if self.one_browser() {
+            self.swap_browser(hwnd);
+            return;
+        }
         if self.walk.dir().is_none() {
             return;
         }
@@ -398,7 +421,7 @@ impl App {
         // The first click may have moved what is under the pointer: the
         // second opens what the first chose.
         if self.gallery.browsing && double {
-            self.toggle_browse(hwnd);
+            self.open_selected(hwnd, self.config.double_click_new_tab);
             return true;
         }
         let Some(tiles) = self.tiles(hwnd) else {
@@ -406,7 +429,7 @@ impl App {
         };
         match tiles.hit(x, y, self.scroll(tiles)) {
             Some(cell) => {
-                if let Some(index) = self.entry_of(tiles, cell) {
+                if let Some(index) = self.entry_of(cell) {
                     self.select_at(hwnd, index);
                 }
                 true
@@ -506,15 +529,18 @@ impl App {
     }
 
     /// The wheel over the thumbnails; false elsewhere.
-    pub(super) fn scroll_tiles(&mut self, hwnd: HWND, y: i32, notches: f64) -> bool {
+    pub(super) fn scroll_tiles(&mut self, hwnd: HWND, (x, y): (i32, i32), notches: f64) -> bool {
         let Some(tiles) = self.tiles(hwnd) else {
             return false;
         };
-        if y < tiles.area.1 || y >= tiles.area.1 + tiles.area.3 {
+        let (left, top, width, height) = tiles.area;
+        // The grid's bar is beside it, and scrolls it too.
+        let beside = !self.gallery.browsing && (x < left || x >= left + width);
+        if beside || y < top || y >= top + height {
             return false;
         }
         // The strip goes faster: its cells are small and in one row.
-        let step = if tiles.strip { 2 } else { 1 } * tiles.cell;
+        let step = if self.gallery.browsing { 1 } else { 2 } * tiles.cell;
         let scroll = self.scroll(tiles) - (notches * f64::from(step)).round() as i32;
         self.set_scroll(tiles, scroll);
         self.request_thumbs(hwnd);

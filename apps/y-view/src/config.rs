@@ -96,22 +96,42 @@ impl Underlay {
     }
 }
 
-/// What a tab keeps of its own.
+/// Where the grid is.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum TabMode {
-    /// Its picture, how it is looked at, and whether it shows the grid.
+    /// Any tab shows the grid of its folder.
     #[default]
-    Folder,
-    /// Its picture and how it is looked at: the grid is the window's.
-    Picture,
+    Browsers,
+    /// One tab is the browser; the others each show a picture.
+    OneBrowser,
 }
 
 impl TabMode {
     /// As written in the file.
     pub fn name(self) -> &'static str {
         match self {
-            TabMode::Folder => "folder",
-            TabMode::Picture => "picture",
+            TabMode::Browsers => "browsers",
+            TabMode::OneBrowser => "one-browser",
+        }
+    }
+}
+
+/// The side of the picture the thumbnail strip is on.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum StripSide {
+    #[default]
+    Bottom,
+    Left,
+    Right,
+}
+
+impl StripSide {
+    /// As written in the file.
+    pub fn name(self) -> &'static str {
+        match self {
+            StripSide::Bottom => "bottom",
+            StripSide::Left => "left",
+            StripSide::Right => "right",
         }
     }
 }
@@ -165,6 +185,11 @@ pub struct Config {
     pub status_bar: bool,
     /// The thumbnails under the picture.
     pub strip: bool,
+    pub strip_side: StripSide,
+    /// A double-click on a picture of the grid opens a new tab.
+    pub double_click_new_tab: bool,
+    /// The same for a middle-click.
+    pub middle_click_new_tab: bool,
     /// The places and folders beside the grid.
     pub sidebar: bool,
     /// Its width at 96 DPI.
@@ -202,6 +227,9 @@ impl Default for Config {
             background: Background::default(),
             status_bar: true,
             strip: false,
+            strip_side: StripSide::default(),
+            double_click_new_tab: false,
+            middle_click_new_tab: true,
             sidebar: true,
             sidebar_width: 220,
             sidebar_folders: false,
@@ -276,8 +304,12 @@ fn window(element: &Element, config: &mut Config, warnings: &mut Vec<String>) {
             ("status-bar", "no") => config.status_bar = false,
             ("strip", "yes") => config.strip = true,
             ("strip", "no") => config.strip = false,
-            ("tabs", "folder") => config.tabs = TabMode::Folder,
-            ("tabs", "picture") => config.tabs = TabMode::Picture,
+            // "folder" and "picture" are what files written before say.
+            ("tabs", "browsers" | "folder") => config.tabs = TabMode::Browsers,
+            ("tabs", "one-browser" | "picture") => config.tabs = TabMode::OneBrowser,
+            ("strip-side", "bottom") => config.strip_side = StripSide::Bottom,
+            ("strip-side", "left") => config.strip_side = StripSide::Left,
+            ("strip-side", "right") => config.strip_side = StripSide::Right,
             ("open", "window") => config.open_in_tab = false,
             ("open", "tab") => config.open_in_tab = true,
             ("sidebar", "yes") => config.sidebar = true,
@@ -339,6 +371,19 @@ fn picture(element: &Element, config: &mut Config, warnings: &mut Vec<String>) {
 
 fn mouse(element: &Element, config: &mut Config, warnings: &mut Vec<String>) {
     for (name, value) in element.attributes() {
+        let click = match name {
+            "double-click" => Some(&mut config.double_click_new_tab),
+            "middle-click" => Some(&mut config.middle_click_new_tab),
+            _ => None,
+        };
+        if let Some(new_tab) = click {
+            match value {
+                "same-tab" => *new_tab = false,
+                "new-tab" => *new_tab = true,
+                _ => warnings.push(unknown(element, &format!("{name}=\"{value}\""))),
+            }
+            continue;
+        }
         let target = match name {
             "wheel" => &mut config.wheel.plain,
             "ctrl-wheel" => &mut config.wheel.ctrl,

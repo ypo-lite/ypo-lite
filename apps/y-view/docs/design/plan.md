@@ -77,12 +77,12 @@ Order: 1 → 2 → 3 → 4, then 7, 6 and 8 in any order; 5 after 4.
 | B1 | Folders shown in the grid | opening one browses it; previous / next in the picture view still go over pictures only |
 | B2 | Toolbar over the grid: show / hide the sidebar, back, forward, up | as in `y-plore`; a history per browser tab |
 | B3 | Other files shown too: setting and toolbar button | their icon centred in the cell; skipped by previous / next; icons cost memory, to measure |
-| B4 | Setting: **one browser and picture tabs**, or **several browsers** | replaces `tabs="folder\|picture"`. In the first, `Tab` opens or focuses the browser tab: the first one, an ordinary tab that can be closed |
-| B5 | New tab: a browser with no folder chosen | with one browser, `+` and `Ctrl+T` show or focus it |
-| B6 | Setting: the thumbnail strip (`T`) vertical instead of horizontal | at a side of the picture, scrolling down |
+| B4 | Setting: **one browser and picture tabs**, or **several browsers** | replaces `tabs="folder\|picture"`. In the first, `Tab` opens or focuses the browser tab: the first one, an ordinary tab that can be closed. Built 2026-12-20, live check pending. |
+| B5 | New tab: a browser with no folder chosen | with one browser, `+` and `Ctrl+T` show or focus it. Built 2026-12-20, live check pending. |
+| B6 | Setting: the thumbnail strip (`T`) vertical instead of horizontal | at a side of the picture, scrolling down. Built 2026-12-20, live check pending. |
 | B7 | Address bar in browser mode: built, with a path typed in it (2026-12-20); live check pending | `y_explorer::pathbar`, `pathbox` |
-| B8 | Pin any tab, browser or picture | the frame's pinned tabs (narrow, first, no close button); unpin from the tab's menu |
-| B9 | Opening a picture from the one browser | **double-click or `Enter`: the same picture tab; middle-click or `Ctrl+Enter`: a new tab.** Both ways configurable |
+| B8 | Pin any tab, browser or picture | the frame's pinned tabs (narrow, first, no close button); unpin from the tab's menu. Built 2026-12-20, live check pending. |
+| B9 | Opening a picture from the one browser | **double-click or `Enter`: the same picture tab; middle-click or `Ctrl+Enter`: a new tab.** Both ways configurable. Built 2026-12-20, live check pending. |
 
 For B9, "the same picture tab" is the one last shown (one is made if there
 is none); the browser tab stays a browser. A pinned picture tab is not

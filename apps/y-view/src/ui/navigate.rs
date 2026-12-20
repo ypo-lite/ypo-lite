@@ -46,14 +46,19 @@ impl App {
         true
     }
 
+    /// With one browser, a picture tab goes from folder to folder no more.
+    fn stays(&self) -> bool {
+        self.one_browser() && !self.on_browser()
+    }
+
     pub(super) fn go_back(&mut self, hwnd: HWND) {
-        if self.trail.go_back() && !self.visit(hwnd) {
+        if !self.stays() && self.trail.go_back() && !self.visit(hwnd) {
             self.trail.go_forward();
         }
     }
 
     pub(super) fn go_forward(&mut self, hwnd: HWND) {
-        if self.trail.go_forward() && !self.visit(hwnd) {
+        if !self.stays() && self.trail.go_forward() && !self.visit(hwnd) {
             self.trail.go_back();
         }
     }
@@ -61,9 +66,10 @@ impl App {
     /// The folder above, the one left selected if folders are listed; above
     /// a drive is the start page.
     pub(super) fn go_up(&mut self, hwnd: HWND) {
-        let Some(here) = self.walk.dir().map(Path::to_path_buf) else {
+        let Some(here) = self.walk.dir().filter(|_| !self.stays()) else {
             return;
         };
+        let here = here.to_path_buf();
         let Some(above) = tab::parent(&here.to_string_lossy()) else {
             self.go_start(hwnd);
             return;

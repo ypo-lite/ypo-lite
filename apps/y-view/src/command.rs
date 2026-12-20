@@ -8,7 +8,7 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
 };
 use y_core::keys::{Clash, KeyEntry, KeyTable, Keys};
 
-use crate::config::{ReadAhead, Underlay};
+use crate::config::{ReadAhead, StripSide, Underlay};
 use crate::decode::Depth;
 use crate::folder::{Kinds, SortKey};
 use crate::orientation::Orientation;
@@ -33,6 +33,12 @@ pub enum Command {
     Page(i32),
     /// Between the picture and the grid.
     Browse,
+    /// What is selected on the grid; elsewhere, to the grid.
+    Open,
+    /// The same, a picture going to a tab of its own.
+    OpenNewTab,
+    StripSide(StripSide),
+    PinTab,
     /// The View button's popup.
     ViewMenu,
     /// The keys to the filter box.
@@ -52,6 +58,8 @@ pub enum Command {
     ShowInExplorer,
     ShowInPlore,
     OpenWith,
+    /// Windows' dialog about the file or folder.
+    Properties,
     Strip,
     /// The places and folders beside the grid.
     Sidebar,
@@ -74,8 +82,8 @@ pub enum Command {
     CloseTab,
     /// The tab after, or before.
     NextTab(i32),
-    /// Whether each tab keeps the grid to itself.
-    OwnGrid,
+    /// Whether one tab only is the browser.
+    OneBrowser,
     /// Whether a file opened from outside goes to a tab here.
     OpenInTab,
     /// Leaves the full screen or the grid first.
@@ -108,6 +116,12 @@ const NAMES: &[(&str, Command)] = &[
     ("flip-vertical", Command::Turn(Orientation::FLIP)),
     ("full-screen", Command::FullScreen),
     ("browse", Command::Browse),
+    ("open", Command::Open),
+    ("open-in-new-tab", Command::OpenNewTab),
+    ("strip-bottom", Command::StripSide(StripSide::Bottom)),
+    ("strip-left", Command::StripSide(StripSide::Left)),
+    ("strip-right", Command::StripSide(StripSide::Right)),
+    ("pin-tab", Command::PinTab),
     ("view-menu", Command::ViewMenu),
     ("filter", Command::Filter),
     // y-plore's name for it.
@@ -122,6 +136,8 @@ const NAMES: &[(&str, Command)] = &[
     ("show-in-explorer", Command::ShowInExplorer),
     ("show-in-y-plore", Command::ShowInPlore),
     ("open-with", Command::OpenWith),
+    // y-plore's name for it.
+    ("properties", Command::Properties),
     ("strip", Command::Strip),
     ("sidebar", Command::Sidebar),
     ("status-bar", Command::StatusBar),
@@ -141,7 +157,7 @@ const NAMES: &[(&str, Command)] = &[
     ("underlay-none", Command::Underlay(Underlay::None)),
     ("underlay-soft", Command::Underlay(Underlay::Soft)),
     ("underlay-full", Command::Underlay(Underlay::Full)),
-    ("own-grid", Command::OwnGrid),
+    ("one-browser", Command::OneBrowser),
     ("go-back", Command::GoBack),
     ("go-forward", Command::GoForward),
     ("go-up", Command::GoUp),
@@ -221,7 +237,8 @@ fn defaults() -> Vec<(Keys, Command)> {
         (letter(b'V'), Command::Turn(Orientation::FLIP)),
         (plain(VK_F11), Command::FullScreen),
         (plain(VK_TAB), Command::Browse),
-        (plain(VK_RETURN), Command::Browse),
+        (plain(VK_RETURN), Command::Open),
+        (Keys::ctrl(VK_RETURN.0), Command::OpenNewTab),
         (letter(b'T'), Command::Strip),
         (letter(b'S'), Command::Sidebar),
         (Keys::ctrl(u16::from(b'B')), Command::StatusBar),
@@ -250,6 +267,7 @@ fn defaults() -> Vec<(Keys, Command)> {
         (Keys::ctrl(u16::from(b'E')), Command::ShowInExplorer),
         (Keys::ctrl_shift(u16::from(b'E')), Command::ShowInPlore),
         (Keys::ctrl_shift(u16::from(b'O')), Command::OpenWith),
+        (alt(VK_RETURN.0), Command::Properties),
     ]
 }
 

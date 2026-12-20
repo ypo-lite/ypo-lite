@@ -115,6 +115,8 @@ pub(super) struct Scene<'a> {
     /// Shown when there is no picture.
     pub lines: &'a [String],
     pub shelf: Option<Shelf<'a>>,
+    /// What a strip at a side takes at the picture's left and right.
+    pub beside: (i32, i32),
     /// The status bar's text; none, no bar.
     pub status: Option<&'a str>,
     /// The width at the bar's right end that is another's to paint.
@@ -186,19 +188,23 @@ pub(super) fn draw(hwnd: HWND, hdc: HDC, (left, top): (i32, i32), scene: &Scene)
         SelectObject(hdc, font.into())
     };
     let grid = scene.shelf.as_ref().is_some_and(|shelf| shelf.grid);
+    // The strip at a side starts at the top; only the one below is lower.
     let above = match &scene.shelf {
-        Some(shelf) if !shelf.grid => shelf.area.1,
+        Some(shelf) if !shelf.grid && shelf.area.1 > 0 => shelf.area.1,
         _ => bottom,
     };
+    let (near, far) = (scene.beside.0, width - scene.beside.1);
     match &scene.picture {
-        Some(placed) if !grid => draw_picture(hdc, placed, (width, above), greys.back),
+        Some(placed) if !grid => {
+            draw_picture(hdc, placed, (near, far, above), greys.back);
+        }
         // A grid with something in it needs no words.
         _ if scene
             .shelf
             .as_ref()
             .is_some_and(|s| s.grid && !s.cells.is_empty()) => {}
         _ => {
-            let area = rect(0, 0, width, above);
+            let area = rect(near, 0, far, above);
             fill(hdc, &[area], greys.back);
             draw_lines(hdc, scene.lines, area, font::scale(LINE, dpi));
         }
@@ -390,7 +396,7 @@ fn draw_lines(hdc: HDC, lines: &[String], mut area: RECT, line: i32) {
 /// The part of the picture that was decoded, where its layout puts it, the
 /// copy of the whole under it if there is one, and the background around.
 /// Each is kept off what is drawn already, so that nothing blinks.
-fn draw_picture(hdc: HDC, placed: &Placed, (right, bottom): (i32, i32), back: u8) {
+fn draw_picture(hdc: HDC, placed: &Placed, (left, right, bottom): (i32, i32, i32), back: u8) {
     let mode = if placed.layout.scale > 1.0 && !placed.smooth {
         COLORONCOLOR
     } else {
@@ -400,14 +406,15 @@ fn draw_picture(hdc: HDC, placed: &Placed, (right, bottom): (i32, i32), back: u8
     // by the restore.
     unsafe {
         let saved = SaveDC(hdc);
-        IntersectClipRect(hdc, 0, 0, right, bottom);
+        IntersectClipRect(hdc, left, 0, right, bottom);
         for picture in std::iter::once(placed.picture).chain(placed.under) {
-            let area = placed.layout.on_screen(picture.rect);
+            let (x, y, w, h) = placed.layout.on_screen(picture.rect);
+            let area = (x + left, y, w, h);
             stretch(hdc, picture, area, mode);
             let (x, y, w, h) = area;
             ExcludeClipRect(hdc, x, y, x + w, y + h);
         }
-        fill(hdc, &[rect(0, 0, right, bottom)], back);
+        fill(hdc, &[rect(left, 0, right, bottom)], back);
         let _ = RestoreDC(hdc, saved);
     }
 }

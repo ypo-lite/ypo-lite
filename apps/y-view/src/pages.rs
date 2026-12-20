@@ -26,6 +26,10 @@ pub struct Page {
     pub turn: Orientation,
     /// It shows the grid of its folder.
     pub browsing: bool,
+    /// Kept first, and not closed until it is unpinned.
+    pub pinned: bool,
+    /// When it was last shown, as [`Pages`] counts.
+    pub seen: u64,
     /// Not handed to another window.
     pub trail: Tab,
 }
@@ -36,6 +40,11 @@ impl Page {
             place: Place::File(file),
             ..Page::default()
         }
+    }
+
+    /// It is a browser: on the grid, or on no folder yet.
+    pub fn is_browser(&self) -> bool {
+        self.browsing || self.place == Place::Nowhere
     }
 
     pub fn path(&self) -> Option<&Path> {
@@ -80,8 +89,9 @@ impl Page {
         };
         let path = path.map_or_else(Default::default, |p| p.to_string_lossy());
         format!(
-            "{}\t{mode}\t{zoom}\t{x}\t{y}\t{}\t{quarters}\t{kind}\t{path}",
+            "{}\t{}\t{mode}\t{zoom}\t{x}\t{y}\t{}\t{quarters}\t{kind}\t{path}",
             u8::from(self.browsing),
+            u8::from(self.pinned),
             u8::from(mirrored),
         )
     }
@@ -91,6 +101,7 @@ impl Page {
         let mut fields = text.split('\t');
         let mut next = || fields.next();
         let browsing = next()? == "1";
+        let pinned = next()? == "1";
         let mode = next()?;
         let zoom: f64 = next()?.parse().ok()?;
         let mode = match mode {
@@ -117,6 +128,8 @@ impl Page {
             view: View::at(mode, (x, y)),
             turn,
             browsing,
+            pinned,
+            seen: 0,
             trail: Tab::default(),
         })
     }
@@ -128,6 +141,8 @@ impl Page {
 pub struct Pages {
     list: Vec<Page>,
     active: usize,
+    /// Counts the tabs shown, for [`Page::seen`].
+    clock: u64,
 }
 
 impl Default for Pages {
@@ -135,6 +150,7 @@ impl Default for Pages {
         Pages {
             list: vec![Page::default()],
             active: 0,
+            clock: 0,
         }
     }
 }
@@ -158,21 +174,71 @@ impl Pages {
     }
 
     /// The state of the tab shown, as it is now.
+    /// The window knows nothing of the pin and of when the tab was shown:
+    /// those stay.
     pub fn put(&mut self, page: Page) {
-        self.list[self.active] = page;
+        let old = &self.list[self.active];
+        self.list[self.active] = Page {
+            pinned: old.pinned,
+            seen: old.seen,
+            ..page
+        };
     }
 
     pub fn activate(&mut self, index: usize) {
         self.active = index.min(self.list.len() - 1);
+        self.clock += 1;
+        self.list[self.active].seen = self.clock;
     }
 
-    /// Adds a tab at `at`, without showing it.
-    pub fn insert(&mut self, at: usize, page: Page) {
-        let at = at.min(self.list.len());
+    /// Tab `index`, to be changed before it is shown.
+    pub fn get_mut(&mut self, index: usize) -> Option<&mut Page> {
+        self.list.get_mut(index)
+    }
+
+    pub fn pinned_count(&self) -> usize {
+        self.list.iter().take_while(|page| page.pinned).count()
+    }
+
+    /// The first browser tab.
+    pub fn browser(&self) -> Option<usize> {
+        self.list.iter().position(Page::is_browser)
+    }
+
+    /// The picture tab shown last among those that may be given another
+    /// picture: neither a browser nor pinned.
+    pub fn last_picture(&self) -> Option<usize> {
+        (0..self.list.len())
+            .filter(|&at| !self.list[at].is_browser() && !self.list[at].pinned)
+            .max_by_key(|&at| self.list[at].seen)
+    }
+
+    /// Pins tab `index`, after the pinned ones, or unpins it, before the
+    /// others.
+    pub fn toggle_pin(&mut self, index: usize) {
+        let count = self.pinned_count();
+        let Some(page) = self.list.get_mut(index) else {
+            return;
+        };
+        page.pinned = !page.pinned;
+        let to = if page.pinned { count } else { count - 1 };
+        self.moved(index, to);
+    }
+
+    /// Adds a tab at `at`, or as near as its pin allows, without showing it;
+    /// returns where it went.
+    pub fn insert(&mut self, at: usize, page: Page) -> usize {
+        let pinned = self.pinned_count();
+        let at = if page.pinned {
+            at.min(pinned)
+        } else {
+            at.clamp(pinned, self.list.len())
+        };
         self.list.insert(at, page);
         if at <= self.active {
             self.active += 1;
         }
+        at
     }
 
     /// False for the last tab, which stays: the window is closed instead.
@@ -187,12 +253,26 @@ impl Pages {
         true
     }
 
-    /// Keeps one tab only, and shows it.
+    /// Keeps tab `index` and the pinned ones; shows `index` if the tab shown
+    /// goes.
     pub fn close_others(&mut self, index: usize) {
-        if index < self.list.len() {
-            self.list = vec![self.list.swap_remove(index)];
-            self.active = 0;
+        if index >= self.list.len() {
+            return;
         }
+        let stays = |at: usize, page: &Page| at == index || page.pinned;
+        let shown = if stays(self.active, &self.list[self.active]) {
+            self.active
+        } else {
+            index
+        };
+        let kept = self.list.iter().enumerate().take(shown);
+        let active = kept.filter(|&(at, page)| stays(at, page)).count();
+        let mut at = 0;
+        self.list.retain(|page| {
+            at += 1;
+            stays(at - 1, page)
+        });
+        self.active = active;
     }
 
     pub fn moved(&mut self, from: usize, to: usize) {
@@ -263,11 +343,45 @@ mod tests {
     }
 
     #[test]
+    fn pinned_tabs_stay_first_and_stay() {
+        let mut pages = three();
+        pages.activate(2);
+        pages.toggle_pin(2);
+        assert_eq!(titles(&pages), ["c", "a", "b"]);
+        assert_eq!((pages.active(), pages.pinned_count()), (0, 1));
+        assert_eq!(pages.insert(0, page("d")), 1);
+        assert_eq!(titles(&pages), ["c", "d", "a", "b"]);
+        pages.activate(2);
+        pages.close_others(3);
+        assert_eq!(titles(&pages), ["c", "b"]);
+        assert_eq!(pages.active(), 1);
+        pages.toggle_pin(0);
+        assert_eq!(titles(&pages), ["c", "b"]);
+        assert_eq!(pages.pinned_count(), 0);
+    }
+
+    #[test]
+    fn the_picture_tab_shown_last_is_found() {
+        let mut pages = three();
+        pages.activate(2);
+        pages.activate(0);
+        pages.activate(1);
+        let mut grid = pages.current();
+        grid.browsing = true;
+        pages.put(grid);
+        assert_eq!(pages.browser(), Some(1));
+        assert_eq!(pages.last_picture(), Some(0));
+        pages.toggle_pin(0);
+        assert_eq!(pages.last_picture(), Some(2));
+    }
+
+    #[test]
     fn a_tab_given_away_comes_back_the_same() {
         let zoomed = Page {
             view: View::at(Mode::Zoom(2.5), (0.25, 0.75)),
             turn: Orientation::LEFT,
             browsing: true,
+            pinned: true,
             ..page("a b.jpg")
         };
         for page in [zoomed, Page::default()] {

@@ -180,8 +180,8 @@ impl App {
                     self.frame.middle_up(hwnd, x, y);
                     self.take_strip_event(hwnd);
                 } else if let Some(file) = self.tile_file(hwnd, self.content_point(hwnd, lparam)) {
-                    if file.is_dir() {
-                        self.open_folder_tab(hwnd, file.to_string_lossy().into_owned());
+                    if self.gallery.browsing {
+                        self.open_path(hwnd, file, self.config.middle_click_new_tab);
                     } else if formats::is_picture(file.as_os_str()) {
                         self.add_tab(hwnd, Page::of(file), false);
                     }

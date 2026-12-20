@@ -236,8 +236,11 @@ impl App {
     /// The pixels there are for a picture.
     pub(super) fn room(&self, hwnd: HWND) -> (u32, u32) {
         let (width, height) = paint::room(hwnd, self.top(), self.bar());
-        let strip = self.strip_height(hwnd) as u32;
-        (width, height.saturating_sub(strip))
+        let (left, right, bottom) = self.strip_insets(hwnd);
+        (
+            width.saturating_sub((left + right) as u32),
+            height.saturating_sub(bottom as u32),
+        )
     }
 
     /// What a picture fitted in the window is decoded for.
@@ -305,6 +308,10 @@ impl App {
             dark: self.dark,
             picture: self.placed(hwnd),
             shelf: self.shelf(hwnd),
+            beside: {
+                let (left, right, _) = self.strip_insets(hwnd);
+                (left, right)
+            },
             lines: &lines,
             status: status.as_deref(),
             status_taken: self
@@ -394,6 +401,11 @@ impl App {
             Command::Turn(by) => self.turn(hwnd, by),
             Command::FullScreen => self.toggle_full_screen(hwnd),
             Command::Browse => self.toggle_browse(hwnd),
+            Command::Open if self.gallery.browsing => self.open_selected(hwnd, false),
+            Command::Open => self.toggle_browse(hwnd),
+            Command::OpenNewTab => self.open_selected(hwnd, true),
+            Command::StripSide(side) => self.set_strip_side(hwnd, side),
+            Command::PinTab => self.toggle_pin(hwnd, self.pages.active()),
             Command::ViewMenu => self.open_view_popup(hwnd, true),
             Command::Filter => self.focus_filter(hwnd),
             Command::TypePath => self.type_path(hwnd),
@@ -407,6 +419,7 @@ impl App {
             Command::ShowInExplorer => self.show_in_explorer(),
             Command::ShowInPlore => self.show_in_plore(hwnd),
             Command::OpenWith => self.open_with(hwnd),
+            Command::Properties => self.properties(hwnd),
             Command::Strip => {
                 self.config.strip = !self.config.strip;
                 let value = if self.config.strip { "yes" } else { "no" };
@@ -418,6 +431,11 @@ impl App {
             Command::Page(by) => {
                 let step = if by < 0 { Step::Previous } else { Step::Next };
                 self.go(hwnd, step);
+            }
+            Command::Escape if self.one_browser() && self.gallery.browsing => {
+                if !self.back_to_picture(hwnd) {
+                    self.close_tab(hwnd, self.pages.active());
+                }
             }
             Command::Escape if self.gallery.browsing && self.walk.picture().is_some() => {
                 self.toggle_browse(hwnd);
@@ -453,13 +471,13 @@ impl App {
                 }
             }
             Command::Settings => self.open_settings(hwnd),
-            Command::NewTab => self.add_tab(hwnd, Page::default(), true),
+            Command::NewTab => self.new_tab(hwnd),
             Command::CloseTab => self.close_tab(hwnd, self.pages.active()),
             Command::NextTab(by) => self.next_tab(hwnd, by),
-            Command::OwnGrid => {
+            Command::OneBrowser => {
                 self.config.tabs = match self.config.tabs {
-                    TabMode::Folder => TabMode::Picture,
-                    TabMode::Picture => TabMode::Folder,
+                    TabMode::Browsers => TabMode::OneBrowser,
+                    TabMode::OneBrowser => TabMode::Browsers,
                 };
                 self.remember(hwnd, "window", "tabs", self.config.tabs.name());
             }
@@ -527,7 +545,12 @@ impl App {
             plore: super::files::plore().is_some(),
             strip: self.config.strip,
             browsing: self.gallery.browsing,
-            own_grid: self.config.tabs == TabMode::Folder,
+            one_browser: self.one_browser(),
+            strip_side: self.config.strip_side,
+            pinned: self
+                .pages
+                .get(self.pages.active())
+                .is_some_and(|page| page.pinned),
             open_in_tab: self.config.open_in_tab,
         }
     }

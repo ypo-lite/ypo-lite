@@ -8,7 +8,7 @@ use y_core::keyboard;
 use y_core::keys::{KeyTable, Keys};
 use y_core::popmenu::{self, Close, Controller, Entry, Item, Submenu};
 use y_view::command::{self, Command};
-use y_view::config::{ReadAhead, Underlay};
+use y_view::config::{ReadAhead, StripSide, Underlay};
 use y_view::decode::Depth;
 use y_view::folder::{Kinds, Show, Sort, SortKey};
 use y_view::orientation::Orientation;
@@ -58,7 +58,7 @@ const IN_MENU: &[Command] = &[
     Command::Settings,
     Command::NewTab,
     Command::CloseTab,
-    Command::OwnGrid,
+    Command::OneBrowser,
     Command::OpenInTab,
     Command::Close,
     Command::Names,
@@ -70,6 +70,11 @@ const IN_MENU: &[Command] = &[
     Command::ShowInExplorer,
     Command::ShowInPlore,
     Command::OpenWith,
+    Command::Properties,
+    Command::PinTab,
+    Command::StripSide(StripSide::Bottom),
+    Command::StripSide(StripSide::Left),
+    Command::StripSide(StripSide::Right),
 ];
 
 /// Its menu id; 0 is Windows' "nothing chosen".
@@ -114,8 +119,10 @@ pub(super) struct Checked {
     /// Y-Plore is there to show a file in.
     pub plore: bool,
     pub strip: bool,
+    pub strip_side: StripSide,
     pub browsing: bool,
-    pub own_grid: bool,
+    pub one_browser: bool,
+    pub pinned: bool,
     pub open_in_tab: bool,
 }
 
@@ -264,9 +271,10 @@ fn tab_menu(c: &Checked) -> Vec<Item> {
             &[
                 (Command::NewTab, "New tab", false),
                 (Command::CloseTab, "Close the tab", false),
+                (Command::PinTab, "Pin the tab", c.pinned),
             ],
             &[
-                (Command::OwnGrid, "Each tab keeps its own grid", c.own_grid),
+                (Command::OneBrowser, "One browser tab", c.one_browser),
                 (
                     Command::OpenInTab,
                     "Explorer files open in a tab",
@@ -277,65 +285,104 @@ fn tab_menu(c: &Checked) -> Vec<Item> {
     )
 }
 
-fn build(c: &Checked) -> Vec<Item> {
-    let mut items = grouped(
+fn strip_menu(c: &Checked) -> Vec<Item> {
+    let side = |side, text| (Command::StripSide(side), text, c.strip_side == side);
+    grouped(
         c,
-        &[&[
-            (Command::Go(Step::Previous), "Previous", false),
-            (Command::Go(Step::Next), "Next", false),
-            (Command::Go(Step::First), "First", false),
-            (Command::Go(Step::Last), "Last", false),
-        ]],
-    );
-    items.push(Item::Separator);
+        &[
+            &[(Command::Strip, "Show it", c.strip)],
+            &[
+                side(StripSide::Bottom, "At the bottom"),
+                side(StripSide::Left, "At the left"),
+                side(StripSide::Right, "At the right"),
+            ],
+        ],
+    )
+}
+
+/// What is done with the file: the grid's selected one, or the one shown.
+fn file_menu(c: &Checked) -> Vec<Item> {
+    let mut items = rows(c, &[(Command::OpenWith, "Open with\u{2026}", false)]);
+    let mut copies = vec![(Command::Copy, "The file", false)];
+    if !c.browsing {
+        copies.push((Command::CopyPicture, "The picture", false));
+    }
+    copies.push((Command::CopyPath, "The path", false));
+    items.push(submenu("Copy", rows(c, &copies)));
     items.extend(rows(
         c,
         &[
-            (Command::Copy, "Copy", false),
-            (Command::CopyPicture, "Copy the picture", false),
-            (Command::CopyPath, "Copy the path", false),
             (Command::Rename, "Rename\u{2026}", false),
             (Command::Delete, "Delete", false),
         ],
     ));
-    items.push(Item::Separator);
-    let mut elsewhere = vec![
-        (Command::OpenWith, "Open with\u{2026}", false),
-        (Command::ShowInExplorer, "Show in Explorer", false),
-    ];
     if c.plore {
-        elsewhere.push((Command::ShowInPlore, "Show in Y-Plore", false));
+        let places = [
+            (Command::ShowInExplorer, "Explorer", false),
+            (Command::ShowInPlore, "Y-Plore", false),
+        ];
+        items.push(submenu("Show in", rows(c, &places)));
+    } else {
+        let explorer = (Command::ShowInExplorer, "Show in Explorer", false);
+        items.extend(rows(c, &[explorer]));
     }
-    items.extend(rows(c, &elsewhere));
+    items.extend(rows(c, &[(Command::Properties, "Properties", false)]));
+    items
+}
+
+fn go_menu(c: &Checked) -> Vec<Item> {
+    rows(
+        c,
+        &[
+            (Command::Go(Step::Previous), "Previous", false),
+            (Command::Go(Step::Next), "Next", false),
+            (Command::Go(Step::First), "First", false),
+            (Command::Go(Step::Last), "Last", false),
+        ],
+    )
+}
+
+/// What the window shows: the strip goes with a picture; the sidebar, what is
+/// listed and its order go with the grid.
+fn view_menu(c: &Checked) -> Vec<Item> {
+    let mut items = rows(c, &[(Command::Browse, "Browse the folder", c.browsing)]);
+    if c.browsing {
+        items.extend(rows(c, &[(Command::Sidebar, "Sidebar", c.sidebar)]));
+    } else {
+        items.push(submenu("Thumbnail strip", strip_menu(c)));
+    }
+    items.extend(rows(c, &[(Command::StatusBar, "Status bar", c.status_bar)]));
+    if c.browsing {
+        items.extend([
+            Item::Separator,
+            submenu("Show", show_menu(c)),
+            submenu("Sort by", sort_menu(c)),
+        ]);
+    }
+    items
+}
+
+fn settings_menu(c: &Checked) -> Vec<Item> {
+    let mut items = vec![submenu("Memory", memory_menu(c))];
+    items.extend(rows(c, &[(Command::Settings, "Settings file", false)]));
+    items
+}
+
+fn build(c: &Checked) -> Vec<Item> {
+    let mut items = file_menu(c);
+    items.extend([Item::Separator, submenu("Go", go_menu(c))]);
+    // The grid has no picture to size or turn.
+    if !c.browsing {
+        items.extend([submenu("Zoom", zoom_menu(c)), submenu("Turn", turn_menu(c))]);
+    }
+    items.extend(rows(c, &[(Command::FullScreen, "Full screen", c.full)]));
     items.extend([
         Item::Separator,
+        submenu("View", view_menu(c)),
         submenu("Tabs", tab_menu(c)),
-        submenu("Zoom", zoom_menu(c)),
-        submenu("Turn", turn_menu(c)),
-    ]);
-    items.extend(rows(
-        c,
-        &[
-            (Command::Browse, "Browse the folder", c.browsing),
-            (Command::Strip, "Thumbnail strip", c.strip),
-            (Command::Sidebar, "Sidebar beside the grid", c.sidebar),
-            (Command::FullScreen, "Full screen", c.full),
-        ],
-    ));
-    items.extend([
         Item::Separator,
-        submenu("Show", show_menu(c)),
-        submenu("Sort by", sort_menu(c)),
-        submenu("Memory", memory_menu(c)),
+        submenu("Settings", settings_menu(c)),
     ]);
-    items.extend(rows(
-        c,
-        &[
-            (Command::StatusBar, "Status bar", c.status_bar),
-            (Command::Settings, "Settings file", false),
-        ],
-    ));
-    items.push(Item::Separator);
     items.extend(rows(c, &[(Command::Close, "Close the window", false)]));
     items
 }
@@ -398,10 +445,18 @@ mod tests {
             names: false,
             plore: true,
             strip: false,
+            strip_side: StripSide::Bottom,
             browsing: false,
-            own_grid: false,
+            one_browser: false,
+            pinned: false,
             open_in_tab: false,
         };
-        assert_eq!(dead(&build(&checked)), Vec::<String>::new());
+        for browsing in [false, true] {
+            let checked = Checked {
+                browsing,
+                ..checked.clone()
+            };
+            assert_eq!(dead(&build(&checked)), Vec::<String>::new());
+        }
     }
 }
