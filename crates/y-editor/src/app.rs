@@ -392,7 +392,7 @@ impl WindowHandler for App {
             }
             // So that the tabs' tooltip goes before their menu shows.
             WM_RBUTTONDOWN => {
-                self.relay_tip(hwnd, msg, wparam, lparam);
+                self.relay_tip(msg, wparam, lparam);
                 None
             }
             // On the text, the system turns it into WM_CONTEXTMENU.

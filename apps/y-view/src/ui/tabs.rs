@@ -4,9 +4,7 @@
 use std::path::{Path, PathBuf};
 
 use windows::Win32::Foundation::{HWND, LPARAM, POINT, RECT, WPARAM};
-use windows::Win32::UI::WindowsAndMessaging::{
-    GetWindowRect, IsZoomed, SW_RESTORE, SWP_NOSIZE, SWP_NOZORDER, SetWindowPos, WM_CLOSE,
-};
+use windows::Win32::UI::WindowsAndMessaging::{GetWindowRect, WM_CLOSE};
 use y_core::frame::{StripEvent, TabLabel, carry};
 use y_core::popmenu::Item;
 use y_core::window;
@@ -26,10 +24,6 @@ const CLOSE_OTHERS: usize = 3;
 const DUPLICATE: usize = 4;
 const MOVE_OUT: usize = 5;
 const PIN: usize = 6;
-
-/// How far a window made from a dragged tab starts above and left of the
-/// drop, at 96 DPI.
-const GRAB: (f32, f32) = (44.0, 20.0);
 
 impl App {
     /// The tab shown, as the window has it.
@@ -334,19 +328,9 @@ impl App {
             }
             return;
         }
-        let scale = self.frame.scale();
-        let grab = grab_dx.min((36.0 * scale) as i32);
-        let x = at.0 - grab - ((GRAB.0 - 36.0) * scale) as i32;
-        let y = at.1 - (GRAB.1 * scale) as i32;
+        let (x, y) = carry::dropped_at(at, grab_dx, self.frame.scale());
         if self.pages.count() < 2 && !copy {
-            // SAFETY: our own window.
-            unsafe {
-                if IsZoomed(hwnd).as_bool() {
-                    window::show(hwnd, SW_RESTORE);
-                }
-                // Only where the window goes is at stake.
-                let _ = SetWindowPos(hwnd, None, x, y, 0, 0, SWP_NOSIZE | SWP_NOZORDER);
-            }
+            carry::move_window(hwnd, (x, y));
             return;
         }
         self.start_window(hwnd, index, (x, y), copy);

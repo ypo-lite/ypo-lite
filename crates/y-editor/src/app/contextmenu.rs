@@ -8,7 +8,7 @@
 use std::path::{Path, PathBuf};
 
 use y_core::keys::KeyTable;
-use y_core::popmenu::{Button, Controller, Entry, Item, Submenu};
+use y_core::popmenu::{Button, Entry, Item, Submenu};
 use y_text::encoding::{Encoding, LineEnding};
 use y_textedit::{BinaryView, CellEdit, Command as Editing, Language, Markup};
 
@@ -152,11 +152,6 @@ impl Context<'_> {
         }
     }
 }
-
-/// The menu needs nothing of the app while it is open.
-pub(crate) struct Plain;
-
-impl Controller for Plain {}
 
 fn button(id: u32, glyph: char, tip: &'static str, enabled: bool) -> Button {
     Button {

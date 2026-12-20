@@ -6,7 +6,7 @@ use windows::Win32::Foundation::{HWND, POINT};
 use windows::Win32::UI::Input::KeyboardAndMouse::{VK_CONTROL, VK_MENU, VK_SHIFT};
 use y_core::keyboard;
 use y_core::keys::{KeyTable, Keys};
-use y_core::popmenu::{self, Close, Controller, Entry, Item, Submenu};
+use y_core::popmenu::{self, Entry, Item, Submenu};
 use y_view::command::{self, Command};
 use y_view::config::{ReadAhead, StripSide, Underlay};
 use y_view::decode::Depth;
@@ -337,21 +337,10 @@ fn build(c: &Checked) -> Vec<Item> {
     items
 }
 
-/// The menu needs nothing of the window while it is open.
-struct Plain;
-
-impl Controller for Plain {}
-
 /// Shows `items` at `at` on the screen until something is chosen or they are
 /// dismissed. A modal loop: not to be called from inside a message.
 pub(super) fn choose_from(owner: HWND, items: &[Item], at: POINT, dark: bool) -> Option<u32> {
-    match popmenu::track(owner, items, at, dark, &mut Plain)
-        .ok()?
-        .close
-    {
-        Close::Chose(id) => Some(id),
-        Close::Dismissed(_) => None,
-    }
+    popmenu::choose(owner, items, at, dark).ok().flatten()
 }
 
 /// The window's menu at `at`; as [`choose_from`].

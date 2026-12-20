@@ -90,5 +90,8 @@ When two modules look alike, see [which-one.md](which-one.md).
 | find a settings file (portable, else `%APPDATA%`) | `config::file_path` |
 | replace a file without ever leaving half of it | `file::replace` |
 | find the settings app beside the program | `shell::beside_us` |
+| show a popup menu and get the id chosen | `popmenu::choose` |
+| the tooltip of a frame's tabs | `frame::tip::TabTip::relay_tabs`, `on_notify` |
+| place a window for a tab dragged out | `frame::carry::dropped_at`, `move_window` |
 | ask a running application to reload its settings | `single_instance::request_reload` |
 | match a typed word, fuzzily | `matcher` |

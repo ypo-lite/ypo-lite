@@ -5,9 +5,7 @@
 use std::path::{Path, PathBuf};
 
 use windows::Win32::Foundation::{HWND, LPARAM, RECT, WPARAM};
-use windows::Win32::UI::WindowsAndMessaging::{
-    GetWindowRect, IsZoomed, SW_RESTORE, SWP_NOSIZE, SWP_NOZORDER, SetWindowPos, WM_CLOSE,
-};
+use windows::Win32::UI::WindowsAndMessaging::{GetWindowRect, WM_CLOSE};
 use y_core::frame::carry;
 use y_core::window;
 use y_textedit::TextView;
@@ -78,19 +76,9 @@ impl App {
             self.send_tab(hwnd, index, target, at.0);
             return;
         }
-        let scale = self.frame.scale();
-        let grab = grab_dx.min((36.0 * scale) as i32);
-        let x = at.0 - grab - (8.0 * scale) as i32;
-        let y = at.1 - (20.0 * scale) as i32;
+        let (x, y) = carry::dropped_at(at, grab_dx, self.frame.scale());
         if self.documents.len() < 2 {
-            // SAFETY: our own window.
-            unsafe {
-                if IsZoomed(hwnd).as_bool() {
-                    window::show(hwnd, SW_RESTORE);
-                }
-                // Only where the window goes is at stake.
-                let _ = SetWindowPos(hwnd, None, x, y, 0, 0, SWP_NOSIZE | SWP_NOZORDER);
-            }
+            carry::move_window(hwnd, (x, y));
             return;
         }
         let rect = window_rect(hwnd);

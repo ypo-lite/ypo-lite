@@ -4,7 +4,7 @@
 use std::path::{Path, PathBuf};
 
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, WPARAM};
-use windows::Win32::UI::Controls::{NMHDR, TTN_GETDISPINFOW, WM_MOUSELEAVE};
+use windows::Win32::UI::Controls::WM_MOUSELEAVE;
 use windows::Win32::UI::Input::KeyboardAndMouse::VK_ESCAPE;
 use windows::Win32::UI::WindowsAndMessaging::{
     IsIconic, SW_RESTORE, WM_CAPTURECHANGED, WM_COPYDATA, WM_CREATE, WM_KEYDOWN, WM_LBUTTONDOWN,
@@ -145,7 +145,7 @@ impl App {
         match msg {
             WM_MOUSEMOVE => {
                 self.frame.mouse_move(hwnd, x, y);
-                self.relay_tip(hwnd, msg, wparam, lparam);
+                self.relay_tip(msg, wparam, lparam);
                 // A picture dragged goes on under the strip.
                 None
             }
@@ -154,7 +154,7 @@ impl App {
                 None
             }
             WM_LBUTTONDOWN => {
-                self.relay_tip(hwnd, msg, wparam, lparam);
+                self.relay_tip(msg, wparam, lparam);
                 let taken = self.frame.button_down(hwnd, x, y);
                 self.take_strip_event(hwnd);
                 // The rows of the strip with nothing on them are not the
@@ -162,13 +162,13 @@ impl App {
                 (taken || y < self.top()).then_some(LRESULT(0))
             }
             WM_LBUTTONUP => {
-                self.relay_tip(hwnd, msg, wparam, lparam);
+                self.relay_tip(msg, wparam, lparam);
                 self.frame.button_up(hwnd, x, y);
                 self.take_strip_event(hwnd);
                 None
             }
             WM_RBUTTONDOWN => {
-                self.relay_tip(hwnd, msg, wparam, lparam);
+                self.relay_tip(msg, wparam, lparam);
                 None
             }
             // Below the strip, the system turns it into `WM_CONTEXTMENU`.
@@ -225,30 +225,16 @@ impl App {
     }
 
     /// A tab's tooltip: its path.
-    fn relay_tip(&mut self, hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) {
-        let dark = self.dark;
-        let Some(tip) = &mut self.tip else {
-            return;
-        };
-        let (tab, text) = self
-            .frame
-            .hovered_tab()
-            .map_or((None, String::new()), |(tab, text)| (Some(tab), text));
-        tip.set_dark(dark);
-        tip.set_area(self.frame.tabs_area(hwnd));
-        tip.hover(tab, &text);
-        tip.relay(msg, wparam, lparam);
+    fn relay_tip(&mut self, msg: u32, wparam: WPARAM, lparam: LPARAM) {
+        if let Some(tip) = &mut self.tip {
+            tip.relay_tabs(&self.frame, msg, wparam, lparam);
+        }
     }
 
     /// The tip asks for its text.
     fn tip_notify(&self, lparam: LPARAM) -> Option<LRESULT> {
-        // SAFETY: WM_NOTIFY always carries an NMHDR.
-        let header = unsafe { &*(lparam.0 as *const NMHDR) };
-        let tip = self.tip.as_ref().filter(|t| t.is(header.hwndFrom))?;
-        if header.code == TTN_GETDISPINFOW {
-            // SAFETY: the structure that goes with this code.
-            unsafe { tip.answer(lparam) };
-        }
-        Some(LRESULT(0))
+        let tip = self.tip.as_ref()?;
+        // SAFETY: the `lParam` of the WM_NOTIFY being handled.
+        unsafe { tip.on_notify(lparam) }.then_some(LRESULT(0))
     }
 }
