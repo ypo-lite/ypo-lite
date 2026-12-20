@@ -299,13 +299,7 @@ impl Component for ConfigApp {
             Err(error) => {
                 let screen = page("Couldn't load y-dit.xml", error, ypo_ui::layout::empty());
                 let bar = self.bar("y-dit.xml couldn't be loaded", false, context);
-                let app: View = Grid::new()
-                    .rows([GridLength::STAR, GridLength::Auto])
-                    .keyed_children(ypo_ui::layout::keyed_views([
-                        ("page", cell(shell::page_frame(screen, layout), 0, 0)),
-                        ("bar", bar),
-                    ]))
-                    .into();
+                let app = shell::over_bar(shell::page_frame(screen, layout), bar);
                 return shell::window_frame(names::get().config_title, app);
             }
         };
@@ -326,39 +320,20 @@ impl Component for ConfigApp {
             )
             .into();
 
-        let mut nav = shell::pane_mode(NavigationView::new(), layout)
-            .on_selected_tag_changed(context.callback(|tag: Option<std::rc::Rc<str>>| {
+        let nav = shell::navigation(
+            layout,
+            self.nav_items(),
+            shell::page_frame(screen, layout),
+            &[("Loaded from", &self.path)],
+            context.callback(|tag: Option<std::rc::Rc<str>>| {
                 Msg::Navigated(tag.map(|tag| tag.to_string()))
-            }))
-            .grid_row(0)
-            .keyed_menu_items(ypo_ui::layout::keyed_views(self.nav_items()))
-            .content(shell::page_frame(screen, layout));
-        // The file path only fits a labelled pane; on the icon rail it's in the
-        // status tooltip instead.
-        if layout.pane_expanded {
-            let footer = Stack::vertical(space::XXS)
-                .child("caption", text::caption("Loaded from"))
-                .child(
-                    "path",
-                    text::caption(self.path.display().to_string()).opacity(emphasis::SUBTLE),
-                );
-            nav = nav.pane_footer(
-                Border::new()
-                    .padding(Thickness::uniform(space::M))
-                    .content(footer),
-            );
-        }
+            }),
+        );
 
         let (status, healthy) = self.status();
         let bar = self.bar(&status, healthy, context);
         // Nav takes the height the bar doesn't (`Star` over `Auto`).
-        let app: View = Grid::new()
-            .rows([GridLength::STAR, GridLength::Auto])
-            .keyed_children(ypo_ui::layout::keyed_views([
-                ("nav", View::from(nav)),
-                ("bar", bar),
-            ]))
-            .into();
+        let app = shell::over_bar(nav, bar);
         // Always the same wrapper, the app always its first child: if the root
         // changed shape when a dialog opens (later phases), the reactor would
         // rebuild the whole app under it and every scroll position would be
@@ -664,16 +639,13 @@ impl ConfigApp {
         Screen::ALL
             .into_iter()
             .map(|screen| {
-                let item: View = NavigationViewItem::new()
-                    .tag(screen.tag())
-                    .is_selected(screen == self.screen)
-                    .icon(screen.symbol())
-                    .content(text::body(if self.marked(screen) {
-                        format!("{} ⚠", screen.title())
-                    } else {
-                        screen.title().to_owned()
-                    }))
-                    .into();
+                let name = if self.marked(screen) {
+                    format!("{} ⚠", screen.title())
+                } else {
+                    screen.title().to_owned()
+                };
+                let selected = screen == self.screen;
+                let item = shell::nav_item(screen.tag(), selected, screen.symbol(), name);
                 (screen.tag().to_owned(), item)
             })
             .collect()

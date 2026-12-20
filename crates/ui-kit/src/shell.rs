@@ -10,6 +10,8 @@
 
 use crate::layout::keyed_views;
 use crate::prelude::*;
+use std::path::Path;
+use std::rc::Rc;
 use windows_reactor::*;
 
 /// Window width from which the nav pane shows labels.
@@ -97,6 +99,60 @@ pub fn pane_mode(nav: NavigationView, layout: ShellLayout) -> NavigationView {
     .is_pane_toggle_button_visible(false)
     .is_back_button_visible(NavigationViewBackButtonVisible::Collapsed)
     .is_settings_visible(false)
+}
+
+/// An entry of the navigation pane: its icon and name.
+pub fn nav_item(tag: &str, selected: bool, symbol: Symbol, name: impl Into<String>) -> View {
+    NavigationViewItem::new()
+        .tag(tag)
+        .is_selected(selected)
+        .icon(symbol)
+        .content(text::body(name.into()))
+        .into()
+}
+
+/// The navigation pane beside `content`. `items` are keyed by their tags, and
+/// `on_selected` is given the tag chosen. `loaded` says which files were read,
+/// each under its caption, at the foot of the pane; they only fit a labelled
+/// one, so on the icon rail leave them to the status line's tooltip.
+pub fn navigation<K: Into<Key>>(
+    layout: ShellLayout,
+    items: impl IntoIterator<Item = (K, View)>,
+    content: View,
+    loaded: &[(&str, &Path)],
+    on_selected: Callback<Option<Rc<str>>>,
+) -> View {
+    let nav = pane_mode(NavigationView::new(), layout)
+        .on_selected_tag_changed(on_selected)
+        .keyed_menu_items(keyed_views(items))
+        .content(content);
+    if !layout.pane_expanded {
+        return nav.into();
+    }
+    let files = loaded.iter().enumerate().fold(
+        Stack::vertical(space::XXS),
+        |files, (at, (caption, path))| {
+            let path = text::caption(path.display().to_string()).opacity(emphasis::SUBTLE);
+            files
+                .child(format!("caption-{at}"), text::caption(*caption))
+                .child(format!("path-{at}"), path)
+        },
+    );
+    nav.pane_footer(
+        Border::new()
+            .padding(Thickness::uniform(space::M))
+            .content(files),
+    )
+    .into()
+}
+
+/// The window's body: `content` taking the height that the [`action_bar`] does
+/// not.
+pub fn over_bar(content: View, bar: View) -> View {
+    Grid::new()
+        .rows([GridLength::STAR, GridLength::Auto])
+        .keyed_children(keyed_views([("content", content), ("bar", bar)]))
+        .into()
 }
 
 /// A screen's view, padded and vertically scrolling. The horizontal axis

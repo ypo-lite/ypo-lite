@@ -256,13 +256,7 @@ impl Component for ConfigApp {
             Err(error) => {
                 let screen = page("Couldn't load y-view.xml", error, ui::layout::empty());
                 let bar = self.bar("y-view.xml couldn't be loaded", false, context);
-                let app: View = Grid::new()
-                    .rows([GridLength::STAR, GridLength::Auto])
-                    .keyed_children(ui::layout::keyed_views([
-                        ("page", cell(shell::page_frame(screen, layout), 0, 0)),
-                        ("bar", bar),
-                    ]))
-                    .into();
+                let app = shell::over_bar(shell::page_frame(screen, layout), bar);
                 return shell::window_frame(ipc::CONFIG_TITLE, app);
             }
         };
@@ -284,13 +278,7 @@ impl Component for ConfigApp {
         let nav = self.navigation(screen, layout, context);
 
         let (status, healthy) = self.status();
-        let app: View = Grid::new()
-            .rows([GridLength::STAR, GridLength::Auto])
-            .keyed_children(ui::layout::keyed_views([
-                ("nav", View::from(nav)),
-                ("bar", self.bar(&status, healthy, context)),
-            ]))
-            .into();
+        let app = shell::over_bar(nav, self.bar(&status, healthy, context));
         // The key picker, over the whole window.
         let window = Viewport::new(self.window_width);
         let commands = keys_view::commands(&edited.config);
@@ -347,30 +335,16 @@ impl ConfigApp {
         screen: View,
         layout: shell::ShellLayout,
         context: &ViewContext<Self>,
-    ) -> NavigationView {
-        let mut nav = shell::pane_mode(NavigationView::new(), layout)
-            .on_selected_tag_changed(context.callback(|tag: Option<std::rc::Rc<str>>| {
+    ) -> View {
+        shell::navigation(
+            layout,
+            self.nav_items(),
+            shell::page_frame(screen, layout),
+            &[("Loaded from", &self.path)],
+            context.callback(|tag: Option<std::rc::Rc<str>>| {
                 Msg::Navigated(tag.map(|tag| tag.to_string()))
-            }))
-            .grid_row(0)
-            .keyed_menu_items(ui::layout::keyed_views(self.nav_items()))
-            .content(shell::page_frame(screen, layout));
-        // The file's path only fits a labelled pane; on the icon rail it is in
-        // the status's tooltip.
-        if layout.pane_expanded {
-            let footer = Stack::vertical(space::XXS)
-                .child("caption", text::caption("Loaded from"))
-                .child(
-                    "path",
-                    text::caption(self.path.display().to_string()).opacity(emphasis::SUBTLE),
-                );
-            let footer: View = Border::new()
-                .padding(Thickness::uniform(space::M))
-                .content(footer)
-                .into();
-            nav = nav.pane_footer(footer);
-        }
-        nav
+            }),
+        )
     }
 
     fn screen_view(
@@ -484,12 +458,12 @@ impl ConfigApp {
         Screen::ALL
             .into_iter()
             .map(|screen| {
-                let item: View = NavigationViewItem::new()
-                    .tag(screen.tag())
-                    .is_selected(screen == self.screen)
-                    .icon(screen.symbol())
-                    .content(text::body(screen.title()))
-                    .into();
+                let item = shell::nav_item(
+                    screen.tag(),
+                    screen == self.screen,
+                    screen.symbol(),
+                    screen.title(),
+                );
                 (screen.tag().to_owned(), item)
             })
             .collect()
