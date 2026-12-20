@@ -104,8 +104,14 @@ of F6, are not built.
 
 **Next:** batch rename as a crate shared with y-plore.
 
-**Not yet**, of y-plore's bar: typing a path (Ctrl+L), a chevron listing the
-subfolders.
+**Also wanted:** favourites and a shelf, shared with y-plore, perhaps in groups,
+and a toolbar of favourites ([note](../../../../docs/todo/favourites.md)).
+
+**Typing a path** (built 2026-12-20; y-plore's box, `y_explorer::pathbox`):
+Ctrl+L, Alt+D, F4 or a click right of the crumbs; a chevron opens the box on
+its folder, which lists the subfolders. Tab completes, the arrows choose, Enter
+goes, Esc leaves. Folders only, and only where the toolbar is (the grid and the
+start page). The command is `go-box` in `<keys>`.
 
 ## Features
 

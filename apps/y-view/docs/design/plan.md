@@ -80,7 +80,7 @@ Order: 1 → 2 → 3 → 4, then 7, 6 and 8 in any order; 5 after 4.
 | B4 | Setting: **one browser and picture tabs**, or **several browsers** | replaces `tabs="folder\|picture"`. In the first, `Tab` opens or focuses the browser tab: the first one, an ordinary tab that can be closed |
 | B5 | New tab: a browser with no folder chosen | with one browser, `+` and `Ctrl+T` show or focus it |
 | B6 | Setting: the thumbnail strip (`T`) vertical instead of horizontal | at a side of the picture, scrolling down |
-| B7 | Address bar in browser mode (to consider) | `y_explorer::pathbar` |
+| B7 | Address bar in browser mode: built, with a path typed in it (2026-12-20); live check pending | `y_explorer::pathbar`, `pathbox` |
 | B8 | Pin any tab, browser or picture | the frame's pinned tabs (narrow, first, no close button); unpin from the tab's menu |
 | B9 | Opening a picture from the one browser | **double-click or `Enter`: the same picture tab; middle-click or `Ctrl+Enter`: a new tab.** Both ways configurable |
 
@@ -149,6 +149,12 @@ Sidebar (2026-12-19): `y_explorer::sidebar` beside the grid (`ui/side.rs`), made
 Crop, resize, convert, saved rotation, EXIF panel (spec I3: camera, date,
 exposure, GPS), slideshow, copy / move to folder, print, wallpaper, colour
 profiles; then `y-view-config`. (Configurable keys were built early, in v1.)
+
+`y-view-config` (noted 2026-12-20): not hard, but not small. The recipe
+(`docs/design/config-apps.md`, `ui-kit`) exists and `y-view.xml` is short:
+folder, window, mouse and keys, among others. The existing config apps are
+5,000 to 16,000 lines of Rust; expect the low end, built in the recipe's
+phases (plan, reading and writing the XML, shell, screens, docs, live checks).
 
 More image formats through crates, each behind a feature flag (candidates:
 SVG, PSD, TGA, PCX, PNM, QOI, and formats that need a Store extension today).

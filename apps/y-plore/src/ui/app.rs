@@ -79,7 +79,6 @@ use crate::ui::navbar::{
     EDIT_ID, Event as NavEvent, FAVOURITE_BASE, FILTER_ID, NavBar, Shortcut, WM_FILTER_CHANGED,
     WM_FILTER_KEY, WM_NAV_CHANGED, WM_NAV_JUMP, WM_NAV_KEY, WM_NAV_RESULT, WM_NAV_SHORTCUT,
 };
-use crate::ui::popup::WM_NAV_PICK;
 use crate::ui::rename::WM_RENAME_KEY;
 use crate::ui::settings_app::Screen;
 use crate::ui::settings_watch::{self, WM_SETTINGS_APPLY, WM_SETTINGS_READ};
@@ -97,6 +96,7 @@ use crate::ui::view::control::Column;
 use crate::ui::view::{View, WM_LIST_MIDDLE};
 use crate::ui::viewmenu;
 use pane::{ListPane, Side};
+use y_explorer::suggest::WM_NAV_PICK;
 use y_plore::controls::paint::fill_dc;
 use y_plore::model::is_start;
 use y_plore::msgs::WM_RECENT;

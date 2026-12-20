@@ -25,6 +25,7 @@ mod side;
 mod start;
 mod tabs;
 mod toolbar;
+mod typing;
 mod viewing;
 mod window;
 

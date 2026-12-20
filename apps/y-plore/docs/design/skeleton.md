@@ -53,7 +53,7 @@ apps/y-plore/src/
   app.rs         App: owns the pieces below, WindowHandler, routes messages
   model.rs       Tab { location, back/forward history, sort }, no HWND, unit tested
   frame.rs       the custom frame and the title-bar strip (GDI), caption area, system menu
-  navbar.rs      back / forward / up, breadcrumb, go-to box (+ popup.rs)
+  navbar.rs      back / forward / up, breadcrumb, go-to box (y_explorer::pathbox)
   view.rs        the virtual list of the current folder
   statusbar.rs   our own status bar
   dark.rs        dark mode (uxtheme), header fix            (library)

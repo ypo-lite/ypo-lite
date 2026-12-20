@@ -1,4 +1,4 @@
-//! The bar's worker threads: listing the subfolders to suggest and checking
+//! The box's worker threads: listing the subfolders to suggest and checking
 //! that a typed path is a folder, off the UI thread, and the result coming
 //! back as [`WM_NAV_RESULT`].
 
@@ -7,12 +7,12 @@ use std::time::{Duration, Instant};
 
 use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
 use y_core::window::{post_box, take_box};
-use y_plore::model::complete::{self, Folder};
 
-use super::{Event, NavBar, WM_NAV_RESULT};
+use super::{Answer, PathBox, WM_NAV_RESULT};
+use crate::tab::complete::{self, Folder};
 
 /// What a worker found out.
-pub enum NavResult {
+enum NavResult {
     Folders {
         session: u64,
         base: String,
@@ -31,7 +31,7 @@ pub(super) enum Job {
     Check(String),
 }
 
-impl NavBar {
+impl PathBox {
     pub(super) fn spawn(&self, job: Job) {
         let window = self.parent.0 as isize;
         let session = self.session;
@@ -57,15 +57,9 @@ impl NavBar {
         });
     }
 
-    /// What the box listed on the way to where it went; none for a
-    /// [`Event::GoTo`] that is not the box's.
-    pub fn take_listings(&mut self) -> Vec<(String, Vec<Folder>)> {
-        std::mem::take(&mut self.listings)
-    }
-
-    /// A worker's result ([`WM_NAV_RESULT`]); an event if Enter's target
-    /// turned out to be a folder.
-    pub fn on_result(&mut self, lparam: LPARAM) -> Option<Event> {
+    /// A worker's result ([`WM_NAV_RESULT`]); an answer if Enter's target
+    /// turned out to be a folder. The box is then for the owner to close.
+    pub fn on_result(&mut self, lparam: LPARAM) -> Option<Answer> {
         // SAFETY: posted by `spawn` for this message, taken once.
         let result = unsafe { take_box::<NavResult>(lparam) };
         match *result {
@@ -92,17 +86,13 @@ impl NavBar {
                     return None;
                 }
                 self.pending_check = None;
+                let go = self.go.as_mut()?;
                 if is_dir {
-                    if let Some(go) = &self.go {
-                        self.listings = go.listings_on(&path);
-                    }
-                    self.close_box(true);
-                    return Some(Event::GoTo(path));
+                    let listings = go.listings_on(&path);
+                    return Some(Answer { path, listings });
                 }
-                if let Some(go) = &mut self.go {
-                    go.not_a_folder(&path);
-                    self.update_popup(false);
-                }
+                go.not_a_folder(&path);
+                self.update_popup(false);
                 None
             }
         }

@@ -1,7 +1,7 @@
-//! The suggestion list under the go-to box (ported from spike S8): a popup
-//! that never takes the focus (typing stays in the box), drawn with the GDI
-//! painter. The window that owns it fills its [`Rows`]; a click posts
-//! [`WM_NAV_PICK`] to the owner.
+//! The suggestion list under the go-to box ([`crate::pathbox`]; ported from
+//! spike S8): a popup that never takes the focus (typing stays in the box),
+//! drawn with the GDI painter. The window that owns it fills its [`Rows`]; a
+//! click posts [`WM_NAV_PICK`] to the owner.
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -20,13 +20,11 @@ use windows::core::Result;
 use y_core::scrollbar::Scroll;
 use y_core::window::{self, WindowHandler, WindowSpec, hiword, lparam_point, track_mouse_leave};
 
-use y_plore::look::{ListIcons, Look};
+use crate::controls::paint::{Align, Font, Gdi, Rect, Rgba, glyph};
+use crate::look::{ListIcons, Look, looks};
+use crate::sidebar;
 
-use crate::ui::looks;
-use crate::ui::{sidebar, toplevel};
-use y_plore::controls::paint::{Align, Font, Gdi, Rect, Rgba, glyph};
-
-pub use y_plore::msgs::WM_NAV_PICK;
+pub use crate::win_msgs::WM_NAV_PICK;
 /// Rows shown at once; more scroll.
 pub const VISIBLE: usize = 12;
 
@@ -129,6 +127,9 @@ impl Rows {
     }
 }
 
+/// The look the application gives a folder.
+pub type LookFor = fn(&str) -> Look;
+
 pub struct Popup {
     pub hwnd: HWND,
     pub rows: Rc<RefCell<Rows>>,
@@ -139,18 +140,26 @@ struct Handler {
     owner: HWND,
     painter: Gdi,
     tracking: bool,
+    look_for: LookFor,
 }
 
 impl Popup {
-    pub fn create(owner: HWND) -> Result<Popup> {
+    /// A hidden popup owned by `owner`; `look_for` gives a folder row its
+    /// look.
+    ///
+    /// # Errors
+    ///
+    /// The window cannot be made.
+    pub fn create(owner: HWND, look_for: LookFor) -> Result<Popup> {
         let rows = Rc::new(RefCell::new(Rows::default()));
         let handler = Handler {
             rows: rows.clone(),
             owner,
             painter: Gdi::new(),
             tracking: false,
+            look_for,
         };
-        let spec = WindowSpec::new("YpoLite.YPlore.Suggestions", "")
+        let spec = WindowSpec::new("YpoLite.YExplorer.Suggestions", "")
             .with_style(
                 WS_POPUP | WS_BORDER,
                 WINDOW_EX_STYLE(WS_EX_TOOLWINDOW.0 | WS_EX_NOACTIVATE.0),
@@ -223,7 +232,7 @@ impl Handler {
         );
         let end = rows.rows.len().min(rows.top + VISIBLE);
         for (slot, index) in (rows.top..end).enumerate() {
-            paint_row(p, &rows, index, slot, w as f32);
+            paint_row(p, &rows, index, slot, w as f32, self.look_for);
         }
         // A thin scroll indicator when there is more than fits.
         let area = h as f32 - rows.header_h() - rows.s(4.0);
@@ -252,7 +261,7 @@ impl Handler {
 
 /// Row `index` of `rows`, in place `slot` of the list, `width` wide: its
 /// background, its icon, its name (and a quick-jump row's details).
-fn paint_row(p: &mut Gdi, rows: &Rows, index: usize, slot: usize, width: f32) {
+fn paint_row(p: &mut Gdi, rows: &Rows, index: usize, slot: usize, width: f32, look_for: LookFor) {
     let colors = rows.colors;
     let pad = rows.s(10.0);
     let ui = rows.s(12.0);
@@ -274,10 +283,7 @@ fn paint_row(p: &mut Gdi, rows: &Rows, index: usize, slot: usize, width: f32) {
     // Asked here, for the rows shown only.
     let drawn = match &row.folder {
         Some(folder) => {
-            let look = row
-                .look
-                .clone()
-                .unwrap_or_else(|| toplevel::look_for(folder));
+            let look = row.look.clone().unwrap_or_else(|| look_for(folder));
             sidebar::folder_icon(folder, own, &look, rows.style, rows.dark, image_size)
         }
         None => looks::drawn(&Look::default(), own, rows.dark, image_size),

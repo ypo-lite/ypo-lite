@@ -1,6 +1,7 @@
 //! The browser's toolbar, under the title bar while the grid or the start page
-//! is shown: the sidebar, back, forward and up, the breadcrumb, and the filter
-//! box. Its parts are y-explorer's, as y-plore's bar is made of.
+//! is shown: the sidebar, back, forward and up, the breadcrumb (or the box a
+//! path is typed in, `typing.rs`), and the filter box. Its parts are
+//! y-explorer's, as y-plore's bar is made of.
 
 use std::path::PathBuf;
 
@@ -14,6 +15,7 @@ use y_core::window;
 use y_explorer::controls::paint::{Align, Font, Gdi, Rect};
 use y_explorer::filterbox::FilterBox;
 use y_explorer::pathbar::{Hit, Sizes, crumb_parts, field, paint_buttons, paint_crumbs};
+use y_explorer::pathbox::PathBox;
 use y_explorer::tab::{Segment, segments};
 use y_view::command::Command;
 
@@ -37,6 +39,8 @@ pub(super) struct Toolbar {
     pressed: Option<Hit>,
     /// Made when the bar first has room for it.
     pub filter: Option<FilterBox>,
+    /// Made when a path is first typed.
+    pub path: Option<PathBox>,
 }
 
 /// Where the parts are, from the bar's own top left.
@@ -155,7 +159,9 @@ impl App {
             colors.field,
         );
         let labels: Vec<String> = parts.path.iter().map(|part| part.label.clone()).collect();
-        if labels.is_empty() {
+        // The box being typed in covers the address.
+        let editing = self.typing_path();
+        if labels.is_empty() && !editing {
             let inside = Rect::new(
                 parts.boxed.x + s(10.0),
                 parts.boxed.y,
@@ -171,7 +177,9 @@ impl App {
                 Align::Left,
             );
         }
-        paint_crumbs(&mut p, &parts.crumbs, &labels, hovered, &colors, &sizes);
+        if !editing {
+            paint_crumbs(&mut p, &parts.crumbs, &labels, hovered, &colors, &sizes);
+        }
         if parts.filter.w > 0.0 {
             let box_ = &self.toolbar.filter;
             let focused = box_.as_ref().is_some_and(FilterBox::has_focus);
@@ -190,7 +198,18 @@ impl App {
         (field.w > 0.0).then(|| Rect::new(field.x, field.y + top, field.w, field.h))
     }
 
-    /// What is under a point of the window: `Hit::More` is the filter's field.
+    /// The address's field in the window, where a path is typed.
+    pub(super) fn address_field(&self, hwnd: HWND) -> Option<Rect> {
+        if self.toolbar_height() == 0 {
+            return None;
+        }
+        let field = self.toolbar_parts(hwnd, &mut Gdi::new()).boxed;
+        let top = self.toolbar_area(hwnd).top as f32;
+        (field.w > 0.0).then(|| Rect::new(field.x, field.y + top, field.w, field.h))
+    }
+
+    /// What is under a point of the window: `Hit::More` is the filter's field,
+    /// `Hit::Empty` the address beside its crumbs.
     fn toolbar_hit(&self, hwnd: HWND, (x, y): (i32, i32)) -> Option<Hit> {
         let area = self.toolbar_area(hwnd);
         if y < area.top || y >= area.bottom {
@@ -201,9 +220,24 @@ impl App {
         if parts.filter.contains(x, y) {
             return Some(Hit::More);
         }
-        let mut all = parts.buttons.iter().chain(&parts.crumbs);
+        // No crumb is shown while a path is typed.
+        let crumbs: &[(Hit, Rect)] = if self.typing_path() {
+            &[]
+        } else {
+            &parts.crumbs
+        };
+        let mut all = parts.buttons.iter().chain(crumbs);
         let hit = all.find(|(_, part)| part.contains(x, y));
-        Some(hit.map_or(Hit::Empty, |&(hit, _)| hit))
+        Some(hit.map_or_else(
+            || {
+                if parts.boxed.contains(x, y) {
+                    Hit::Empty
+                } else {
+                    Hit::None
+                }
+            },
+            |&(hit, _)| hit,
+        ))
     }
 
     fn set_toolbar_hover(&mut self, hwnd: HWND, hovered: Option<Hit>) {
@@ -272,6 +306,13 @@ impl App {
                 }
             }
             Hit::Overflow => self.overflow_menu(hwnd),
+            Hit::Chevron(index) => {
+                let path = self.toolbar_parts(hwnd, &mut Gdi::new()).path;
+                if let Some(part) = path.get(index) {
+                    self.type_path_from(hwnd, &part.path);
+                }
+            }
+            Hit::Empty if !self.typing_path() => self.type_path(hwnd),
             _ => {}
         }
     }

@@ -2,7 +2,7 @@
 //! in `y-view.xml`, and their keys.
 
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    VK_ADD, VK_BACK, VK_DELETE, VK_DOWN, VK_END, VK_ESCAPE, VK_F2, VK_F11, VK_HOME, VK_LEFT,
+    VK_ADD, VK_BACK, VK_DELETE, VK_DOWN, VK_END, VK_ESCAPE, VK_F2, VK_F4, VK_F11, VK_HOME, VK_LEFT,
     VK_NEXT, VK_NUMPAD0, VK_OEM_MINUS, VK_OEM_PLUS, VK_PRIOR, VK_RETURN, VK_RIGHT, VK_SPACE,
     VK_SUBTRACT, VK_TAB, VK_UP,
 };
@@ -37,6 +37,8 @@ pub enum Command {
     ViewMenu,
     /// The keys to the filter box.
     Filter,
+    /// The toolbar's address becomes a box to type a path in.
+    TypePath,
     /// Names under the grid's pictures.
     Names,
     /// To the recycle bin.
@@ -108,6 +110,8 @@ const NAMES: &[(&str, Command)] = &[
     ("browse", Command::Browse),
     ("view-menu", Command::ViewMenu),
     ("filter", Command::Filter),
+    // y-plore's name for it.
+    ("go-box", Command::TypePath),
     ("file-names", Command::Names),
     ("delete", Command::Delete),
     ("delete-permanently", Command::DeletePermanently),
@@ -233,6 +237,9 @@ fn defaults() -> Vec<(Keys, Command)> {
         (alt(VK_UP.0), Command::GoUp),
         (Keys::ctrl(u16::from(b'H')), Command::HiddenFiles),
         (Keys::ctrl(u16::from(b'F')), Command::Filter),
+        (Keys::ctrl(u16::from(b'L')), Command::TypePath),
+        (alt(u16::from(b'D')), Command::TypePath),
+        (plain(VK_F4), Command::TypePath),
         (alt(u16::from(b'V')), Command::ViewMenu),
         (plain(VK_DELETE), Command::Delete),
         (Keys::shift(VK_DELETE.0), Command::DeletePermanently),

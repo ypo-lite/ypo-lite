@@ -67,6 +67,7 @@ impl App {
     /// them where they go.
     pub(super) fn sync_panes(&mut self, hwnd: HWND) {
         self.sync_filter(hwnd);
+        self.sync_path(hwnd);
         self.sync_side(hwnd);
         // It takes what the sidebar leaves.
         self.sync_start(hwnd);

@@ -396,6 +396,7 @@ impl App {
             Command::Browse => self.toggle_browse(hwnd),
             Command::ViewMenu => self.open_view_popup(hwnd, true),
             Command::Filter => self.focus_filter(hwnd),
+            Command::TypePath => self.type_path(hwnd),
             Command::Names => self.set_names(hwnd, !self.names_shown()),
             Command::Delete => self.delete(hwnd, false),
             Command::DeletePermanently => self.delete(hwnd, true),
@@ -549,6 +550,7 @@ impl App {
         self.recolour_side();
         self.recolour_start();
         self.recolour_filter();
+        self.recolour_path();
         if dark != self.dark {
             self.dark = dark;
             // What shows through a picture may have changed with it.
@@ -570,6 +572,10 @@ impl WindowHandler for App {
             return Some(result);
         }
         if let Some(result) = self.files_message(hwnd, msg, lparam) {
+            return Some(result);
+        }
+        // Before the filter box, which takes any edit's colours.
+        if let Some(result) = self.path_message(hwnd, msg, wparam, lparam) {
             return Some(result);
         }
         if let Some(result) = self.filter_message(hwnd, msg, wparam) {

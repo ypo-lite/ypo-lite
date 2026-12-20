@@ -41,8 +41,8 @@ pub const WM_RECENT: u32 = WM_APP + 58;
 /// second pane's page).
 pub const WM_START_MENU: u32 = WM_APP + 59;
 
-// --- The navigation bar, its popup, the rename box (`ui/navbar`, `ui/popup`,
-// `rename.rs`) ------------------------------------------------------------------
+// --- The go-to box, its suggestions, the rename box (`pathbox`, `suggest`,
+// y-plore's `ui/navbar`, `rename.rs`) ------------------------------------------
 
 /// A key the box hands to the main window: `wParam` = the key, `lParam` 0
 /// for `WM_KEYDOWN`, 1 for `WM_CHAR`. The answer 1 means handled.

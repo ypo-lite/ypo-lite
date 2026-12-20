@@ -18,7 +18,6 @@ pub mod gitpanel;
 pub mod instance;
 pub mod lookpicker;
 pub mod navbar;
-pub mod popup;
 pub mod settings_app;
 pub mod settings_watch;
 pub mod stats;
