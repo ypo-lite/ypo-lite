@@ -107,7 +107,7 @@ $setup = "dist\ypo-lite-setup-$version.exe"
 $zip = "dist\ypo-lite-$version-x64.zip"
 $contents = @($apps | ForEach-Object { "target\release\$_.exe" }) +
     'apps\y-snap\rsc\y-snap.xml', 'apps\y-pop\rsc\y-pop.xml', 'apps\y-coustic\rsc\y-coustic.xml', 'apps\y-plore\rsc\y-plore.xml',
-    'apps\y-dit\rsc\y-dit.xml', 'apps\y-view\y-view.xml', 'LICENSE'
+    'apps\y-dit\rsc\y-dit.xml', 'apps\y-view\rsc\y-view.xml', 'LICENSE'
 Compress-Archive -Path $contents -DestinationPath $zip -Force
 
 Write-Host '== checksums'

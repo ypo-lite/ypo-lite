@@ -137,7 +137,7 @@ Source: "..\apps\y-pop\rsc\y-pop.xml"; DestDir: "{userappdata}\Ypo-Lite"; Compon
 Source: "..\apps\y-coustic\rsc\y-coustic.xml"; DestDir: "{userappdata}\Ypo-Lite"; Components: coustic; Flags: onlyifdoesntexist uninsneveruninstall
 Source: "..\apps\y-plore\rsc\y-plore.xml"; DestDir: "{userappdata}\Ypo-Lite"; Components: plore; Flags: onlyifdoesntexist uninsneveruninstall
 Source: "..\apps\y-dit\rsc\y-dit.xml"; DestDir: "{userappdata}\Ypo-Lite"; Components: dit; Flags: onlyifdoesntexist uninsneveruninstall
-Source: "..\apps\y-view\y-view.xml"; DestDir: "{userappdata}\Ypo-Lite"; Components: view; Flags: onlyifdoesntexist uninsneveruninstall
+Source: "..\apps\y-view\rsc\y-view.xml"; DestDir: "{userappdata}\Ypo-Lite"; Components: view; Flags: onlyifdoesntexist uninsneveruninstall
 
 [Icons]
 Name: "{group}\Y-Snap"; Filename: "{app}\y-snap.exe"; Components: snap

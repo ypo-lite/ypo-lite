@@ -9,6 +9,7 @@ description = "A light image viewer with a small memory footprint"
 y-core.workspace = true
 y-explorer.workspace = true
 windows.workspace = true
+windows-core.workspace = true
 
 [build-dependencies]
 y-build = { workspace = true }

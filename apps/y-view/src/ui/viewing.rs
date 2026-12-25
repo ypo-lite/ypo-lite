@@ -129,7 +129,7 @@ impl App {
     fn choices(&self) -> ViewChoices {
         ViewChoices {
             show: self.config.show,
-            sort: self.walk.sort(),
+            sort: self.tab.walk.sort(),
             names: self.names_shown(),
         }
     }
@@ -149,11 +149,11 @@ impl App {
 
     /// The zoom of the picture shown, in percent; none over the grid.
     fn zoom_shown(&self, hwnd: HWND) -> Option<f64> {
-        if self.gallery.browsing {
+        if self.tab.browsing {
             return None;
         }
         let natural = self.natural()?;
-        let layout = self.view.layout(natural, self.room(hwnd));
+        let layout = self.tab.view.layout(natural, self.room(hwnd));
         Some((layout.scale * 100.0).round())
     }
 
@@ -168,9 +168,8 @@ impl App {
 
     /// Where the button is in the window, if it is shown.
     pub(super) fn view_button_area(&self, hwnd: HWND) -> Option<RECT> {
-        let shown = (self.gallery.browsing || self.natural().is_some())
-            && self.bar()
-            && !self.start_wanted();
+        let shown =
+            (self.tab.browsing || self.natural().is_some()) && self.bar() && !self.start_wanted();
         if !shown {
             return None;
         }
@@ -205,7 +204,7 @@ impl App {
     }
 
     pub(super) fn open_view_popup(&mut self, hwnd: HWND, keyboard: bool) {
-        let zoom = match self.gallery.browsing {
+        let zoom = match self.tab.browsing {
             true => None,
             false => match self.zoom_choices(hwnd) {
                 Some(choices) => Some(choices),

@@ -36,7 +36,8 @@ messages! {
     WM_TAB_CHOSEN = 6;
     /// A path another process handed over: a boxed `PathBuf` in `lParam`.
     WM_OPEN_TAB = 7;
-    /// The tab the window is started with: a boxed `Page` in `lParam`.
+    /// The tab the window is started with: a boxed `Page` and the file of its
+    /// unsaved picture, if it has one, in `lParam`.
     WM_TAKE_TAB = 8;
     /// A folder of the sidebar to open in a tab: a boxed `String` in `lParam`.
     WM_SIDE_OPEN_TAB = 9;
@@ -55,6 +56,21 @@ messages! {
     WM_WHOLE = 15;
     /// What the zoom popup now shows: a boxed `ZoomChoices` in `lParam`.
     WM_ZOOM_CHOSEN = 16;
+    /// The clipboard has been read: a boxed `ClipboardRead` in `lParam`.
+    WM_CLIPBOARD_READ = 17;
+    /// An unsaved picture is not to be saved: a boxed `Discard` in `lParam`.
+    WM_DISCARD = 18;
+    /// Where to save it: a boxed `Save` in `lParam`.
+    WM_SAVE_TO = 19;
+    /// It is written, or not: a boxed `Saved` in `lParam`.
+    WM_SAVED = 20;
+    /// A new window has, or has not, taken a tab's unsaved picture: a boxed
+    /// `Moved` in `lParam`.
+    WM_MOVED = 21;
+    /// What the disk says a path is: a boxed `Answer` in `lParam`.
+    WM_PATH_KIND = 22;
+    /// What the window starts with: a boxed `Restored` in `lParam`.
+    WM_RESTORE = 23;
 }
 
 /// The filter box of the toolbar.

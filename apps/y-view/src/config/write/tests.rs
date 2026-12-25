@@ -1,6 +1,6 @@
 use super::*;
 use crate::command::Command;
-use crate::config::{ReadAhead, StripSide, TabMode, Underlay, Wheel, parse};
+use crate::config::{FileStart, ReadAhead, StripSide, TabMode, Underlay, Wheel, parse};
 use crate::decode::Depth;
 use crate::folder::{Kinds, Show, Sort, SortKey};
 use y_core::keys::{KeyEntry, parse_key_list};
@@ -29,6 +29,8 @@ fn all_changed() -> Config {
         ],
         tabs: TabMode::OneBrowser,
         open_in_tab: true,
+        restore_session: false,
+        with_file: FileStart::Everything,
         transparency: Transparency::Plain,
         sort: Sort {
             key: SortKey::Date,
@@ -51,6 +53,7 @@ fn all_changed() -> Config {
         },
         names: Some(false),
         confirm_delete: false,
+        confirm_unsaved: false,
     }
 }
 

@@ -14,6 +14,7 @@ use crate::backdrop::Backdrop;
 use crate::orientation::Orientation;
 use crate::view::{Part, Rect};
 
+pub(crate) use wic::factory;
 pub use worker::Worker;
 
 /// How the pixels of a decoded picture are held.
@@ -48,25 +49,29 @@ pub struct Setting {
     pub part: Option<Part>,
 }
 
-/// A picture at its full size, its transparency kept: rows from the top in
-/// premultiplied BGRA.
+/// A picture at its full size, its transparency kept: rows from the top,
+/// with nothing between them.
 pub struct Whole {
     pub pixels: Vec<u8>,
+    /// Premultiplied BGRA, or BGR for a picture with no transparency read at
+    /// 24 bits.
+    pub depth: Depth,
     pub size: (u32, u32),
 }
 
-/// Reads all of `file`, turned by `turn` on top of its own orientation. Takes
-/// as long as the picture is large: not for the window's thread.
+/// Reads all of `file`, turned by `turn` on top of its own orientation, at
+/// `depth` if it has no transparency. Takes as long as the picture is large:
+/// not for the window's thread.
 ///
 /// # Errors
 ///
-/// Why the file gives no picture.
-pub fn whole(file: &std::path::Path, turn: Orientation) -> Result<Whole, String> {
+/// Why the file gives no picture: among others, that it is too large.
+pub fn whole(file: &std::path::Path, turn: Orientation, depth: Depth) -> Result<Whole, String> {
     let factory = wic::factory().map_err(|error| error.message())?;
     let setting = Setting {
         room: (u32::MAX, u32::MAX),
         backdrop: Backdrop::Keep,
-        depth: Depth::Bits32,
+        depth,
         turn,
         part: None,
     };
@@ -74,6 +79,7 @@ pub fn whole(file: &std::path::Path, turn: Orientation) -> Result<Whole, String>
         .map_err(|error| failure::message(file, &error.message()))?;
     Ok(Whole {
         pixels: decoded.pixels,
+        depth: decoded.depth,
         size: decoded.size,
     })
 }

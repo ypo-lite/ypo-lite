@@ -6,8 +6,8 @@ use std::path::Path;
 
 use windows_reactor::*;
 use y_view::config::{
-    Background, Config, ReadAhead, SIDEBAR_WIDTH, StripSide, TabMode, Transparency, Underlay,
-    WheelAction, percents,
+    Background, Config, FileStart, ReadAhead, SIDEBAR_WIDTH, StripSide, TabMode, Transparency,
+    Underlay, WheelAction, percents,
 };
 use y_view::decode::Depth;
 use y_view::folder::{Kinds, SortKey};
@@ -117,6 +117,40 @@ fn opening_section(config: &Config, viewport: Viewport, context: &Context) -> Vi
         .into()
 }
 
+/// What comes back at a start.
+fn session_section(config: &Config, viewport: Viewport, context: &Context) -> View {
+    Stack::vertical(space::M)
+        .child(
+            "restore",
+            setting(
+                "Restore the tabs",
+                "Started on its own, Y-View shows the tabs it had, pasted pictures that are not \
+                 saved with them. Closing that window then asks nothing.",
+                toggle(context, config.restore_session, Edit::RestoreSession),
+                viewport,
+            ),
+        )
+        .child(
+            "with-file",
+            setting(
+                "Started with a file",
+                "What comes back beside the file.",
+                pick(
+                    context,
+                    &[
+                        (FileStart::File, "Nothing"),
+                        (FileStart::Unsaved, "Unsaved pictures"),
+                        (FileStart::Everything, "Every tab"),
+                    ],
+                    config.with_file,
+                    Edit::WithFile,
+                ),
+                viewport,
+            ),
+        )
+        .into()
+}
+
 /// Where the settings are, and the ways to them.
 fn file_section(path: &Path, viewport: Viewport, context: &Context) -> View {
     setting(
@@ -148,12 +182,23 @@ fn file_section(path: &Path, viewport: Viewport, context: &Context) -> View {
 pub fn general_view(config: &Config, path: &Path, viewport: Viewport, context: &Context) -> View {
     let window = window_section(config, viewport, context);
     let opening = opening_section(config, viewport, context);
+    let session = session_section(config, viewport, context);
     let delete = setting(
         "Confirm before deleting",
         "Asks before a delete to the recycle bin. A permanent delete always asks.",
         toggle(context, config.confirm_delete, Edit::ConfirmDelete),
         viewport,
     );
+    let unsaved = setting(
+        "Confirm before losing a pasted picture",
+        "Asks to save a pasted picture before its tab, or a window that does not keep its tabs, \
+         closes.",
+        toggle(context, config.confirm_unsaved, Edit::ConfirmUnsaved),
+        viewport,
+    );
+    let asked = Stack::vertical(space::S)
+        .child("delete", delete)
+        .child("unsaved", unsaved);
     let file = file_section(path, viewport, context);
     page(
         "General",
@@ -161,7 +206,8 @@ pub fn general_view(config: &Config, path: &Path, viewport: Viewport, context: &
         Stack::vertical(space::XL)
             .child("window", section("Window", window))
             .child("opening", section("Opening", opening))
-            .child("delete", section("Files", delete))
+            .child("session", section("Next start", session))
+            .child("delete", section("Files", asked))
             .child("file", section("Settings", file)),
     )
 }

@@ -54,7 +54,6 @@ use crate::identity::{
 };
 use crate::preview::split::{Mode, Viewing};
 use crate::startup::location;
-use closing::shutdown_allowed;
 use content::Document;
 use content::text_at_mut;
 use focus::{Focus, Grab};
@@ -488,7 +487,7 @@ impl WindowHandler for App {
             // holds refuses it, and Windows shows why.
             WM_QUERYENDSESSION => Some(LRESULT(isize::from(self.may_end_session(hwnd)))),
             WM_ENDSESSION if wparam.0 == 0 => {
-                shutdown_allowed(hwnd);
+                window::allow_shutdown(hwnd);
                 handled
             }
             // Windows is shutting down: nothing can be asked any more.

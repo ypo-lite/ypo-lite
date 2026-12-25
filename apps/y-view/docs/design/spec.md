@@ -87,7 +87,8 @@ decoding, whatever the size of the result.
 - Filter: only the matching names are walked (a part of the name, or a glob
   with `*` and `?`), also in the picture view; a folder left drops it.
 - Folders come first. Folders and other files are a glyph and a name, not a
-  Windows icon. A file that is no picture opens with Windows.
+  Windows icon. A file that is no picture is not opened (the viewer runs
+  nothing): the status bar says it is no picture.
 - Typing on the grid jumps to the next name that starts so, as in y-plore's
   list.
 - Previous, next, the strip and the status bar's count go by pictures only.
@@ -176,6 +177,7 @@ start page). The command is `go-box` in `<keys>`.
 | F2 | Rename (F2) | v1 |
 | F3 | Copy picture to the clipboard; copy file; copy path | v1 |
 | F4 | Paste a picture from the clipboard, save it | v2 |
+| F10 | The tabs back at the next start, unsaved pasted pictures with them (setting) | v2 |
 | F5 | Copy / move to a folder (chosen, or a few favourites on keys) — for sorting photos | v2 |
 | F6 | Show in Explorer / Y-Plore; file properties | v1 |
 | F7 | Open with another program (editor) | v1 |

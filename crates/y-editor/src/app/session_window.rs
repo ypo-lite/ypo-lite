@@ -208,7 +208,7 @@ impl App {
             self.sessions.home = Some(Home::new(&home::root())?);
         }
         let home = self.sessions.home.as_ref();
-        home.map(|home| (home.sessions_file(), home.backup_folder()))
+        home.map(|home| (home::sessions_file(home), home::backup_folder(home)))
             .ok_or_else(|| io::Error::other("no folder"))
     }
 

@@ -15,6 +15,8 @@ pub use crate::win_msgs::WM_RENAME_KEY;
 /// Puts our subclass on the edit box `edit`; its keys go to `main`.
 pub fn install(edit: HWND, main: HWND) {
     // SAFETY: the edit box is a live child; the procedure outlives it.
+    // It fails only for another thread's window; a caller makes its box on the
+    // thread it installs from.
     let _ = unsafe { SetWindowSubclass(edit, Some(subclass), 2, main.0 as usize) };
 }
 

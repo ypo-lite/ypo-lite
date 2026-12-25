@@ -54,7 +54,7 @@ struct Parts {
 impl App {
     /// The height of the toolbar, 0 when there is none.
     pub(super) fn toolbar_height(&self) -> i32 {
-        let shown = self.full.is_none() && (self.gallery.browsing || self.start_wanted());
+        let shown = self.full.is_none() && (self.tab.browsing || self.start_wanted());
         if shown {
             (HEIGHT * self.frame.scale()).round() as i32
         } else {
@@ -86,17 +86,18 @@ impl App {
         }
         let states = vec![
             true,
-            self.trail.can_go_back(),
-            self.trail.can_go_forward(),
-            self.walk.dir().is_some(),
+            self.tab.trail.can_go_back(),
+            self.tab.trail.can_go_forward(),
+            self.tab.walk.dir().is_some(),
         ];
         let width = area.right as f32;
-        let room = width >= s(ROOMY) && self.walk.dir().is_some();
+        let room = width >= s(ROOMY) && self.tab.walk.dir().is_some();
         let taken = if room { s(FILTER) } else { 0.0 };
         let filter = Rect::new(width - s(PAD) - taken, y, taken, h);
         x += s(PAD);
         let boxed = Rect::new(x, y, (filter.x - s(PAD) - x).max(0.0), h);
         let dir = self
+            .tab
             .walk
             .dir()
             .map(|dir| dir.to_string_lossy().into_owned());
@@ -299,7 +300,7 @@ impl App {
             Hit::Segment(index) => {
                 let path = self.toolbar_parts(hwnd, &mut Gdi::new()).path;
                 if let Some(part) = path.get(index) {
-                    self.open(hwnd, &PathBuf::from(&part.path));
+                    self.open_dir(hwnd, &PathBuf::from(&part.path));
                 }
             }
             Hit::Overflow => self.overflow_menu(hwnd),

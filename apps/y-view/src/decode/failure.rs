@@ -2,9 +2,15 @@
 
 use std::path::Path;
 
+/// How a refusal of ours for size starts: it is said as it is.
+pub(super) const TOO_LARGE: &str = "Picture too large";
+
 /// The message for `file`, which the codecs refused with `reason`: for a
 /// format that needs a Store extension, its name.
 pub(super) fn message(file: &Path, reason: &str) -> String {
+    if reason.starts_with(TOO_LARGE) {
+        return reason.to_string();
+    }
     let kind = file
         .extension()
         .and_then(|extension| extension.to_str())

@@ -9,6 +9,7 @@ Y-View is a light image viewer. This manual is about using it; the
 - [Moving through the folder](#moving-through-the-folder)
 - [The grid](#the-grid)
 - [Tabs and windows](#tabs-and-windows)
+- [Coming back to your tabs](#coming-back-to-your-tabs)
 - [Doing something with a file](#doing-something-with-a-file)
 - [Memory](#memory)
 - [Settings](#settings)
@@ -96,8 +97,9 @@ middle-click to open it in a tab behind, turn the wheel to scroll.
 - **Sidebar** (`S`): your places, or the folder tree.
 - **Choosing:** click or the arrows; typing the start of a name jumps to it.
 - **Opening:** double-click or `Enter` shows the picture; middle-click or
-  `Ctrl+Enter` opens it in a new tab. A folder is browsed; a file that is no
-  picture opens with its own program.
+  `Ctrl+Enter` opens it in a new tab. A folder is browsed. A file that is no
+  picture is not opened: Y-View runs no program, and the status bar says why
+  nothing happened.
 - **Filter** (`Ctrl+F`): a part of a name, or a pattern with `*` and `?`.
   Previous and next then go through the matching pictures only. Changing folder
   drops it.
@@ -133,6 +135,28 @@ Two settings, in the menu **Tabs**:
 `Esc` steps back: it leaves the grid, then the full screen, then closes the tab,
 and the window with the last one.
 
+## Coming back to your tabs
+
+Started on its own, Y-View shows the tabs it had when you closed it, unsaved
+pasted pictures included: which tab was shown, its zoom and turn, grid or
+picture, and pins. Back and forward start anew.
+
+- **One window keeps the tabs**: the one started on its own while no other keeps
+  them. It closes without asking anything. Closing one of its tabs still removes
+  that tab, the last one too: `Esc` or `Ctrl+W` on the only tab leaves nothing
+  to come back.
+- **Other windows** ask about their unsaved pictures when closed, and their tabs
+  are forgotten.
+- **Started with a file**, Y-View shows that file alone and leaves the kept tabs
+  for later. The `with-file` [setting](configuration.md) brings the unsaved
+  pictures, or every tab, with the file instead; that window then keeps the tabs.
+  If you work with **A file opened from Explorer ▸ New tab**, choose *Every tab*
+  to have your tabs kept.
+- **Signing out, shutting down, an upgrade or a crash** lose no unsaved picture:
+  those of every window come back at the next start on its own.
+- `restore-session="no"` forgets the tabs: closing then asks, and only what was
+  cut short by a shutdown or a crash comes back.
+
 ## Doing something with a file
 
 On the picture shown, or the one chosen on the grid:
@@ -153,6 +177,37 @@ On the picture shown, or the one chosen on the grid:
 The grid chooses one file at a time. **Show in Y-Plore** is offered when
 `y-plore.exe` is beside Y-View or on the `PATH`.
 
+## Pasting a picture
+
+`Ctrl+Shift+V` shows the clipboard's picture in a new tab (in the empty tab of a
+window with nothing open). The tab is marked until the picture is saved.
+
+`Ctrl+S` saves it as PNG, as turned on screen. No other format is written. The
+tab then shows the saved file.
+
+Closing an unsaved picture's tab asks first: **Save**, **Don't save** or
+**Cancel**. So does closing a window that does not [keep its
+tabs](#coming-back-to-your-tabs); when several pictures are unsaved they are
+asked about one after the other, and **Cancel** keeps every tab that was to
+close. The `confirm-unsaved` [setting](configuration.md) turns the questions
+off.
+
+An unsaved picture has no folder: there is no previous or next and no grid, and
+it cannot be renamed, deleted or duplicated. The other commands on a file do
+nothing either: copy the file or its path, open with, show in Explorer or
+Y-Plore, properties. Copying the picture works. A file or folder opened from its tab
+goes to a new tab. It can be moved to another window.
+
+Until saved, the picture is a file under `%LOCALAPPDATA%\Ypo-Lite\y-view\pasted`
+(`y-view-data\pasted` beside the program in a portable setup). It is removed when
+its tab is closed or the picture saved, and when a window that does not keep its
+tabs closes. **A picture kept for the next start stays there until you close its
+tab, also after Y-View is uninstalled**: delete the `y-view` folder to be rid of
+it.
+
+Transparency is kept when the program that copied the picture gave a PNG, or a
+bitmap with an alpha channel in the usual byte order (blue, green, red, alpha).
+
 ## Memory
 
 Y-View starts with the lightest choices. Menu **Settings ▸ Memory** trades
@@ -164,9 +219,22 @@ memory for comfort:
 | Bits a pixel | 24 | 32 spares a conversion, for a third more memory |
 | Dragging a zoomed picture | Blank edges | a soft or full copy of the picture is kept and shown where the reading lags |
 
+**Copy picture**, and saving a pasted picture you have turned, read it at its
+full size, in at most 200 MiB: about 70 megapixels for a picture without
+transparency at 24 bits, about 52 otherwise. A larger one is not copied or
+saved, and the status bar says why. What is shown is under the same limit,
+counted at 32 bits whatever the setting: only an enormous picture reaches it,
+such as a progressive JPEG of more than 52 megapixels zoomed in.
+
 One case costs more whatever you choose: a **progressive JPEG** cannot be read
 in part, so zooming into one holds all of it, and it is given back when you zoom
 out or move on.
+
+Pasting can leave a copy of what was read in memory until something else is
+copied: the PNG, when the program that copied the picture gave one, or the whole
+bitmap (about 33 MB for 3840 by 2160) when it gave one in the `CF_DIBV5` form,
+with transparency or without. Saving a
+turned or flipped pasted picture holds all of it while it is written.
 
 ## Settings
 
@@ -208,7 +276,6 @@ The wheel and the grid's clicks are [settings](configuration.md#mouse).
 - No editing: crop, resize, convert, or saving a rotation.
 - One file at a time: no multiple selection, batch rename, or copy and move to a
   folder.
-- No pasting a picture from the clipboard.
 
 ## Troubleshooting
 

@@ -229,6 +229,18 @@ pub fn file_path(name: &str) -> PathBuf {
     })
 }
 
+/// Where `app` keeps what it writes for itself, `settings` being its settings
+/// file: with that file beside the program, `<app>-data` there too; else
+/// `%LOCALAPPDATA%\Ypo-Lite\<app>`, which does not follow a roaming profile.
+pub fn state_folder(settings: &Path, app: &str) -> PathBuf {
+    let beside_program = std::env::current_exe()
+        .is_ok_and(|exe| exe.parent() == settings.parent() && settings.is_file());
+    match std::env::var_os("LOCALAPPDATA") {
+        Some(local) if !beside_program => PathBuf::from(local).join("Ypo-Lite").join(app),
+        _ => settings.with_file_name(format!("{app}-data")),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

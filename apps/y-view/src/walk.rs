@@ -33,6 +33,9 @@ pub struct Walk {
     /// Of `current` in `entries`; none before the listing.
     index: Option<usize>,
     backwards: bool,
+    /// The name of an unsaved picture, if `current` is one: a file on its
+    /// own, no folder is walked.
+    unsaved: Option<String>,
 }
 
 impl Walk {
@@ -55,6 +58,40 @@ impl Walk {
         self.sort
     }
 
+    /// Takes a pasted picture's file, with no folder around it, shown as
+    /// `name`.
+    pub fn hold(&mut self, file: PathBuf, name: String) {
+        self.forget_entries();
+        self.dir = None;
+        self.index = None;
+        self.current = Some(file);
+        self.unsaved = Some(name);
+    }
+
+    /// The unsaved picture's file, if that is what is shown.
+    pub fn unsaved(&self) -> Option<&Path> {
+        self.current().filter(|_| self.unsaved.is_some())
+    }
+
+    /// The name of the unsaved picture, if that is what is shown.
+    pub fn unsaved_name(&self) -> Option<&str> {
+        self.unsaved.as_deref()
+    }
+
+    /// The name the current file is shown as.
+    pub fn name(&self) -> String {
+        if let Some(name) = self.unsaved_name() {
+            return name.to_string();
+        }
+        let file = self.current().and_then(Path::file_name);
+        file.unwrap_or_default().to_string_lossy().into_owned()
+    }
+
+    /// Nothing is opened: no folder, and no picture of its own.
+    pub fn is_blank(&self) -> bool {
+        self.dir.is_none() && self.unsaved.is_none()
+    }
+
     /// Which of how many pictures, from 1.
     pub fn position(&self) -> Option<(usize, usize)> {
         let at = self.pictures.binary_search(&self.index?).ok()?;
@@ -70,6 +107,12 @@ impl Walk {
     /// What the current entry is, once listed.
     pub fn kind(&self) -> Option<Kind> {
         self.entry(self.index?).map(|entry| entry.kind)
+    }
+
+    /// What the listed entry of `file`'s name is.
+    pub fn kind_of(&self, file: &Path) -> Option<Kind> {
+        let at = folder::position(&self.entries, file.file_name()?)?;
+        Some(self.entries[at].kind)
     }
 
     pub fn entry(&self, index: usize) -> Option<&Entry> {
@@ -135,6 +178,7 @@ impl Walk {
     /// Goes to a file, given with its full path. True if it is in another
     /// folder, which then has to be listed.
     pub fn open(&mut self, file: PathBuf) -> bool {
+        self.unsaved = None;
         let moved = self.dir() != file.parent();
         if moved {
             self.forget_entries();
@@ -150,10 +194,11 @@ impl Walk {
         self.index = name.and_then(|name| folder::position(&self.entries, name));
     }
 
-    /// Takes the folder's pictures. Returns the files that are gone or were
+    /// Takes the folder's pictures, and `asked`, the current file as the
+    /// folder has it, shown or not. Returns the files that are gone or were
     /// written since the last listing. If the current one is gone, the one
-    /// that took its place becomes current.
-    pub fn list(&mut self, mut entries: Vec<Entry>) -> Vec<PathBuf> {
+    /// that took its place becomes current. The disk is not read.
+    pub fn list(&mut self, mut entries: Vec<Entry>, asked: Option<Entry>) -> Vec<PathBuf> {
         let Some(dir) = self.dir().map(Path::to_path_buf) else {
             return Vec::new();
         };
@@ -171,11 +216,11 @@ impl Walk {
             .collect();
         drop(now);
         // A file opened by hand is walked from, whatever its extension.
-        let current = self.current.as_deref().and_then(Entry::of);
-        if let Some(current) = current
-            && folder::position(&entries, &current.name).is_none()
+        let folder = asked.as_ref().is_some_and(|e| e.kind == Kind::Folder);
+        if let Some(asked) = asked.filter(|_| !folder)
+            && folder::position(&entries, &asked.name).is_none()
         {
-            entries.push(current);
+            entries.push(asked);
         }
         folder::sort(&mut entries, self.sort);
         let was = self.index;
@@ -189,7 +234,7 @@ impl Walk {
         if self.index.is_none() && !(aside && self.entries.is_empty()) {
             // Gone: the picture now in its place. With nothing chosen in a
             // folder just opened, its first entry.
-            let unchosen = self.current.as_deref().is_none_or(Path::is_dir);
+            let unchosen = self.current.is_none() || folder;
             let to = match was {
                 Some(was) => self.stand_in(was),
                 None => (unchosen && !self.entries.is_empty()).then_some(0),
@@ -234,6 +279,7 @@ impl Walk {
 
     /// Takes a folder with no file of it chosen yet.
     pub fn open_dir(&mut self, dir: PathBuf) {
+        self.unsaved = None;
         self.forget_entries();
         self.dir = Some(dir);
         self.current = None;
@@ -325,14 +371,40 @@ mod tests {
         Path::new(r"C:\nowhere").join(name)
     }
 
+    #[test]
+    fn an_unsaved_picture_has_nothing_around_it() {
+        let mut walk = walk();
+        walk.hold(file("pasted.png"), "Pasted 1.png".to_string());
+        assert_eq!(walk.name(), "Pasted 1.png");
+        assert_eq!(walk.unsaved(), Some(file("pasted.png").as_path()));
+        assert_eq!(walk.picture(), walk.unsaved());
+        assert_eq!(
+            (walk.dir(), walk.index(), walk.is_blank()),
+            (None, None, false)
+        );
+        assert!(!walk.step(Step::Next));
+        assert!(walk.neighbours().is_empty());
+        walk.open(file("2.jpg"));
+        assert_eq!(walk.unsaved(), None);
+        assert_eq!(walk.name(), "2.jpg");
+    }
+
+    #[test]
+    fn a_file_asked_for_is_walked_from_though_it_is_not_listed() {
+        let mut walk = Walk::new(Sort::default());
+        walk.open(file("notes.txt"));
+        walk.list(vec![entry("1.jpg", 1)], Some(entry("notes.txt", 3)));
+        assert_eq!(walk.current(), Some(file("notes.txt").as_path()));
+        assert_eq!((walk.len(), walk.index().is_some()), (2, true));
+    }
+
     fn walk() -> Walk {
         let mut walk = Walk::new(Sort::default());
         assert!(walk.open(file("2.jpg")));
-        walk.list(vec![
-            entry("3.jpg", 1),
-            entry("1.jpg", 1),
-            entry("2.jpg", 1),
-        ]);
+        walk.list(
+            vec![entry("3.jpg", 1), entry("1.jpg", 1), entry("2.jpg", 1)],
+            None,
+        );
         walk
     }
 
@@ -344,7 +416,10 @@ mod tests {
         folder.kind = Kind::Folder;
         let mut text = entry("2.txt", 1);
         text.kind = Kind::Other;
-        walk.list(vec![folder, entry("1.jpg", 1), text, entry("3.jpg", 1)]);
+        walk.list(
+            vec![folder, entry("1.jpg", 1), text, entry("3.jpg", 1)],
+            None,
+        );
         assert_eq!(walk.current(), Some(file("sub").as_path()), "first entry");
         assert_eq!(walk.picture(), None);
         assert_eq!(walk.position(), None);
@@ -364,7 +439,7 @@ mod tests {
         assert_eq!(walk.position(), Some((1, 1)));
         assert!(walk.lists("1.jpg"), "left out, not gone");
         // A new listing is filtered too, and tells of what is gone.
-        let changed = walk.list(vec![entry("3.jpg", 1), entry("2.jpg", 1)]);
+        let changed = walk.list(vec![entry("3.jpg", 1), entry("2.jpg", 1)], None);
         assert_eq!(changed, [file("1.jpg")]);
         assert_eq!(walk.len(), 1);
         assert!(walk.set_filter("nothing"));
@@ -392,13 +467,13 @@ mod tests {
     #[test]
     fn a_removed_file_gives_its_place_and_a_written_one_is_told() {
         let mut walk = walk();
-        let changed = walk.list(vec![entry("1.jpg", 9), entry("3.jpg", 1)]);
+        let changed = walk.list(vec![entry("1.jpg", 9), entry("3.jpg", 1)], None);
         assert_eq!(changed, [file("1.jpg"), file("2.jpg")]);
         assert_eq!(walk.current(), Some(file("3.jpg").as_path()));
-        walk.list(Vec::new());
+        walk.list(Vec::new(), None);
         assert_eq!(walk.current(), None);
         assert_eq!(walk.position(), None);
-        walk.list(vec![entry("4.jpg", 1)]);
+        walk.list(vec![entry("4.jpg", 1)], None);
         assert_eq!(walk.current(), Some(file("4.jpg").as_path()));
     }
 }

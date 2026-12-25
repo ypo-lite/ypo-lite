@@ -80,7 +80,10 @@ Each module documents its own details at the top of its file in `src/`.
 | --- | --- |
 | `shell` | Opens files, folders and programs. |
 | `dialog` | The Open and Save As dialogs, and confirmation questions. |
-| `clipboard` | Reads and writes text, file lists and pictures. |
+| `clipboard` | Reads and writes text, file lists and pictures; a picture is read in rows, keeping as little of it as Windows allows. |
+| `file` | Replaces a file without ever leaving half of it: written beside, then renamed over. |
+| `time` | The local time of day. |
+| `scratch` | Temporary files that never stay behind, and the removal of what a crash left. |
 | `known_folders` | The paths of Documents, Windows and other known folders. |
 | `file_info` | Where a shortcut points, and a program's description. |
 | `apps_folder` | The installed Store applications. |
@@ -93,7 +96,7 @@ Each module documents its own details at the top of its file in `src/`.
 | Module | What it does |
 | --- | --- |
 | `text` | Converts text for Windows, joins paths and expands `%variables%`. |
-| `config` | Reads and writes `.ini` settings. |
+| `config` | Reads and writes `.ini` settings; says where an application keeps its settings and state files. |
 | `xml` | Reads and writes XML settings, keeping the comments. |
 | `matcher` | Fuzzy search: matches a typed word against a text. |
 

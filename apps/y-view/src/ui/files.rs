@@ -9,7 +9,8 @@ use windows::Win32::UI::WindowsAndMessaging::WM_CLOSE;
 use y_core::{clipboard, shell, window};
 use y_explorer::list::clipfiles;
 use y_explorer::list::fileops::{self, FileOps, Job};
-use y_view::decode;
+use y_view::decode::{self, Depth};
+use y_view::folder::Kind;
 
 use super::messages::{WM_FILE_DONE, WM_WHOLE};
 use super::window::App;
@@ -44,7 +45,7 @@ impl App {
         if self.start_wanted() {
             return None;
         }
-        self.walk.file(self.walk.index()?)
+        self.tab.walk.file(self.tab.walk.index()?)
     }
 
     fn submit(&mut self, hwnd: HWND, job: Job) {
@@ -92,9 +93,9 @@ impl App {
             // The folder's watcher tells of the rest; a new name is followed.
             Ok(false) => {
                 if let Some((_, to)) = renamed
-                    && self.walk.dir() == to.parent()
+                    && self.tab.walk.dir() == to.parent()
                 {
-                    self.walk.open(to);
+                    self.tab.walk.open(to);
                     self.arrive(hwnd);
                 }
             }
@@ -128,18 +129,18 @@ impl App {
     /// The picture's pixels, all of them, as turned on screen. Read again, on
     /// a thread made for it: what is held is only what is shown.
     pub(super) fn copy_picture(&mut self, hwnd: HWND) {
-        let Some(path) = self.walk.picture().map(Path::to_path_buf) else {
+        let Some(path) = self.tab.walk.picture().map(Path::to_path_buf) else {
             return;
         };
         if self.start_wanted() {
             return;
         }
-        let turn = self.turn;
+        let (turn, depth) = (self.tab.turn, self.config.depth);
         let window = hwnd.0 as isize;
         let spawned = std::thread::Builder::new()
             .name("copy".into())
             .spawn(move || {
-                let whole: Whole = decode::whole(&path, turn);
+                let whole: Whole = decode::whole(&path, turn, depth);
                 // Undelivered, it is dropped: the window is gone.
                 let _ = window::post_box(HWND(window as _), WM_WHOLE, WPARAM(0), whole);
             });
@@ -152,7 +153,11 @@ impl App {
         match whole {
             Ok(picture) => {
                 let (w, h) = picture.size;
-                if !clipboard::set_image(hwnd, w, h, &picture.pixels, None) {
+                let put = match picture.depth {
+                    Depth::Bits24 => clipboard::set_image_opaque(hwnd, w, h, &picture.pixels),
+                    Depth::Bits32 => clipboard::set_image(hwnd, w, h, &picture.pixels, None),
+                };
+                if !put {
                     self.cannot_copy(hwnd, "the clipboard is in use");
                 }
             }
@@ -192,7 +197,10 @@ impl App {
     }
 
     pub(super) fn open_with(&self, hwnd: HWND) {
-        let Some(path) = self.target().filter(|path| path.is_file()) else {
+        let Some(path) = self
+            .target()
+            .filter(|_| self.tab.walk.kind() != Some(Kind::Folder))
+        else {
             return;
         };
         // The dialog is modal: outside this message. Closed with nothing

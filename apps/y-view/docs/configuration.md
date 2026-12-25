@@ -2,7 +2,7 @@
 
 `y-view.xml` sits next to `y-view.exe` (portable) or in `%APPDATA%\Ypo-Lite\`.
 Without it, everything is at its default. The
-[shipped file](../y-view.xml) has every setting, commented.
+[shipped file](../rsc/y-view.xml) has every setting, commented.
 
 It is read when Y-View starts, and again when the
 [settings app](../../y-view-config/docs/user-manual.md) saves. A choice made in
@@ -33,6 +33,8 @@ The first value listed is the default unless said otherwise.
 | `strip-side` | `bottom`, `left`, `right` | where they are |
 | `tabs` | `browsers`, `one-browser` | any tab shows the grid of its folder, or one tab is the browser |
 | `open` | `window`, `tab` | where a file opened from Explorer goes |
+| `restore-session` | `yes`, `no` | the tabs come back when Y-View is next started on its own, pasted pictures that are not saved with them. Default `yes` |
+| `with-file` | `file`, `unsaved`, `session` | what comes back when started with a file: the file alone, the unsaved pictures too, or every tab. Default `file` |
 | `sidebar` | `yes`, `no` | the sidebar beside the grid |
 | `sidebar-view` | `places`, `folders` | what it shows |
 | `sidebar-width` | `220` | pixels at 100 % scaling |
@@ -42,7 +44,7 @@ The first value listed is the default unless said otherwise.
 | Attribute | Values | Meaning |
 | --- | --- | --- |
 | `transparency` | `checkerboard`, `plain` | what is seen through a transparent picture |
-| `bits` | `24`, `32` | held for each pixel; 24 takes a quarter less memory |
+| `bits` | `24`, `32` | held for each pixel; 24 takes a quarter less memory. A picture with transparency is copied and saved at 32 |
 | `zoom` | `reset`, `keep` | the zoom from one picture to the next |
 | `zoom-stops` | percents, separated by spaces | the sizes a wheel notch or a key goes through, beside those that fit the window |
 | `enlarge` | `pixels`, `smooth` | an enlarged picture |
@@ -62,6 +64,7 @@ Default stops: `2 5 10 15 25 33.33 50 66.67 75 100 125 150 200 300 400 600 800
 | `hidden` | `no`, `yes` | hidden and system entries |
 | `names` | `yes`, `no` | names under the grid's pictures. Left out: only when more than pictures are listed |
 | `confirm-delete` | `yes`, `no` | ask before a delete to the recycle bin; a permanent one always asks |
+| `confirm-unsaved` | `yes`, `no` | ask before a pasted picture that is not saved is closed; the window that keeps the tabs for the next start closes without asking |
 
 ## `<mouse>`
 
@@ -123,6 +126,8 @@ key are a warning.
 | Files | `delete`, `delete-permanently` | `Del`, `Shift+Del` | |
 | | `rename` | `F2` | |
 | | `copy`, `copy-picture`, `copy-path` | `Ctrl+C`, `Ctrl+Shift+C`, `Ctrl+Alt+C` | |
+| | `paste-picture` | `Ctrl+Shift+V` | the clipboard's picture, in a new tab |
+| | `save-picture` | `Ctrl+S` | a pasted picture, as PNG |
 | | `open-with` | `Ctrl+Shift+O` | |
 | | `show-in-explorer`, `show-in-y-plore` | `Ctrl+E`, `Ctrl+Shift+E` | |
 | | `properties` | `Alt+Enter` | |

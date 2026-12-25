@@ -50,8 +50,10 @@ one in `%APPDATA%\Ypo-Lite`.
 - **Opening**: whether a file opened from Explorer goes to a new window or a new
   tab, and whether every tab can browse or one tab is the browser. Both apply to
   what is opened next.
-- **Files**: whether a delete to the recycle bin asks first. A permanent delete
-  always asks.
+- **Next start**: whether the tabs come back, unsaved pasted pictures with them,
+  and what comes back when Y-View is started with a file.
+- **Files**: whether a delete to the recycle bin asks first (a permanent delete
+  always asks), and whether losing a pasted picture does.
 - **Settings**: **Open folder** and **Edit XML…**. After editing the file by hand,
   press **Reload from disk** before changing anything here.
 

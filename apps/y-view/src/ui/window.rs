@@ -24,19 +24,19 @@ use y_core::{clipboard, font, memory, theme};
 use y_explorer::list::control::Typed;
 use y_explorer::sidebar::Sidebar;
 use y_explorer::startpage::TileMenu;
-use y_explorer::tab::Tab;
 use y_explorer::win_msgs::{WM_START_MENU, WM_START_OPEN};
 use y_view::backdrop::Backdrop;
 use y_view::command::{self, Command};
 use y_view::config::{self, Background, Config, TabMode, Transparency};
+use y_view::current::CurrentTab;
 use y_view::decode::{Reply, Setting};
 use y_view::folder::{Kinds, Show, Sort};
 use y_view::ipc::{self, CLASS};
 use y_view::orientation::Orientation;
 use y_view::pages::{Page, Pages};
 use y_view::status;
-use y_view::view::{Part, View};
-use y_view::walk::{Step, Walk};
+use y_view::view::View;
+use y_view::walk::Step;
 
 use super::chrome;
 use super::files::Files;
@@ -45,19 +45,24 @@ use super::gallery::Gallery;
 use super::looking::Pointer;
 use super::menu::{self, Checked};
 use super::messages::{
-    WM_CHOSEN, WM_DECODED, WM_FOLDER_CHANGED, WM_GO_FOLDER, WM_LISTED, WM_OPEN_FIRST,
-    WM_SIDE_OPEN_TAB, WM_TAB_CHOSEN, WM_TAKE_TAB, WM_THUMB, WM_VIEW_CHOSEN, WM_VIEW_CLOSED,
-    WM_ZOOM_CHOSEN,
+    WM_CHOSEN, WM_DECODED, WM_FOLDER_CHANGED, WM_GO_FOLDER, WM_LISTED, WM_OPEN_FIRST, WM_PATH_KIND,
+    WM_RESTORE, WM_SIDE_OPEN_TAB, WM_TAB_CHOSEN, WM_TAKE_TAB, WM_THUMB, WM_VIEW_CHOSEN,
+    WM_VIEW_CLOSED, WM_ZOOM_CHOSEN,
 };
 use super::paint::{self, Placed, Scene};
+use super::pasting::Pasting;
+use super::probe::{Answer, Probe, Then};
 use super::reading::{FOLDER_TIMER, Reading};
 use super::renaming::Renaming;
+use super::session::Keeping;
 use super::shown::Shown;
 use super::side::folder_menu;
 use super::start::Start as StartShown;
 use super::toolbar::Toolbar;
 use super::viewing::{ViewButton, ViewChoices};
 use super::zooming::ZoomChoices;
+use y_view::pasted::{self, Held};
+use y_view::session::{Folders, Keeper, Restored};
 
 pub(super) const TITLE: &str = "Y-View";
 /// Side of a square of the checkerboard, at 96 DPI.
@@ -93,19 +98,14 @@ pub(super) struct App {
     pub(super) config: Config,
     pub(super) dark: bool,
     pub(super) shown: Shown,
-    pub(super) walk: Walk,
+    /// The tab shown.
+    pub(super) tab: CurrentTab,
     /// The folder of the current file, read and followed.
     pub(super) reading: Reading,
     /// What went wrong with the settings.
     pub(super) warnings: Vec<String>,
     /// The window is being moved or resized by hand.
     sizing: bool,
-    /// How the current picture is looked at.
-    pub(super) view: View,
-    /// The turn asked for it.
-    pub(super) turn: Orientation,
-    /// The part last asked of it, when it does not fit.
-    pub(super) part: Option<Part>,
     pub(super) pointer: Pointer,
     /// While the window covers the screen: where it was.
     pub(super) full: Option<Before>,
@@ -121,12 +121,16 @@ pub(super) struct App {
     pub(super) toolbar: Toolbar,
     /// Deleting, renaming, copying.
     pub(super) files: Files,
+    /// Pictures from the clipboard, not saved yet.
+    pub(super) pasting: Pasting,
     /// The box of F2, while it is open.
     pub(super) renaming: Option<Renaming>,
+    /// The session: what the window keeps on disk.
+    pub(super) keeping: Keeping,
+    /// Paths the disk is being asked about.
+    pub(super) probe: Probe,
     /// In the status bar, while browsing.
     pub(super) view_button: ViewButton,
-    /// Where the tab shown has been.
-    pub(super) trail: Tab,
     /// The letters typed to jump to a name of the grid.
     pub(super) typed: Typed,
     pub(super) keys: Rc<KeyTable<Command>>,
@@ -146,30 +150,43 @@ pub fn run(start: Start) -> windows::core::Result<()> {
     {
         return Ok(());
     }
+    let mut start = start;
+    // Before there is a window: the one giving the tab waits until this process
+    // says it has the picture, or ends. A window without it would keep it
+    // waiting.
+    let folders = Folders::ours();
+    let held = match &mut start {
+        Start::Tab(page, _) => match pasted::copy_for(&folders.pictures(), page) {
+            Ok(held) => held,
+            Err(_) => return Ok(()),
+        },
+        _ => None,
+    };
+    let restored = restored(&start, &config, &folders);
+    let waiting = !matches!(start, Start::Empty) || !restored.tabs.is_empty();
     chrome::init();
     let app = App {
-        walk: Walk::new(config.sort),
+        tab: CurrentTab::new(config.sort),
         reading: Reading::default(),
         dark: is_dark(config.background),
         frame: Frame::new(),
         pages: Pages::default(),
         tip: None,
         side: None,
-        start: StartShown::waiting(!matches!(start, Start::Empty)),
+        start: StartShown::waiting(waiting),
         toolbar: Toolbar::default(),
         view_button: ViewButton::default(),
         files: Files::default(),
+        pasting: Pasting::default(),
         renaming: None,
-        trail: Tab::default(),
+        keeping: Keeping::new(folders),
+        probe: Probe::default(),
         typed: Typed::default(),
         keys: Rc::new(command::key_table(&config.keys).0),
         config,
         shown: Shown::default(),
         warnings,
         sizing: false,
-        view: View::default(),
-        turn: Orientation::default(),
-        part: None,
         pointer: Pointer::default(),
         full: None,
         gallery: Gallery::default(),
@@ -187,20 +204,40 @@ pub fn run(start: Start) -> windows::core::Result<()> {
         .with_bounds(position, size);
     let hwnd = window::create(&spec, Box::new(app))?;
     window::show(hwnd, SW_SHOW);
-    // Once the window has its size.
+    // Once the window has its size. The session first: what follows is added
+    // to its tabs.
+    let _ = window::post_box(hwnd, WM_RESTORE, WPARAM(0), restored);
     match start {
         Start::Empty => {}
         Start::Open(file) => {
             let _ = window::post_box(hwnd, WM_OPEN_FIRST, WPARAM(0), file);
         }
         Start::Tab(page, _) => {
-            let _ = window::post_box(hwnd, WM_TAKE_TAB, WPARAM(0), *page);
+            let _ = window::post_box(hwnd, WM_TAKE_TAB, WPARAM(0), (*page, held));
         }
     }
     // Once, as `y_core::app` does: the pages of start-up are not read again.
     // A failure only leaves them resident.
     let _ = memory::trim_working_set();
     window::run_message_loop()
+}
+
+/// What the window has from the session: a tab moved out of another window
+/// has none.
+fn restored(start: &Start, config: &Config, folders: &Folders) -> Restored {
+    let with_file = match start {
+        Start::Tab(..) => {
+            return Restored {
+                keeper: Keeper::other(folders.clone()),
+                tabs: Vec::new(),
+                active: 0,
+                warning: None,
+            };
+        }
+        Start::Open(_) => Some(config.with_file),
+        Start::Empty => None,
+    };
+    Keeper::start(folders.clone(), config.restore_session, with_file)
 }
 
 fn is_dark(background: Background) -> bool {
@@ -248,14 +285,15 @@ impl App {
     /// is the one asked for, else fitted.
     fn placed(&self, hwnd: HWND) -> Option<Placed<'_>> {
         let picture = self.shown.ahead.picture.as_deref()?;
-        let current = self.walk.current() == Some(picture.file.as_path());
-        let view = if current && picture.turn == self.turn {
-            self.view
+        let current = self.tab.walk.current() == Some(picture.file.as_path());
+        let view = if current && picture.turn == self.tab.turn {
+            self.tab.view
         } else {
             View::default()
         };
         // Only a zoomed picture has one: the current one, with a part asked.
         let under = self
+            .tab
             .part
             .filter(|_| current)
             .and_then(|_| self.under(self.setting(hwnd)))
@@ -275,14 +313,14 @@ impl App {
         }
         let mut lines = vec![match &self.shown.ahead.error {
             Some(error) => error.clone(),
-            None if self.gallery.browsing && !self.walk.filter().is_empty() => {
+            None if self.tab.browsing && !self.tab.walk.filter().is_empty() => {
                 "No name matches the filter".to_string()
             }
-            None if self.gallery.browsing && self.config.show.kinds == Kinds::Pictures => {
+            None if self.tab.browsing && self.config.show.kinds == Kinds::Pictures => {
                 "No pictures in this folder".to_string()
             }
-            None if self.gallery.browsing => "Nothing in this folder".to_string(),
-            None if self.walk.current().is_some() => "Reading\u{2026}".to_string(),
+            None if self.tab.browsing => "Nothing in this folder".to_string(),
+            None if self.tab.walk.current().is_some() => "Reading\u{2026}".to_string(),
             // The start page has the room.
             None => String::new(),
         }];
@@ -316,12 +354,11 @@ impl App {
         if self.start_wanted() {
             return self.warnings.join("  \u{b7}  ");
         }
-        let place = self.walk.position();
-        if self.gallery.browsing {
-            let name = self.walk.current().and_then(|file| file.file_name());
-            let name = name.unwrap_or_default().to_string_lossy();
+        let place = self.tab.walk.position();
+        if self.tab.browsing {
+            let name = self.tab.walk.name();
             return place.map_or_else(
-                || name.to_string(),
+                || name.clone(),
                 |(at, of)| format!("{name}  \u{b7}  {at} / {of}"),
             );
         }
@@ -329,13 +366,15 @@ impl App {
             return place.map_or_else(String::new, |(at, of)| format!("{at} / {of}"));
         };
         let picture = placed.picture;
+        // The picture shown may still be the one before the current file.
         let name = picture.file.file_name().unwrap_or_default();
-        let mut line = status::line(
-            &name.to_string_lossy(),
-            picture.natural,
-            picture.bytes,
-            place,
-        );
+        let name = match self.tab.walk.unsaved_name() {
+            Some(unsaved) if self.tab.walk.current() == Some(picture.file.as_path()) => {
+                unsaved.into()
+            }
+            _ => name.to_string_lossy(),
+        };
+        let mut line = status::line(&name, picture.natural, picture.bytes, place);
         if let Some(warning) = self.warnings.first() {
             line = format!("{line}  \u{b7}  {warning}");
         }
@@ -345,7 +384,7 @@ impl App {
     pub(super) fn run_command(&mut self, hwnd: HWND, command: Command) {
         match command {
             Command::Start => self.go_start(hwnd),
-            Command::Go(step) if self.gallery.browsing => self.select_step(hwnd, step),
+            Command::Go(step) if self.tab.browsing => self.select_step(hwnd, step),
             Command::Go(step) => self.go(hwnd, step),
             Command::GoBack => self.go_back(hwnd),
             Command::GoForward => self.go_forward(hwnd),
@@ -372,7 +411,7 @@ impl App {
             Command::Turn(by) => self.turn(hwnd, by),
             Command::FullScreen => self.toggle_full_screen(hwnd),
             Command::Browse => self.toggle_browse(hwnd),
-            Command::Open if self.gallery.browsing => self.open_selected(hwnd, false),
+            Command::Open if self.tab.browsing => self.open_selected(hwnd, false),
             Command::Open => self.toggle_browse(hwnd),
             Command::OpenNewTab => self.open_selected(hwnd, true),
             Command::StripSide(side) => self.set_strip_side(hwnd, side),
@@ -387,6 +426,8 @@ impl App {
             Command::Copy => self.copy_file(hwnd),
             Command::CopyPicture => self.copy_picture(hwnd),
             Command::CopyPath => self.copy_path(hwnd),
+            Command::PastePicture => self.paste_picture(hwnd),
+            Command::SavePicture => self.save_picture(hwnd),
             Command::ShowInExplorer => self.show_in_explorer(),
             Command::ShowInPlore => self.show_in_plore(hwnd),
             Command::OpenWith => self.open_with(hwnd),
@@ -396,28 +437,28 @@ impl App {
                 self.follow(hwnd);
                 self.request_thumbs(hwnd);
             }
-            Command::Page(by) if self.gallery.browsing => self.select_page(hwnd, by),
+            Command::Page(by) if self.tab.browsing => self.select_page(hwnd, by),
             Command::Page(by) => {
                 let step = if by < 0 { Step::Previous } else { Step::Next };
                 self.go(hwnd, step);
             }
-            Command::Escape if self.one_browser() && self.gallery.browsing => {
+            Command::Escape if self.one_browser() && self.tab.browsing => {
                 if !self.back_to_picture(hwnd) {
                     self.close_tab(hwnd, self.pages.active());
                 }
             }
-            Command::Escape if self.gallery.browsing && self.walk.picture().is_some() => {
+            Command::Escape if self.tab.browsing && self.tab.walk.picture().is_some() => {
                 self.toggle_browse(hwnd);
             }
             Command::Escape if self.full.is_some() => self.toggle_full_screen(hwnd),
             // Then the tab; the window goes with the last one.
             Command::Escape => self.close_tab(hwnd, self.pages.active()),
             Command::SortBy(key) => {
-                let sort = self.walk.sort();
+                let sort = self.tab.walk.sort();
                 self.resort(hwnd, Sort { key, ..sort });
             }
             Command::Descending => {
-                let mut sort = self.walk.sort();
+                let mut sort = self.tab.walk.sort();
                 sort.descending = !sort.descending;
                 self.resort(hwnd, sort);
             }
@@ -429,7 +470,7 @@ impl App {
             }
             Command::Sidebar => {
                 // It is only beside the grid: nothing to see elsewhere.
-                if self.gallery.browsing || self.start_wanted() {
+                if self.tab.browsing || self.start_wanted() {
                     self.remember(hwnd, |config| config.sidebar = !config.sidebar);
                     self.follow(hwnd);
                     self.request_thumbs(hwnd);
@@ -474,10 +515,10 @@ impl App {
             show: self.config.show,
             keys: Rc::clone(&self.keys),
             sidebar: self.config.sidebar,
-            sort: self.walk.sort(),
+            sort: self.tab.walk.sort(),
             ahead: self.config.ahead,
             depth: self.config.depth,
-            mode: self.view.mode,
+            mode: self.tab.view.mode,
             picture: self.natural().map(|natural| (natural, self.room(hwnd))),
             keep_zoom: self.config.keep_zoom,
             smooth: self.config.smooth,
@@ -487,7 +528,7 @@ impl App {
             names: self.names_shown(),
             plore: super::files::plore().is_some(),
             strip: self.config.strip,
-            browsing: self.gallery.browsing,
+            browsing: self.tab.browsing,
             one_browser: self.one_browser(),
             strip_side: self.config.strip_side,
             pinned: self
@@ -540,6 +581,14 @@ impl WindowHandler for App {
         if let Some(result) = self.files_message(hwnd, msg, lparam) {
             return Some(result);
         }
+        // The files' messages come first: a running file operation refuses a close
+        // before any question is asked.
+        if let Some(result) = self.pasting_message(hwnd, msg, lparam) {
+            return Some(result);
+        }
+        if let Some(result) = self.session_message(hwnd, msg, wparam, lparam) {
+            return Some(result);
+        }
         // Before the filter box, which takes any edit's colours.
         if let Some(result) = self.path_message(hwnd, msg, wparam, lparam) {
             return Some(result);
@@ -583,7 +632,7 @@ impl WindowHandler for App {
                 // SAFETY: posted by the start page with a `String`, taken once.
                 let path = unsafe { window::take_box::<String>(lparam) };
                 if wparam.0 & 1 == 0 {
-                    self.open_folder(hwnd, &path);
+                    self.open_place(hwnd, &path);
                 } else {
                     self.open_folder_tab(hwnd, *path);
                 }
@@ -653,7 +702,7 @@ impl WindowHandler for App {
             WM_GO_FOLDER => {
                 // SAFETY: posted by the toolbar's menu with a `PathBuf`.
                 let folder = unsafe { window::take_box::<PathBuf>(lparam) };
-                self.open(hwnd, &folder);
+                self.open_dir(hwnd, &folder);
             }
             WM_CHOSEN => {
                 self.run_command(hwnd, menu::of_id(wparam.0 as u32)?);
@@ -669,16 +718,23 @@ impl WindowHandler for App {
                 self.open_folder_tab(hwnd, *path);
             }
             WM_TAKE_TAB => {
-                // SAFETY: posted by `run` with a `Page`, taken once.
-                let page = unsafe { window::take_box::<Page>(lparam) };
+                // SAFETY: posted by `run` with a `Page` and its file, taken
+                // once.
+                let tab = unsafe { window::take_box::<(Page, Option<Held>)>(lparam) };
                 self.start.arrived();
-                self.take_page(hwnd, *page);
+                let (page, held) = *tab;
+                self.take_page(hwnd, page, held);
             }
             WM_OPEN_FIRST => {
                 // SAFETY: posted by `run` with a `PathBuf`, taken once.
                 let file = unsafe { window::take_box::<PathBuf>(lparam) };
-                self.start.arrived();
-                self.open(hwnd, &file);
+                // The start page stays away until the answer is here.
+                self.ask_disk(hwnd, *file, Then::InTab);
+            }
+            WM_PATH_KIND => {
+                // SAFETY: posted by `ask_disk`'s thread with an `Answer`.
+                let answer = unsafe { window::take_box::<Answer>(lparam) };
+                self.disk_answered(hwnd, *answer);
             }
             WM_DECODED => {
                 // SAFETY: posted by the decoder with a `Reply`, taken once.

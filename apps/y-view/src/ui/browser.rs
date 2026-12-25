@@ -5,11 +5,11 @@
 use std::path::PathBuf;
 
 use windows::Win32::Foundation::HWND;
-use y_core::{shell, window};
+use y_core::window;
 use y_view::config::{StripSide, TabMode};
+use y_view::folder::Kind;
 use y_view::formats;
 use y_view::pages::{Page, Place};
-use y_view::view::View;
 
 use super::window::App;
 
@@ -18,15 +18,10 @@ impl App {
         self.config.tabs == TabMode::OneBrowser
     }
 
-    /// The tab shown is a browser: on the grid, or on no folder.
-    pub(super) fn on_browser(&self) -> bool {
-        self.gallery.browsing || self.walk.dir().is_none()
-    }
-
     /// Shows the browser tab, made first of the unpinned ones if there is
     /// none. `select` is chosen on it, if the browser is on its folder.
     pub(super) fn show_browser(&mut self, hwnd: HWND, select: Option<PathBuf>) {
-        if self.on_browser() {
+        if self.tab.on_browser() {
             return;
         }
         self.stash();
@@ -65,13 +60,7 @@ impl App {
         };
         let keep = self.config.keep_zoom;
         if let Some(page) = self.pages.get_mut(at) {
-            page.view = if keep {
-                View::with(page.view.mode)
-            } else {
-                View::default()
-            };
-            page.turn = Default::default();
-            page.place = Place::File(file);
+            page.show_file(file, keep);
         }
         // Not `switch_tab`: that tab may be the one shown.
         self.pages.activate(at);
@@ -80,7 +69,7 @@ impl App {
 
     /// Goes to the picture tab shown last; false if there is none.
     pub(super) fn back_to_picture(&mut self, hwnd: HWND) -> bool {
-        let Some(at) = self.pages.last_picture() else {
+        let Some(at) = self.pages.last_shown() else {
             return false;
         };
         self.switch_tab(hwnd, at);
@@ -89,8 +78,8 @@ impl App {
 
     /// Between the browser and the pictures, with one browser.
     pub(super) fn swap_browser(&mut self, hwnd: HWND) {
-        if !self.on_browser() {
-            let file = self.walk.picture().map(PathBuf::from);
+        if !self.tab.on_browser() {
+            let file = self.tab.walk.picture().map(PathBuf::from);
             self.show_browser(hwnd, file);
         } else if !self.back_to_picture(hwnd) {
             self.open_selected(hwnd, false);
@@ -99,35 +88,35 @@ impl App {
 
     /// What is selected on the grid is opened.
     pub(super) fn open_selected(&mut self, hwnd: HWND, new_tab: bool) {
-        if !self.gallery.browsing {
+        if !self.tab.browsing {
             return;
         }
-        if let Some(path) = self.walk.current().map(PathBuf::from) {
+        if let Some(path) = self.tab.walk.current().map(PathBuf::from) {
             self.open_path(hwnd, path, new_tab);
         }
     }
 
     /// An entry of the grid: a folder is browsed, a picture shown, another
-    /// file left to Windows.
+    /// file only named as no picture.
     pub(super) fn open_path(&mut self, hwnd: HWND, path: PathBuf, new_tab: bool) {
-        if path.is_dir() {
+        // An entry of the grid: the listing says what it is.
+        if self.tab.walk.kind_of(&path) == Some(Kind::Folder) {
             if new_tab && !self.one_browser() {
                 self.open_folder_tab(hwnd, path.to_string_lossy().into_owned());
             } else {
-                self.open(hwnd, &path);
+                self.open_dir(hwnd, &path);
             }
         } else if !formats::is_picture(path.as_os_str()) {
-            shell::open(&path);
+            self.not_a_picture(hwnd, &path);
         } else if new_tab {
             self.add_tab(hwnd, Page::of(path), false);
         } else if self.one_browser() {
             self.show_picture(hwnd, path);
         } else {
-            self.walk.open(path);
-            self.gallery.browsing = false;
+            self.tab.walk.open(path);
+            self.tab.browsing = false;
             self.look_afresh();
-            self.follow(hwnd);
-            self.request(hwnd);
+            self.arrive(hwnd);
         }
     }
 

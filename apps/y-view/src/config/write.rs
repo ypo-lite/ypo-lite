@@ -28,6 +28,8 @@ fn attributes(config: &Config) -> Vec<Attribute> {
         keys: _,
         tabs,
         open_in_tab,
+        restore_session,
+        with_file,
         transparency,
         sort,
         ahead,
@@ -40,6 +42,7 @@ fn attributes(config: &Config) -> Vec<Attribute> {
         show,
         names,
         confirm_delete,
+        confirm_unsaved,
     } = config;
     let one = |yes: bool, a: &'static str, b: &'static str| if yes { a } else { b };
     let yes = |value: bool| one(value, "yes", "no");
@@ -67,6 +70,8 @@ fn attributes(config: &Config) -> Vec<Attribute> {
         text("window", "strip-side", strip_side.name()),
         text("window", "tabs", tabs.name()),
         text("window", "open", one(*open_in_tab, "tab", "window")),
+        text("window", "restore-session", yes(*restore_session)),
+        text("window", "with-file", with_file.name()),
         text("window", "sidebar", yes(*sidebar)),
         text(
             "window",
@@ -98,6 +103,7 @@ fn attributes(config: &Config) -> Vec<Attribute> {
         text("folder", "hidden", yes(show.hidden)),
         ("folder", "names", names.map(|n| yes(n).to_string())),
         text("folder", "confirm-delete", yes(*confirm_delete)),
+        text("folder", "confirm-unsaved", yes(*confirm_unsaved)),
         text("mouse", "wheel", turned(wheel.plain)),
         text("mouse", "ctrl-wheel", turned(wheel.ctrl)),
         text("mouse", "shift-wheel", turned(wheel.shift)),

@@ -8,31 +8,48 @@ use y_core::window;
 use y_view::config::{self, Config, ReadAhead, Underlay};
 use y_view::decode::{Depth, Setting};
 use y_view::folder::Sort;
+use y_view::pages::Page;
 use y_view::walk::Step;
 
 use super::messages::WM_DECODED;
 use super::window::{App, TITLE};
 
 impl App {
-    pub(super) fn open(&mut self, hwnd: HWND, file: &Path) {
+    pub(super) fn open_file(&mut self, hwnd: HWND, file: &Path) {
+        self.open(hwnd, file, false);
+    }
+
+    /// Browses `dir`.
+    pub(super) fn open_dir(&mut self, hwnd: HWND, dir: &Path) {
+        self.open(hwnd, dir, true);
+    }
+
+    /// The disk is not asked what `file` is: whoever calls knows, or has had
+    /// it asked (`probe`).
+    fn open(&mut self, hwnd: HWND, file: &Path, folder: bool) {
+        self.probe.overtake();
         self.warnings.clear();
         let file = std::path::absolute(file).unwrap_or_else(|_| file.into());
         if self.one_browser() {
-            if file.is_dir() {
-                if !self.on_browser() {
+            if folder {
+                if !self.tab.on_browser() {
                     self.show_browser(hwnd, None);
                 }
-            } else if self.gallery.browsing {
+            } else if self.tab.browsing {
                 self.show_picture(hwnd, file);
                 return;
             }
         }
+        // An unsaved picture's tab is not given anything else.
+        if self.tab.walk.unsaved().is_some() {
+            self.add_tab(hwnd, Page::default(), true);
+        }
         // A folder is browsed; a file is shown.
-        self.gallery.browsing = file.is_dir();
-        if self.gallery.browsing {
-            self.walk.open_dir(file);
+        self.tab.browsing = folder;
+        if self.tab.browsing {
+            self.tab.walk.open_dir(file);
         } else {
-            self.walk.open(file);
+            self.tab.walk.open(file);
         }
         self.record();
         self.look_afresh();
@@ -41,7 +58,7 @@ impl App {
     }
 
     pub(super) fn go(&mut self, hwnd: HWND, step: Step) {
-        if self.walk.step(step) {
+        if self.tab.walk.step(step) {
             self.warnings.clear();
             self.look_afresh();
             self.arrive(hwnd);
@@ -49,7 +66,7 @@ impl App {
     }
 
     pub(super) fn resort(&mut self, hwnd: HWND, sort: Sort) {
-        self.walk.resort(sort);
+        self.tab.walk.resort(sort);
         self.warnings.clear();
         self.keep(hwnd, |config| config.sort = sort);
         self.arrive(hwnd);
@@ -82,26 +99,30 @@ impl App {
         }
     }
 
-    /// The current file has changed, or what surrounds it.
+    /// The current file has changed, or what surrounds it. **Whatever changes
+    /// the page of the tab shown ends here**: [`App::request`] does not tell
+    /// the strip or the session.
     pub(super) fn arrive(&mut self, hwnd: HWND) {
-        let title = match self.walk.current().and_then(Path::file_name) {
-            Some(name) => format!("{} \u{2014} {TITLE}", name.to_string_lossy()),
-            None => TITLE.to_string(),
+        let title = match self.tab.walk.name() {
+            name if name.is_empty() => TITLE.to_string(),
+            name => format!("{name} \u{2014} {TITLE}"),
         };
         window::set_text(hwnd, &title);
+        // First: the panes are laid out under the strip.
+        self.sync_tabs(hwnd);
         self.follow(hwnd);
         self.request(hwnd);
     }
 
     /// Asks for what is to be seen at the window's present size; what is
-    /// there already is not decoded again.
+    /// there already is not decoded again. Called on each step of a drag or a
+    /// zoom: nothing of the tabs is read here.
     pub(super) fn request(&mut self, hwnd: HWND) {
-        self.sync_tabs(hwnd);
         // Before the thumbnails: it takes its width from the grid.
         self.sync_panes(hwnd);
         self.request_thumbs(hwnd);
         // Browsing, no picture is held.
-        if self.gallery.browsing {
+        if self.tab.browsing {
             let none = Vec::new();
             self.shown.want(hwnd, WM_DECODED, none);
             window::invalidate(hwnd, None);
@@ -113,7 +134,7 @@ impl App {
             return;
         }
         let current = Setting {
-            turn: self.turn,
+            turn: self.tab.turn,
             part: self.plan(fitted.room),
             ..fitted
         };
@@ -132,7 +153,7 @@ impl App {
         let room = self.config.underlay.room(fitted.room)?;
         Some(Setting {
             room,
-            turn: self.turn,
+            turn: self.tab.turn,
             ..fitted
         })
     }
@@ -143,10 +164,10 @@ impl App {
 
     /// The current file as `current` says, the neighbours `fitted`.
     fn want(&mut self, hwnd: HWND, current: Setting, fitted: Setting) {
-        let neighbours = self.walk.neighbours().into_iter();
+        let neighbours = self.tab.walk.neighbours().into_iter();
         let ahead = neighbours.take(self.config.ahead.count());
         let under = current.part.and_then(|_| self.under(fitted));
-        let file = self.walk.picture().map(Path::to_path_buf);
+        let file = self.tab.walk.picture().map(Path::to_path_buf);
         let wanted = file
             .iter()
             .flat_map(|file| {

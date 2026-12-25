@@ -137,7 +137,7 @@ impl App {
             natural: self.natural()?,
             room: self.room(hwnd),
             percents: self.config.zoom_stops.clone(),
-            mode: self.view.mode,
+            mode: self.tab.view.mode,
             keep: self.config.keep_zoom,
         })
     }
@@ -147,7 +147,7 @@ impl App {
         if chosen.keep != self.config.keep_zoom {
             self.run_command(hwnd, Command::KeepZoom);
         }
-        if chosen.mode != self.view.mode {
+        if chosen.mode != self.tab.view.mode {
             self.zoom_to(hwnd, chosen.mode, None);
         }
     }

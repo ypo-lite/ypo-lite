@@ -61,7 +61,7 @@ impl App {
     }
 
     fn side_shown(&self) -> bool {
-        (self.gallery.browsing || self.start_wanted()) && self.config.sidebar && self.full.is_none()
+        (self.tab.browsing || self.start_wanted()) && self.config.sidebar && self.full.is_none()
     }
 
     /// Makes the sidebar and the start page if they are now wanted, and puts
@@ -89,7 +89,7 @@ impl App {
         let status = paint::status_height(hwnd, self.bar());
         let (width, height) = window::client_size(hwnd);
         let scale = window::dpi_scale(hwnd);
-        let folder = self.walk.dir().map(Path::to_string_lossy);
+        let folder = self.tab.walk.dir().map(Path::to_string_lossy);
         if let Some(side) = &mut self.side {
             side.set_shown(true);
             side.place(top, height - top - status, width, scale);
@@ -269,8 +269,8 @@ impl App {
         };
         match event {
             Event::Open(path) if is_start(&path) => self.go_start(hwnd),
-            Event::Open(path) => self.open_folder(hwnd, &path),
-            Event::OpenFile(path) => self.open(hwnd, Path::new(&path)),
+            Event::Open(path) => self.open_place(hwnd, &path),
+            Event::OpenFile(path) => self.open_file(hwnd, Path::new(&path)),
             Event::OpenInTab(path) => self.open_folder_tab(hwnd, path),
             Event::Menu(path, at) => folder_menu(hwnd, path, at, self.dark),
             Event::ToList => {
@@ -303,7 +303,7 @@ impl App {
     /// With one browser, it goes there instead.
     pub(super) fn open_folder_tab(&mut self, hwnd: HWND, path: String) {
         if self.one_browser() {
-            self.open(hwnd, Path::new(&path));
+            self.open_dir(hwnd, Path::new(&path));
             return;
         }
         let page = Page {

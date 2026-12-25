@@ -7,7 +7,7 @@ use windows::Win32::System::SystemServices::{MK_CONTROL, MK_SHIFT};
 use y_core::window;
 use y_view::config::WheelAction;
 use y_view::orientation::Orientation;
-use y_view::view::{Mode, Part, View};
+use y_view::view::{Mode, Part};
 use y_view::walk::Step;
 use y_view::zoom;
 
@@ -32,25 +32,18 @@ pub(super) struct Pointer {
 impl App {
     /// Back to how a picture just opened is looked at.
     pub(super) fn look_afresh(&mut self) {
-        let mode = if self.config.keep_zoom {
-            self.view.mode
-        } else {
-            Mode::Fit
-        };
-        self.view = View::with(mode);
-        self.turn = Orientation::default();
-        self.part = None;
+        self.tab.look_afresh(self.config.keep_zoom);
     }
 
     /// The size of the current picture as it is to be seen, once decoded.
     pub(super) fn natural(&self) -> Option<(u32, u32)> {
         let picture = self.shown.ahead.picture.as_ref()?;
-        if self.walk.current() != Some(picture.file.as_path()) {
+        if self.tab.walk.current() != Some(picture.file.as_path()) {
             return None;
         }
         let (w, h) = picture.natural;
         // Decoded before the last quarter turn: the sides change places.
-        Some(if picture.turn.swaps() == self.turn.swaps() {
+        Some(if picture.turn.swaps() == self.tab.turn.swaps() {
             (w, h)
         } else {
             (h, w)
@@ -60,12 +53,11 @@ impl App {
     /// The part to decode for the way the picture is looked at.
     pub(super) fn plan(&mut self, room: (u32, u32)) -> Option<Part> {
         let natural = self.natural();
-        self.part = natural.and_then(|natural| self.view.layout(natural, room).part(self.part));
-        self.part
+        self.tab.plan(natural, room)
     }
 
     pub(super) fn set_mode(&mut self, hwnd: HWND, mode: Mode) {
-        self.view.mode = mode;
+        self.tab.view.mode = mode;
         self.request(hwnd);
     }
 
@@ -76,7 +68,7 @@ impl App {
         };
         let room = self.room(hwnd);
         let at = at.map_or((room.0 as i32 / 2, room.1 as i32 / 2), |p| (p.x, p.y));
-        self.view.zoom_to(mode, at, natural, room);
+        self.tab.view.zoom_to(mode, at, natural, room);
         self.request(hwnd);
     }
 
@@ -86,7 +78,7 @@ impl App {
             return;
         };
         let room = self.room(hwnd);
-        let scale = self.view.layout(natural, room).scale;
+        let scale = self.tab.view.layout(natural, room).scale;
         let stops = &self.config.zoom_stops;
         if let Some(mode) = zoom::next(stops, scale, closer, natural, room) {
             self.zoom_to(hwnd, mode, at);
@@ -160,21 +152,21 @@ impl App {
             return;
         };
         let room = self.room(hwnd);
-        self.view.pan(by, natural, room);
+        self.tab.view.pan(by, natural, room);
         self.request(hwnd);
     }
 
     /// An arrow key: moves over a picture that does not fit, else goes to
     /// the neighbour (left and right).
     pub(super) fn arrow(&mut self, hwnd: HWND, (dx, dy): (i32, i32)) {
-        if self.gallery.browsing {
+        if self.tab.browsing {
             self.select(hwnd, (dx, dy));
             return;
         }
         let room = self.room(hwnd);
-        let over = self
-            .natural()
-            .map_or((false, false), |n| self.view.layout(n, room).overflows());
+        let over = self.natural().map_or((false, false), |n| {
+            self.tab.view.layout(n, room).overflows()
+        });
         if (dx != 0 && over.0) || (dy != 0 && over.1) {
             // Looking to the right moves the picture to the left.
             let by = (-dx * room.0 as i32 / ARROW, -dy * room.1 as i32 / ARROW);
@@ -186,9 +178,7 @@ impl App {
     }
 
     pub(super) fn turn(&mut self, hwnd: HWND, by: Orientation) {
-        self.turn = self.turn.then(by);
-        self.view = View::with(self.view.mode);
-        self.part = None;
+        self.tab.turn_by(by);
         self.request(hwnd);
     }
 

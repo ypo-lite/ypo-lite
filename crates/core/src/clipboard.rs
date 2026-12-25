@@ -1,8 +1,14 @@
-//! The clipboard: its text, read and replaced, and a picture put on it.
+//! The clipboard: its text, read and replaced, a picture put on it, and one
+//! read from it (`picture`).
 //!
 //! Plain Unicode text (`CF_UNICODETEXT`), what a launcher needs for a text
 //! box's copy and paste, and the list of files Explorer copied (`CF_HDROP`).
 
+mod picture;
+
+pub use picture::{PictureRead, PictureSink, read_picture, release_copies, watch};
+
+use crate::color::unpremultiply;
 use std::ffi::OsString;
 use std::os::windows::ffi::OsStringExt;
 use std::path::PathBuf;
@@ -126,6 +132,33 @@ pub fn set_image(owner: HWND, w: u32, h: u32, pixels: &[u8], png: Option<&[u8]>)
     set(owner, &forms)
 }
 
+/// [`set_image`] for a picture with no transparency: `pixels` are its rows
+/// from the top in BGR, with nothing between them. Windows makes the other
+/// bitmap forms from the one stored.
+pub fn set_image_opaque(owner: HWND, w: u32, h: u32, pixels: &[u8]) -> bool {
+    let Some(plain) = dib24(w, h, pixels) else {
+        return false;
+    };
+    set(owner, &[(u32::from(CF_DIB.0), &plain)])
+}
+
+/// The picture as `CF_DIB` of 24 bits a pixel: each row a multiple of 4 bytes.
+fn dib24(w: u32, h: u32, pixels: &[u8]) -> Option<Vec<u8>> {
+    let row = (w as usize).checked_mul(3)?;
+    let whole = row.checked_mul(h as usize)?;
+    if whole == 0 || pixels.len() != whole {
+        return None;
+    }
+    let stored = row.next_multiple_of(4);
+    let mut out = header(40, w, h, 24);
+    out.reserve_exact(stored * h as usize);
+    for line in pixels.chunks_exact(row).rev() {
+        out.extend_from_slice(line);
+        out.resize(out.len() + stored - row, 0);
+    }
+    Some(out)
+}
+
 /// Whether `pixels` are the rows of a picture `w` by `h`; the length of one.
 fn row_length(w: u32, h: u32, pixels: &[u8]) -> Option<usize> {
     let row = (w as usize).checked_mul(4)?;
@@ -133,15 +166,15 @@ fn row_length(w: u32, h: u32, pixels: &[u8]) -> Option<usize> {
     (whole > 0 && pixels.len() == whole).then_some(row)
 }
 
-/// The start of a bitmap header of `length` bytes: 32 bits a pixel, rows from
+/// The start of a bitmap header of `length` bytes: `bits` a pixel, rows from
 /// the bottom, not compressed.
-fn header(length: u32, w: u32, h: u32) -> Vec<u8> {
+fn header(length: u32, w: u32, h: u32, bits: u16) -> Vec<u8> {
     let mut out = Vec::new();
     out.extend(length.to_le_bytes());
     out.extend((w as i32).to_le_bytes());
     out.extend((h as i32).to_le_bytes());
     out.extend(1u16.to_le_bytes());
-    out.extend(32u16.to_le_bytes());
+    out.extend(bits.to_le_bytes());
     // The compression and the five fields after it: none, or worked out.
     out.extend([0; 24]);
     out
@@ -150,7 +183,8 @@ fn header(length: u32, w: u32, h: u32) -> Vec<u8> {
 /// The picture as `CF_DIB`, its transparency flattened on white.
 fn dib(w: u32, h: u32, pixels: &[u8]) -> Option<Vec<u8>> {
     let row = row_length(w, h, pixels)?;
-    let mut out = header(40, w, h);
+    let mut out = header(40, w, h, 32);
+    out.reserve_exact(pixels.len());
     for line in pixels.chunks_exact(row).rev() {
         for pixel in line.chunks_exact(4) {
             let white = 255 - pixel[3];
@@ -166,7 +200,7 @@ fn dib(w: u32, h: u32, pixels: &[u8]) -> Option<Vec<u8>> {
 fn dib_v5(w: u32, h: u32, pixels: &[u8]) -> Option<Vec<u8>> {
     const HEADER: u32 = 124;
     let row = row_length(w, h, pixels)?;
-    let mut out = header(HEADER, w, h);
+    let mut out = header(HEADER, w, h, 32);
     // Where red, green, blue and alpha are in a pixel, then "sRGB".
     for field in [
         0x00FF_0000u32,
@@ -181,14 +215,11 @@ fn dib_v5(w: u32, h: u32, pixels: &[u8]) -> Option<Vec<u8>> {
     out.extend([0; 48]);
     out.extend(4u32.to_le_bytes());
     out.resize(HEADER as usize, 0);
+    out.reserve_exact(pixels.len());
     for line in pixels.chunks_exact(row).rev() {
         for pixel in line.chunks_exact(4) {
-            let alpha = u32::from(pixel[3]);
-            let straight = |c: u8| match alpha {
-                0 => 0,
-                a => ((u32::from(c) * 255 + a / 2) / a).min(255) as u8,
-            };
-            out.extend(pixel[..3].iter().map(|&c| straight(c)));
+            let alpha = pixel[3];
+            out.extend(pixel[..3].iter().map(|&c| unpremultiply(c, alpha)));
             out.push(pixel[3]);
         }
     }
@@ -242,6 +273,14 @@ mod tests {
         assert_eq!(out.len(), 40 + 8);
         assert_eq!(out[40..], [255, 255, 255, 255, 1, 2, 3, 255]);
         assert_eq!(dib(2, 2, &[0; 4]), None);
+    }
+
+    #[test]
+    fn an_opaque_picture_goes_bottom_up_with_rows_padded_to_four_bytes() {
+        let out = dib24(1, 2, &[1, 2, 3, 4, 5, 6]).expect("a picture");
+        assert_eq!(out[14..16], [24, 0]);
+        assert_eq!(out[40..], [4, 5, 6, 0, 1, 2, 3, 0]);
+        assert_eq!(dib24(2, 2, &[0; 4]), None);
     }
 
     #[test]

@@ -4,18 +4,15 @@
 use windows::Win32::Foundation::{HWND, LRESULT, WPARAM};
 use windows::Win32::Graphics::Gdi::HDC;
 use windows::Win32::UI::Input::KeyboardAndMouse::VK_ESCAPE;
-use windows::Win32::UI::WindowsAndMessaging::{WM_COMMAND, WM_CTLCOLOREDIT, WM_LBUTTONDOWN};
+use windows::Win32::UI::WindowsAndMessaging::{
+    EN_CHANGE, EN_KILLFOCUS, EN_SETFOCUS, WM_COMMAND, WM_CTLCOLOREDIT, WM_LBUTTONDOWN,
+};
 use y_core::window;
 use y_explorer::controls::dark::UxDark;
 use y_explorer::filterbox::{FilterBox, WM_FILTER_KEY};
 
 use super::messages::FILTER_ID;
 use super::window::App;
-
-const EN_CHANGE: u16 = 0x0300;
-/// The box's focus came or went: its field is painted again.
-const EN_SETFOCUS: u16 = 0x0100;
-const EN_KILLFOCUS: u16 = 0x0200;
 
 impl App {
     /// The box is where the toolbar has its field, and says what the walk is
@@ -38,7 +35,7 @@ impl App {
         }
         filter.set_dpi(window::dpi(hwnd));
         filter.place(area);
-        filter.set_text(self.walk.filter());
+        filter.set_text(self.tab.walk.filter());
     }
 
     pub(super) fn recolour_filter(&mut self) {
@@ -59,7 +56,7 @@ impl App {
     }
 
     fn set_filter(&mut self, hwnd: HWND, text: &str) {
-        if self.walk.set_filter(text) {
+        if self.tab.walk.set_filter(text) {
             self.warnings.clear();
             self.gallery.rewind();
             self.look_afresh();
@@ -78,11 +75,12 @@ impl App {
         let filter = self.toolbar.filter.as_ref()?;
         match msg {
             WM_COMMAND if i32::from(window::loword(wparam.0)) == FILTER_ID => {
-                match window::hiword(wparam.0) {
+                match u32::from(window::hiword(wparam.0)) {
                     EN_CHANGE => {
                         let text = filter.text();
                         self.set_filter(hwnd, &text);
                     }
+                    // The box's focus came or went: its field is painted again.
                     EN_SETFOCUS | EN_KILLFOCUS => window::invalidate(hwnd, None),
                     _ => {}
                 }

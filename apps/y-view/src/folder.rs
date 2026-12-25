@@ -103,13 +103,6 @@ impl Entry {
         }
     }
 
-    /// The entry of a file named by its path, if there is such a file.
-    pub fn of(file: &Path) -> Option<Entry> {
-        let found = std::fs::metadata(file).ok().filter(|m| m.is_file())?;
-        let modified = found.modified().unwrap_or(UNIX_EPOCH);
-        Some(Entry::new(file.file_name()?.into(), found.len(), modified))
-    }
-
     fn extension(&self) -> String {
         Path::new(&self.name)
             .extension()
@@ -164,6 +157,27 @@ pub fn entries(listing: &Listing, show: Show) -> Vec<Entry> {
         entries.push(entry);
     }
     entries
+}
+
+/// The entry `listing` has for `name`, case ignored, whatever is asked to be
+/// shown: a file asked for by name is walked from though it would not be
+/// listed. It keeps the name as asked, and counts as a picture.
+pub fn named(listing: &Listing, name: &OsStr) -> Option<Entry> {
+    let wanted = name.to_string_lossy().to_lowercase();
+    let at = (0..listing.len())
+        .find(|&at| String::from_utf16_lossy(listing.name(at)).to_lowercase() == wanted)?;
+    let about = listing.entry(at);
+    let mut entry = Entry::new(name.into(), about.size, system_time(about.modified));
+    if about.is_dir() {
+        entry.kind = Kind::Folder;
+    }
+    Some(entry)
+}
+
+/// The entry of a file the listing could not tell of: its size and date are
+/// not known.
+pub fn unlisted(name: &OsStr) -> Entry {
+    Entry::new(name.into(), 0, UNIX_EPOCH)
 }
 
 /// Explorer's order of names: 2 before 10.

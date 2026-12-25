@@ -75,6 +75,8 @@ impl Command {
             Command::Copy => ("Files", "Copy the file"),
             Command::CopyPicture => ("Files", "Copy the picture"),
             Command::CopyPath => ("Files", "Copy the path"),
+            Command::PastePicture => ("Files", "Paste a picture in a new tab"),
+            Command::SavePicture => ("Files", "Save a pasted picture as PNG"),
             Command::Rename => ("Files", "Rename"),
             Command::Delete => ("Files", "Delete to the recycle bin"),
             Command::DeletePermanently => ("Files", "Delete permanently"),

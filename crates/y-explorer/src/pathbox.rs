@@ -15,26 +15,22 @@
 //! their result back (`worker.rs`).
 
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, WPARAM};
-use windows::Win32::Graphics::Gdi::{
-    ClientToScreen, CreateSolidBrush, DeleteObject, HBRUSH, HDC, HFONT, SetBkColor, SetTextColor,
-};
-use windows::Win32::UI::Controls::{EM_SETCUEBANNER, EM_SETSEL, SetWindowTheme};
+use windows::Win32::Graphics::Gdi::{ClientToScreen, HDC};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    GetKeyState, VK_BACK, VK_CONTROL, VK_DOWN, VK_ESCAPE, VK_MENU, VK_NEXT, VK_PRIOR, VK_RETURN,
-    VK_RIGHT, VK_SHIFT, VK_TAB, VK_UP,
+    VK_BACK, VK_CONTROL, VK_DOWN, VK_ESCAPE, VK_MENU, VK_NEXT, VK_PRIOR, VK_RETURN, VK_RIGHT,
+    VK_SHIFT, VK_TAB, VK_UP,
 };
 use windows::Win32::UI::Shell::{DefSubclassProc, SetWindowSubclass};
 use windows::Win32::UI::WindowsAndMessaging::{
-    ES_AUTOHSCROLL, GetWindowTextLengthW, SW_HIDE, SW_SHOW, SWP_NOACTIVATE, SWP_NOZORDER,
-    SendMessageW, SetWindowPos, WINDOW_STYLE, WM_CHAR, WM_KEYDOWN, WM_SETFONT, WM_SYSKEYDOWN,
-    WM_THEMECHANGED,
+    ES_AUTOHSCROLL, SendMessageW, WINDOW_STYLE, WM_CHAR, WM_KEYDOWN, WM_SYSKEYDOWN,
 };
-use windows::core::{PCWSTR, Result, w};
+use windows::core::Result;
 use y_core::frame::Palette;
+use y_core::keyboard::is_down;
 
 use crate::controls::dark::UxDark;
-use crate::controls::paint::{Rect, colorref};
-use crate::controls::text::{message_font, wide};
+use crate::controls::edit::EditBox;
+use crate::controls::paint::Rect;
 use crate::look::looks;
 use crate::suggest::{Colors, LookFor, Popup, Row, VISIBLE};
 use crate::tab::complete::{self, Folder};
@@ -68,11 +64,7 @@ pub struct Answer {
 
 pub struct PathBox {
     parent: HWND,
-    edit: HWND,
-    font: HFONT,
-    brush: HBRUSH,
-    colors: Palette,
-    dpi: u32,
+    edit: EditBox,
     popup: Option<Popup>,
     /// The field the box is in, in the owner's client pixels.
     field: Rect,
@@ -98,20 +90,14 @@ impl PathBox {
         colors: Palette,
         look_for: LookFor,
     ) -> Result<Self> {
-        let edit = y_core::window::Control::child(w!("EDIT"), parent)
-            .style(WINDOW_STYLE(ES_AUTOHSCROLL as u32))
-            .id(id as isize)
-            .create()?;
+        let style = WINDOW_STYLE(ES_AUTOHSCROLL as u32);
+        let edit = EditBox::new(parent, id, style, dpi, colors)?;
         // SAFETY: our own child and a procedure that outlives it.
-        let _ = unsafe { SetWindowSubclass(edit, Some(subclass), 1, parent.0 as usize) };
+        // It fails only for another thread's window; this one was just made here.
+        let _ = unsafe { SetWindowSubclass(edit.hwnd(), Some(subclass), 1, parent.0 as usize) };
         let path_box = Self {
             parent,
             edit,
-            font: message_font(dpi),
-            // SAFETY: a brush of ours, deleted on drop.
-            brush: unsafe { CreateSolidBrush(colorref(colors.field)) },
-            colors,
-            dpi,
             popup: Popup::create(parent, look_for).ok(),
             field: Rect::new(0.0, 0.0, 0.0, 0.0),
             go: None,
@@ -119,31 +105,14 @@ impl PathBox {
             session: 0,
             pending_check: None,
         };
-        path_box.send_font();
         path_box.colour_popup();
         Ok(path_box)
-    }
-
-    fn send_font(&self) {
-        // SAFETY: our own child; the font outlives its use.
-        unsafe {
-            SendMessageW(
-                self.edit,
-                WM_SETFONT,
-                Some(WPARAM(self.font.0 as usize)),
-                Some(LPARAM(1)),
-            );
-        }
-    }
-
-    fn s(&self, value: f32) -> f32 {
-        value * self.dpi as f32 / 96.0
     }
 
     /// The control, to tell its notifications from another's.
     #[must_use]
     pub fn edit(&self) -> HWND {
-        self.edit
+        self.edit.hwnd()
     }
 
     /// Whether the go-to box is open (not what [`show_bare`](Self::show_bare)
@@ -157,19 +126,13 @@ impl PathBox {
     /// suggestions go under it.
     pub fn place(&mut self, field: Rect) {
         self.field = field;
-        let height = self.s(20.0);
-        // SAFETY: our own child.
-        let _ = unsafe {
-            SetWindowPos(
-                self.edit,
-                None,
-                (field.x + self.s(8.0)) as i32,
-                (field.y + (field.h - height) / 2.0) as i32,
-                (field.w - self.s(16.0)) as i32,
-                height as i32,
-                SWP_NOZORDER | SWP_NOACTIVATE,
-            )
-        };
+        let height = self.edit.scale(20.0);
+        self.edit.move_to(
+            (field.x + self.edit.scale(8.0)) as i32,
+            (field.y + (field.h - height) / 2.0) as i32,
+            (field.w - self.edit.scale(16.0)) as i32,
+            height as i32,
+        );
     }
 
     /// The folder relative names are taken from and [`open`](Self::open)
@@ -221,18 +184,9 @@ impl PathBox {
         self.session += 1;
         self.go = None;
         self.pending_check = None;
-        let cue = wide(cue);
-        y_core::window::show(self.edit, SW_SHOW);
-        y_core::window::focus(self.edit);
-        // SAFETY: our own child; a NUL-terminated text that outlives the call.
-        unsafe {
-            SendMessageW(
-                self.edit,
-                EM_SETCUEBANNER,
-                Some(WPARAM(1)),
-                Some(LPARAM(cue.as_ptr() as isize)),
-            );
-        }
+        self.edit.show(true);
+        self.edit.focus();
+        self.edit.set_cue(cue);
         self.set_text("");
     }
 
@@ -243,27 +197,18 @@ impl PathBox {
         if let Some(popup) = &self.popup {
             popup.hide();
         }
-        y_core::window::show(self.edit, SW_HIDE);
+        self.edit.show(false);
     }
 
     /// Puts `text` in the box, the caret at its end.
     pub fn set_text(&self, text: &str) {
-        y_core::window::set_text(self.edit, text);
-        // SAFETY: our own child.
-        unsafe {
-            let length = GetWindowTextLengthW(self.edit) as usize;
-            SendMessageW(
-                self.edit,
-                EM_SETSEL,
-                Some(WPARAM(length)),
-                Some(LPARAM(length as isize)),
-            );
-        }
+        self.edit.set_text(text);
+        self.edit.caret_to_end();
     }
 
     #[must_use]
     pub fn text(&self) -> String {
-        y_core::window::text(self.edit)
+        self.edit.text()
     }
 
     /// The suggestions' popup, if it could be made.
@@ -285,7 +230,7 @@ impl PathBox {
         popup.show(
             origin.x,
             origin.y,
-            (self.field.w as i32).min(self.s(widest) as i32),
+            (self.field.w as i32).min(self.edit.scale(widest) as i32),
         );
     }
 
@@ -314,8 +259,8 @@ impl PathBox {
         };
         {
             let mut rows = popup.rows.borrow_mut();
-            rows.dpi = self.dpi;
-            rows.dark = self.colors.dark;
+            rows.dpi = self.edit.dpi();
+            rows.dark = self.edit.colors().dark;
             rows.style = looks::folder_icons().path_bar;
             let base = go.base();
             rows.rows = go
@@ -343,7 +288,7 @@ impl PathBox {
         if let Some(text) = self.go.as_ref().and_then(|go| go.accept(Some(row))) {
             self.set_text(&text);
             self.retype(&text);
-            y_core::window::focus(self.edit);
+            self.edit.focus();
         }
     }
 
@@ -424,11 +369,11 @@ impl PathBox {
             };
         }
         // Alt with a key is not the box's.
-        if key_down(VK_MENU.0) {
+        if is_down(VK_MENU) {
             return Reply::Ignored;
         }
         match key as u16 {
-            k if k == VK_TAB.0 => self.tab(key_down(VK_SHIFT.0)),
+            k if k == VK_TAB.0 => self.tab(is_down(VK_SHIFT)),
             k if k == VK_DOWN.0 => self.step(1),
             k if k == VK_UP.0 => self.step(-1),
             k if k == VK_NEXT.0 => self.step(VISIBLE as isize),
@@ -447,7 +392,7 @@ impl PathBox {
             // Backspace is a character: on a selected suggestion the
             // suggestion first becomes the typed text.
             k if k == VK_BACK.0 => {
-                let ctrl = key_down(VK_CONTROL.0);
+                let ctrl = is_down(VK_CONTROL);
                 if !ctrl && !selected {
                     return Reply::Ignored;
                 }
@@ -484,38 +429,17 @@ impl PathBox {
     }
 
     pub fn set_dpi(&mut self, dpi: u32) {
-        if dpi == self.dpi {
-            return;
-        }
-        self.dpi = dpi;
-        let old = std::mem::replace(&mut self.font, message_font(dpi));
-        self.send_font();
-        // SAFETY: a font of ours, no longer selected anywhere.
-        let _ = unsafe { DeleteObject(old.into()) };
+        self.edit.set_dpi(dpi);
     }
 
     /// The dark or light look: the edit's theme and colours, the popup's.
     pub fn set_theme(&mut self, ux: &UxDark, dark: bool, colors: Palette) {
-        self.colors = colors;
-        ux.allow_for_window(self.edit, dark);
-        let name = wide("DarkMode_CFD");
-        let name = if dark {
-            PCWSTR(name.as_ptr())
-        } else {
-            PCWSTR::null()
-        };
-        // SAFETY: our own child and objects; the name is NUL-terminated.
-        unsafe {
-            let _ = SetWindowTheme(self.edit, name, PCWSTR::null());
-            SendMessageW(self.edit, WM_THEMECHANGED, None, None);
-            let _ = DeleteObject(self.brush.into());
-            self.brush = CreateSolidBrush(colorref(colors.field));
-        }
+        self.edit.set_theme(ux, dark, colors);
         self.colour_popup();
     }
 
     fn colour_popup(&self) {
-        let colors = self.colors;
+        let colors = self.edit.colors();
         if let Some(popup) = &self.popup {
             popup.rows.borrow_mut().colors = Colors {
                 background: colors.field,
@@ -531,28 +455,8 @@ impl PathBox {
     /// `WM_CTLCOLOREDIT` for the box: our colours, whatever the theme does.
     #[must_use]
     pub fn ctl_color(&self, hdc: HDC) -> LRESULT {
-        // SAFETY: the DC the edit control is painting with.
-        unsafe {
-            SetTextColor(hdc, colorref(self.colors.text));
-            SetBkColor(hdc, colorref(self.colors.field));
-        }
-        LRESULT(self.brush.0 as isize)
+        self.edit.ctl_color(hdc)
     }
-}
-
-impl Drop for PathBox {
-    fn drop(&mut self) {
-        // SAFETY: GDI objects of ours; the edit goes with its parent.
-        unsafe {
-            let _ = DeleteObject(self.font.into());
-            let _ = DeleteObject(self.brush.into());
-        }
-    }
-}
-
-fn key_down(key: u16) -> bool {
-    // SAFETY: a plain key state query.
-    unsafe { GetKeyState(i32::from(key)) < 0 }
 }
 
 /// Hands the keys of the completion to the owner.

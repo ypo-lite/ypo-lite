@@ -756,7 +756,6 @@ pub struct Bounds {
     pub h: i32,
 }
 
-/// Opens and shows a window holding `tabs`.
 /// Has `window`, another than the one handling a message now, select `name`
 /// once listed. Sent, not posted: it is there before the listing's answers.
 pub fn select_name(window: HWND, name: String) {
@@ -767,6 +766,7 @@ pub fn select_name(window: HWND, name: String) {
     }
 }
 
+/// Opens and shows a window holding `tabs`.
 pub fn open(
     tabs: TabSet,
     bounds: Option<Bounds>,

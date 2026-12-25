@@ -5,19 +5,15 @@
 use std::path::PathBuf;
 
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM};
-use windows::Win32::Graphics::Gdi::{
-    CreateSolidBrush, DeleteObject, HBRUSH, HDC, HFONT, SetBkColor, SetTextColor,
-};
-use windows::Win32::UI::Controls::EM_SETSEL;
+use windows::Win32::Graphics::Gdi::HDC;
 use windows::Win32::UI::Input::KeyboardAndMouse::VK_RETURN;
 use windows::Win32::UI::WindowsAndMessaging::{
-    DestroyWindow, ES_AUTOHSCROLL, ES_CENTER, HWND_TOP, SW_HIDE, SWP_SHOWWINDOW, SendMessageW,
-    SetWindowPos, WINDOW_STYLE, WM_COMMAND, WM_CTLCOLOREDIT, WM_LBUTTONDOWN, WM_MOUSEWHEEL,
-    WM_SETFONT, WM_SIZE, WS_BORDER,
+    EN_KILLFOCUS, ES_AUTOHSCROLL, ES_CENTER, WINDOW_STYLE, WM_COMMAND, WM_CTLCOLOREDIT,
+    WM_LBUTTONDOWN, WM_MOUSEWHEEL, WM_SIZE, WS_BORDER,
 };
-use windows::core::w;
 use y_core::{font, window};
-use y_explorer::controls::paint::colorref;
+use y_explorer::controls::dark::UxDark;
+use y_explorer::controls::edit::EditBox;
 use y_explorer::list::name_box::{self, WM_RENAME_KEY};
 use y_explorer::tab::names::{self, NameError};
 
@@ -25,7 +21,6 @@ use super::messages::RENAME_ID;
 use super::paint;
 use super::window::App;
 
-const EN_KILLFOCUS: u16 = 0x0200;
 const ESCAPE: u32 = 0x1B;
 const TAB: u32 = 0x09;
 const ENTER: u32 = 0x0D;
@@ -34,27 +29,22 @@ const HEIGHT: i32 = 24;
 const WIDTH: i32 = 420;
 
 pub(super) struct Renaming {
-    edit: HWND,
+    /// Taken when the box goes.
+    edit: Option<EditBox>,
     file: PathBuf,
-    font: HFONT,
-    brush: HBRUSH,
+}
+
+impl Renaming {
+    fn edit(&self) -> Option<&EditBox> {
+        self.edit.as_ref()
+    }
 }
 
 impl Drop for Renaming {
     fn drop(&mut self) {
-        // Gone from sight now; destroyed once this message is over, as it may
-        // be the box's own.
-        window::show(self.edit, SW_HIDE);
-        let (edit, font) = (self.edit.0 as isize, self.font.0 as isize);
-        window::defer(move || {
-            // SAFETY: our own child and its font, used by it alone.
-            unsafe {
-                let _ = DestroyWindow(HWND(edit as _));
-                let _ = DeleteObject(HFONT(font as _).into());
-            }
-        });
-        // SAFETY: a brush of ours, selected nowhere between paints.
-        let _ = unsafe { DeleteObject(self.brush.into()) };
+        if let Some(edit) = self.edit.take() {
+            edit.destroy();
+        }
     }
 }
 
@@ -96,53 +86,29 @@ impl App {
         self.follow(hwnd);
         let area = self.rename_area(hwnd);
         let style = WS_BORDER | WINDOW_STYLE((ES_AUTOHSCROLL | ES_CENTER) as u32);
-        let Ok(edit) = window::Control::child(w!("EDIT"), hwnd)
-            .style(style)
-            .id(RENAME_ID as isize)
-            .create()
-        else {
+        let colors = self.frame.palette();
+        let dpi = window::dpi(hwnd);
+        let Ok(mut edit) = EditBox::new(hwnd, RENAME_ID, style, dpi, colors) else {
             return;
         };
-        let font = font::message_font(window::dpi(hwnd));
-        let colors = self.frame.palette();
-        window::set_text(edit, &name);
-        name_box::install(edit, hwnd);
+        edit.set_theme(&UxDark::load(), self.dark, colors);
+        edit.set_text(&name);
+        name_box::install(edit.hwnd(), hwnd);
         // The name without its extension, as Explorer selects it.
-        let dot = self.walk.kind() != Some(y_view::folder::Kind::Folder);
+        let dot = self.tab.walk.kind() != Some(y_view::folder::Kind::Folder);
         let end = name
             .rfind('.')
             .filter(|&at| dot && at > 0)
             .unwrap_or(name.len());
         let end = name[..end].encode_utf16().count();
-        // SAFETY: our own new child; the font lives as long as it does.
-        unsafe {
-            SendMessageW(
-                edit,
-                WM_SETFONT,
-                Some(WPARAM(font.0 as usize)),
-                Some(LPARAM(1)),
-            );
-            let _ = SetWindowPos(
-                edit,
-                Some(HWND_TOP),
-                area.left,
-                area.top,
-                area.right - area.left,
-                area.bottom - area.top,
-                SWP_SHOWWINDOW,
-            );
-        }
-        // SAFETY: a brush of ours, deleted when the box goes.
-        let brush = unsafe { CreateSolidBrush(colorref(colors.field)) };
+        let (width, height) = (area.right - area.left, area.bottom - area.top);
+        edit.show_over(area.left, area.top, width, height);
+        edit.focus();
+        edit.select(0, end as isize);
         self.renaming = Some(Renaming {
-            edit,
+            edit: Some(edit),
             file,
-            font,
-            brush,
         });
-        window::focus(edit);
-        // SAFETY: our own child.
-        unsafe { SendMessageW(edit, EM_SETSEL, Some(WPARAM(0)), Some(LPARAM(end as isize))) };
     }
 
     /// What the typed name would be, or why it cannot be one.
@@ -150,8 +116,10 @@ impl App {
         let renaming = self.renaming.as_ref()?;
         let file = renaming.file.clone();
         let old = file.file_name()?.to_string_lossy().to_lowercase();
-        let taken = |new: &str| new.to_lowercase() != old && file.with_file_name(new).exists();
-        let text = window::text(renaming.edit);
+        // By the listing, as y-plore: a name it does not show is left to the
+        // shell, which asks before it replaces anything.
+        let taken = |new: &str| new.to_lowercase() != old && self.tab.walk.lists(new);
+        let text = renaming.edit()?.text();
         Some(names::clean_name(&text, &taken).map(|name| (file, name)))
     }
 
@@ -171,7 +139,8 @@ impl App {
 
     /// A key typed in the box; true if it is not to be typed.
     fn rename_key(&mut self, hwnd: HWND, key: usize, is_char: bool) -> bool {
-        let Some(edit) = self.renaming.as_ref().map(|r| r.edit) else {
+        let box_ = self.renaming.as_ref().and_then(Renaming::edit);
+        let Some(edit) = box_.map(EditBox::hwnd) else {
             return false;
         };
         if is_char {
@@ -216,26 +185,19 @@ impl App {
         wparam: WPARAM,
         lparam: LPARAM,
     ) -> Option<LRESULT> {
-        let renaming = self.renaming.as_ref()?;
+        let edit = self.renaming.as_ref()?.edit()?;
         match msg {
             WM_RENAME_KEY => {
                 let swallowed = self.rename_key(hwnd, wparam.0, lparam.0 != 0);
                 return Some(LRESULT(isize::from(swallowed)));
             }
-            WM_CTLCOLOREDIT if lparam.0 == renaming.edit.0 as isize => {
-                let colors = self.frame.palette();
-                let hdc = HDC(wparam.0 as _);
-                // SAFETY: the DC the box is painting with.
-                unsafe {
-                    SetTextColor(hdc, colorref(colors.text));
-                    SetBkColor(hdc, colorref(colors.field));
-                }
-                return Some(LRESULT(renaming.brush.0 as isize));
+            WM_CTLCOLOREDIT if lparam.0 == edit.hwnd().0 as isize => {
+                return Some(edit.ctl_color(HDC(wparam.0 as _)));
             }
             // The keys went elsewhere: as Explorer, the name is taken.
             WM_COMMAND
                 if i32::from(window::loword(wparam.0)) == RENAME_ID
-                    && window::hiword(wparam.0) == EN_KILLFOCUS =>
+                    && u32::from(window::hiword(wparam.0)) == EN_KILLFOCUS =>
             {
                 self.end_rename(hwnd, true);
                 return Some(LRESULT(0));

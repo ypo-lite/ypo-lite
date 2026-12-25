@@ -14,7 +14,7 @@ use y_core::keys::{KeyEntry, parse_key_list};
 use y_core::xml::{Document, Element};
 
 /// The file written when the settings are first asked for.
-pub const SAMPLE: &str = include_str!("../y-view.xml");
+pub const SAMPLE: &str = include_str!("../rsc/y-view.xml");
 
 const FILE_NAME: &str = "y-view.xml";
 
@@ -138,6 +138,30 @@ impl StripSide {
     }
 }
 
+/// What comes back beside a file y-view is started with, while a session is
+/// kept.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum FileStart {
+    /// The file alone; the session waits for a start without one.
+    #[default]
+    File,
+    /// The unsaved pictures with it.
+    Unsaved,
+    /// Every tab of the session.
+    Everything,
+}
+
+impl FileStart {
+    /// As written in the file.
+    pub fn name(self) -> &'static str {
+        match self {
+            FileStart::File => "file",
+            FileStart::Unsaved => "unsaved",
+            FileStart::Everything => "session",
+        }
+    }
+}
+
 /// What a notch of the mouse wheel does over the picture.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum WheelAction {
@@ -209,6 +233,9 @@ pub struct Config {
     pub tabs: TabMode,
     /// A file opened from outside goes to a tab of the window already open.
     pub open_in_tab: bool,
+    /// The tabs come back at the next start, unsaved pictures with them.
+    pub restore_session: bool,
+    pub with_file: FileStart,
     pub transparency: Transparency,
     pub sort: Sort,
     pub ahead: ReadAhead,
@@ -229,6 +256,8 @@ pub struct Config {
     pub names: Option<bool>,
     /// Asks before a delete to the recycle bin; a permanent one always asks.
     pub confirm_delete: bool,
+    /// Asks before a pasted picture that is not saved is let go.
+    pub confirm_unsaved: bool,
 }
 
 impl Default for Config {
@@ -246,6 +275,8 @@ impl Default for Config {
             keys: Vec::new(),
             tabs: TabMode::default(),
             open_in_tab: false,
+            restore_session: true,
+            with_file: FileStart::default(),
             transparency: Transparency::default(),
             sort: Sort::default(),
             ahead: ReadAhead::default(),
@@ -258,6 +289,7 @@ impl Default for Config {
             show: Show::default(),
             names: None,
             confirm_delete: true,
+            confirm_unsaved: true,
         }
     }
 }
@@ -333,6 +365,11 @@ fn window(element: &Element, config: &mut Config, warnings: &mut Vec<String>) {
             ("strip-side", "right") => config.strip_side = StripSide::Right,
             ("open", "window") => config.open_in_tab = false,
             ("open", "tab") => config.open_in_tab = true,
+            ("restore-session", "yes") => config.restore_session = true,
+            ("restore-session", "no") => config.restore_session = false,
+            ("with-file", "file") => config.with_file = FileStart::File,
+            ("with-file", "unsaved") => config.with_file = FileStart::Unsaved,
+            ("with-file", "session") => config.with_file = FileStart::Everything,
             ("sidebar", "yes") => config.sidebar = true,
             ("sidebar", "no") => config.sidebar = false,
             ("sidebar-view", "places") => config.sidebar_folders = false,
@@ -359,6 +396,8 @@ fn folder(element: &Element, config: &mut Config, warnings: &mut Vec<String>) {
             ("show", "all") => config.show.kinds = Kinds::All,
             ("confirm-delete", "no") => config.confirm_delete = false,
             ("confirm-delete", "yes") => config.confirm_delete = true,
+            ("confirm-unsaved", "no") => config.confirm_unsaved = false,
+            ("confirm-unsaved", "yes") => config.confirm_unsaved = true,
             ("names", "no") => config.names = Some(false),
             ("names", "yes") => config.names = Some(true),
             ("hidden", "no") => config.show.hidden = false,

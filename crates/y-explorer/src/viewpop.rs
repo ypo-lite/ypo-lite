@@ -6,11 +6,10 @@
 //! too, Space or Enter chooses.
 //!
 //! What the rows say, and what a choice does, is the application's
-//! ([`Choices`]). The button's face is painted here too ([`paint_button`]).
+//! ([`Choices`]). The button's face is painted here too ([`Button`]).
 //!
 //! Not done yet: screen readers do not see the choices.
 
-use std::borrow::Cow;
 use std::cell::Cell as Flag;
 use std::time::{Duration, Instant};
 
@@ -18,8 +17,8 @@ use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows::Win32::Graphics::Gdi::{BeginPaint, EndPaint, InvalidateRect, PAINTSTRUCT};
 use windows::Win32::UI::Controls::WM_MOUSELEAVE;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    GetKeyState, ReleaseCapture, SetCapture, VK_CONTROL, VK_DOWN, VK_END, VK_ESCAPE, VK_HOME,
-    VK_LEFT, VK_RETURN, VK_RIGHT, VK_SHIFT, VK_SPACE, VK_TAB, VK_UP,
+    ReleaseCapture, SetCapture, VK_CONTROL, VK_DOWN, VK_END, VK_ESCAPE, VK_HOME, VK_LEFT,
+    VK_RETURN, VK_RIGHT, VK_SHIFT, VK_SPACE, VK_TAB, VK_UP,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     DestroyWindow, GetClientRect, HWND_TOP, SWP_SHOWWINDOW, SetWindowPos, WA_INACTIVE,
@@ -28,12 +27,20 @@ use windows::Win32::UI::WindowsAndMessaging::{
     WS_EX_TOOLWINDOW, WS_POPUP,
 };
 use y_core::frame::Palette;
+use y_core::keyboard::is_down;
 use y_core::monitor::Monitor;
 use y_core::window::{
     self, WindowHandler, WindowSpec, hiword, loword, lparam_point, track_mouse_leave,
 };
 
-use crate::controls::paint::{Align, Font, Gdi, Rect, Rgba, glyph};
+use crate::controls::paint::Gdi;
+
+mod grid;
+mod paint;
+
+use grid::Grid;
+pub use paint::Button;
+use paint::ItemPainter;
 
 /// A tile: a picture over a word.
 pub struct Tile {
@@ -103,250 +110,6 @@ pub trait Choices {
     }
     /// The slider was pressed or dragged to `at`, from 0 to 1.
     fn slide(&mut self, _owner: HWND, _at: f32) {}
-}
-
-// --- Geometry, in device-independent pixels (pure, tested) ------------------------
-
-const PAD: f32 = 10.0;
-const WIDTH: f32 = 330.0;
-const TITLE_H: f32 = 22.0;
-const TILE_W: f32 = 72.0;
-const TILE_H: f32 = 54.0;
-const ROW_H: f32 = 32.0;
-const LABEL_W: f32 = 70.0;
-const SEGMENT_H: f32 = 26.0;
-const GAP: f32 = 9.0;
-const DIRECTION_W: f32 = 30.0;
-/// The side of a slider's knob.
-const KNOB: f32 = 12.0;
-
-type Area = (f32, f32, f32, f32);
-
-/// How one choice looks.
-#[derive(Clone)]
-enum Face {
-    Tile(&'static str, &'static str),
-    Word(String),
-    Arrow(bool),
-    Check(&'static str, String),
-}
-
-#[derive(Clone)]
-struct Item {
-    id: u32,
-    area: Area,
-    face: Face,
-    on: bool,
-}
-
-/// A slider's line: where it is, its knob and its marks.
-struct Track {
-    area: Area,
-    at: f32,
-    marks: Vec<f32>,
-}
-
-impl Track {
-    fn holds(&self, x: f32, y: f32) -> bool {
-        let (ix, iy, w, h) = self.area;
-        x >= ix && x < ix + w && y >= iy && y < iy + h
-    }
-
-    /// Where along the slider `x` is.
-    fn at(&self, x: f32) -> f32 {
-        let (left, _, width, _) = self.area;
-        ((x - left - KNOB / 2.0) / (width - KNOB)).clamp(0.0, 1.0)
-    }
-}
-
-/// Where each choice is, what is written beside them, and the popup's size.
-struct Grid {
-    track: Option<Track>,
-    items: Vec<Item>,
-    /// Titles and labels, dimmed, with their sizes of letters.
-    texts: Vec<(Cow<'static, str>, Area, f32)>,
-    lines: Vec<f32>,
-    size: (f32, f32),
-}
-
-impl Grid {
-    fn new(rows: Vec<Row>) -> Self {
-        let mut items = Vec::new();
-        let mut texts = Vec::new();
-        let mut lines = Vec::new();
-        let mut track = None;
-        let mut y = PAD;
-        for row in rows {
-            match row {
-                Row::Tiles(title, tiles) => {
-                    texts.push((title.into(), (PAD, y, WIDTH - 2.0 * PAD, TITLE_H), 11.0));
-                    y += TITLE_H;
-                    for (n, tile) in tiles.into_iter().enumerate() {
-                        let x = PAD + n as f32 * (TILE_W + 4.0);
-                        items.push(Item {
-                            id: tile.id,
-                            area: (x, y, TILE_W, TILE_H),
-                            face: Face::Tile(tile.picture, tile.word),
-                            on: tile.on,
-                        });
-                    }
-                    y += TILE_H;
-                }
-                Row::Segments {
-                    label,
-                    segments,
-                    arrow,
-                } => {
-                    texts.push((label.into(), (PAD, y, LABEL_W, ROW_H), 12.0));
-                    let top = y + (ROW_H - SEGMENT_H) / 2.0;
-                    let taken = arrow.map_or(0.0, |_| DIRECTION_W + 6.0);
-                    let w = (WIDTH - 2.0 * PAD - LABEL_W - taken) / segments.len().max(1) as f32;
-                    for (n, segment) in segments.into_iter().enumerate() {
-                        let x = PAD + LABEL_W + n as f32 * w;
-                        items.push(Item {
-                            id: segment.id,
-                            area: (x, top, w, SEGMENT_H),
-                            face: Face::Word(segment.word),
-                            on: segment.on,
-                        });
-                    }
-                    if let Some((id, down)) = arrow {
-                        let x = WIDTH - PAD - DIRECTION_W;
-                        items.push(Item {
-                            id,
-                            area: (x, top, DIRECTION_W, SEGMENT_H),
-                            face: Face::Arrow(down),
-                            on: false,
-                        });
-                    }
-                    y += ROW_H;
-                }
-                Row::Check {
-                    id,
-                    label,
-                    keys,
-                    on,
-                } => {
-                    items.push(Item {
-                        id,
-                        area: (PAD, y, WIDTH - 2.0 * PAD, ROW_H),
-                        face: Face::Check(label, keys),
-                        on,
-                    });
-                    y += ROW_H;
-                }
-                Row::Slider {
-                    value,
-                    less,
-                    more,
-                    at,
-                    marks,
-                } => {
-                    texts.push((value.into(), (PAD, y, WIDTH - 2.0 * PAD, TITLE_H), 12.0));
-                    y += TITLE_H;
-                    let top = y + (ROW_H - SEGMENT_H) / 2.0;
-                    let ends = [
-                        (less, PAD, "\u{2212}"),
-                        (more, WIDTH - PAD - DIRECTION_W, "+"),
-                    ];
-                    for (end, x, sign) in ends {
-                        items.push(Item {
-                            id: end,
-                            area: (x, top, DIRECTION_W, SEGMENT_H),
-                            face: Face::Word(sign.to_string()),
-                            on: false,
-                        });
-                    }
-                    let left = PAD + DIRECTION_W + 4.0;
-                    let area = (left, top, WIDTH - 2.0 * left, SEGMENT_H);
-                    track = Some(Track { area, at, marks });
-                    y += ROW_H;
-                }
-                Row::Line => lines.push(y - GAP / 2.0 - 2.0),
-                Row::Gap => y += GAP,
-            }
-        }
-        Self {
-            track,
-            items,
-            texts,
-            lines,
-            size: (WIDTH, y + PAD),
-        }
-    }
-
-    fn item_at(&self, x: f32, y: f32) -> Option<u32> {
-        self.items
-            .iter()
-            .find(|item| {
-                let (ix, iy, w, h) = item.area;
-                x >= ix && x < ix + w && y >= iy && y < iy + h
-            })
-            .map(|item| item.id)
-    }
-
-    fn index(&self, id: u32) -> usize {
-        self.items
-            .iter()
-            .position(|item| item.id == id)
-            .unwrap_or(0)
-    }
-
-    /// Where the focus goes from `from` by an arrow: left and right to the
-    /// item before or after on the same line, up and down to the nearest
-    /// item of the line above or below.
-    fn step(&self, from: u32, key: u16) -> u32 {
-        if self.items.is_empty() {
-            return from;
-        }
-        let at = self.index(from);
-        let (x, y, w, _) = self.items[at].area;
-        let center = x + w / 2.0;
-        let same_line = |item: &&Item| (item.area.1 - y).abs() < 1.0;
-        match key {
-            k if k == VK_LEFT.0 => {
-                let before = at.checked_sub(1).map(|b| &self.items[b]);
-                before.filter(same_line).map_or(from, |item| item.id)
-            }
-            k if k == VK_RIGHT.0 => {
-                let after = self.items.get(at + 1);
-                after.filter(same_line).map_or(from, |item| item.id)
-            }
-            k if k == VK_UP.0 || k == VK_DOWN.0 => {
-                let down = k == VK_DOWN.0;
-                // The next line's top, then its item nearest the column.
-                let line = self
-                    .items
-                    .iter()
-                    .map(|item| item.area.1)
-                    .filter(|iy| if down { *iy > y + 1.0 } else { *iy < y - 1.0 })
-                    .fold(None, |best: Option<f32>, iy| match best {
-                        Some(b) if (down && b <= iy) || (!down && b >= iy) => Some(b),
-                        _ => Some(iy),
-                    });
-                let Some(line) = line else { return from };
-                let off = |item: &Item| (item.area.0 + item.area.2 / 2.0 - center).abs();
-                self.items
-                    .iter()
-                    .filter(|item| (item.area.1 - line).abs() < 1.0)
-                    .min_by(|a, b| off(a).total_cmp(&off(b)))
-                    .map_or(from, |item| item.id)
-            }
-            k if k == VK_HOME.0 => self.items[0].id,
-            k if k == VK_END.0 => self.items[self.items.len() - 1].id,
-            _ => from,
-        }
-    }
-
-    /// Tab and Shift+Tab: the next or the previous item, round.
-    fn cycle(&self, from: u32, back: bool) -> u32 {
-        let n = self.items.len();
-        if n == 0 {
-            return from;
-        }
-        let at = self.index(from);
-        self.items[if back { (at + n - 1) % n } else { (at + 1) % n }].id
-    }
 }
 
 // --- The window --------------------------------------------------------------------
@@ -451,11 +214,6 @@ pub fn show<C: Choices + 'static>(
     }
 }
 
-fn key_down(key: u16) -> bool {
-    // SAFETY: a plain key state query.
-    unsafe { GetKeyState(i32::from(key)) < 0 }
-}
-
 impl<C: Choices> Menu<C> {
     fn item_at(&self, x: i32, y: i32) -> Option<u32> {
         self.grid
@@ -495,7 +253,7 @@ impl<C: Choices> Menu<C> {
     }
 
     fn key(&mut self, hwnd: HWND, key: u16) -> bool {
-        let ctrl = key_down(VK_CONTROL.0);
+        let ctrl = is_down(VK_CONTROL);
         self.keyboard = true;
         if ctrl && let Some(id) = self.choices.shortcut(key) {
             self.choose(hwnd, id);
@@ -509,7 +267,7 @@ impl<C: Choices> Menu<C> {
             }
             k if k == VK_SPACE.0 => self.choose(hwnd, self.focus),
             k if k == VK_TAB.0 => {
-                self.focus = self.grid.cycle(self.focus, key_down(VK_SHIFT.0));
+                self.focus = self.grid.cycle(self.focus, is_down(VK_SHIFT));
                 Self::invalidate(hwnd);
             }
             k if [
@@ -553,167 +311,6 @@ impl<C: Choices> Menu<C> {
         painter.p.end(hdc);
         // SAFETY: paired with BeginPaint.
         let _ = unsafe { EndPaint(hwnd, &ps) };
-    }
-}
-
-/// Paints the menu's parts, with what it reads of the menu borrowed beside
-/// the painter.
-struct ItemPainter<'a> {
-    p: &'a mut Gdi,
-    scale: f32,
-    colors: Palette,
-    hover: Option<u32>,
-    /// The keyboard's item, when the keyboard is in use.
-    focus: Option<u32>,
-}
-
-impl ItemPainter<'_> {
-    fn s(&self, v: f32) -> f32 {
-        v * self.scale
-    }
-
-    fn to_px(&self, (x, y, w, h): (f32, f32, f32, f32)) -> Rect {
-        let scale = self.scale;
-        Rect::new(x * scale, y * scale, w * scale, h * scale)
-    }
-
-    /// The titles, the rows' labels and the lines.
-    fn labels(&mut self, grid: &Grid) {
-        let colors = self.colors;
-        for (text, area, size) in &grid.texts {
-            let (area, size) = (self.to_px(*area), *size);
-            self.p
-                .text(area, text, Font::Ui, self.s(size), colors.dim, Align::Left);
-        }
-        for &y in &grid.lines {
-            let line = self.to_px((PAD, y, WIDTH - 2.0 * PAD, 1.0 / self.scale));
-            self.p.fill(line, 0.0, colors.border);
-        }
-    }
-
-    /// A slider: its line, filled up to the knob, its marks and its knob.
-    fn track(&mut self, track: &Track) {
-        let colors = self.colors;
-        let (x, y, w, h) = track.area;
-        let (from, length, middle) = (x + KNOB / 2.0, w - KNOB, y + h / 2.0);
-        let line = self.to_px((from, middle - 1.5, length, 3.0));
-        self.p.fill(line, self.s(1.5), colors.border);
-        let done = self.to_px((from, middle - 1.5, length * track.at, 3.0));
-        self.p.fill(done, self.s(1.5), colors.accent);
-        for &mark in &track.marks {
-            let tick = self.to_px((from + length * mark - 0.5, middle + 4.0, 1.0, 5.0));
-            self.p.fill(tick, 0.0, colors.dim);
-        }
-        let knob = (from + length * track.at - KNOB / 2.0, middle - KNOB / 2.0);
-        let knob = self.to_px((knob.0, knob.1, KNOB, KNOB));
-        self.p.fill(knob, self.s(KNOB / 2.0), colors.accent);
-    }
-
-    /// One item: its background, then its face.
-    fn item(&mut self, item: &Item) {
-        let colors = self.colors;
-        let area = self.to_px(item.area);
-        let lit = item.on && !matches!(item.face, Face::Check(..));
-        let face = Rect::new(
-            area.x + self.s(1.0),
-            area.y + self.s(1.0),
-            area.w - self.s(2.0),
-            area.h - self.s(2.0),
-        );
-        let (round, ring) = (self.s(5.0), self.s(6.0));
-        if self.focus == Some(item.id) {
-            // The focus: a ring of the accent colour.
-            self.p.fill(area, ring, colors.accent);
-            self.p.fill(face, round, colors.body);
-        }
-        if lit {
-            self.p.fill(face, round, colors.selection);
-        } else if self.hover == Some(item.id) {
-            self.p.fill(face, round, colors.hover);
-        }
-        let text = if lit {
-            Rgba::rgb(0xFFFFFF)
-        } else {
-            colors.text
-        };
-        match &item.face {
-            Face::Tile(picture, word) => {
-                let (y6, y30) = (area.y + self.s(6.0), area.y + self.s(30.0));
-                let (h24, h18, big, ui) = (self.s(24.0), self.s(18.0), self.s(18.0), self.s(12.0));
-                self.p.text(
-                    Rect::new(area.x, y6, area.w, h24),
-                    picture,
-                    Font::Icon,
-                    big,
-                    text,
-                    Align::Center,
-                );
-                self.p.text(
-                    Rect::new(area.x, y30, area.w, h18),
-                    word,
-                    Font::Ui,
-                    ui,
-                    text,
-                    Align::Center,
-                );
-            }
-            Face::Word(word) => self.word(area, word, text),
-            Face::Arrow(down) => {
-                let arrow = if *down {
-                    glyph::ARROW_DOWN
-                } else {
-                    glyph::ARROW_UP
-                };
-                let size = self.s(12.0);
-                self.p
-                    .text(area, arrow, Font::Icon, size, text, Align::Center);
-            }
-            Face::Check(label, keys) => self.check_row(area, item.on, label, keys),
-        }
-    }
-
-    /// A button's word, in its middle.
-    fn word(&mut self, area: Rect, word: &str, color: Rgba) {
-        let size = self.s(12.0);
-        self.p
-            .text(area, word, Font::Ui, size, color, Align::Center);
-    }
-
-    /// A check row: its box, its label and its keys.
-    fn check_row(&mut self, area: Rect, on: bool, label: &str, keys: &str) {
-        let colors = self.colors;
-        let check = if on {
-            glyph::CHECKBOX_ON
-        } else {
-            glyph::CHECKBOX
-        };
-        let (s4, box_w) = (self.s(4.0), self.s(28.0));
-        let (s14, s12, s11) = (self.s(14.0), self.s(12.0), self.s(11.0));
-        let (label_w, keys_x, keys_w) = (self.s(160.0), self.s(60.0), self.s(52.0));
-        self.p.text(
-            Rect::new(area.x + s4, area.y, box_w, area.h),
-            check,
-            Font::Icon,
-            s14,
-            colors.text,
-            Align::Center,
-        );
-        self.p.text(
-            Rect::new(area.x + s4 + box_w + s4, area.y, label_w, area.h),
-            label,
-            Font::Ui,
-            s12,
-            colors.text,
-            Align::Left,
-        );
-        self.p.text(
-            Rect::new(area.x + area.w - keys_x, area.y, keys_w, area.h),
-            keys,
-            Font::Ui,
-            s11,
-            colors.dim,
-            Align::Left,
-        );
     }
 }
 
@@ -802,143 +399,5 @@ impl<C: Choices> WindowHandler for Menu<C> {
             }
             _ => None,
         }
-    }
-}
-
-// --- The button that opens it -----------------------------------------------------
-
-/// The View button's face.
-pub struct Button {
-    /// A glyph of the icon font, and a word.
-    pub picture: &'static str,
-    pub word: Cow<'static, str>,
-    pub hover: bool,
-    /// The popup is open: the button shows it.
-    pub open: bool,
-}
-
-/// Space at each side of the button's content, at 96 DPI.
-const INNER: f32 = 8.0;
-const BETWEEN: f32 = 6.0;
-const ICON: f32 = 13.0;
-const LETTERS: f32 = 12.0;
-const CHEVRON: f32 = 8.0;
-
-impl Button {
-    /// How wide it is, in physical pixels.
-    pub fn width(&self, p: &mut Gdi, scale: f32) -> f32 {
-        let word = p.text_width(&self.word, Font::Ui, LETTERS * scale);
-        ((INNER + ICON + BETWEEN + BETWEEN + CHEVRON + INNER) * scale + word).ceil()
-    }
-
-    /// Paints picture, word and chevron from `left`, in a bar `height` tall
-    /// whose top is at 0.
-    pub fn paint(&self, p: &mut Gdi, left: f32, height: f32, scale: f32, colors: &Palette) {
-        let width = self.width(p, scale);
-        let face = Rect::new(left, 3.0 * scale, width, height - 6.0 * scale);
-        if self.open {
-            p.fill(face, 4.0 * scale, colors.selection.with_alpha(120));
-        } else if self.hover {
-            p.fill(face, 4.0 * scale, colors.hover);
-        }
-        let (icon, letters, chevron) = (ICON * scale, LETTERS * scale, CHEVRON * scale);
-        let gap = BETWEEN * scale;
-        let row = |x: f32, w: f32| Rect::new(x, 1.0, w, height - 1.0);
-        let mut x = left + INNER * scale;
-        p.text(
-            row(x, icon),
-            self.picture,
-            Font::Icon,
-            icon,
-            colors.text,
-            Align::Center,
-        );
-        x += icon + gap;
-        let word = p.text_width(&self.word, Font::Ui, letters);
-        p.text(
-            row(x, word + 1.0),
-            &self.word,
-            Font::Ui,
-            letters,
-            colors.text,
-            Align::Left,
-        );
-        x += word + gap;
-        p.text(
-            row(x, chevron),
-            glyph::CHEVRON_DOWN,
-            Font::Icon,
-            chevron,
-            colors.dim,
-            Align::Center,
-        );
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn rows() -> Vec<Row> {
-        let tile = |id| Tile {
-            id,
-            picture: "",
-            word: "",
-            on: id == 1,
-        };
-        let segment = |id| Segment {
-            id,
-            word: String::new(),
-            on: false,
-        };
-        let check = |id| Row::Check {
-            id,
-            label: "",
-            keys: String::new(),
-            on: false,
-        };
-        vec![
-            Row::Tiles("Layout", vec![tile(1), tile(2), tile(3)]),
-            Row::Gap,
-            Row::Segments {
-                label: "Sort by",
-                segments: vec![segment(10), segment(11)],
-                arrow: Some((12, false)),
-            },
-            Row::Line,
-            Row::Gap,
-            check(20),
-            check(21),
-        ]
-    }
-
-    #[test]
-    fn every_choice_is_inside_the_popup_and_none_overlap() {
-        let grid = Grid::new(rows());
-        let (w, h) = grid.size;
-        for (n, item) in grid.items.iter().enumerate() {
-            let (x, y, iw, ih) = item.area;
-            assert!(x >= 0.0 && y >= 0.0 && x + iw <= w && y + ih <= h);
-            for other in &grid.items[n + 1..] {
-                let (ox, oy, ow, oh) = other.area;
-                let apart = x + iw <= ox || ox + ow <= x || y + ih <= oy || oy + oh <= y;
-                assert!(apart, "{} and {}", item.id, other.id);
-            }
-            assert_eq!(grid.item_at(x + iw / 2.0, y + ih / 2.0), Some(item.id));
-        }
-    }
-
-    #[test]
-    fn the_arrows_move_by_lines_and_along_them() {
-        let grid = Grid::new(rows());
-        assert_eq!(grid.step(1, VK_DOWN.0), 10, "the nearest of the line below");
-        assert_eq!(grid.step(10, VK_RIGHT.0), 11);
-        assert_eq!(grid.step(11, VK_RIGHT.0), 12);
-        assert_eq!(grid.step(1, VK_LEFT.0), 1, "first on its line");
-        assert_eq!(grid.step(10, VK_DOWN.0), 20);
-        assert_eq!(grid.step(20, VK_DOWN.0), 21);
-        assert_eq!(grid.step(21, VK_DOWN.0), 21, "last line");
-        assert_eq!(grid.cycle(21, false), 1, "Tab goes round");
-        assert_eq!(grid.cycle(1, true), 21);
     }
 }

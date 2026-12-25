@@ -2,17 +2,16 @@
 //! the tab is on no folder. Made when first shown, so that opening a picture
 //! does not read the places.
 
-use std::path::Path;
-
 use windows::Win32::Foundation::HWND;
 use windows::Win32::UI::Input::KeyboardAndMouse::GetFocus;
 use y_core::window;
 use y_explorer::process_window;
 use y_explorer::sidebar::{self, Sidebar};
 use y_explorer::startpage::{StartPage, current_groups};
-use y_view::walk::Walk;
+use y_view::pages::Page;
 
 use super::paint;
+use super::probe::Then;
 use super::window::App;
 
 #[derive(Default)]
@@ -41,7 +40,7 @@ impl Start {
 impl App {
     /// Whether the tab shown has the start page.
     pub(super) fn start_wanted(&self) -> bool {
-        !self.start.waiting && self.walk.dir().is_none()
+        !self.start.waiting && self.tab.walk.is_blank()
     }
 
     pub(super) fn sync_start(&mut self, hwnd: HWND) {
@@ -126,12 +125,16 @@ impl App {
 
     /// Takes the tab shown back to the start page.
     pub(super) fn go_start(&mut self, hwnd: HWND) {
-        if self.one_browser() && !self.on_browser() {
+        if self.one_browser() && !self.tab.on_browser() {
             self.show_browser(hwnd, None);
         }
-        self.walk = Walk::new(self.walk.sort());
+        if self.tab.walk.unsaved().is_some() {
+            self.add_tab(hwnd, Page::default(), true);
+            return;
+        }
+        self.tab.clear();
         self.gallery.rewind();
-        self.gallery.browsing = false;
+        self.tab.browsing = false;
         self.look_afresh();
         self.shown.ahead.picture = None;
         self.shown.ahead.error = None;
@@ -143,12 +146,7 @@ impl App {
     }
 
     /// A folder of the places: some are not there to be browsed.
-    pub(super) fn open_folder(&mut self, hwnd: HWND, path: &str) {
-        if Path::new(path).is_dir() {
-            self.open(hwnd, Path::new(path));
-        } else {
-            self.warnings.push(format!("Cannot browse {path}"));
-            window::invalidate(hwnd, None);
-        }
+    pub(super) fn open_place(&mut self, hwnd: HWND, path: &str) {
+        self.ask_disk(hwnd, path.into(), Then::Browse);
     }
 }

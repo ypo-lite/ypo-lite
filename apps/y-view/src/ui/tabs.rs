@@ -2,18 +2,20 @@
 //! giving one to another window.
 
 use std::path::{Path, PathBuf};
+use std::process::Stdio;
 
 use windows::Win32::Foundation::{HWND, LPARAM, POINT, RECT, WPARAM};
 use windows::Win32::UI::WindowsAndMessaging::{GetWindowRect, WM_CLOSE};
 use y_core::frame::{StripEvent, TabLabel, carry};
 use y_core::popmenu::Item;
 use y_core::window;
-use y_explorer::tab::{Tab, same_folder};
-use y_view::pages::{Page, Place};
-use y_view::walk::Walk;
+use y_view::pages::{Closing, Page, Place};
+use y_view::pasted::Held;
 
 use super::menu;
 use super::messages::WM_TAB_CHOSEN;
+use super::pasting::{Close, say_taken};
+use super::probe::Then;
 use super::window::App;
 
 /// What a tab's menu does, in the low byte of `WM_TAB_CHOSEN`'s `wParam`;
@@ -26,52 +28,16 @@ const MOVE_OUT: usize = 5;
 const PIN: usize = 6;
 
 impl App {
-    /// The tab shown, as the window has it.
-    fn page_now(&self) -> Page {
-        let place = match (self.walk.picture(), self.walk.dir()) {
-            (Some(file), _) => Place::File(file.to_path_buf()),
-            (None, Some(dir)) => Place::Folder(dir.to_path_buf()),
-            (None, None) => Place::Nowhere,
-        };
-        Page {
-            place,
-            view: self.view,
-            turn: self.turn,
-            browsing: self.gallery.browsing,
-            // The list of tabs keeps these two.
-            pinned: false,
-            seen: 0,
-            trail: self.trail.clone(),
-        }
-    }
-
+    /// Gives the list what the tab shown has become.
     pub(super) fn stash(&mut self) {
-        let page = self.page_now();
-        self.pages.put(page);
+        self.pages.keep(&self.tab);
     }
 
     /// Puts the active tab in the window. Its folder is listed and its
     /// picture read again.
     pub(super) fn show_page(&mut self, hwnd: HWND) {
-        let page = self.pages.current();
-        self.walk = Walk::new(self.walk.sort());
-        match page.place {
-            Place::File(file) => {
-                self.walk.open(file);
-            }
-            Place::Folder(dir) => self.walk.open_dir(dir),
-            Place::Nowhere => {}
-        }
-        self.trail = page.trail;
-        // A tab made elsewhere has no history of its folder yet.
-        if !same_folder(self.trail.location(), &self.location()) {
-            self.trail = Tab::new(&self.location());
-        }
+        self.tab.show(self.pages.current());
         self.gallery.rewind();
-        self.gallery.browsing = page.browsing && self.walk.dir().is_some();
-        self.view = page.view;
-        self.turn = page.turn;
-        self.part = None;
         self.warnings.clear();
         // Not the picture of the tab left.
         self.shown.ahead.picture = None;
@@ -85,11 +51,13 @@ impl App {
     /// Tells the strip what the tabs are.
     pub(super) fn sync_tabs(&mut self, hwnd: HWND) {
         self.stash();
+        self.drop_unused_files();
         let labels = (0..self.pages.count())
             .filter_map(|index| self.pages.get(index))
             .map(label)
             .collect();
         self.frame.set_tabs(hwnd, labels, self.pages.active());
+        self.note_session(hwnd);
     }
 
     pub(super) fn switch_tab(&mut self, hwnd: HWND, index: usize) {
@@ -123,15 +91,16 @@ impl App {
     /// A file or folder asked for from outside: in the empty tab if the
     /// window has only that, else in a tab of its own. With one browser a
     /// folder goes to it.
-    pub(super) fn open_in_tab(&mut self, hwnd: HWND, path: &Path) {
-        if self.one_browser() && path.is_dir() {
-            self.open(hwnd, path);
-            return;
-        }
-        if self.pages.count() > 1 || self.walk.dir().is_some() {
+    pub(super) fn open_in_tab(&mut self, hwnd: HWND, path: &Path, folder: bool) {
+        let to_browser = self.one_browser() && folder;
+        if !to_browser && (self.pages.count() > 1 || !self.tab.walk.is_blank()) {
             self.add_tab(hwnd, Page::default(), true);
         }
-        self.open(hwnd, path);
+        if folder {
+            self.open_dir(hwnd, path);
+        } else {
+            self.open_file(hwnd, path);
+        }
     }
 
     /// `+` or Ctrl+T: an empty tab, or the one browser.
@@ -145,16 +114,20 @@ impl App {
 
     /// Closes a tab, unless it is pinned.
     pub(super) fn close_tab(&mut self, hwnd: HWND, index: usize) {
-        if !self.pages.get(index).is_some_and(|page| page.pinned) {
-            self.remove_tab(hwnd, index);
+        let open = self.pages.get(index).filter(|page| !page.pinned);
+        if let Some(id) = open.map(|page| page.id) {
+            self.close_after_asking(hwnd, Close::of(Closing::Tab(id)));
         }
     }
 
     /// Takes a tab out of the window, which goes with the last one.
-    fn remove_tab(&mut self, hwnd: HWND, index: usize) {
+    pub(super) fn remove_tab(&mut self, hwnd: HWND, index: usize) {
         self.stash();
         let shown = index == self.pages.active();
         if !self.pages.close(index) {
+            // The tab is closed all the same: the session does not have it.
+            self.pages.put(Page::default());
+            self.tab.clear();
             window::post(hwnd, WM_CLOSE, WPARAM(0), LPARAM(0));
         } else if shown {
             self.show_page(hwnd);
@@ -167,8 +140,9 @@ impl App {
     fn duplicate(&mut self, hwnd: HWND, index: usize, at: usize) {
         self.stash();
         if let Some(page) = self.pages.get(index).cloned()
-            // There is one browser only.
+            // There is one browser only, and one tab to an unsaved picture.
             && !(self.one_browser() && page.is_browser())
+            && page.unsaved().is_none()
         {
             let copy = Page {
                 pinned: false,
@@ -236,7 +210,7 @@ impl App {
             return;
         };
         let mut items = Vec::new();
-        if !(self.one_browser() && page.is_browser()) {
+        if !(self.one_browser() && page.is_browser()) && page.unsaved().is_none() {
             items.push(item(DUPLICATE, "Duplicate"));
         }
         let pin = if page.pinned { "Unpin tab" } else { "Pin tab" };
@@ -274,13 +248,8 @@ impl App {
             SHOW => self.switch_tab(hwnd, index),
             CLOSE => self.close_tab(hwnd, index),
             CLOSE_OTHERS => {
-                self.stash();
-                let shown = self.pages.current();
-                self.pages.close_others(index);
-                if self.pages.current() == shown {
-                    self.sync_tabs(hwnd);
-                } else {
-                    self.show_page(hwnd);
+                if let Some(id) = self.pages.get(index).map(|page| page.id) {
+                    self.close_after_asking(hwnd, Close::of(Closing::Others(id)));
                 }
             }
             DUPLICATE => self.duplicate(hwnd, index, index + 1),
@@ -292,6 +261,18 @@ impl App {
                 self.start_window(hwnd, index, place, false);
             }
             _ => {}
+        }
+    }
+
+    /// Takes out the tabs that are not pinned, but `kept`, without asking.
+    pub(super) fn remove_others(&mut self, hwnd: HWND, kept: usize) {
+        self.stash();
+        let shown = self.pages.current();
+        self.pages.close_others(kept);
+        if self.pages.current() == shown {
+            self.sync_tabs(hwnd);
+        } else {
+            self.show_page(hwnd);
         }
     }
 
@@ -313,6 +294,11 @@ impl App {
         (grab_dx, copy): (i32, bool),
     ) {
         self.stash();
+        let unsaved = self.pages.get(index).and_then(Page::unsaved).is_some();
+        // It is moved, never copied, and not while it is written.
+        if unsaved && (copy || self.pasting.busy.is_some()) {
+            return;
+        }
         if let Some(target) = target {
             let Some(page) = self.pages.get(index) else {
                 return;
@@ -320,7 +306,9 @@ impl App {
             let text = format!("{}\t{}", at.0, page.encode());
             if carry::send(hwnd, target, &text) {
                 window::set_foreground(target);
-                if !copy {
+                if unsaved {
+                    self.give_away(hwnd, index);
+                } else if !copy {
                     self.remove_tab(hwnd, index);
                 }
             } else {
@@ -342,16 +330,31 @@ impl App {
         let Some(page) = self.pages.get(index) else {
             return;
         };
+        let unsaved = page.unsaved().map(Path::to_path_buf);
+        if unsaved.is_some() && self.pasting.busy.is_some() {
+            return;
+        }
         let area = window_area(hwnd);
         let place = [x, y, area.right - area.left, area.bottom - area.top];
         let started = std::env::current_exe().and_then(|exe| {
-            std::process::Command::new(exe)
+            let mut command = std::process::Command::new(exe);
+            command
                 .arg("--tab")
                 .arg(page.encode())
-                .args(place.map(|n| n.to_string()))
-                .spawn()
+                .args(place.map(|n| n.to_string()));
+            // It says when the unsaved picture is its own: ours must stay
+            // until then.
+            if unsaved.is_some() {
+                command.stdout(Stdio::piped());
+            }
+            command.spawn()
         });
         match started {
+            Ok(mut child) if unsaved.is_some() => {
+                if let (Some(file), Some(said)) = (unsaved, child.stdout.take()) {
+                    self.await_move(hwnd, file, said);
+                }
+            }
             Ok(_) if !copy => self.remove_tab(hwnd, index),
             Ok(_) => {}
             Err(error) => self.warn(hwnd, format!("No window could be started: {error}")),
@@ -365,15 +368,19 @@ impl App {
         let Some((x, text)) = sent.split_once('\t') else {
             return false;
         };
-        let Some(page) = Page::decode(text) else {
+        let Some(mut page) = Page::decode(text) else {
             return false;
         };
+        if !self.copy_in(&mut page) {
+            return false;
+        }
         let at = self
             .frame
             .drop_index(hwnd, x.parse().unwrap_or(0), page.pinned);
         self.stash();
+        self.pages.keep_name_free(&mut page);
         // The empty tab of a window with nothing open gives way.
-        let empty = self.pages.count() == 1 && self.walk.dir().is_none();
+        let empty = self.pages.count() == 1 && self.tab.walk.is_blank();
         let at = self.pages.insert(at, page);
         self.pages.activate(at);
         if empty {
@@ -385,9 +392,11 @@ impl App {
     }
 
     /// The window starts with a tab another one gave.
-    pub(super) fn take_page(&mut self, hwnd: HWND, page: Page) {
-        // A new window has no grid of its own yet to keep.
-        self.gallery.browsing = page.browsing;
+    pub(super) fn take_page(&mut self, hwnd: HWND, page: Page, held: Option<Held>) {
+        if let Some(held) = held {
+            self.keep_file(held);
+            say_taken();
+        }
         self.pages.put(page);
         self.show_page(hwnd);
     }
@@ -398,26 +407,36 @@ impl App {
         let Some((first, others)) = files.split_first() else {
             return;
         };
-        self.open(hwnd, first);
+        // The first is shown once the disk has said what it is: an unsaved
+        // picture's tab makes way now, so that it stays before the others.
+        if !others.is_empty() && self.tab.walk.unsaved().is_some() && !self.one_browser() {
+            self.add_tab(hwnd, Page::default(), true);
+        }
+        self.ask_disk(hwnd, first.clone(), Then::Open);
         for file in others {
             self.add_tab(hwnd, Page::of(file.clone()), false);
         }
     }
 
-    fn warn(&mut self, hwnd: HWND, what: String) {
+    pub(super) fn warn(&mut self, hwnd: HWND, what: String) {
         self.warnings.push(what);
         window::invalidate(hwnd, None);
     }
 }
 
 fn label(page: &Page) -> TabLabel {
-    let path = page.path().map(|p| p.to_string_lossy().into_owned());
+    // The path is also the tooltip's text: an unsaved picture's file says
+    // nothing to the reader.
+    let path = match &page.place {
+        Place::Unsaved { name, .. } => Some(name.clone()),
+        _ => page.path().map(|p| p.to_string_lossy().into_owned()),
+    };
     TabLabel {
         title: page.title(),
         path: path.unwrap_or_default(),
         pinned: page.pinned,
         full: false,
-        modified: false,
+        modified: page.unsaved().is_some(),
         // The icon says whether it is the folder that is shown.
         icon_key: u64::from(page.browsing),
         second: None,

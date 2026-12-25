@@ -7,7 +7,7 @@ use std::path::Path;
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::Graphics::Gdi::HDC;
 use windows::Win32::UI::WindowsAndMessaging::{
-    WM_COMMAND, WM_CTLCOLOREDIT, WM_LBUTTONDOWN, WM_MOUSEWHEEL,
+    EN_CHANGE, EN_KILLFOCUS, WM_COMMAND, WM_CTLCOLOREDIT, WM_LBUTTONDOWN, WM_MOUSEWHEEL,
 };
 use y_core::window;
 use y_explorer::controls::dark::UxDark;
@@ -18,9 +18,6 @@ use y_explorer::suggest::WM_NAV_PICK;
 
 use super::messages::PATH_ID;
 use super::window::App;
-
-const EN_CHANGE: u16 = 0x0300;
-const EN_KILLFOCUS: u16 = 0x0200;
 
 impl App {
     /// Whether the box has the breadcrumb's place.
@@ -40,7 +37,7 @@ impl App {
             path.set_theme(&UxDark::load(), self.dark, colors);
             self.toolbar.path = Some(path);
         }
-        let location = self.location();
+        let location = self.tab.location();
         let path = self.toolbar.path.as_mut()?;
         path.set_dpi(window::dpi(hwnd));
         path.set_location(&location);
@@ -84,7 +81,7 @@ impl App {
         if !self.typing_path() {
             return;
         }
-        let location = self.location();
+        let location = self.tab.location();
         let same = self
             .toolbar
             .path
@@ -120,7 +117,7 @@ impl App {
         let path = self.toolbar.path.as_mut()?;
         match msg {
             WM_COMMAND if i32::from(window::loword(wparam.0)) == PATH_ID => {
-                match window::hiword(wparam.0) {
+                match u32::from(window::hiword(wparam.0)) {
                     // Read later: this arrives while we set the text too.
                     EN_CHANGE => window::post(hwnd, WM_NAV_CHANGED, WPARAM(0), LPARAM(0)),
                     // The keys went elsewhere already.
@@ -144,7 +141,7 @@ impl App {
             WM_NAV_RESULT => {
                 if let Some(answer) = path.on_result(lparam) {
                     self.close_path(hwnd, true);
-                    self.open(hwnd, Path::new(&answer.path));
+                    self.open_dir(hwnd, Path::new(&answer.path));
                 }
             }
             WM_CTLCOLOREDIT if lparam.0 == path.edit().0 as isize => {

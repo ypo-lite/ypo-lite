@@ -71,8 +71,13 @@ When two modules look alike, see [which-one.md](which-one.md).
 | --- | --- |
 | open a file, folder or program; start a program with arguments | `shell` |
 | ask for a file (Open, Save As), ask a question | `dialog` |
-| read or set the clipboard (text, file list, picture) | `clipboard` |
+| read or set the clipboard (text, file list, picture; `read_picture` for a low-memory read) | `clipboard` |
 | find a known folder (Documents, Windows…) | `known_folders` |
+| save a file so that a failure leaves the old one; name a file beside another | `file` (`replace`, `beside`) |
+| keep a temporary file that never stays behind, and sweep what a crash left | `scratch` |
+| find where an app keeps its own state files | `config::state_folder` |
+| the local date and time | `time::local_now` |
+| undo the alpha multiplication of a colour channel | `color::unpremultiply` |
 | read where a `.lnk` points, or a program's description | `file_info` |
 | list the Store apps | `apps_folder` |
 | list recent files and launched programs | `recent` |

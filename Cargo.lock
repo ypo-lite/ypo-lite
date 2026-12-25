@@ -747,6 +747,7 @@ version = "0.6.0-rc2"
 dependencies = [
  "regex",
  "windows",
+ "y-core",
 ]
 
 [[package]]
@@ -763,6 +764,7 @@ name = "y-view"
 version = "0.6.0-rc2"
 dependencies = [
  "windows",
+ "windows-core",
  "y-build",
  "y-core",
  "y-explorer",

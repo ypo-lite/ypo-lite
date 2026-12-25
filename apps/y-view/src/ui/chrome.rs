@@ -19,6 +19,7 @@ use y_view::ipc::CLASS;
 use y_view::pages::Page;
 
 use super::messages::{WM_OPEN_TAB, WM_TAB_HOVER};
+use super::probe::Then;
 use super::window::App;
 
 /// The timer of the tabs' slide.
@@ -124,7 +125,7 @@ impl App {
                     window::show(hwnd, SW_RESTORE);
                 }
                 window::set_foreground(hwnd);
-                self.open_in_tab(hwnd, &path);
+                self.ask_disk(hwnd, *path, Then::InTab);
                 done
             }
             WM_NOTIFY => self.tip_notify(lparam),
@@ -182,7 +183,7 @@ impl App {
                     self.frame.middle_up(hwnd, x, y);
                     self.take_strip_event(hwnd);
                 } else if let Some(file) = self.tile_file(hwnd, self.content_point(hwnd, lparam)) {
-                    if self.gallery.browsing {
+                    if self.tab.browsing {
                         self.open_path(hwnd, file, self.config.middle_click_new_tab);
                     } else if formats::is_picture(file.as_os_str()) {
                         self.add_tab(hwnd, Page::of(file), false);

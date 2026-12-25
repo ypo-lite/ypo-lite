@@ -118,3 +118,13 @@ fn a_part_of_a_turned_photo_is_read_alone() {
     assert_eq!(decoded.size, (20, 10));
     assert_eq!(decoded.pixels.len(), 20 * 3 * 10);
 }
+
+#[test]
+fn a_picture_over_the_limit_is_refused_with_its_size() {
+    assert_eq!(length((1000, 1000), 4).expect("small"), 4_000_000);
+    for (size, pixel) in [((8000, 7000), 4), ((u32::MAX, u32::MAX), 4)] {
+        let why = length(size, pixel).expect_err("too large").message();
+        assert!(why.starts_with(failure::TOO_LARGE), "{why}");
+    }
+    assert!(length((8000, 7000), 3).is_ok(), "24 bits take more pixels");
+}

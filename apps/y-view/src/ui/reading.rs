@@ -48,7 +48,7 @@ impl Reading {
 impl App {
     /// Follows the folder of the current file, unless it is followed already.
     pub(super) fn list_folder(&mut self, hwnd: HWND) {
-        let Some(dir) = self.walk.dir().map(Path::to_path_buf) else {
+        let Some(dir) = self.tab.walk.dir().map(Path::to_path_buf) else {
             self.reading.forget();
             return;
         };
@@ -84,7 +84,7 @@ impl App {
         let update = unsafe { take(lparam) };
         // Of a folder that has been left meanwhile.
         if wparam.0 as u64 != self.reading.generation
-            || self.reading.dir.as_deref() != self.walk.dir()
+            || self.reading.dir.as_deref() != self.tab.walk.dir()
         {
             return;
         }
@@ -97,18 +97,25 @@ impl App {
         };
         self.reading.running = false;
         let read = std::mem::take(&mut self.reading.read);
-        if let Some(error) = error {
+        if let Some(error) = &error {
             self.warnings
                 .push(format!("Cannot read the folder: {error}"));
             window::invalidate(hwnd, None);
         }
         let entries = folder::entries(&read, self.config.show);
-        let before = self.walk.current().map(Path::to_path_buf);
-        for file in self.walk.list(entries) {
+        let before = self.tab.walk.current().map(Path::to_path_buf);
+        let name = self.tab.walk.current().and_then(Path::file_name);
+        let mut asked = name.and_then(|name| folder::named(&read, name));
+        // A folder that will not be listed may still let its file be read: on
+        // the first read, what was asked for stays.
+        if error.is_some() && self.tab.walk.index().is_none() {
+            asked = asked.or_else(|| name.map(folder::unlisted));
+        }
+        for file in self.tab.walk.list(entries, asked) {
             self.shown.ahead.forget(&file);
             self.forget_thumb(&file);
         }
-        if self.walk.current() != before.as_deref() {
+        if self.tab.walk.current() != before.as_deref() {
             self.look_afresh();
         }
         self.arrive(hwnd);
@@ -130,7 +137,7 @@ impl App {
             return;
         };
         // A write to a file that is not listed changes nothing shown.
-        if watcher.take().matter(|name| self.walk.lists(name)) {
+        if watcher.take().matter(|name| self.tab.walk.lists(name)) {
             self.read_folder(hwnd);
         }
     }

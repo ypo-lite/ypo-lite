@@ -4,9 +4,6 @@
 
 use crate::view::Rect;
 
-/// Bytes of a pixel.
-const PIXEL: usize = 4;
-
 /// One of the eight ways a picture can lie: mirrored or not, left to right,
 /// then turned by quarters, clockwise.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -46,6 +43,11 @@ impl Orientation {
         quarters: 0,
     };
     /// Top and bottom changed over.
+    pub const FLIP: Orientation = Orientation {
+        mirrored: true,
+        quarters: 2,
+    };
+
     /// Whether it is mirrored, and its quarter turns.
     pub fn code(self) -> (bool, u8) {
         (self.mirrored, self.quarters)
@@ -57,11 +59,6 @@ impl Orientation {
             quarters: quarters % 4,
         }
     }
-
-    pub const FLIP: Orientation = Orientation {
-        mirrored: true,
-        quarters: 2,
-    };
 
     /// The orientation of an EXIF value; upright for one that means nothing.
     pub fn from_exif(value: u16) -> Orientation {
@@ -129,8 +126,8 @@ impl Orientation {
         rect
     }
 
-    /// The pixels of a picture of `size`, turned upright.
-    pub fn apply(self, pixels: Vec<u8>, size: (u32, u32)) -> Vec<u8> {
+    /// The pixels of a picture of `size`, `pixel` bytes each, turned upright.
+    pub fn apply(self, pixels: Vec<u8>, size: (u32, u32), pixel: usize) -> Vec<u8> {
         if self == Orientation::default() {
             return pixels;
         }
@@ -150,9 +147,9 @@ impl Orientation {
                     7 => (w - 1 - y, h - 1 - x),
                     _ => (w - 1 - y, x),
                 };
-                let from = (from_y * w + from_x) * PIXEL;
-                out[at..at + PIXEL].copy_from_slice(&pixels[from..from + PIXEL]);
-                at += PIXEL;
+                let from = (from_y * w + from_x) * pixel;
+                out[at..at + pixel].copy_from_slice(&pixels[from..from + pixel]);
+                at += pixel;
             }
         }
         out
@@ -163,11 +160,13 @@ impl Orientation {
 mod tests {
     use super::*;
 
+    const PIXEL: usize = 4;
+
     /// A picture 3 wide and 2 high, each pixel its number:
     /// `0 1 2` over `3 4 5`.
     fn turned(value: u16) -> Vec<u8> {
         let stored = (0..6u8).flat_map(|n| [n; PIXEL]).collect();
-        let out = Orientation::from_exif(value).apply(stored, (3, 2));
+        let out = Orientation::from_exif(value).apply(stored, (3, 2), PIXEL);
         out.chunks(PIXEL).map(|pixel| pixel[0]).collect()
     }
 
@@ -191,8 +190,9 @@ mod tests {
         for a in 1..=8 {
             for b in 1..=8 {
                 let (a, b) = (Orientation::from_exif(a), Orientation::from_exif(b));
-                let one = a.then(b).apply(stored.clone(), (3, 2));
-                let two = b.apply(a.apply(stored.clone(), (3, 2)), a.turned((3, 2)));
+                let one = a.then(b).apply(stored.clone(), (3, 2), PIXEL);
+                let first = a.apply(stored.clone(), (3, 2), PIXEL);
+                let two = b.apply(first, a.turned((3, 2)), PIXEL);
                 assert_eq!(one, two, "{a:?} then {b:?}");
             }
             let a = Orientation::from_exif(a);
@@ -212,7 +212,7 @@ mod tests {
         for value in 1..=8 {
             let turn = Orientation::from_exif(value);
             let stored = (0..6u8).flat_map(|n| [n; PIXEL]).collect();
-            let out = turn.apply(stored, size);
+            let out = turn.apply(stored, size, PIXEL);
             let moved = turn.rect(pixel, size);
             let width = turn.turned(size).0;
             let at = (moved.y * width + moved.x) as usize * PIXEL;

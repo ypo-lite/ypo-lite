@@ -59,8 +59,8 @@ impl App {
                 side.set_view(self.config.sidebar_folders);
             }
         }
-        if self.walk.sort() != self.config.sort {
-            self.walk.resort(self.config.sort);
+        if self.tab.walk.sort() != self.config.sort {
+            self.tab.walk.resort(self.config.sort);
         }
         if self.config.show == old.show {
             // Lays out, and asks for what is now to be decoded.

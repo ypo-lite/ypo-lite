@@ -44,6 +44,7 @@ and popups from it.
 | `icons` | the shell's icons, a file's own, image lists and their cache |
 | `pathbar`, `pathbox`, `suggest`, `pathfit` | the breadcrumb and the "type a path" box with its suggestions |
 | `viewpop`, `filterbox` | the View button's popup; a toolbar's filter box |
+| `controls::edit` | the edit box of our own look that the filter box, the go-to box and a rename box are |
 | `controls` | text as shown, dark mode of Win32 controls, the painter and popup menu of `core` |
 | `win_msgs`, `process_window` | private window messages; the window that receives what a thread read for the process |
 | `process_memory`, `threads` | memory figures, worker threads |

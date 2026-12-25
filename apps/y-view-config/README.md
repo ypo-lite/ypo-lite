@@ -29,7 +29,7 @@ default.
 
 The settings themselves are described in Y-View's
 [configuration reference](../y-view/docs/configuration.md), and in the comments of
-[`y-view.xml`](../y-view/y-view.xml).
+[`y-view.xml`](../y-view/rsc/y-view.xml).
 
 ## Build
 

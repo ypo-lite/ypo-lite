@@ -9,10 +9,15 @@
        tabs: browsers (any tab shows the grid of its folder) or one-browser
              (one tab is the browser, the others each show a picture)
        open: window or tab, where a file opened from Explorer goes
+       restore-session: yes or no, the tabs come back at the next start, pasted
+       pictures that are not saved with them
+       with-file: what comes back when started with a file: file (that file
+       alone), unsaved (the unsaved pictures too) or session (every tab)
        sidebar: yes or no, the places and folders beside the grid (S)
        sidebar-view: places or folders
        sidebar-width: in pixels at 100 % scaling -->
   <window background="system" status-bar="yes" strip="no" strip-side="bottom" tabs="browsers" open="window"
+          restore-session="yes" with-file="file"
           sidebar="yes" sidebar-view="places" sidebar-width="220"/>
   <!-- transparency: checkerboard or plain (the background's colour)
        bits: 24 or 32 for each pixel held; 24 takes a quarter less memory,
@@ -32,6 +37,8 @@
        hidden: yes or no, hidden and system entries (Ctrl+H)
        confirm-delete: yes or no, before a delete to the recycle bin (Del);
        a permanent one (Shift+Del) always asks
+       confirm-unsaved: yes or no, before a pasted picture that is not saved
+       is closed
        names: yes or no, under the grid's pictures; left out, only when
        folders or files are listed too -->
   <folder sort="name" order="ascending" ahead="none" show="pictures" hidden="no"/>
@@ -61,6 +68,7 @@
        view-menu (Alt+V), filter (Ctrl+F), delete (Del),
        delete-permanently (Shift+Del), rename (F2), copy (Ctrl+C),
        copy-picture (Ctrl+Shift+C), copy-path (Ctrl+Alt+C),
+       paste-picture (Ctrl+Shift+V: in a new tab), save-picture (Ctrl+S),
        show-in-explorer (Ctrl+E), show-in-y-plore (Ctrl+Shift+E),
        open-with (Ctrl+Shift+O), properties (Alt+Enter), new-tab (Ctrl+T), close-tab (Ctrl+W), next-tab (Ctrl+Tab),
        previous-tab (Ctrl+Shift+Tab), back (Esc: leaves the full screen, then

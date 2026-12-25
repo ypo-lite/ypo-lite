@@ -4,6 +4,7 @@
 //! bytes). Finding *which* icon a file, folder or app gets is [`cache`]'s
 //! job, re-exported here.
 
+use crate::color::unpremultiply;
 use std::ffi::c_void;
 
 use windows::Win32::Foundation::{ERROR_TIMEOUT, GetLastError, HWND, LPARAM, WPARAM};
@@ -193,7 +194,7 @@ impl Icon {
                 let channel = |value: u8| match alpha {
                     0 => 0,
                     _ if masked => u32::from(value),
-                    _ => ((u32::from(value) * 255 + alpha / 2) / alpha).min(255),
+                    _ => u32::from(unpremultiply(value, p[3])),
                 };
                 straight
                     .push(alpha << 24 | channel(p[2]) << 16 | channel(p[1]) << 8 | channel(p[0]));

@@ -5,8 +5,8 @@
 use y_core::keys::{KeyEdit, KeyList};
 use y_view::command::Command;
 use y_view::config::{
-    Background, Config, ReadAhead, SIDEBAR_WIDTH, StripSide, TabMode, Transparency, Underlay,
-    WheelAction,
+    Background, Config, FileStart, ReadAhead, SIDEBAR_WIDTH, StripSide, TabMode, Transparency,
+    Underlay, WheelAction,
 };
 use y_view::decode::Depth;
 use y_view::folder::{Kinds, SortKey};
@@ -27,6 +27,9 @@ pub enum Edit {
     OpenInTab(bool),
     Tabs(TabMode),
     ConfirmDelete(bool),
+    ConfirmUnsaved(bool),
+    RestoreSession(bool),
+    WithFile(FileStart),
     Sidebar(bool),
     SidebarFolders(bool),
     SidebarWidth(u16),
@@ -75,6 +78,9 @@ pub fn apply(config: &mut Config, edit: Edit) -> bool {
         Edit::OpenInTab(value) => config.open_in_tab = value,
         Edit::Tabs(value) => config.tabs = value,
         Edit::ConfirmDelete(value) => config.confirm_delete = value,
+        Edit::ConfirmUnsaved(value) => config.confirm_unsaved = value,
+        Edit::RestoreSession(value) => config.restore_session = value,
+        Edit::WithFile(value) => config.with_file = value,
         Edit::Sidebar(value) => config.sidebar = value,
         Edit::SidebarFolders(value) => config.sidebar_folders = value,
         Edit::SidebarWidth(value) => {

@@ -27,8 +27,9 @@ a file, without a photo library in the way.
 | **Formats** | JPEG, PNG, GIF, BMP, TIFF, ICO, JPEG XR, DDS; WebP, HEIC, AVIF, JPEG XL and camera RAW when Windows has their codec |
 | **Looking** | fit, fill, fit width, 100 %, zoom at the pointer, drag to move, full screen, camera orientation applied |
 | **Browsing** | a grid of thumbnails with places and folder tree, back and forward, filter, type a path, sorting, the folder followed as it changes |
-| **Tabs** | several pictures and folders, pinned tabs, drag a tab out to its own window |
+| **Tabs** | several pictures and folders, pinned tabs, drag a tab out to its own window; they come back at the next start |
 | **Files** | delete to the recycle bin, rename, copy the file, the picture or its path, open with, show in Explorer or [Y-Plore](../y-plore/README.md), properties |
+| **Clipboard** | paste a picture in a new tab and save it as PNG; an unsaved one is kept through a shutdown |
 
 Every action has a key, and you can give it another one.
 
