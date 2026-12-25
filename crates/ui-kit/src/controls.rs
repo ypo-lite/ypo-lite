@@ -30,6 +30,48 @@ pub fn combo<S: Into<String>>(
         .fill()
 }
 
+/// Where `value` is in a table of values and their names.
+pub fn position<T: PartialEq>(options: &[(T, &'static str)], value: T) -> Option<usize> {
+    options.iter().position(|(option, _)| *option == value)
+}
+
+/// The names of such a table, in order.
+pub fn labels<T>(options: &[(T, &'static str)]) -> Vec<&'static str> {
+    options.iter().map(|(_, label)| *label).collect()
+}
+
+/// A [`combo`] over values with names, reporting the value chosen.
+pub fn combo_of<T: Clone + PartialEq + 'static>(
+    options: &'static [(T, &'static str)],
+    current: T,
+    on_pick: Callback<T>,
+) -> View {
+    let chosen = Callback::new(move |index: Option<usize>| {
+        if let Some((value, _)) = index.and_then(|index| options.get(index)) {
+            on_pick.call(value.clone());
+        }
+    });
+    combo(labels(options), position(options, current), chosen).into()
+}
+
+/// The same as a [`segmented`] row, for a few short names.
+pub fn segmented_of<T: Clone + PartialEq + 'static>(
+    options: &'static [(T, &'static str)],
+    current: T,
+    on_pick: Callback<T>,
+) -> View {
+    let choices: Vec<Choice<'_>> = options
+        .iter()
+        .map(|(_, label)| Choice::new(label))
+        .collect();
+    let chosen = Callback::new(move |index: usize| {
+        if let Some((value, _)) = options.get(index) {
+            on_pick.call(value.clone());
+        }
+    });
+    segmented(&choices, position(options, current), chosen)
+}
+
 /// A numeric field. `value: None` shows an empty box — what a group's
 /// "inherit the default" override looks like.
 pub fn number_box(

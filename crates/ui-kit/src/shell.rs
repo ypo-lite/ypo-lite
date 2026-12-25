@@ -10,6 +10,8 @@
 
 use crate::layout::keyed_views;
 use crate::prelude::*;
+use std::path::Path;
+use std::rc::Rc;
 use windows_reactor::*;
 
 /// Window width from which the nav pane shows labels.
@@ -99,6 +101,60 @@ pub fn pane_mode(nav: NavigationView, layout: ShellLayout) -> NavigationView {
     .is_settings_visible(false)
 }
 
+/// An entry of the navigation pane: its icon and name.
+pub fn nav_item(tag: &str, selected: bool, symbol: Symbol, name: impl Into<String>) -> View {
+    NavigationViewItem::new()
+        .tag(tag)
+        .is_selected(selected)
+        .icon(symbol)
+        .content(text::body(name.into()))
+        .into()
+}
+
+/// The navigation pane beside `content`. `items` are keyed by their tags, and
+/// `on_selected` is given the tag chosen. `loaded` says which files were read,
+/// each under its caption, at the foot of the pane; they only fit a labelled
+/// one, so on the icon rail leave them to the status line's tooltip.
+pub fn navigation<K: Into<Key>>(
+    layout: ShellLayout,
+    items: impl IntoIterator<Item = (K, View)>,
+    content: View,
+    loaded: &[(&str, &Path)],
+    on_selected: Callback<Option<Rc<str>>>,
+) -> View {
+    let nav = pane_mode(NavigationView::new(), layout)
+        .on_selected_tag_changed(on_selected)
+        .keyed_menu_items(keyed_views(items))
+        .content(content);
+    if !layout.pane_expanded {
+        return nav.into();
+    }
+    let files = loaded.iter().enumerate().fold(
+        Stack::vertical(space::XXS),
+        |files, (at, (caption, path))| {
+            let path = text::caption(path.display().to_string()).opacity(emphasis::SUBTLE);
+            files
+                .child(format!("caption-{at}"), text::caption(*caption))
+                .child(format!("path-{at}"), path)
+        },
+    );
+    nav.pane_footer(
+        Border::new()
+            .padding(Thickness::uniform(space::M))
+            .content(files),
+    )
+    .into()
+}
+
+/// The window's body: `content` taking the height that the [`action_bar`] does
+/// not.
+pub fn over_bar(content: View, bar: View) -> View {
+    Grid::new()
+        .rows([GridLength::STAR, GridLength::Auto])
+        .keyed_children(keyed_views([("content", content), ("bar", bar)]))
+        .into()
+}
+
 /// A screen's view, padded and vertically scrolling. The horizontal axis
 /// never scrolls — screens reflow to the width they're given instead.
 pub fn page_frame(screen: View, layout: ShellLayout) -> View {
@@ -143,6 +199,37 @@ pub struct BarStatus<'a> {
 /// than with Save, because it is not part of the app's file.
 pub fn startup_toggle(on: bool, on_toggle: Callback<bool>) -> View {
     labeled_switch("Start with Windows", on, on_toggle)
+}
+
+/// A question asked in the bar, for [`BarStatus::extra`]: `yes` and `no` are
+/// the two buttons' words and what each does, `yes` being the one stressed.
+pub fn bar_question(
+    question: &str,
+    (yes, on_yes): (&str, Callback<()>),
+    (no, on_no): (&str, Callback<()>),
+) -> View {
+    Stack::horizontal(space::S)
+        .child("ask", text::body(question))
+        .child("yes", button(yes, true, true, on_yes))
+        .child("no", button(no, false, true, on_no))
+        .into()
+}
+
+/// Asked before a reload throws away what was not saved.
+pub fn discard_question(on_discard: Callback<()>, on_keep: Callback<()>) -> View {
+    bar_question(
+        "Discard unsaved changes?",
+        ("Discard", on_discard),
+        ("Keep editing", on_keep),
+    )
+}
+
+/// What was just lost, and the way back, for [`BarStatus::extra`].
+pub fn bar_undo(label: &str, on_undo: Callback<()>) -> View {
+    Stack::horizontal(space::S)
+        .child("what", text::body(label))
+        .child("undo", button("Undo", false, true, on_undo))
+        .into()
 }
 
 /// The status / Reload / Save bar along the bottom of the window — one for

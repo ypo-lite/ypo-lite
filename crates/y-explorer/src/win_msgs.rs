@@ -41,8 +41,8 @@ pub const WM_RECENT: u32 = WM_APP + 58;
 /// second pane's page).
 pub const WM_START_MENU: u32 = WM_APP + 59;
 
-// --- The navigation bar, its popup, the rename box (`ui/navbar`, `ui/popup`,
-// `rename.rs`) ------------------------------------------------------------------
+// --- The go-to box, its suggestions, the rename box (`pathbox`, `suggest`,
+// y-plore's `ui/navbar`, `rename.rs`) ------------------------------------------
 
 /// A key the box hands to the main window: `wParam` = the key, `lParam` 0
 /// for `WM_KEYDOWN`, 1 for `WM_CHAR`. The answer 1 means handled.
@@ -77,7 +77,7 @@ pub const WM_CHANGED: u32 = WM_APP + 18;
 pub const WM_DRAGDONE: u32 = WM_APP + 19;
 /// Files could not be opened (by a program of `<open-with>` or by Windows'
 /// own): `lParam` a `Box<String>`, what the status bar says.
-pub const WM_OPEN_FAILED: u32 = WM_APP + 65;
+pub const WM_OPEN_FAILED: u32 = WM_APP + 66;
 
 // --- The shell menu's helper process (`shell/menuhost.rs`) ---------------------
 
@@ -115,6 +115,8 @@ pub const WM_STRIP_OPEN: u32 = WM_APP + 29;
 /// A folder handed over by a second start (`Box<Option<String>>` in
 /// `lParam`), posted to the most recently active window.
 pub const WM_INSTANCE_OPEN: u32 = WM_APP + 30;
+/// A name to select once listed: a boxed `String` in `LPARAM`.
+pub const WM_SELECT_NAME: u32 = WM_APP + 65;
 
 // --- The sidebar, the settings, the looks --------------------------------------
 

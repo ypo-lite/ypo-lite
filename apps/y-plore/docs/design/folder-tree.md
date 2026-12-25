@@ -283,7 +283,7 @@ Plus two free sources:
 * **The folder shown in the list**: when its listing ends, the lister also
   gives its folder's subfolders and last-write time to the cache (it read
   the whole folder anyway); while it is shown, the watcher
-  (`shell/watch.rs`) re-lists it on any change, so the tree follows.
+  (`y_explorer::list::watch`) re-lists it on any change, so the tree follows.
 * **The go-to box and the breadcrumb** keep reading the disk themselves
   (they need fresh results), but when the user goes to a folder with the
   box, the listings it made of the levels on that path are **given to the

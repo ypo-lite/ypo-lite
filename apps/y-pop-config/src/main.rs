@@ -506,13 +506,7 @@ impl Component for ConfigApp {
                     ypo_ui::layout::empty(),
                 );
                 let bar = self.bar("y-pop.xml couldn't be loaded", false, None, context);
-                let app: View = Grid::new()
-                    .rows([GridLength::STAR, GridLength::Auto])
-                    .keyed_children(ypo_ui::layout::keyed_views([
-                        ("page", cell(shell::page_frame(screen, layout), 0, 0)),
-                        ("bar", bar),
-                    ]))
-                    .into();
+                let app = shell::over_bar(shell::page_frame(screen, layout), bar);
                 return shell::window_frame(ipc::CONFIG_TITLE, app);
             }
         };
@@ -597,48 +591,21 @@ impl Component for ConfigApp {
             shell::page_frame(screen, layout)
         };
 
-        let mut footer_view: Option<View> = None;
-        let menu_items = self.nav_items(settings);
-        let content = page;
-        // The file path only fits a labelled pane; on the icon rail it's in
-        // the status tooltip instead.
-        if layout.pane_expanded {
-            let footer = Stack::vertical(space::XXS)
-                .child("caption", text::caption("Loaded from"))
-                .child(
-                    "path",
-                    text::caption(self.path.display().to_string()).opacity(emphasis::SUBTLE),
-                );
-            footer_view = Some(
-                Border::new()
-                    .padding(Thickness::uniform(space::M))
-                    .content(footer)
-                    .into(),
-            );
-        }
-
-        let mut nav = shell::pane_mode(NavigationView::new(), layout)
-            .on_selected_tag_changed(context.callback(|tag: Option<std::rc::Rc<str>>| {
+        let nav = shell::navigation(
+            layout,
+            self.nav_items(settings),
+            page,
+            &[("Loaded from", &self.path)],
+            context.callback(|tag: Option<std::rc::Rc<str>>| {
                 Msg::Navigated(tag.map(|tag| tag.to_string()))
-            }))
-            .grid_row(0)
-            .keyed_menu_items(ypo_ui::layout::keyed_views(menu_items))
-            .content(content);
-        if let Some(footer) = footer_view {
-            nav = nav.pane_footer(footer);
-        }
+            }),
+        );
 
         let (status, healthy) = self.status(settings);
         let bar = self.bar(&status, healthy, Some(settings), context);
 
         // Nav takes the height the bar doesn't (`Star` over `Auto`).
-        let app: View = Grid::new()
-            .rows([GridLength::STAR, GridLength::Auto])
-            .keyed_children(ypo_ui::layout::keyed_views([
-                ("nav", View::from(nav)),
-                ("bar", bar),
-            ]))
-            .into();
+        let app = shell::over_bar(nav, bar);
         // A picker covers the whole window below the title bar, Save bar
         // included: the window can still be dragged while one is open.
         let window = Viewport::new(self.window_width);
@@ -1218,39 +1185,14 @@ impl ConfigApp {
         context: &ViewContext<Self>,
     ) -> View {
         let extra: Option<View> = if self.confirming_reload {
-            Some(
-                Stack::horizontal(space::S)
-                    .child("ask", text::body("Discard unsaved changes?"))
-                    .child(
-                        "yes",
-                        button(
-                            "Discard",
-                            true,
-                            true,
-                            context.callback(|()| Msg::ReloadConfirmed),
-                        ),
-                    )
-                    .child(
-                        "no",
-                        button(
-                            "Keep editing",
-                            false,
-                            true,
-                            context.callback(|()| Msg::ReloadCancelled),
-                        ),
-                    )
-                    .into(),
-            )
+            Some(shell::discard_question(
+                context.callback(|()| Msg::ReloadConfirmed),
+                context.callback(|()| Msg::ReloadCancelled),
+            ))
         } else {
-            self.undo.as_ref().map(|undo| {
-                Stack::horizontal(space::S)
-                    .child("what", text::body(undo.label.clone()))
-                    .child(
-                        "undo",
-                        button("Undo", false, true, context.callback(|()| Msg::Undo)),
-                    )
-                    .into()
-            })
+            self.undo
+                .as_ref()
+                .map(|undo| shell::bar_undo(&undo.label, context.callback(|()| Msg::Undo)))
         };
 
         let detail = format!("{status}\n{}", self.path.display());

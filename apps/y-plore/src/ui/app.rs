@@ -60,7 +60,7 @@ use y_plore::model::history::{self as tabs_model, TabSet};
 use y_plore::msgs::{
     WM_DRAGDONE, WM_FAVOURITE_DONE, WM_FILEOP, WM_GIT_ANSWER, WM_GIT_CHANGED, WM_GIT_CHOICES,
     WM_GIT_LOCATED, WM_GIT_LOOKED, WM_GIT_PANEL, WM_GIT_PROPOSAL, WM_GIT_READING, WM_INSTANCE_OPEN,
-    WM_LISTED_SECOND, WM_MENU_DONE, WM_OPEN_FAILED, WM_SHELF_DROP, WM_SHELF_TAB,
+    WM_LISTED_SECOND, WM_MENU_DONE, WM_OPEN_FAILED, WM_SELECT_NAME, WM_SHELF_DROP, WM_SHELF_TAB,
     WM_SIDEBAR_COMMAND, WM_STRIP_DRAG, WM_STRIP_OPEN, WM_SWITCH_TAB, WM_TAB_COMMAND, WM_TAB_HOVER,
     WM_TAB_PICKED,
 };
@@ -79,12 +79,10 @@ use crate::ui::navbar::{
     EDIT_ID, Event as NavEvent, FAVOURITE_BASE, FILTER_ID, NavBar, Shortcut, WM_FILTER_CHANGED,
     WM_FILTER_KEY, WM_NAV_CHANGED, WM_NAV_JUMP, WM_NAV_KEY, WM_NAV_RESULT, WM_NAV_SHORTCUT,
 };
-use crate::ui::popup::WM_NAV_PICK;
 use crate::ui::rename::WM_RENAME_KEY;
 use crate::ui::settings_app::Screen;
 use crate::ui::settings_watch::{self, WM_SETTINGS_APPLY, WM_SETTINGS_READ};
 use crate::ui::sidebar::{self, Sidebar, TreeListed, TreeOptions, WM_PLACES, WM_TREE_LISTED};
-use crate::ui::startpage::{StartPage, TileMenu, WM_START_MENU, WM_START_OPEN};
 use crate::ui::stats::{Stats, listing_line};
 use crate::ui::statusbar::{Piece, Section, StatusBar};
 use crate::ui::tabmenu::{Picked, TabCommand};
@@ -98,9 +96,12 @@ use crate::ui::view::control::Column;
 use crate::ui::view::{View, WM_LIST_MIDDLE};
 use crate::ui::viewmenu;
 use pane::{ListPane, Side};
+use y_explorer::suggest::WM_NAV_PICK;
 use y_plore::controls::paint::fill_dc;
 use y_plore::model::is_start;
 use y_plore::msgs::WM_RECENT;
+use y_plore::msgs::{WM_START_MENU, WM_START_OPEN};
+use y_plore::startpage::{StartPage, TileMenu};
 
 mod display;
 mod drag;
@@ -925,6 +926,12 @@ impl WindowHandler for App {
                 Some(LRESULT(0))
             }
             WM_RBUTTONUP => self.on_right_up(hwnd, lparam).then_some(LRESULT(0)),
+            WM_SELECT_NAME => {
+                // SAFETY: sent by `toplevel::select_name`, taken once.
+                let name = unsafe { take_box::<String>(lparam) };
+                self.select_name(&name);
+                Some(LRESULT(0))
+            }
             WM_INSTANCE_OPEN => {
                 // SAFETY: posted by the WM_COPYDATA handler for this message,
                 // taken once.
@@ -1000,7 +1007,9 @@ impl WindowHandler for App {
             WM_RECENT => {
                 for pane in std::iter::once(&self.main).chain(&self.second) {
                     if let Some(start) = pane.shown_start() {
-                        start.set_groups(crate::ui::startpage::current_groups());
+                        start.set_groups(y_plore::startpage::current_groups(
+                            &crate::ui::toplevel::recent(),
+                        ));
                     }
                 }
                 Some(LRESULT(0))

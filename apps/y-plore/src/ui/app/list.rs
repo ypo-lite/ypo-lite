@@ -4,11 +4,11 @@
 use std::path::Path;
 
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, WPARAM};
-use windows::Win32::UI::Controls::{NMHDR, TTN_GETDISPINFOW};
+use windows::Win32::UI::Controls::NMHDR;
 use windows::Win32::UI::Input::KeyboardAndMouse::{GetKeyState, VK_ESCAPE, VK_SHIFT};
 use y_core::monitor::cursor_position;
 use y_core::window::{self, lparam_point, post_box, take_box};
-use y_plore::controls::popmenu::{self, Close, Controller, Outcome};
+use y_plore::controls::popmenu;
 use y_plore::listing::lister;
 use y_plore::msgs::{WM_DRAGDONE, WM_FILEOP, WM_MENU_DONE};
 use y_plore::shell::fileops::{self, FileOps, Job};
@@ -24,11 +24,11 @@ use crate::ui::gitstyle;
 use crate::ui::navbar::NavBar;
 use crate::ui::settings_app;
 use crate::ui::sidebar;
-use crate::ui::startpage::TileMenu;
 use crate::ui::toplevel;
 use crate::ui::view::control::Column;
 use crate::ui::view::{Event, View};
 use y_plore::model::Tab;
+use y_plore::startpage::TileMenu;
 
 use super::pane::Side;
 use super::{App, CLIP_TIMER, STATUS_TIMER, count};
@@ -36,11 +36,6 @@ use super::{App, CLIP_TIMER, STATUS_TIMER, count};
 /// A quiet re-reading of the folder waits this long after the last turn of the
 /// wheel.
 const WHEEL_QUIET: std::time::Duration = std::time::Duration::from_millis(1000);
-
-/// The header's menu needs nothing of the menu while it is open.
-struct Plain;
-
-impl Controller for Plain {}
 
 impl App {
     /// Hands a job to the file-operations thread (started on first use).
@@ -273,12 +268,9 @@ impl App {
         window::defer(move || {
             let hwnd = HWND(window as _);
             let at = POINT { x: at.0, y: at.1 };
-            let result = match popmenu::track(hwnd, &items, at, dark, &mut Plain) {
-                Ok(Outcome {
-                    close: Close::Chose(id),
-                    ..
-                }) => MenuResult::Chose(id),
-                Ok(_) => MenuResult::Done,
+            let result = match popmenu::choose(hwnd, &items, at, dark) {
+                Ok(Some(id)) => MenuResult::Chose(id),
+                Ok(None) => MenuResult::Done,
                 Err(error) => MenuResult::Failed(format!("The menu failed: {}", error.message())),
             };
             let _ = post_box(hwnd, WM_MENU_DONE, WPARAM(0), result);
@@ -359,12 +351,9 @@ impl App {
         window::defer(move || {
             let hwnd = HWND(window as _);
             let at = POINT { x: at.0, y: at.1 };
-            let result = match popmenu::track(hwnd, &items, at, dark, &mut Plain) {
-                Ok(Outcome {
-                    close: Close::Chose(id),
-                    ..
-                }) => MenuResult::Chose(id),
-                Ok(_) => MenuResult::Done,
+            let result = match popmenu::choose(hwnd, &items, at, dark) {
+                Ok(Some(id)) => MenuResult::Chose(id),
+                Ok(None) => MenuResult::Done,
                 Err(error) => MenuResult::Failed(format!("The menu failed: {}", error.message())),
             };
             let _ = post_box(hwnd, WM_MENU_DONE, WPARAM(0), result);
@@ -840,6 +829,14 @@ impl App {
         self.submit(hwnd, Job::Rename { item, name });
     }
 
+    /// Selects `name` in the focus pane once it is listed (`--select`).
+    pub(super) fn select_name(&mut self, name: &str) {
+        let side = self.focus_side();
+        if let Some(view) = self.view_of_mut(side) {
+            view.select_when_listed(name, false);
+        }
+    }
+
     /// The filter box's text changed: the list shows the names that contain it.
     pub(super) fn on_filter_changed(&mut self, hwnd: HWND) {
         let Some(text) = self.navbar.as_ref().map(NavBar::filter_text) else {
@@ -926,13 +923,12 @@ impl App {
     pub(super) fn on_notify(&mut self, hwnd: HWND, lparam: LPARAM) -> Option<LRESULT> {
         // SAFETY: WM_NOTIFY always carries an NMHDR.
         let header = unsafe { &*(lparam.0 as *const NMHDR) };
-        if let Some(tip) = &self.tip
-            && tip.is(header.hwndFrom)
+        // SAFETY: the `lParam` of the WM_NOTIFY being handled.
+        if self
+            .tip
+            .as_ref()
+            .is_some_and(|tip| unsafe { tip.on_notify(lparam) })
         {
-            if header.code == TTN_GETDISPINFOW {
-                // SAFETY: the structure that goes with this code.
-                unsafe { tip.answer(lparam) };
-            }
             return Some(LRESULT(0));
         }
         let side = self.side_of_list(header.hwndFrom)?;

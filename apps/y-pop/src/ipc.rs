@@ -31,12 +31,12 @@ pub const CONFIG_INSTANCE: &str = "YpoLite.YPopConfig";
 
 /// The settings app's window title — what a second launch finds the open
 /// one by (a WinUI window's class name is the framework's, not ours).
-pub const CONFIG_TITLE: &str = "Y-Pop — Configuration";
+pub const CONFIG_TITLE: &str = "Y-Pop - Configuration";
 
 /// The registered message that asks a running y-pop to reload its
 /// configuration. Same id in every process that asks for it.
 pub fn reload_message() -> u32 {
-    single_instance::broadcast_message(&format!("{CLASS}.Reload"))
+    single_instance::reload_message(CLASS)
 }
 
 /// Whether y-pop is running in this logon session.
@@ -48,11 +48,7 @@ pub fn is_running() -> bool {
 /// to ask — not whether the reload succeeded: y-pop keeps its previous
 /// configuration and reports a broken file itself.
 pub fn request_reload() -> bool {
-    if !is_running() {
-        return false;
-    }
-    single_instance::notify_running_instance(reload_message());
-    true
+    single_instance::request_reload(CLASS, is_running())
 }
 
 /// What the settings app is asked to do, on its command line

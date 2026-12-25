@@ -109,32 +109,12 @@ impl DerefMut for Config {
 /// `%APPDATA%\Ypo-Lite\` and the settings file's name.
 pub fn path() -> PathBuf {
     let file_name = names::get().settings_file;
-    if let Ok(exe) = std::env::current_exe()
-        && let Some(directory) = exe.parent()
-    {
-        let portable = directory.join(file_name);
-        if portable.is_file() {
-            return portable;
-        }
-    }
-    match std::env::var_os("APPDATA") {
-        Some(appdata) => PathBuf::from(appdata).join("Ypo-Lite").join(file_name),
-        None => PathBuf::from(file_name),
-    }
+    y_core::config::file_path(file_name)
 }
 
-/// Where the application keeps what it writes for itself: with a settings
-/// file beside the program, `<name>-data` there too; else
-/// `%LOCALAPPDATA%\Ypo-Lite\<name>\`, which does not follow a roaming
-/// profile.
+/// Where the application keeps what it writes for itself.
 fn state_folder() -> PathBuf {
-    let (name, settings) = (names::get().name, path());
-    let beside_program = std::env::current_exe()
-        .is_ok_and(|exe| exe.parent() == settings.parent() && settings.is_file());
-    match std::env::var_os("LOCALAPPDATA") {
-        Some(local) if !beside_program => PathBuf::from(local).join("Ypo-Lite").join(name),
-        _ => settings.with_file_name(format!("{name}-data")),
-    }
+    y_core::config::state_folder(&path(), names::get().name)
 }
 
 /// A state file, or folder, of the state folder.

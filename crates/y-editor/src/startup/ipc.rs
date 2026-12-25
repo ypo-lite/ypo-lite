@@ -16,9 +16,7 @@ use crate::identity::names;
 /// again. Same id in every process that asks for it.
 pub fn reload_message() -> u32 {
     static ID: OnceLock<u32> = OnceLock::new();
-    *ID.get_or_init(|| {
-        single_instance::broadcast_message(&format!("{}.Reload", names::get().main_class))
-    })
+    *ID.get_or_init(|| single_instance::reload_message(names::get().main_class))
 }
 
 /// Whether a window of the editor is open in this session.
@@ -30,11 +28,7 @@ pub fn is_running() -> bool {
 /// to ask, not whether it succeeded: the editor keeps its settings and says
 /// what is wrong with a broken file itself.
 pub fn request_reload() -> bool {
-    let running = is_running();
-    if running {
-        single_instance::notify_running_instance(reload_message());
-    }
-    running
+    single_instance::request_reload(names::get().main_class, is_running())
 }
 
 #[cfg(test)]

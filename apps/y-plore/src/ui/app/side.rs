@@ -4,13 +4,10 @@
 
 use windows::Win32::Foundation::{HWND, POINT, WPARAM};
 use windows::Win32::UI::Input::KeyboardAndMouse::{GetFocus, GetKeyState, VK_SHIFT};
-use windows::Win32::UI::Shell::{SHOP_FILEPATH, SHObjectProperties};
-use windows::core::PCWSTR;
 use y_core::menu::PopupMenu;
 use y_core::monitor::cursor_position;
 use y_core::window::{self, post_box};
 use y_plore::arrange::{Arrangement, Entry, Group};
-use y_plore::controls::text::wide;
 use y_plore::folders;
 use y_plore::look::Look;
 use y_plore::model::history::TabSet;
@@ -353,21 +350,9 @@ impl App {
         command_menu(hwnd, path, at, &items);
     }
 
-    /// *Properties*: the shell's dialog for `folder` (or a file). It runs on a thread of
-    /// the shell's own, and resolves the path there (a share that is away
-    /// does not hold this window up).
+    /// *Properties*: the shell's dialog for `folder` (or a file).
     pub(super) fn show_properties(&self, hwnd: HWND, folder: &str) {
-        let path = wide(folder);
-        // SAFETY: a NUL-terminated path that outlives the call; the shell
-        // copies it before returning.
-        let _ = unsafe {
-            SHObjectProperties(
-                Some(hwnd),
-                SHOP_FILEPATH,
-                PCWSTR(path.as_ptr()),
-                PCWSTR::null(),
-            )
-        };
+        y_core::shell::properties(hwnd, std::path::Path::new(folder));
     }
 
     pub(super) fn on_sidebar_command(&mut self, hwnd: HWND, command: usize, path: String) {

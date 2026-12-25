@@ -14,9 +14,6 @@ impl NavBar {
         settings: QuickJump,
         words: Option<(&str, &str)>,
     ) {
-        self.session += 1;
-        self.go = None;
-        self.pending_check = None;
         let mut jump = Jump::new(items);
         let hits = jump.search("", settings.max);
         self.jump = Some(JumpBox {
@@ -27,19 +24,8 @@ impl NavBar {
             max: settings.max,
             header: words.map(|(_, header)| header.to_string()),
         });
-        let cue = wide(words.map_or("Jump to a tab, a folder, a favourite…", |(cue, _)| cue));
-        // SAFETY: our own child; a NUL-terminated text that outlives the call.
-        unsafe {
-            y_core::window::show(self.edit, SW_SHOW);
-            y_core::window::focus(self.edit);
-            SendMessageW(
-                self.edit,
-                EM_SETCUEBANNER,
-                Some(WPARAM(1)),
-                Some(LPARAM(cue.as_ptr() as isize)),
-            );
-        }
-        self.set_text("");
+        self.path
+            .show_bare(words.map_or("Jump to a tab, a folder, a favourite…", |(cue, _)| cue));
         self.update_jump_popup(true);
         self.invalidate();
     }
@@ -51,7 +37,7 @@ impl NavBar {
 
     /// What the open suggestions draw may have changed (an icon arrived).
     pub fn repaint_popup(&self) {
-        if let Some(popup) = &self.popup {
+        if let Some(popup) = self.path.popup() {
             popup.repaint();
         }
     }
@@ -70,9 +56,8 @@ impl NavBar {
     }
 
     pub(super) fn update_jump_popup(&mut self, reset_scroll: bool) {
-        let boxed = self.crumb_box();
         let dark = self.colors.dark;
-        let (Some(jump), Some(popup)) = (&self.jump, &self.popup) else {
+        let (Some(jump), Some(popup)) = (&self.jump, self.path.popup()) else {
             return;
         };
         {
@@ -120,22 +105,12 @@ impl NavBar {
                 }
             };
         }
-        let mut origin = POINT {
-            x: boxed.x as i32,
-            y: self.top + (boxed.y + boxed.h) as i32 + 2,
-        };
-        // SAFETY: our own window.
-        let _ = unsafe { ClientToScreen(self.parent, &mut origin) };
-        popup.show(
-            origin.x,
-            origin.y,
-            (boxed.w as i32).min(self.s(760.0) as i32),
-        );
+        self.path.show_popup(760.0);
     }
 
     /// The box's text changed while jumping: the rows are searched again.
     pub(super) fn retype_jump(&mut self) {
-        let text = self.box_text();
+        let text = self.path.text();
         if let Some(jump) = &mut self.jump
             && jump.query != text
         {

@@ -1,9 +1,10 @@
 //! Writing `y-coustic.xml`: [`Settings::to_xml`] and the safe save.
 
 use std::io;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use y_core::file::{beside, replace};
 use y_core::overlay::Color;
 use y_core::xml::Writer;
 
@@ -234,18 +235,9 @@ impl Settings {
     /// [`Settings::save_to`] with the backup decided by the caller.
     pub(super) fn write_safely(&self, path: &Path, backup: bool) -> io::Result<()> {
         if backup {
-            let mut backup = path.as_os_str().to_owned();
-            backup.push(".bak");
-            std::fs::copy(path, backup)?;
+            std::fs::copy(path, beside(path, ".bak"))?;
         }
-
-        let mut temporary = path.as_os_str().to_owned();
-        temporary.push(".tmp");
-        let temporary = PathBuf::from(temporary);
-        std::fs::write(&temporary, self.to_xml())?;
-        std::fs::rename(&temporary, path).inspect_err(|_| {
-            let _ = std::fs::remove_file(&temporary);
-        })
+        replace(path, self.to_xml())
     }
 }
 

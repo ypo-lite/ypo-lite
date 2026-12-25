@@ -9,8 +9,8 @@
 //! stuck in the kernel is simply abandoned (it ends when the call returns,
 //! and its results are ignored: they carry an older generation).
 //!
-//! The threads share one [`IconIndex`] (the shell's answers per extension are
-//! kept across folders) and post their results to the window in batches: a
+//! The threads share one [`IconIndex`], if icons are wanted (the shell's
+//! answers per extension are kept across folders), and post their results to the window in batches: a
 //! first small one so the top of the list paints at once, then bigger ones.
 
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -51,7 +51,8 @@ pub struct Lister {
     window: isize,
     message: u32,
     generation: Arc<AtomicU64>,
-    icons: Arc<Mutex<IconIndex>>,
+    /// None: no icon is asked for, and the shell is not loaded.
+    icons: Option<Arc<Mutex<IconIndex>>>,
 }
 
 const FIRST_BATCH: usize = 200;
@@ -63,11 +64,13 @@ fn run(
     window: isize,
     message: u32,
     current: Arc<AtomicU64>,
-    icons: Arc<Mutex<IconIndex>>,
+    icons: Option<Arc<Mutex<IconIndex>>>,
     request: Request,
 ) {
     // Before any shell call: the icon lookups want COM.
-    y_core::com::ensure_apartment();
+    if icons.is_some() {
+        y_core::com::ensure_apartment();
+    }
     // A window gone meanwhile: the update is dropped.
     let post = |generation: u64, update: Update| {
         let _ = post_box(
@@ -91,7 +94,7 @@ fn run(
         }
         batch.push(name, attributes, size, modified);
         let last = batch.len() - 1;
-        if let Ok(mut icons) = icons.lock() {
+        if let Some(Ok(mut icons)) = icons.as_ref().map(|icons| icons.lock()) {
             batch.entry_mut(last).icon = icons.index(&dir, name, attributes);
         }
         let wanted = if first_batch.is_none() {
@@ -115,7 +118,8 @@ fn run(
             post(request.generation, Update::Batch(batch));
         }
         let (icon_types, icon_file_lookups) = icons
-            .lock()
+            .as_ref()
+            .and_then(|icons| icons.lock().ok())
             .map_or((0, 0), |icons| (icons.distinct(), icons.file_lookups));
         post(
             request.generation,
@@ -135,11 +139,20 @@ impl Lister {
     /// Results arrive at `window` as `message`, with the generation in
     /// `WPARAM` and a `Box<Update>` in `LPARAM` (take it back with [`take`]).
     pub fn new(window: HWND, message: u32, per_file_icons: bool) -> Self {
+        let icons = Arc::new(Mutex::new(IconIndex::new(per_file_icons)));
+        Self {
+            icons: Some(icons),
+            ..Self::without_icons(window, message)
+        }
+    }
+
+    /// For an application that draws none: the entries' icons stay unknown.
+    pub fn without_icons(window: HWND, message: u32) -> Self {
         Self {
             window: window.0 as isize,
             message,
             generation: Arc::new(AtomicU64::new(0)),
-            icons: Arc::new(Mutex::new(IconIndex::new(per_file_icons))),
+            icons: None,
         }
     }
 

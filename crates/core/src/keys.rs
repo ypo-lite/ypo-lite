@@ -193,6 +193,9 @@ pub fn key_list_text(keys: &[Keys]) -> String {
         .join(", ")
 }
 
+mod list;
+pub use list::{KeyEdit, KeyList};
+
 /// An action and the keys it takes instead of its own (none: no key).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct KeyEntry<A> {

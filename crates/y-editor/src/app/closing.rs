@@ -4,9 +4,7 @@
 //! save takes a while, so what was asked for goes on when it ends.
 
 use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
-use windows::Win32::System::Shutdown::{ShutdownBlockReasonCreate, ShutdownBlockReasonDestroy};
 use windows::Win32::UI::WindowsAndMessaging::WM_CLOSE;
-use windows::core::w;
 use y_core::dialog::{self, SaveChoice};
 use y_core::frame::StripEvent;
 use y_core::window;
@@ -102,9 +100,7 @@ impl App {
         if !unsaved || self.write_session() {
             return true;
         }
-        // SAFETY: the window is ours and the text is a constant.
-        let told = unsafe { ShutdownBlockReasonCreate(hwnd, w!("Unsaved text")) };
-        if let Err(error) = told {
+        if let Err(error) = window::block_shutdown(hwnd, "Unsaved text") {
             self.notice = Some(format!("Windows was not told why: {error}"));
         }
         window::invalidate(hwnd, None);
@@ -242,10 +238,4 @@ impl App {
             self.active = self.active.saturating_sub(1);
         }
     }
-}
-
-/// The shutdown was called off: the reason given for refusing it goes.
-pub(super) fn shutdown_allowed(hwnd: HWND) {
-    // SAFETY: the window is ours. It fails when there was no reason.
-    let _ = unsafe { ShutdownBlockReasonDestroy(hwnd) };
 }

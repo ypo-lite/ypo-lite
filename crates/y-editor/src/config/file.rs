@@ -8,7 +8,7 @@
 use std::io;
 use std::path::Path;
 
-use y_core::keys::KeyEntry;
+use y_core::keys::{KeyEntry, KeyList, KeyTable, Keys};
 use y_core::xml::kept::{self, Note, Part, Section};
 use y_core::xml::{self, Document, Element, Node, Warn, Writer};
 use y_textedit::LanguageFont;
@@ -18,7 +18,7 @@ use super::tabicons::IconRule;
 use super::theme::ColorsRule;
 use super::write::{self, List, Was, merged};
 use super::{HostSection, Reader, Settings};
-use crate::commands::Command;
+use crate::commands::{self, Command};
 use crate::identity::names;
 
 #[derive(Clone, Debug, Default)]
@@ -37,6 +37,37 @@ pub(super) struct Kept {
     languages: Vec<Was<LanguageFont>>,
     keys: Vec<Was<KeyEntry<Command>>>,
     icons: Vec<Was<IconRule>>,
+}
+
+/// `<keys>` as the settings app changes it.
+impl KeyList<Command> for SettingsFile {
+    fn entries(&self) -> &[KeyEntry<Command>] {
+        &self.settings.key_entries
+    }
+
+    fn replace_keys(&mut self, at: usize, keys: Vec<Keys>) {
+        self.settings.key_entries[at].keys = keys;
+    }
+
+    fn remove_entry(&mut self, at: usize) {
+        self.keys().remove(at);
+    }
+
+    fn add_entry(&mut self, entry: KeyEntry<Command>) {
+        self.keys().push(entry);
+    }
+
+    fn table(&self) -> KeyTable<Command> {
+        commands::table(&self.settings.key_entries).0
+    }
+
+    fn defaults_of(&self, action: Command) -> Vec<Keys> {
+        commands::defaults_of(action)
+    }
+
+    fn accepts(&self, keys: Keys) -> bool {
+        commands::is_shortcut(keys)
+    }
 }
 
 /// What a section holds that is no entry of it.

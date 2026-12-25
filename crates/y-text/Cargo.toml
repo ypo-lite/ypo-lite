@@ -11,8 +11,9 @@ marks = []
 # Regular expressions in a search.
 regex = ["dep:regex"]
 
-# The parts of the editor that have no window: std, and the system's
-# code pages for ANSI files.
+# The parts of the editor that have no window: std, the system's code pages
+# for ANSI files, and y-core's temporary files.
 [dependencies]
+y-core.workspace = true
 regex = { workspace = true, optional = true }
 windows.workspace = true

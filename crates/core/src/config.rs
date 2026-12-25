@@ -207,27 +207,37 @@ impl Config {
     }
 }
 
-/// Where `app`'s settings live.
-///
-/// Portable first: an `.ini` sitting next to the executable wins, so the
-/// application can be carried on a USB stick with its settings — that is what
-/// these tools are for. Otherwise `%APPDATA%\Ypo-Lite\<app>.ini`, which is
-/// writable even when the executable is in `Program Files`.
+/// Where `app`'s settings live: [`file_path`] of `<app>.ini`.
 pub fn path_for(app: &str) -> PathBuf {
-    if let Ok(exe) = std::env::current_exe()
-        && let Some(directory) = exe.parent()
-    {
-        let portable = directory.join(format!("{app}.ini"));
-        if portable.is_file() {
-            return portable;
-        }
-    }
+    file_path(&format!("{app}.ini"))
+}
 
-    match std::env::var_os("APPDATA") {
-        Some(appdata) => PathBuf::from(appdata)
-            .join("Ypo-Lite")
-            .join(format!("{app}.ini")),
-        None => PathBuf::from(format!("{app}.ini")),
+/// Where the settings file called `name` lives.
+///
+/// Portable first: one sitting next to the executable wins, so the application
+/// can be carried on a USB stick with its settings, which is what these tools
+/// are for. Otherwise `%APPDATA%\Ypo-Lite\<name>`, which is writable even when
+/// the executable is in `Program Files`.
+pub fn file_path(name: &str) -> PathBuf {
+    let portable = std::env::current_exe()
+        .ok()
+        .and_then(|exe| Some(exe.parent()?.join(name)))
+        .filter(|file| file.is_file());
+    portable.unwrap_or_else(|| match std::env::var_os("APPDATA") {
+        Some(appdata) => PathBuf::from(appdata).join("Ypo-Lite").join(name),
+        None => PathBuf::from(name),
+    })
+}
+
+/// Where `app` keeps what it writes for itself, `settings` being its settings
+/// file: with that file beside the program, `<app>-data` there too; else
+/// `%LOCALAPPDATA%\Ypo-Lite\<app>`, which does not follow a roaming profile.
+pub fn state_folder(settings: &Path, app: &str) -> PathBuf {
+    let beside_program = std::env::current_exe()
+        .is_ok_and(|exe| exe.parent() == settings.parent() && settings.is_file());
+    match std::env::var_os("LOCALAPPDATA") {
+        Some(local) if !beside_program => PathBuf::from(local).join("Ypo-Lite").join(app),
+        _ => settings.with_file_name(format!("{app}-data")),
     }
 }
 

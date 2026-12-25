@@ -15,7 +15,7 @@ pub static NAMES: Names = Names {
     carry_magic: 0x5944_4954,
     config_exe: "y-dit-config.exe",
     config_instance: "YpoLite.YDitConfig",
-    config_title: "Y-Dit \u{2014} Configuration",
+    config_title: "Y-Dit - Configuration",
     // y-dit is the editor alone.
     commands: &[],
     host_sections: &[],

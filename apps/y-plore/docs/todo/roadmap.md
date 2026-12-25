@@ -35,6 +35,7 @@ The first version is simple (the places and recent folders as tiles, drives with
 
 ## Other
 
+- **Favourites and shelf shared with Y-View**, favourites in groups, a toolbar of favourites (asked by a user): Idea ([note](../../../../docs/todo/favourites.md)).
 - **`y-code`**: a small IDE for git projects, grown out of `y-dit`, using Y-Plore's git and file libraries; the git developer, fetch, pull, stash and commit rows move there ([plan](../../../y-code/docs/todo/plan.md)).
 - **Git**: developer tools (differences, stage and unstage, restore, log, help to commit; maybe under a feature flag), last-commit columns, network drives, a tip with a folder's counts, a cap on kept paths, and the notices of `libgit2` and its libraries before a release with the feature.
 - **Filter**: more glob syntax; globs in quick jump.

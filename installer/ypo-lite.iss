@@ -24,6 +24,12 @@
 #define RuntimeUrl "https://aka.ms/windowsappsdk/2.6/2.6.4/" + RuntimeFile
 #define RuntimeSha256 "9bf9c28bfa745a5d3c88b3da29b5c7bec0dc88b42fafa3f918ef0b85ea9bba33"
 
+; What Y-View is offered for in "Open with": apps/y-view/src/formats.rs, less .cur.
+#define ViewProgId "YpoLite.YView.Image"
+#define ViewCapabilities "Software\Ypo-Lite\Y-View\Capabilities"
+#dim ViewTypes[21] {"jpg", "jpeg", "jpe", "jfif", "png", "gif", "bmp", "dib", "tif", "tiff", "ico", "jxr", "wdp", "dds", "webp", "heic", "heif", "hif", "avif", "jxl", "dng"}
+#define ViewType 0
+
 [Setup]
 AppId={{B3C1F0E2-6D4A-4E0B-9A57-0C4E7A1D2F68}
 AppName=Ypo-Lite
@@ -44,6 +50,8 @@ OutputDir=..\dist
 OutputBaseFilename=ypo-lite-setup-{#AppVersion}
 Compression=lzma2/ultra
 SolidCompression=yes
+; Explorer is told that the "Open with" entries changed.
+ChangesAssociations=yes
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 WizardStyle=modern
@@ -74,6 +82,8 @@ Name: "plore"; Description: "Y-Plore (file explorer)"; Types: full custom; Flags
 Name: "plore\config"; Description: "Y-Plore settings"; Types: full custom
 Name: "dit"; Description: "Y-Dit (text editor)"; Types: full custom; Flags: checkablealone
 Name: "dit\config"; Description: "Y-Dit settings"; Types: full custom
+Name: "view"; Description: "Y-View (image viewer)"; Types: full custom; Flags: checkablealone
+Name: "view\config"; Description: "Y-View settings"; Types: full custom
 
 [Tasks]
 ; The apps also have their own "Start with Windows" menu item.
@@ -101,6 +111,10 @@ Type: files; Name: "{app}\y-dit.exe"; Components: not dit
 Type: files; Name: "{group}\Y-Dit.lnk"; Components: not dit
 Type: files; Name: "{app}\y-dit-config.exe"; Components: not dit\config
 Type: files; Name: "{group}\Y-Dit settings.lnk"; Components: not dit\config
+Type: files; Name: "{app}\y-view.exe"; Components: not view
+Type: files; Name: "{group}\Y-View.lnk"; Components: not view
+Type: files; Name: "{app}\y-view-config.exe"; Components: not view\config
+Type: files; Name: "{group}\Y-View settings.lnk"; Components: not view\config
 
 [Files]
 Source: "{#Target}\y-snap.exe"; DestDir: "{app}"; Components: snap; Flags: ignoreversion
@@ -113,6 +127,8 @@ Source: "{#Target}\y-plore.exe"; DestDir: "{app}"; Components: plore; Flags: ign
 Source: "{#Target}\y-plore-config.exe"; DestDir: "{app}"; Components: plore\config; Flags: ignoreversion
 Source: "{#Target}\y-dit.exe"; DestDir: "{app}"; Components: dit; Flags: ignoreversion
 Source: "{#Target}\y-dit-config.exe"; DestDir: "{app}"; Components: dit\config; Flags: ignoreversion
+Source: "{#Target}\y-view.exe"; DestDir: "{app}"; Components: view; Flags: ignoreversion
+Source: "{#Target}\y-view-config.exe"; DestDir: "{app}"; Components: view\config; Flags: ignoreversion
 Source: "..\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 ; Y-Snap does nothing without a configuration, and Y-Pop has an empty menu.
 ; An existing file is the user's own: never replace it, never remove it.
@@ -121,6 +137,7 @@ Source: "..\apps\y-pop\rsc\y-pop.xml"; DestDir: "{userappdata}\Ypo-Lite"; Compon
 Source: "..\apps\y-coustic\rsc\y-coustic.xml"; DestDir: "{userappdata}\Ypo-Lite"; Components: coustic; Flags: onlyifdoesntexist uninsneveruninstall
 Source: "..\apps\y-plore\rsc\y-plore.xml"; DestDir: "{userappdata}\Ypo-Lite"; Components: plore; Flags: onlyifdoesntexist uninsneveruninstall
 Source: "..\apps\y-dit\rsc\y-dit.xml"; DestDir: "{userappdata}\Ypo-Lite"; Components: dit; Flags: onlyifdoesntexist uninsneveruninstall
+Source: "..\apps\y-view\rsc\y-view.xml"; DestDir: "{userappdata}\Ypo-Lite"; Components: view; Flags: onlyifdoesntexist uninsneveruninstall
 
 [Icons]
 Name: "{group}\Y-Snap"; Filename: "{app}\y-snap.exe"; Components: snap
@@ -133,6 +150,8 @@ Name: "{group}\Y-Plore"; Filename: "{app}\y-plore.exe"; Components: plore
 Name: "{group}\Y-Plore settings"; Filename: "{app}\y-plore-config.exe"; Components: plore\config
 Name: "{group}\Y-Dit"; Filename: "{app}\y-dit.exe"; Components: dit
 Name: "{group}\Y-Dit settings"; Filename: "{app}\y-dit-config.exe"; Components: dit\config
+Name: "{group}\Y-View"; Filename: "{app}\y-view.exe"; Components: view
+Name: "{group}\Y-View settings"; Filename: "{app}\y-view-config.exe"; Components: view\config
 
 [Run]
 ; Not offered when Setup runs elevated ("Run as administrator"): the apps would
@@ -142,6 +161,7 @@ Filename: "{app}\y-pop.exe"; Description: "Start Y-Pop"; Components: pop; Check:
 Filename: "{app}\y-coustic.exe"; Description: "Start Y-Coustic"; Components: coustic; Check: OfferLaunch('y-coustic.exe'); Flags: nowait postinstall skipifsilent unchecked
 Filename: "{app}\y-plore.exe"; Description: "Start Y-Plore"; Components: plore; Check: OfferLaunch('y-plore.exe'); Flags: nowait postinstall skipifsilent unchecked
 Filename: "{app}\y-dit.exe"; Description: "Start Y-Dit"; Components: dit; Check: OfferLaunch('y-dit.exe'); Flags: nowait postinstall skipifsilent unchecked
+Filename: "{app}\y-view.exe"; Description: "Start Y-View"; Components: view; Check: OfferLaunch('y-view.exe'); Flags: nowait postinstall skipifsilent unchecked
 
 [UninstallRun]
 ; Stop the apps so their files can be deleted.
@@ -156,6 +176,8 @@ Filename: "{sys}\taskkill.exe"; Parameters: "/F /IM y-pop-config.exe"; Flags: ru
 Filename: "{sys}\taskkill.exe"; Parameters: "/F /IM y-coustic-config.exe"; Flags: runhidden; RunOnceId: "KillCousticConfig"
 Filename: "{sys}\taskkill.exe"; Parameters: "/F /IM y-plore-config.exe"; Flags: runhidden; RunOnceId: "KillPloreConfig"
 Filename: "{sys}\taskkill.exe"; Parameters: "/F /IM y-dit-config.exe"; Flags: runhidden; RunOnceId: "KillDitConfig"
+Filename: "{sys}\taskkill.exe"; Parameters: "/F /IM y-view.exe"; Flags: runhidden; RunOnceId: "KillView"
+Filename: "{sys}\taskkill.exe"; Parameters: "/F /IM y-view-config.exe"; Flags: runhidden; RunOnceId: "KillViewConfig"
 
 [Registry]
 ; Written by the "Start Y-Snap with Windows" task, in the form y_core::startup uses.
@@ -166,6 +188,29 @@ Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueName: 
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueName: "Y-Pop"; Flags: dontcreatekey uninsdeletevalue
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueName: "Y-Coustic"; Flags: dontcreatekey uninsdeletevalue
 
+; Y-View in the "Open with" menu of pictures, and in Windows' Default apps. The
+; default viewer of a type stays the user's choice.
+Root: HKA; Subkey: "Software\Classes\{#ViewProgId}"; ValueType: string; ValueData: "Picture"; Components: view; Flags: uninsdeletekey
+Root: HKA; Subkey: "Software\Classes\{#ViewProgId}\DefaultIcon"; ValueType: string; ValueData: "{app}\y-view.exe,0"; Components: view
+Root: HKA; Subkey: "Software\Classes\{#ViewProgId}\shell\open\command"; ValueType: string; ValueData: """{app}\y-view.exe"" ""%1"""; Components: view
+Root: HKA; Subkey: "Software\Classes\Applications\y-view.exe"; ValueType: string; ValueName: "FriendlyAppName"; ValueData: "Y-View"; Components: view; Flags: uninsdeletekey
+Root: HKA; Subkey: "Software\Classes\Applications\y-view.exe\shell\open\command"; ValueType: string; ValueData: """{app}\y-view.exe"" ""%1"""; Components: view
+Root: HKA; Subkey: "{#ViewCapabilities}"; ValueType: string; ValueName: "ApplicationName"; ValueData: "Y-View"; Components: view; Flags: uninsdeletekey
+Root: HKA; Subkey: "{#ViewCapabilities}"; ValueType: string; ValueName: "ApplicationDescription"; ValueData: "A light image viewer"; Components: view
+Root: HKA; Subkey: "Software\RegisteredApplications"; ValueType: string; ValueName: "Y-View"; ValueData: "{#ViewCapabilities}"; Components: view; Flags: uninsdeletevalue
+#sub RegisterViewType
+Root: HKA; Subkey: "Software\Classes\.{#ViewTypes[ViewType]}\OpenWithProgids"; ValueType: string; ValueName: "{#ViewProgId}"; ValueData: ""; Components: view; Flags: uninsdeletevalue
+Root: HKA; Subkey: "Software\Classes\Applications\y-view.exe\SupportedTypes"; ValueType: string; ValueName: ".{#ViewTypes[ViewType]}"; ValueData: ""; Components: view
+Root: HKA; Subkey: "{#ViewCapabilities}\FileAssociations"; ValueType: string; ValueName: ".{#ViewTypes[ViewType]}"; ValueData: "{#ViewProgId}"; Components: view
+Root: HKA; Subkey: "Software\Classes\.{#ViewTypes[ViewType]}\OpenWithProgids"; ValueName: "{#ViewProgId}"; ValueType: none; Components: not view; Flags: deletevalue dontcreatekey
+#endsub
+#for {ViewType = 0; ViewType < DimOf(ViewTypes); ViewType++} RegisterViewType
+; Y-View unticked: what an earlier install registered goes.
+Root: HKA; Subkey: "Software\Classes\{#ViewProgId}"; ValueType: none; Components: not view; Flags: deletekey dontcreatekey
+Root: HKA; Subkey: "Software\Classes\Applications\y-view.exe"; ValueType: none; Components: not view; Flags: deletekey dontcreatekey
+Root: HKA; Subkey: "{#ViewCapabilities}"; ValueType: none; Components: not view; Flags: deletekey dontcreatekey
+Root: HKA; Subkey: "Software\RegisteredApplications"; ValueType: none; ValueName: "Y-View"; Components: not view; Flags: deletevalue dontcreatekey
+
 ; Settings in %APPDATA%\Ypo-Lite, and Y-Dit's session and backups in
 ; %LOCALAPPDATA%\Ypo-Lite, are deliberately left behind on uninstall.
 
@@ -174,7 +219,7 @@ var
   DownloadPage: TDownloadWizardPage;
   RuntimeDownloaded: Boolean;
   // Which of the MainApp programs ran from {app} before the files were replaced.
-  WasRunning: array[0..4] of Boolean;
+  WasRunning: array[0..5] of Boolean;
 
 // What the previous install recorded, comma-separated; empty on a first one.
 function Previous(const Name: String): String;
@@ -254,6 +299,7 @@ begin
     2: Result := 'y-coustic.exe';
     3: Result := 'y-plore.exe';
     4: Result := 'y-dit.exe';
+    5: Result := 'y-view.exe';
   end;
 end;
 
@@ -266,6 +312,7 @@ begin
     2: Result := WizardIsComponentSelected('coustic');
     3: Result := WizardIsComponentSelected('plore');
     4: Result := WizardIsComponentSelected('dit');
+    5: Result := WizardIsComponentSelected('view');
   end;
 end;
 
@@ -308,7 +355,7 @@ begin
   Result := '';
   // Here, while the previous install's record is still the old one.
   RemoveUnwantedStartups;
-  for I := 0 to 4 do
+  for I := 0 to 5 do
     WasRunning[I] := IsRunning(MainApp(I)) and StillSelected(I);
 end;
 
@@ -320,7 +367,7 @@ var
 begin
   if IsAdmin then
     exit;
-  for I := 0 to 4 do
+  for I := 0 to 5 do
     if WasRunning[I] and not IsRunning(MainApp(I)) then
       if not Exec(ExpandConstant('{app}\') + MainApp(I), '', ExpandConstant('{app}'),
         SW_SHOWNORMAL, ewNoWait, ResultCode) then
@@ -333,7 +380,7 @@ var
   I: Integer;
 begin
   Result := not IsAdmin;
-  for I := 0 to 4 do
+  for I := 0 to 5 do
     if (MainApp(I) = Name) and WasRunning[I] then
       Result := False;
 end;
@@ -369,7 +416,8 @@ begin
   Result := (WizardIsComponentSelected('snap\config') or WizardIsComponentSelected('pop\config')
     or WizardIsComponentSelected('coustic\config')
     or WizardIsComponentSelected('plore\config')
-    or WizardIsComponentSelected('dit\config'))
+    or WizardIsComponentSelected('dit\config')
+    or WizardIsComponentSelected('view\config'))
     and not RuntimeInstalled;
 end;
 

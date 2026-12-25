@@ -398,7 +398,7 @@ pub fn update<T>(
         if read_bytes(file)? != before {
             continue;
         }
-        crate::state::store::write_atomically(file, &text)
+        y_core::file::replace(file, &text)
             .map_err(|error| format!("Cannot write {}: {error}", file.display()))?;
         return Ok(result);
     }

@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Y-View's settings. Kept next to y-view.exe, or in %APPDATA%\Ypo-Lite.
+     Read when Y-View starts, and again when its settings app has saved. -->
+<y-view>
+  <!-- background: system (follows Windows), dark or light
+       status-bar: yes or no (Ctrl+B shows or hides it)
+       strip: yes or no, the thumbnails under the picture (T)
+       strip-side: bottom, left or right, where the thumbnails are
+       tabs: browsers (any tab shows the grid of its folder) or one-browser
+             (one tab is the browser, the others each show a picture)
+       open: window or tab, where a file opened from Explorer goes
+       restore-session: yes or no, the tabs come back at the next start, pasted
+       pictures that are not saved with them
+       with-file: what comes back when started with a file: file (that file
+       alone), unsaved (the unsaved pictures too) or session (every tab)
+       sidebar: yes or no, the places and folders beside the grid (S)
+       sidebar-view: places or folders
+       sidebar-width: in pixels at 100 % scaling -->
+  <window background="system" status-bar="yes" strip="no" strip-side="bottom" tabs="browsers" open="window"
+          restore-session="yes" with-file="file"
+          sidebar="yes" sidebar-view="places" sidebar-width="220"/>
+  <!-- transparency: checkerboard or plain (the background's colour)
+       bits: 24 or 32 for each pixel held; 24 takes a quarter less memory,
+       32 spares a conversion (menu: Settings, Memory)
+       zoom: reset or keep from one picture to the next
+       zoom-stops: the sizes in percent a notch or a key goes through, beside
+       the ones that fit the window, separated by spaces
+       enlarge: pixels (square) or smooth
+       underlay: none, soft or full: a copy of the whole picture kept while
+       zoomed, seen where a drag outruns the reading (menu: Settings, Memory) -->
+  <picture transparency="checkerboard" bits="24" zoom="reset" enlarge="pixels" underlay="none"
+           zoom-stops="2 5 10 15 25 33.33 50 66.67 75 100 125 150 200 300 400 600 800 1200 1600 2000 2400 3200"/>
+  <!-- sort: name, date, size or type; order: ascending or descending
+       ahead: none, next or both: the neighbours read in advance, each one
+       held in memory, so that moving to it is immediate (menu: Settings, Memory)
+       show: pictures, folders (with the pictures) or all (files too)
+       hidden: yes or no, hidden and system entries (Ctrl+H)
+       confirm-delete: yes or no, before a delete to the recycle bin (Del);
+       a permanent one (Shift+Del) always asks
+       confirm-unsaved: yes or no, before a pasted picture that is not saved
+       is closed
+       names: yes or no, under the grid's pictures; left out, only when
+       folders or files are listed too -->
+  <folder sort="name" order="ascending" ahead="none" show="pictures" hidden="no"/>
+  <!-- What the wheel does over the picture, alone and with Ctrl or Shift:
+       zoom, rotate, picture (the next or previous one) or none. Over the
+       thumbnails it scrolls them.
+       double-click, middle-click: on a picture of the grid, same-tab or
+       new-tab. With one browser, same-tab is the picture tab last shown.
+       Enter and Ctrl+Enter do the same two things (<keys>: open,
+       open-in-new-tab). -->
+  <mouse wheel="zoom" ctrl-wheel="picture" shift-wheel="rotate"
+         double-click="same-tab" middle-click="new-tab"/>
+  <!-- A command's keys, in place of its own; keys="" gives it none. Several
+       are separated by commas. The + key is written Plus. For example:
+         <key action="sidebar" keys="Ctrl+Shift+B"/>
+         <key action="next" keys="Space, PageDown"/>
+       Actions: start (Ctrl+O), previous (Backspace), next (Space), page-back (PageUp),
+       page-forward (PageDown), first, last, left, right, up, down,
+       zoom-in (Plus), zoom-out (Minus), fit (0), actual-size (1),
+       fit-width (2), fill (3), turn-right (R), turn-left (L),
+       flip-horizontal (H), flip-vertical (V), full-screen (F11),
+       browse (Tab), open (Enter), open-in-new-tab (Ctrl+Enter), pin-tab,
+       strip (T), strip-bottom, strip-left, strip-right, sidebar (S), status-bar (Ctrl+B),
+       settings, go-back (Alt+Left), go-forward (Alt+Right), go-up (Alt+Up),
+       go-box (Ctrl+L, Alt+D, F4),
+       show-pictures, show-folders, show-all, hidden-files (Ctrl+H), file-names,
+       view-menu (Alt+V), filter (Ctrl+F), delete (Del),
+       delete-permanently (Shift+Del), rename (F2), copy (Ctrl+C),
+       copy-picture (Ctrl+Shift+C), copy-path (Ctrl+Alt+C),
+       paste-picture (Ctrl+Shift+V: in a new tab), save-picture (Ctrl+S),
+       show-in-explorer (Ctrl+E), show-in-y-plore (Ctrl+Shift+E),
+       open-with (Ctrl+Shift+O), properties (Alt+Enter), new-tab (Ctrl+T), close-tab (Ctrl+W), next-tab (Ctrl+Tab),
+       previous-tab (Ctrl+Shift+Tab), back (Esc: leaves the full screen, then
+       the grid, then closes the tab), close-window.
+       Without a key of their own: keep-zoom, smooth, sort-name, sort-date,
+       sort-size, sort-type, sort-descending, read-ahead-none,
+       read-ahead-next, read-ahead-both, bits-24, bits-32, underlay-none,
+       underlay-soft, underlay-full, one-browser, open-in-tab -->
+  <!-- On the grid, letters and digits typed without Ctrl or Alt jump to a
+       name instead of running their command. -->
+  <keys>
+  </keys>
+</y-view>

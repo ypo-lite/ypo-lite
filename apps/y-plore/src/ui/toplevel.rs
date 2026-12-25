@@ -18,14 +18,14 @@ use windows::Win32::Foundation::{HWND, LPARAM, RECT, WPARAM};
 use windows::Win32::Graphics::Gdi::{MONITOR_DEFAULTTONULL, MonitorFromRect};
 use windows::Win32::UI::WindowsAndMessaging::{
     CW_USEDEFAULT, GetClassNameW, GetWindowPlacement, GetWindowRect, IsIconic, IsWindowVisible,
-    IsZoomed, SHOW_WINDOW_CMD, SW_SHOW, SW_SHOWMAXIMIZED, WINDOW_EX_STYLE, WINDOWPLACEMENT,
-    WM_CLOSE, WPF_RESTORETOMAXIMIZED, WS_CLIPCHILDREN, WS_OVERLAPPEDWINDOW,
+    IsZoomed, SHOW_WINDOW_CMD, SW_SHOW, SW_SHOWMAXIMIZED, SendMessageW, WINDOW_EX_STYLE,
+    WINDOWPLACEMENT, WM_CLOSE, WPF_RESTORETOMAXIMIZED, WS_CLIPCHILDREN, WS_OVERLAPPEDWINDOW,
 };
 use windows::core::Result;
 use y_core::window::{self, WindowSpec, post_box};
 use y_plore::look::{Look, Looks};
 use y_plore::model::history::{Second, TabSet};
-use y_plore::msgs::{WM_GIT_CHOICES, WM_RECENT};
+use y_plore::msgs::{WM_GIT_CHOICES, WM_RECENT, WM_SELECT_NAME};
 use y_plore::settings::{Favourite, Loaded};
 use y_plore::state::store::Writer;
 use y_plore::state::{Pane, Place, Session, State, WindowState, history, recent, shelf};
@@ -754,6 +754,16 @@ pub struct Bounds {
     pub y: i32,
     pub w: i32,
     pub h: i32,
+}
+
+/// Has `window`, another than the one handling a message now, select `name`
+/// once listed. Sent, not posted: it is there before the listing's answers.
+pub fn select_name(window: HWND, name: String) {
+    let boxed = Box::into_raw(Box::new(name));
+    // SAFETY: our own window, on this thread; it takes the box.
+    unsafe {
+        SendMessageW(window, WM_SELECT_NAME, None, Some(LPARAM(boxed as isize)));
+    }
 }
 
 /// Opens and shows a window holding `tabs`.

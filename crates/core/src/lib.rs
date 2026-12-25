@@ -48,7 +48,7 @@
 //! | [`memory`] | working-set trimming |
 //! | [`resources`] | icons embedded by `build.rs` |
 //! | [`startup`] | run-at-logon registration |
-//! | [`config`] | portable `.ini` settings next to the executable |
+//! | [`config`] | portable `.ini` settings next to the executable; where state files go |
 //! | [`log`] | a tiny file logger, for a `windows_subsystem = "windows"` app with no console to print to |
 //!
 //! **Input**
@@ -94,7 +94,11 @@
 //! | [`shell`] | "open this file/folder/program" through `ShellExecute` |
 //! | [`companion`] | start the program that ships beside the app (its settings app) with `CreateProcess`, not `ShellExecute` |
 //! | [`dialog`] | the common "Open" file dialog, as one blocking call |
-//! | [`clipboard`] | the clipboard's text: read it, replace it |
+//! | [`clipboard`] | the clipboard: text, file lists, pictures |
+//! | [`file`] | replacing a file so that a failure leaves the old one |
+//! | [`time`] | the local time of day |
+//! | [`scratch`] | temporary files removed when closed, however the process ends |
+//! | [`home`] | a folder a window holds for what it must not lose, taken in by another once it is gone |
 //! | [`known_folders`] | Win32 "known folder" paths, resolved lazily and cached |
 //! | [`file_info`] | where a `.lnk` points; an executable's `FileDescription` |
 //! | [`apps_folder`] | the apps in `shell:AppsFolder`, packaged (Store) ones apart |
@@ -120,15 +124,17 @@
 pub mod app;
 pub mod apps_folder;
 pub mod clipboard;
-pub mod companion;
 pub mod color;
 pub mod com;
+pub mod companion;
 pub mod config;
 pub mod dialog;
+pub mod file;
 pub mod file_info;
 pub mod font;
 pub mod frame;
 pub mod gdi;
+pub mod home;
 pub mod hook;
 pub mod hotkey;
 pub mod icon;
@@ -150,12 +156,14 @@ pub mod process;
 pub mod recent;
 pub mod registry;
 pub mod resources;
+pub mod scratch;
 pub mod shell;
 pub mod single_instance;
 pub mod startup;
 pub mod symbols;
 pub mod target;
 pub mod theme;
+pub mod time;
 pub mod tray;
 pub mod virtual_desktop;
 pub mod window;

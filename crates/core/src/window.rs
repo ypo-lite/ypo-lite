@@ -25,6 +25,7 @@ use windows::Win32::Foundation::{
 };
 use windows::Win32::Graphics::Gdi::{ClientToScreen, HBRUSH, InvalidateRect, ScreenToClient};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+use windows::Win32::System::Shutdown::{ShutdownBlockReasonCreate, ShutdownBlockReasonDestroy};
 use windows::Win32::UI::Controls::TOOLTIPS_CLASSW;
 use windows::Win32::UI::HiDpi::GetDpiForWindow;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
@@ -795,6 +796,25 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
 
         result.unwrap_or_else(|| DefWindowProcW(hwnd, msg, wparam, lparam))
     }
+}
+
+/// Tells Windows why `hwnd` refuses to shut down or log off, to be shown to
+/// the user. Call [`allow_shutdown`] once it no longer does.
+///
+/// # Errors
+///
+/// Windows refuses the reason.
+pub fn block_shutdown(hwnd: HWND, reason: &str) -> windows::core::Result<()> {
+    let reason = HSTRING::from(reason);
+    // SAFETY: a window of this process and a string that outlives the call.
+    unsafe { ShutdownBlockReasonCreate(hwnd, &reason) }
+}
+
+/// Takes back what [`block_shutdown`] said.
+pub fn allow_shutdown(hwnd: HWND) {
+    // SAFETY: a window of this process; nothing to remove is not an error
+    // worth telling.
+    let _ = unsafe { ShutdownBlockReasonDestroy(hwnd) };
 }
 
 #[cfg(test)]

@@ -24,7 +24,7 @@ impl App {
     pub(super) fn adopt_abandoned(&mut self) {
         let mut taken = Vec::new();
         for gone in home::abandoned(&home::root()) {
-            let store = match Store::load(&gone.sessions_file()) {
+            let store = match Store::load(&home::sessions_file(&gone)) {
                 Ok(store) => store,
                 Err(error) => {
                     self.say(format!("Another window's text: {error}"));
@@ -32,7 +32,7 @@ impl App {
                 }
             };
             for tab in store.last.tabs.iter().filter(|t| t.backup.is_some()) {
-                self.adopt_tab(tab, &gone.backup_folder());
+                self.adopt_tab(tab, &home::backup_folder(&gone));
             }
             taken.push(gone);
         }

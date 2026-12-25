@@ -19,8 +19,8 @@ use windows::Win32::Graphics::Gdi::ScreenToClient;
 use windows::Win32::System::DataExchange::COPYDATASTRUCT;
 use windows::Win32::UI::WindowsAndMessaging::{
     GW_HWNDNEXT, GWL_EXSTYLE, GetClassNameW, GetTopWindow, GetWindow, GetWindowLongPtrW,
-    GetWindowRect, IsIconic, IsWindowVisible, SMTO_ABORTIFHUNG, SendMessageTimeoutW, WM_COPYDATA,
-    WS_EX_TRANSPARENT,
+    GetWindowRect, IsIconic, IsWindowVisible, IsZoomed, SMTO_ABORTIFHUNG, SW_RESTORE, SWP_NOSIZE,
+    SWP_NOZORDER, SendMessageTimeoutW, SetWindowPos, WM_COPYDATA, WS_EX_TRANSPARENT,
 };
 
 use super::layout::STRIP_H;
@@ -75,6 +75,26 @@ pub fn ghost(label: &TabLabel, width: f32, scale: f32, colors: &Palette) -> Opti
     canvas.round_corners(s(7.0));
     ghost.set_opacity(225);
     Some(ghost)
+}
+
+/// Where a window made or moved for a tab dropped at screen `at` goes, so that
+/// its first tab is under the pointer as it was held, `grab_dx` pixels from its
+/// left. The window's own side border is not counted.
+pub fn dropped_at(at: (i32, i32), grab_dx: i32, scale: f32) -> (i32, i32) {
+    let s = |v: f32| (v * scale) as i32;
+    (at.0 - grab_dx.min(s(36.0)) - s(8.0), at.1 - s(20.0))
+}
+
+/// Moves `window`, restored first if maximized: what dropping the only tab of a
+/// window on no strip does.
+pub fn move_window(window: HWND, (x, y): (i32, i32)) {
+    // SAFETY: a window of the caller's; only where it goes is at stake.
+    unsafe {
+        if IsZoomed(window).as_bool() {
+            crate::window::show(window, SW_RESTORE);
+        }
+        let _ = SetWindowPos(window, None, x, y, 0, 0, SWP_NOSIZE | SWP_NOZORDER);
+    }
 }
 
 /// Where the floating tab's top-left corner goes, from the pointer.

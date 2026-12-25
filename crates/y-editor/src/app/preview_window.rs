@@ -7,14 +7,14 @@ use std::path::Path;
 use y_core::paint::Gdi;
 
 use windows::Win32::Foundation::{HWND, LPARAM, POINT, WPARAM};
-use y_core::popmenu::{self, Close, Outcome};
+use y_core::popmenu;
 use y_core::window;
 use y_textedit::{Area, TextView};
 
 use super::App;
 use super::content::text_at;
 use super::content::text_at_mut;
-use crate::app::contextmenu::{self, OnPicture, Plain};
+use crate::app::contextmenu::{self, OnPicture};
 use crate::identity::WM_MENU_DONE;
 use crate::preview::Link;
 use crate::preview::split::Mode;
@@ -285,13 +285,8 @@ impl App {
         let window = hwnd.0 as isize;
         window::defer(move || {
             let hwnd = HWND(window as _);
-            let id = match popmenu::track(hwnd, &items, at, dark, &mut Plain) {
-                Ok(Outcome {
-                    close: Close::Chose(id),
-                    ..
-                }) => id,
-                _ => 0,
-            };
+            let chosen = popmenu::choose(hwnd, &items, at, dark);
+            let id = chosen.ok().flatten().unwrap_or(0);
             window::post(hwnd, WM_MENU_DONE, WPARAM(id as usize), LPARAM(0));
         });
     }

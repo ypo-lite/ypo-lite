@@ -323,6 +323,30 @@ pub fn save_file(
     folder: Option<&Path>,
     name: &str,
 ) -> Result<Option<PathBuf>> {
+    save(owner, folder, name, None)
+}
+
+/// As [`save_file`], for one type of file: `(label, extension)`, the extension
+/// without its dot, which is added to a name typed without one.
+///
+/// # Errors
+///
+/// The dialog cannot be shown.
+pub fn save_file_of_type(
+    owner: Option<HWND>,
+    folder: Option<&Path>,
+    name: &str,
+    kind: (&str, &str),
+) -> Result<Option<PathBuf>> {
+    save(owner, folder, name, Some(kind))
+}
+
+fn save(
+    owner: Option<HWND>,
+    folder: Option<&Path>,
+    name: &str,
+    kind: Option<(&str, &str)>,
+) -> Result<Option<PathBuf>> {
     crate::com::ensure_apartment();
 
     // SAFETY: the dialog is used on this thread only; the strings outlive the
@@ -331,6 +355,15 @@ pub fn save_file(
         let dialog: IFileSaveDialog =
             CoCreateInstance(&FileSaveDialog, None, CLSCTX_INPROC_SERVER)?;
         dialog.SetFileName(&HSTRING::from(name))?;
+        if let Some((label, extension)) = kind {
+            let label = HSTRING::from(label);
+            let pattern = HSTRING::from(format!("*.{extension}"));
+            dialog.SetFileTypes(&[COMDLG_FILTERSPEC {
+                pszName: PCWSTR(label.as_ptr()),
+                pszSpec: PCWSTR(pattern.as_ptr()),
+            }])?;
+            dialog.SetDefaultExtension(&HSTRING::from(extension))?;
+        }
         if let Some(folder) = folder.filter(|folder| folder.is_dir()) {
             let item: Result<IShellItem> =
                 SHCreateItemFromParsingName(&HSTRING::from(folder.as_os_str()), None);

@@ -13,11 +13,11 @@
 //! - [`colours`], [`colours_view`]: the Colours screen.
 //! - [`themes`], [`themes_view`]: the theme files and the Themes screen.
 //! - [`icons`], [`icons_view`]: the tab icons, on Tabs.
-//! - [`keys`], [`keys_view`]: the Keys screen and its key picker.
+//! - [`keys_view`]: what the Keys screen shows.
 //! - [`edit`]: what the screens change, as data and one function, tested
 //!   without a window.
 //! - [`problems`]: what is marked as wrong, as it is edited.
-//! - [`prefs`]: the screen that was open, in `y-dit-config.ini` next to the
+//! - `ypo_ui::remembered`: the screen that was open, in `y-dit-config.ini` next to the
 //!   XML, never in it.
 //!
 //! State lives in [`ConfigApp`]; every screen is a function of that state and
@@ -34,10 +34,8 @@ mod edit;
 mod editor_view;
 mod icons;
 mod icons_view;
-mod keys;
 mod keys_view;
 mod languages;
-mod prefs;
 mod preview;
 mod problems;
 mod screens;
@@ -48,22 +46,27 @@ mod themes;
 mod themes_view;
 mod widgets;
 
-use ui::shell;
+use ui::{remembered, shell};
 use ypo_ui as ui;
 
 use std::path::{Path, PathBuf};
 
 use windows_reactor::*;
+use y_core::keys::KeyEdit;
 use y_core::paint::Rgba;
 use y_core::single_instance;
+use y_editor::commands::Command;
 use y_editor::config::theme::{NAMES, painted};
 use y_editor::config::{self, Settings, SettingsFile};
 use y_editor::identity::names;
 use y_editor::startup::ipc;
 
-use prefs::Prefs;
 use screens::Screen;
+use ui::keys_screen::{self, KeysMsg, KeysUi};
 use ui::prelude::*;
+
+/// Keeps the screen open, next to `y-dit.xml`.
+const PREFS: &str = "y-dit-config.ini";
 
 fn main() {
     // One editor at a time: two windows over one file would overwrite each
@@ -91,7 +94,6 @@ struct ConfigApp {
     path: PathBuf,
     /// The file didn't exist when it was loaded.
     missing: bool,
-    prefs: Prefs,
     screen: Screen,
     /// Whether anything has changed since the last load or save.
     dirty: bool,
@@ -123,7 +125,7 @@ struct ConfigApp {
     /// text yet.
     draft: String,
     /// What the Keys screen lists, and its dialog.
-    keys_ui: keys_view::KeysUi,
+    keys_ui: KeysUi<Command>,
     /// Renders what is copied while the window is alive: see
     /// `y_core::shell::ClipboardFlusher`. Held only for its `Drop`.
     _clipboard: Option<y_core::shell::ClipboardFlusher>,
@@ -169,7 +171,7 @@ enum Msg {
     Picked(Rgba),
     AddIcon,
     Draft(String),
-    Keys(keys_view::KeysMsg),
+    Keys(KeysMsg<Command>),
     Themes(themes_view::ThemesMsg),
     PreviewMarkdown(bool),
     /// A control reported "nothing chosen": not an edit.
@@ -179,7 +181,9 @@ enum Msg {
 impl ConfigApp {
     /// Over the file at `path`, with no window yet.
     fn new(path: PathBuf) -> Self {
-        let prefs = Prefs::load(&prefs::path_for(&path));
+        let screen = remembered::screen(&path, PREFS)
+            .and_then(|tag| Screen::from_tag(&tag))
+            .unwrap_or_default();
         // Before reading: a change in between is then seen at Save.
         let seen = disk::fingerprint(&path);
         let loaded = document::load(&path);
@@ -189,8 +193,7 @@ impl ConfigApp {
             warnings: loaded.warnings,
             path,
             missing: loaded.missing,
-            screen: prefs.last_screen,
-            prefs,
+            screen,
             dirty: false,
             seen,
             confirming_overwrite: false,
@@ -206,7 +209,7 @@ impl ConfigApp {
             themes,
             themes_ui: themes_view::ThemesUi::default(),
             draft: String::new(),
-            keys_ui: keys_view::KeysUi::default(),
+            keys_ui: KeysUi::default(),
             _clipboard: None,
             window_width: shell::INITIAL_WINDOW.0,
         }
@@ -251,8 +254,9 @@ impl Component for ConfigApp {
             Msg::AddIcon => self.add_icon(),
             Msg::Draft(text) => self.typed(text),
             Msg::Keys(message) => {
-                if let Some(edit) = keys_view::settle(&mut self.keys_ui, message) {
-                    self.apply_edit(edit);
+                let new = keys_view::NEW_MODIFIERS;
+                if let Some(edit) = keys_screen::settle(&mut self.keys_ui, message, new) {
+                    self.apply_edit(edit::Edit::Key(edit));
                 }
             }
             Msg::Themes(message) => self.themes_msg(message),
@@ -295,13 +299,7 @@ impl Component for ConfigApp {
             Err(error) => {
                 let screen = page("Couldn't load y-dit.xml", error, ypo_ui::layout::empty());
                 let bar = self.bar("y-dit.xml couldn't be loaded", false, context);
-                let app: View = Grid::new()
-                    .rows([GridLength::STAR, GridLength::Auto])
-                    .keyed_children(ypo_ui::layout::keyed_views([
-                        ("page", cell(shell::page_frame(screen, layout), 0, 0)),
-                        ("bar", bar),
-                    ]))
-                    .into();
+                let app = shell::over_bar(shell::page_frame(screen, layout), bar);
                 return shell::window_frame(names::get().config_title, app);
             }
         };
@@ -322,46 +320,29 @@ impl Component for ConfigApp {
             )
             .into();
 
-        let mut nav = shell::pane_mode(NavigationView::new(), layout)
-            .on_selected_tag_changed(context.callback(|tag: Option<std::rc::Rc<str>>| {
+        let nav = shell::navigation(
+            layout,
+            self.nav_items(),
+            shell::page_frame(screen, layout),
+            &[("Loaded from", &self.path)],
+            context.callback(|tag: Option<std::rc::Rc<str>>| {
                 Msg::Navigated(tag.map(|tag| tag.to_string()))
-            }))
-            .grid_row(0)
-            .keyed_menu_items(ypo_ui::layout::keyed_views(self.nav_items()))
-            .content(shell::page_frame(screen, layout));
-        // The file path only fits a labelled pane; on the icon rail it's in the
-        // status tooltip instead.
-        if layout.pane_expanded {
-            let footer = Stack::vertical(space::XXS)
-                .child("caption", text::caption("Loaded from"))
-                .child(
-                    "path",
-                    text::caption(self.path.display().to_string()).opacity(emphasis::SUBTLE),
-                );
-            nav = nav.pane_footer(
-                Border::new()
-                    .padding(Thickness::uniform(space::M))
-                    .content(footer),
-            );
-        }
+            }),
+        );
 
         let (status, healthy) = self.status();
         let bar = self.bar(&status, healthy, context);
         // Nav takes the height the bar doesn't (`Star` over `Auto`).
-        let app: View = Grid::new()
-            .rows([GridLength::STAR, GridLength::Auto])
-            .keyed_children(ypo_ui::layout::keyed_views([
-                ("nav", View::from(nav)),
-                ("bar", bar),
-            ]))
-            .into();
+        let app = shell::over_bar(nav, bar);
         // Always the same wrapper, the app always its first child: if the root
         // changed shape when a dialog opens (later phases), the reactor would
         // rebuild the whole app under it and every scroll position would be
         // lost.
         let mut layers = vec![("app", app)];
         let window = Viewport::new(self.window_width);
-        if let Some(dialog) = keys_view::dialog(&file.settings, &self.keys_ui, window, context) {
+        let commands = keys_view::commands(&file.settings);
+        let send = context.callback(Msg::Keys);
+        if let Some(dialog) = keys_screen::dialog(&commands, &self.keys_ui, window, send) {
             layers.push(("dialog", dialog));
         }
         let layers: View = Grid::new()
@@ -406,7 +387,11 @@ impl ConfigApp {
                 };
                 themes_view::view(&shown, viewport, context)
             }
-            Screen::Keys => keys_view::view(settings, &self.keys_ui, viewport, context),
+            Screen::Keys => {
+                let commands = keys_view::commands(settings);
+                let send = context.callback(Msg::Keys);
+                keys_screen::view(&commands, &self.keys_ui, viewport, send)
+            }
             Screen::Colours => {
                 let shown = self.colours(settings);
                 colours_view::view(&shown, viewport, context)
@@ -429,8 +414,8 @@ impl ConfigApp {
             edit::Edit::RemoveLanguage(_) => Some("Deleted a language's face"),
             edit::Edit::ClearColours(_) => Some("Took your colours away"),
             edit::Edit::RemoveIcon(_) => Some("Deleted a tab icon"),
-            edit::Edit::RemoveKey(..) => Some("Removed a key"),
-            edit::Edit::ResetKeys(_) => Some("Put a command's keys back"),
+            edit::Edit::Key(KeyEdit::Remove(..)) => Some("Removed a key"),
+            edit::Edit::Key(KeyEdit::Reset(_)) => Some("Put a command's keys back"),
             _ => None,
         };
         let before = removed.map(|label| Undo {
@@ -586,8 +571,7 @@ impl ConfigApp {
         self.keys_ui.open = None;
         self.themes_ui.confirm = None;
         self.screen = screen;
-        self.prefs.last_screen = screen;
-        self.prefs.save(&prefs::path_for(&self.path));
+        remembered::keep_screen(&self.path, PREFS, screen.tag());
     }
 
     /// Writes, unless the files were changed by something else: then it
@@ -655,16 +639,13 @@ impl ConfigApp {
         Screen::ALL
             .into_iter()
             .map(|screen| {
-                let item: View = NavigationViewItem::new()
-                    .tag(screen.tag())
-                    .is_selected(screen == self.screen)
-                    .icon(screen.symbol())
-                    .content(text::body(if self.marked(screen) {
-                        format!("{} ⚠", screen.title())
-                    } else {
-                        screen.title().to_owned()
-                    }))
-                    .into();
+                let name = if self.marked(screen) {
+                    format!("{} ⚠", screen.title())
+                } else {
+                    screen.title().to_owned()
+                };
+                let selected = screen == self.screen;
+                let item = shell::nav_item(screen.tag(), selected, screen.symbol(), name);
                 (screen.tag().to_owned(), item)
             })
             .collect()
@@ -698,64 +679,22 @@ impl ConfigApp {
     /// Reload, Save.
     fn bar(&self, status: &str, healthy: bool, context: &ViewContext<Self>) -> View {
         let question: Option<View> = self.confirming_reload.then(|| {
-            Stack::horizontal(space::S)
-                .child("ask", text::body("Discard unsaved changes?"))
-                .child(
-                    "yes",
-                    button(
-                        "Discard",
-                        true,
-                        true,
-                        context.callback(|()| Msg::ReloadConfirmed),
-                    ),
-                )
-                .child(
-                    "no",
-                    button(
-                        "Keep editing",
-                        false,
-                        true,
-                        context.callback(|()| Msg::ReloadCancelled),
-                    ),
-                )
-                .into()
+            shell::discard_question(
+                context.callback(|()| Msg::ReloadConfirmed),
+                context.callback(|()| Msg::ReloadCancelled),
+            )
         });
         let overwrite: Option<View> = self.confirming_overwrite.then(|| {
-            Stack::horizontal(space::S)
-                .child(
-                    "ask",
-                    text::body("Changed outside this window since it was read. Save over it?"),
-                )
-                .child(
-                    "yes",
-                    button(
-                        "Save over",
-                        true,
-                        true,
-                        context.callback(|()| Msg::SaveConfirmed),
-                    ),
-                )
-                .child(
-                    "no",
-                    button(
-                        "Cancel",
-                        false,
-                        true,
-                        context.callback(|()| Msg::SaveCancelled),
-                    ),
-                )
-                .into()
+            shell::bar_question(
+                "Changed outside this window since it was read. Save over it?",
+                ("Save over", context.callback(|()| Msg::SaveConfirmed)),
+                ("Cancel", context.callback(|()| Msg::SaveCancelled)),
+            )
         });
         let extra = question.or(overwrite).or_else(|| {
-            self.undo.as_ref().map(|undo| {
-                Stack::horizontal(space::S)
-                    .child("what", text::body(undo.label))
-                    .child(
-                        "undo",
-                        button("Undo", false, true, context.callback(|()| Msg::Undo)),
-                    )
-                    .into()
-            })
+            self.undo
+                .as_ref()
+                .map(|undo| shell::bar_undo(undo.label, context.callback(|()| Msg::Undo)))
         });
 
         let detail = format!("{status}\n{}", self.path.display());
@@ -781,10 +720,7 @@ impl ConfigApp {
 /// Opens the file as text: in the y-dit next to this app, else in whatever
 /// takes `.xml`.
 fn edit_text(path: &Path) {
-    let editor = std::env::current_exe()
-        .ok()
-        .map(|exe| exe.with_file_name("y-dit.exe"))
-        .filter(|editor| editor.is_file());
+    let editor = y_core::shell::beside_us("y-dit.exe");
     let started = editor.and_then(|editor| {
         let argument = format!("\"{}\"", path.display());
         y_core::shell::spawn(editor.to_str()?, Some(&argument), None).ok()

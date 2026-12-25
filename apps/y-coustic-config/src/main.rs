@@ -11,7 +11,7 @@
 //! - [`mouse_view`]: the Mouse screen.
 //! - [`hud_view`]: the HUD screen and its preview.
 //! - [`colours`], [`colours_view`]: the Colours screen and what it edits.
-//! - [`prefs`]: the screen that was open, in `y-coustic-config.ini` next to
+//! - `ypo_ui::remembered`: the screen that was open, in `y-coustic-config.ini` next to
 //!   the XML, never in it.
 //!
 //! State lives in [`ConfigApp`]: the loaded `Settings` plus page-local UI
@@ -35,10 +35,9 @@ mod hud_view;
 mod key_edit;
 mod keys_view;
 mod mouse_view;
-mod prefs;
 mod simple;
 
-use ui::shell;
+use ui::{remembered, shell};
 use ypo_ui as ui;
 
 use std::path::PathBuf;
@@ -48,8 +47,10 @@ use y_core::single_instance;
 use y_coustic::config::{self, LoadError, Settings};
 use y_coustic::ipc;
 
-use prefs::Prefs;
 use ui::prelude::*;
+
+/// Keeps the screen open, next to `y-coustic.xml`.
+const PREFS: &str = "y-coustic-config.ini";
 
 fn main() {
     // One editor at a time: two windows over one file would overwrite each
@@ -145,7 +146,6 @@ struct ConfigApp {
     path: PathBuf,
     /// The file didn't exist when it was loaded.
     missing: bool,
-    prefs: Prefs,
     screen: Screen,
     /// Whether anything has changed since the last load or save.
     dirty: bool,
@@ -219,14 +219,15 @@ impl Component for ConfigApp {
 
     fn create(_input: &(), _context: &ComponentContext<Self>) -> Self {
         let path = config::path();
-        let prefs = Prefs::load(&prefs::path_for(&path));
+        let screen = remembered::screen(&path, PREFS)
+            .and_then(|tag| Screen::from_tag(&tag))
+            .unwrap_or_default();
         let (settings, missing) = load(&path);
         Self {
             settings,
             path,
             missing,
-            screen: prefs.last_screen,
-            prefs,
+            screen,
             dirty: false,
             save_error: None,
             warnings_dismissed: false,
@@ -329,13 +330,7 @@ impl Component for ConfigApp {
                     ypo_ui::layout::empty(),
                 );
                 let bar = self.bar("y-coustic.xml couldn't be loaded", false, None, context);
-                let app: View = Grid::new()
-                    .rows([GridLength::STAR, GridLength::Auto])
-                    .keyed_children(ypo_ui::layout::keyed_views([
-                        ("page", cell(shell::page_frame(screen, layout), 0, 0)),
-                        ("bar", bar),
-                    ]))
-                    .into();
+                let app = shell::over_bar(shell::page_frame(screen, layout), bar);
                 return shell::window_frame(ipc::CONFIG_TITLE, app);
             }
         };
@@ -356,48 +351,21 @@ impl Component for ConfigApp {
             .into();
         let page = shell::page_frame(screen, layout);
 
-        let mut footer_view: Option<View> = None;
-        let menu_items = self.nav_items();
-        let content = page;
-        // The file path only fits a labelled pane; on the icon rail it's in the
-        // status tooltip instead.
-        if layout.pane_expanded {
-            let footer = Stack::vertical(space::XXS)
-                .child("caption", text::caption("Loaded from"))
-                .child(
-                    "path",
-                    text::caption(self.path.display().to_string()).opacity(emphasis::SUBTLE),
-                );
-            footer_view = Some(
-                Border::new()
-                    .padding(Thickness::uniform(space::M))
-                    .content(footer)
-                    .into(),
-            );
-        }
-
-        let mut nav = shell::pane_mode(NavigationView::new(), layout)
-            .on_selected_tag_changed(context.callback(|tag: Option<std::rc::Rc<str>>| {
+        let nav = shell::navigation(
+            layout,
+            self.nav_items(),
+            page,
+            &[("Loaded from", &self.path)],
+            context.callback(|tag: Option<std::rc::Rc<str>>| {
                 Msg::Navigated(tag.map(|tag| tag.to_string()))
-            }))
-            .grid_row(0)
-            .keyed_menu_items(ypo_ui::layout::keyed_views(menu_items))
-            .content(content);
-        if let Some(footer) = footer_view {
-            nav = nav.pane_footer(footer);
-        }
+            }),
+        );
 
         let (status, healthy) = self.status(settings);
         let bar = self.bar(&status, healthy, Some(settings), context);
 
         // Nav takes the height the bar doesn't (`Star` over `Auto`).
-        let app: View = Grid::new()
-            .rows([GridLength::STAR, GridLength::Auto])
-            .keyed_children(ypo_ui::layout::keyed_views([
-                ("nav", View::from(nav)),
-                ("bar", bar),
-            ]))
-            .into();
+        let app = shell::over_bar(nav, bar);
         // Always the same wrapper, the app always its first child: if the root
         // changed shape when a picker opened (later phases), the reactor would
         // rebuild the whole app under it and every scroll position would be lost.
@@ -496,8 +464,7 @@ impl ConfigApp {
         self.key_edit = key_edit::KeyEditUi::default();
         self.colours_ui = colours::ColoursUi::default();
         self.screen = screen;
-        self.prefs.last_screen = screen;
-        self.prefs.save(&prefs::path_for(&self.path));
+        remembered::keep_screen(&self.path, PREFS, screen.tag());
     }
 
     fn save(&mut self) {
@@ -536,12 +503,12 @@ impl ConfigApp {
         Screen::ALL
             .into_iter()
             .map(|screen| {
-                let item: View = NavigationViewItem::new()
-                    .tag(screen.tag())
-                    .is_selected(screen == self.screen)
-                    .icon(screen.symbol())
-                    .content(text::body(screen.title()))
-                    .into();
+                let item = shell::nav_item(
+                    screen.tag(),
+                    screen == self.screen,
+                    screen.symbol(),
+                    screen.title(),
+                );
                 (screen.tag().to_owned(), item)
             })
             .collect()
@@ -586,39 +553,14 @@ impl ConfigApp {
         context: &ViewContext<Self>,
     ) -> View {
         let extra: Option<View> = if self.confirming_reload {
-            Some(
-                Stack::horizontal(space::S)
-                    .child("ask", text::body("Discard unsaved changes?"))
-                    .child(
-                        "yes",
-                        button(
-                            "Discard",
-                            true,
-                            true,
-                            context.callback(|()| Msg::ReloadConfirmed),
-                        ),
-                    )
-                    .child(
-                        "no",
-                        button(
-                            "Keep editing",
-                            false,
-                            true,
-                            context.callback(|()| Msg::ReloadCancelled),
-                        ),
-                    )
-                    .into(),
-            )
+            Some(shell::discard_question(
+                context.callback(|()| Msg::ReloadConfirmed),
+                context.callback(|()| Msg::ReloadCancelled),
+            ))
         } else {
-            self.undo.as_ref().map(|undo| {
-                Stack::horizontal(space::S)
-                    .child("what", text::body(undo.label.clone()))
-                    .child(
-                        "undo",
-                        button("Undo", false, true, context.callback(|()| Msg::Undo)),
-                    )
-                    .into()
-            })
+            self.undo
+                .as_ref()
+                .map(|undo| shell::bar_undo(&undo.label, context.callback(|()| Msg::Undo)))
         };
 
         let detail = format!("{status}\n{}", self.path.display());
@@ -676,7 +618,6 @@ fn test_app(settings: Settings, path: PathBuf) -> ConfigApp {
         settings: Ok(settings),
         path,
         missing: false,
-        prefs: Prefs::default(),
         screen: Screen::General,
         dirty: false,
         save_error: None,
@@ -909,8 +850,8 @@ mod tests {
         app.go(Screen::Hud);
         assert_eq!(app.screen, Screen::Hud);
         assert_eq!(
-            Prefs::load(&prefs::path_for(&path)).last_screen,
-            Screen::Hud
+            remembered::screen(&path, PREFS).as_deref(),
+            Some(Screen::Hud.tag())
         );
         let _ = std::fs::remove_dir_all(&directory);
     }

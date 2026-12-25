@@ -148,6 +148,13 @@ pub struct Tab {
     display: Display,
 }
 
+/// On the start page, with no history.
+impl Default for Tab {
+    fn default() -> Self {
+        Tab::new(START)
+    }
+}
+
 impl Tab {
     pub fn new(location: &str) -> Self {
         Self {

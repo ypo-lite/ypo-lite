@@ -9,7 +9,7 @@ use y_coustic::model::Action;
 
 use crate::edit::{ActionKind, Edit, MouseKind, whole};
 use crate::keys_view::{ACTIONS, MODIFIERS, TARGETS, list_actions};
-use crate::simple::{choose, labels, position};
+use crate::simple::choose;
 use crate::ui::prelude::*;
 use crate::{ConfigApp, Msg};
 

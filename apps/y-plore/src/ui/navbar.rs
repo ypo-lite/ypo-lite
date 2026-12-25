@@ -1,50 +1,35 @@
 //! The navigation bar (phase 1, milestone M3; ported from spike S8 without
 //! the tree): back, forward and up buttons, the breadcrumb, and the go-to
-//! box, an edit control that takes the breadcrumb's place with the
-//! terminal-style completion of [`GoBox`] and a suggestion popup under it.
+//! box, which takes the breadcrumb's place.
 //!
 //! The bar is drawn on the main window (GDI, in a buffer of its own size);
-//! the edit control is a child shown over it while the box is open. The UI
-//! thread never reads a folder: the subfolders to suggest and the check that
-//! Enter's target is a folder run on short-lived threads that post their
-//! result back ([`WM_NAV_RESULT`]).
+//! the box's edit control is a child shown over it while it is open.
 //!
 //! Files: `paint.rs` (the parts' places and painting), `mouse.rs`, `gobox.rs`
-//! (the go-to box), `jump.rs` (quick jump's popup), `shortcut.rs`,
-//! `worker.rs`. The breadcrumb's layout and the painting of the parts are
-//! `y_explorer::pathbar`, shared with y-code.
+//! (the go-to box), `jump.rs` (quick jump's popup), `shortcut.rs`. The
+//! breadcrumb's layout and painting are `y_explorer::pathbar`, the box with
+//! its completion and suggestions `y_explorer::pathbox`, shared with y-view.
 
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
-use windows::Win32::Graphics::Gdi::{
-    ClientToScreen, CreateSolidBrush, DeleteObject, HBRUSH, HDC, HFONT, InvalidateRect, SetBkColor,
-    SetTextColor,
-};
-use windows::Win32::UI::Controls::{EM_SETCUEBANNER, EM_SETSEL, SetWindowTheme};
+use windows::Win32::Graphics::Gdi::{ClientToScreen, HDC, InvalidateRect};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    VK_BACK, VK_CONTROL, VK_DELETE, VK_DOWN, VK_ESCAPE, VK_MENU, VK_NEXT, VK_PRIOR, VK_RETURN,
-    VK_RIGHT, VK_SHIFT, VK_TAB, VK_UP,
+    VK_DELETE, VK_DOWN, VK_ESCAPE, VK_MENU, VK_NEXT, VK_PRIOR, VK_RETURN, VK_SHIFT, VK_TAB, VK_UP,
 };
-use windows::Win32::UI::Shell::{DefSubclassProc, SetWindowSubclass};
-use windows::Win32::UI::WindowsAndMessaging::{
-    ES_AUTOHSCROLL, GetWindowTextLengthW, SW_HIDE, SW_SHOW, SWP_NOACTIVATE, SWP_NOZORDER,
-    SendMessageW, SetWindowPos, WINDOW_STYLE, WM_CHAR, WM_KEYDOWN, WM_SETFONT, WM_SYSKEYDOWN,
-    WM_THEMECHANGED, WS_VISIBLE,
-};
-use windows::core::{PCWSTR, Result, w};
+use windows::core::Result;
 use y_core::menu::PopupMenu;
 use y_core::window::track_mouse_leave;
 
+use y_explorer::filterbox::FilterBox;
 use y_explorer::pathbar::{Hit, Sizes, crumb_parts, field, paint_buttons, paint_crumbs};
+use y_explorer::pathbox::{PathBox, Reply};
+use y_explorer::suggest::{Row, VISIBLE};
 use y_plore::controls::dark::UxDark;
-use y_plore::controls::text::{message_font, wide};
-use y_plore::model::complete::{self, Folder};
-use y_plore::model::gobox::{GoBox, TabAction};
+use y_plore::model::complete::Folder;
 use y_plore::model::segments;
 use y_plore::quickjump::{Hit as JumpHit, Item as JumpItem, Jump, QuickJump, Source};
 
 use crate::ui::frame::Palette;
-use crate::ui::popup::{Colors, Popup, Row, VISIBLE};
-use y_plore::controls::paint::{Align, Font, Gdi, Rect, colorref};
+use y_plore::controls::paint::{Align, Font, Gdi, Rect};
 
 mod gobox;
 mod jump;
@@ -52,15 +37,12 @@ mod mouse;
 mod paint;
 mod shortcut;
 mod split;
-mod worker;
 
 use shortcut::key_down;
 pub use shortcut::{
     FAVOURITE_BASE, Shortcut, favourite_for, key_text, set_favourite_keys, set_key_table,
     shortcut_for, with_key,
 };
-
-use worker::Job;
 
 pub use y_plore::msgs::{
     WM_FILTER_CHANGED, WM_FILTER_KEY, WM_NAV_CHANGED, WM_NAV_JUMP, WM_NAV_KEY, WM_NAV_RESULT,
@@ -101,13 +83,11 @@ pub enum Event {
 pub struct NavBar {
     parent: HWND,
     painter: Gdi,
-    edit: HWND,
+    /// The go-to box, whose edit and popup quick jump borrows.
+    path: PathBox,
     /// The filter box at the right of the bar, and whether it has the focus.
-    filter: HWND,
+    filter: FilterBox,
     filter_focused: bool,
-    popup: Option<Popup>,
-    font: HFONT,
-    field_brush: HBRUSH,
     hover: Hit,
     tracking: bool,
     dpi: u32,
@@ -122,16 +102,12 @@ pub struct NavBar {
     can_up: bool,
     /// The tab has a second pane: its button shows.
     pair: bool,
-    go: Option<GoBox>,
-    /// Counts the box's openings: a late result of an older one is ignored.
-    session: u64,
-    pending_check: Option<String>,
     /// The listings the go-to box made on the way to where it last went,
     /// until the window takes them.
     listings: Vec<(String, Vec<Folder>)>,
     /// Where the focus goes when the box closes (the list).
     refocus: HWND,
-    /// Quick jump (slice 9), instead of the go-to box: `go` is `None` then.
+    /// Quick jump (slice 9), instead of the go-to box, which is closed then.
     jump: Option<JumpBox>,
     /// What quick jump chose, until the window takes it.
     chosen: Option<(JumpItem, bool)>,
@@ -158,49 +134,15 @@ struct JumpBox {
 impl NavBar {
     pub fn new(parent: HWND, dpi: u32, colors: Palette) -> Result<Self> {
         // Hidden until the box opens.
-        let edit = y_core::window::Control::child(w!("EDIT"), parent)
-            .style(WINDOW_STYLE(ES_AUTOHSCROLL as u32))
-            .id(EDIT_ID as isize)
-            .create()?;
-        // The filter box: shown all the time (at the right of the bar), with
-        // a cue in it while it is empty.
-        let filter = y_core::window::Control::child(w!("EDIT"), parent)
-            .style(WS_VISIBLE | WINDOW_STYLE(ES_AUTOHSCROLL as u32))
-            .id(FILTER_ID as isize)
-            .create()?;
-        // SAFETY: our own children and procedures that outlive them.
-        unsafe {
-            let _ = SetWindowSubclass(edit, Some(edit_subclass), 1, parent.0 as usize);
-            let _ = SetWindowSubclass(filter, Some(filter_subclass), 2, parent.0 as usize);
-        }
-        let font = message_font(dpi);
-        let cue = wide("Filter");
-        // SAFETY: our own children; the font outlives them, the cue the call.
-        unsafe {
-            for control in [edit, filter] {
-                SendMessageW(
-                    control,
-                    WM_SETFONT,
-                    Some(WPARAM(font.0 as usize)),
-                    Some(LPARAM(1)),
-                );
-            }
-            SendMessageW(
-                filter,
-                EM_SETCUEBANNER,
-                Some(WPARAM(1)),
-                Some(LPARAM(cue.as_ptr() as isize)),
-            );
-        }
+        let path = PathBox::new(parent, EDIT_ID, dpi, colors, crate::ui::toplevel::look_for)?;
+        // Shown all the time, at the right of the bar, when there is room.
+        let filter = FilterBox::new(parent, FILTER_ID, dpi, colors)?;
         Ok(Self {
             parent,
             painter: Gdi::new(),
-            edit,
+            path,
             filter,
             filter_focused: false,
-            popup: Popup::create(parent).ok(),
-            font,
-            field_brush: HBRUSH::default(),
             hover: Hit::None,
             tracking: false,
             dpi,
@@ -212,9 +154,6 @@ impl NavBar {
             can_forward: false,
             can_up: false,
             pair: false,
-            go: None,
-            session: 0,
-            pending_check: None,
             listings: Vec::new(),
             refocus: HWND::default(),
             jump: None,
@@ -239,7 +178,7 @@ impl NavBar {
     }
 
     pub fn is_open(&self) -> bool {
-        self.go.is_some() || self.jump.is_some()
+        self.path.is_open() || self.jump.is_some()
     }
 
     /// Where the focus goes when the box closes.
@@ -249,6 +188,7 @@ impl NavBar {
 
     /// The tab's state: what the bar shows and what its buttons can do.
     pub fn sync(&mut self, location: &str, back: bool, forward: bool, up: bool) {
+        self.path.set_location(location);
         if self.location != location
             || (self.can_back, self.can_forward, self.can_up) != (back, forward, up)
         {
@@ -274,106 +214,31 @@ impl NavBar {
         self.width = width;
         self.other_w = self.other_width();
         let boxed = self.crumb_box();
-        let h = self.s(20.0);
-        // SAFETY: our own child.
-        let _ = unsafe {
-            SetWindowPos(
-                self.edit,
-                None,
-                (boxed.x + self.s(8.0)) as i32,
-                top + (boxed.y + (boxed.h - h) / 2.0) as i32,
-                (boxed.w - self.s(16.0)) as i32,
-                h as i32,
-                SWP_NOZORDER | SWP_NOACTIVATE,
-            )
-        };
+        self.path
+            .place(Rect::new(boxed.x, boxed.y + top as f32, boxed.w, boxed.h));
         // The filter box, if the bar is wide enough for it.
-        let filter = self.filter_box();
-        // SAFETY: our own child.
-        unsafe {
-            if filter.w <= 0.0 {
-                y_core::window::show(self.filter, SW_HIDE);
-            } else {
-                let _ = SetWindowPos(
-                    self.filter,
-                    None,
-                    (filter.x + self.s(28.0)) as i32,
-                    top + (filter.y + (filter.h - h) / 2.0) as i32,
-                    (filter.w - self.s(28.0) - self.s(8.0)) as i32,
-                    h as i32,
-                    SWP_NOZORDER | SWP_NOACTIVATE,
-                );
-                y_core::window::show(self.filter, SW_SHOW);
-            }
-        }
+        let area = self.filter_box();
+        let area = Rect::new(area.x, area.y + top as f32, area.w, area.h);
+        self.filter.place(Some(area));
     }
 
     pub fn set_dpi(&mut self, dpi: u32) {
         self.dpi = dpi;
-        let old = self.font;
-        self.font = message_font(dpi);
-        // SAFETY: our own child; the old font is no longer selected anywhere.
-        unsafe {
-            for control in [self.edit, self.filter] {
-                SendMessageW(
-                    control,
-                    WM_SETFONT,
-                    Some(WPARAM(self.font.0 as usize)),
-                    Some(LPARAM(1)),
-                );
-            }
-            let _ = DeleteObject(old.into());
-        }
+        self.filter.set_dpi(dpi);
+        self.path.set_dpi(dpi);
     }
 
     /// The dark or light look: the edit's theme and colours, the popup's.
     pub fn set_theme(&mut self, ux: &UxDark, dark: bool, colors: Palette) {
         self.colors = colors;
-        let name = wide("DarkMode_CFD");
-        for control in [self.edit, self.filter] {
-            ux.allow_for_window(control, dark);
-            // SAFETY: our own control; a NUL-terminated name, or null for the default.
-            unsafe {
-                let _ = SetWindowTheme(
-                    control,
-                    if dark {
-                        PCWSTR(name.as_ptr())
-                    } else {
-                        PCWSTR::null()
-                    },
-                    PCWSTR::null(),
-                );
-                SendMessageW(control, WM_THEMECHANGED, None, None);
-            }
-        }
-        // SAFETY: a brush made and freed here.
-        unsafe {
-            if !self.field_brush.is_invalid() {
-                let _ = DeleteObject(self.field_brush.into());
-            }
-            self.field_brush = CreateSolidBrush(colorref(colors.field));
-        }
-        if let Some(popup) = &self.popup {
-            popup.rows.borrow_mut().colors = Colors {
-                background: colors.field,
-                text: colors.text,
-                dim: colors.dim,
-                selected: colors.selection,
-                hover: colors.hover,
-                accent: colors.accent,
-            };
-        }
+        self.filter.set_theme(ux, dark, colors);
+        self.path.set_theme(ux, dark, colors);
         self.invalidate();
     }
 
-    /// `WM_CTLCOLOREDIT` for the box: our colours, whatever the theme does.
+    /// `WM_CTLCOLOREDIT` for a box: our colours, whatever the theme does.
     pub fn ctl_color(&self, hdc: HDC) -> LRESULT {
-        // SAFETY: the DC the edit control is painting with.
-        unsafe {
-            SetTextColor(hdc, colorref(self.colors.text));
-            SetBkColor(hdc, colorref(self.colors.field));
-        }
-        LRESULT(self.field_brush.0 as isize)
+        self.path.ctl_color(hdc)
     }
 
     fn invalidate(&self) {
@@ -395,26 +260,19 @@ impl NavBar {
         if self.filter_width() <= 0.0 {
             return false;
         }
-        // SAFETY: our own child.
-        unsafe {
-            y_core::window::focus(self.filter);
-            SendMessageW(self.filter, EM_SETSEL, Some(WPARAM(0)), Some(LPARAM(-1)));
-        }
+        self.filter.focus();
         true
     }
 
     /// What is typed in the filter box.
     pub fn filter_text(&self) -> String {
-        y_core::window::text(self.filter)
+        self.filter.text()
     }
 
     /// The filter box shows `text` (a tab brought its own, a folder dropped
     /// the filter). Nothing happens if it already does.
     pub fn set_filter_text(&mut self, text: &str) {
-        if self.filter_text() == text {
-            return;
-        }
-        y_core::window::set_text(self.filter, text);
+        self.filter.set_text(text);
     }
 
     /// The filter box got or lost the focus: its edge shows it.
@@ -427,71 +285,6 @@ impl NavBar {
 
     /// The wheel scrolls the suggestions while the box is open.
     pub fn scroll(&self, delta: i16) {
-        if let Some(popup) = &self.popup {
-            popup
-                .rows
-                .borrow_mut()
-                .scroll(if delta > 0 { -3 } else { 3 });
-            popup.repaint();
-        }
+        self.path.scroll(delta);
     }
-}
-
-impl Drop for NavBar {
-    fn drop(&mut self) {
-        // SAFETY: GDI objects of ours, no longer selected anywhere.
-        unsafe {
-            let _ = DeleteObject(self.font.into());
-            if !self.field_brush.is_invalid() {
-                let _ = DeleteObject(self.field_brush.into());
-            }
-        }
-    }
-}
-
-/// The go-to box's subclass: hands the keys of the completion to the window.
-unsafe extern "system" fn edit_subclass(
-    hwnd: HWND,
-    msg: u32,
-    wparam: WPARAM,
-    lparam: LPARAM,
-    _: usize,
-    parent: usize,
-) -> LRESULT {
-    let parent = HWND(parent as _);
-    if msg == WM_KEYDOWN || msg == WM_CHAR || msg == WM_SYSKEYDOWN {
-        let is_char = LPARAM(isize::from(msg == WM_CHAR));
-        // SAFETY: sent to our own top-level window, same thread.
-        let handled = unsafe { SendMessageW(parent, WM_NAV_KEY, Some(wparam), Some(is_char)) };
-        if handled.0 != 0 {
-            return LRESULT(0);
-        }
-    }
-    // SAFETY: the default for everything else.
-    unsafe { DefSubclassProc(hwnd, msg, wparam, lparam) }
-}
-
-/// The filter box's subclass: Esc, Enter, Down and Tab are the window's to
-/// decide on (it clears the text or gives the focus back to the list), and
-/// are never typed.
-unsafe extern "system" fn filter_subclass(
-    hwnd: HWND,
-    msg: u32,
-    wparam: WPARAM,
-    lparam: LPARAM,
-    _: usize,
-    parent: usize,
-) -> LRESULT {
-    if msg == WM_KEYDOWN {
-        let key = wparam.0 as u16;
-        if key == VK_ESCAPE.0 || key == VK_RETURN.0 || key == VK_DOWN.0 || key == VK_TAB.0 {
-            y_core::window::post(HWND(parent as _), WM_FILTER_KEY, wparam, LPARAM(0));
-            return LRESULT(0);
-        }
-    }
-    if msg == WM_CHAR && matches!(wparam.0, 0x09 | 0x0D | 0x1B) {
-        return LRESULT(0);
-    }
-    // SAFETY: the default for everything else.
-    unsafe { DefSubclassProc(hwnd, msg, wparam, lparam) }
 }

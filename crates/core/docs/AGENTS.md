@@ -71,8 +71,13 @@ When two modules look alike, see [which-one.md](which-one.md).
 | --- | --- |
 | open a file, folder or program; start a program with arguments | `shell` |
 | ask for a file (Open, Save As), ask a question | `dialog` |
-| read or set the clipboard (text, file list, picture) | `clipboard` |
+| read or set the clipboard (text, file list, picture; `read_picture` for a low-memory read) | `clipboard` |
 | find a known folder (Documents, Windows…) | `known_folders` |
+| save a file so that a failure leaves the old one; name a file beside another | `file` (`replace`, `beside`) |
+| keep a temporary file that never stays behind, and sweep what a crash left | `scratch` |
+| find where an app keeps its own state files | `config::state_folder` |
+| the local date and time | `time::local_now` |
+| undo the alpha multiplication of a colour channel | `color::unpremultiply` |
 | read where a `.lnk` points, or a program's description | `file_info` |
 | list the Store apps | `apps_folder` |
 | list recent files and launched programs | `recent` |
@@ -86,4 +91,13 @@ When two modules look alike, see [which-one.md](which-one.md).
 | pass text to Win32, join a path, expand `%variables%` | `text` |
 | read or write `.ini` settings | `config` |
 | read or write XML settings, keeping comments | `xml` |
+| change one value in an XML file, the rest untouched | `xml::edit` |
+| find a settings file (portable, else `%APPDATA%`) | `config::file_path` |
+| replace a file without ever leaving half of it | `file::replace` |
+| find the settings app beside the program | `shell::beside_us` |
+| show a popup menu and get the id chosen | `popmenu::choose` |
+| change the `<key>` entries of a settings file (its screen: `ypo_ui::keys_screen`) | `keys::KeyList` |
+| the tooltip of a frame's tabs | `frame::tip::TabTip::relay_tabs`, `on_notify` |
+| place a window for a tab dragged out | `frame::carry::dropped_at`, `move_window` |
+| ask a running application to reload its settings | `single_instance::request_reload` |
 | match a typed word, fuzzily | `matcher` |

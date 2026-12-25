@@ -3,6 +3,15 @@
 
 use windows::Win32::Foundation::COLORREF;
 
+/// A premultiplied channel with its colour no longer multiplied by `alpha`,
+/// rounded to the nearest; 0 where `alpha` is 0.
+pub fn unpremultiply(channel: u8, alpha: u8) -> u8 {
+    let alpha = u32::from(alpha);
+    (u32::from(channel) * 255 + alpha / 2)
+        .checked_div(alpha)
+        .map_or(0, |value| value.min(255) as u8)
+}
+
 /// A colour, straight (not premultiplied) — the way a human writes one.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Color {
@@ -92,7 +101,15 @@ pub fn over(under: u32, over: u32) -> u32 {
 
 #[cfg(test)]
 mod tests {
-    use super::over;
+    use super::{over, unpremultiply};
+
+    #[test]
+    fn unpremultiply_rounds_and_takes_no_alpha_for_black() {
+        assert_eq!(unpremultiply(100, 128), 199);
+        assert_eq!(unpremultiply(200, 100), 255);
+        assert_eq!(unpremultiply(9, 0), 0);
+        assert_eq!(unpremultiply(7, 255), 7);
+    }
 
     #[test]
     fn a_pixel_covers_what_is_under_it_by_its_alpha() {

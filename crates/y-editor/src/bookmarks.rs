@@ -69,13 +69,7 @@ pub(crate) fn keep(store: &Path, file: &Path, offsets: &[u64]) -> io::Result<()>
     if offsets_in(&old, &file) == offsets {
         return Ok(());
     }
-    if let Some(folder) = store.parent() {
-        fs::create_dir_all(folder)?;
-    }
-    // Whole or not at all.
-    let draft = store.with_extension("tmp");
-    fs::write(&draft, with(&old, &file, offsets))?;
-    fs::rename(&draft, store)
+    y_core::file::replace(store, with(&old, &file, offsets))
 }
 
 #[cfg(test)]

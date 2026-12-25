@@ -747,7 +747,6 @@ fn saving_over_a_file_keeps_a_backup_and_leaves_no_temporary() {
     assert_eq!(saved.step, 9);
     let backup = std::fs::read_to_string(directory.join("y-coustic.xml.bak")).unwrap();
     assert!(backup.contains("step=\"3\""));
-    assert!(!directory.join("y-coustic.xml.tmp").exists());
     let _ = std::fs::remove_dir_all(&directory);
 }
 

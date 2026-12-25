@@ -557,40 +557,19 @@ impl Component for ConfigApp {
             (section.tag(), view)
         });
 
-        let mut footer_view: Option<View> = None;
-        let menu_items = items;
-        let content = shell::page_frame(screen, layout);
-        // The file path only fits a labelled pane; on the icon rail it's in
-        // the status tooltip instead.
-        if layout.pane_expanded {
-            let footer = Stack::vertical(space::XXS)
-                .child("caption", text::caption("Loaded from"))
-                .child(
-                    "path",
-                    text::caption(settings.path.display().to_string()).opacity(emphasis::SUBTLE),
-                );
-            footer_view = Some(
-                Border::new()
-                    .padding(Thickness::uniform(space::M))
-                    .content(footer)
-                    .into(),
-            );
-        }
-
-        let mut nav = shell::pane_mode(NavigationView::new(), layout)
-            .on_selected_tag_changed(context.callback(move |tag: Option<std::rc::Rc<str>>| {
+        let nav = shell::navigation(
+            layout,
+            items,
+            shell::page_frame(screen, layout),
+            &[("Loaded from", &settings.path)],
+            context.callback(move |tag: Option<std::rc::Rc<str>>| {
                 Msg::SelectSection(
                     tag.as_deref()
                         .and_then(Section::from_tag)
                         .unwrap_or(current),
                 )
-            }))
-            .grid_row(0)
-            .keyed_menu_items(ypo_ui::layout::keyed_views(menu_items))
-            .content(content);
-        if let Some(footer) = footer_view {
-            nav = nav.pane_footer(footer);
-        }
+            }),
+        );
 
         let dropped = settings.warnings.len();
         let (status, healthy) = match &self.save_error {
@@ -637,13 +616,7 @@ impl Component for ConfigApp {
         );
 
         // Nav takes the height the bar doesn't (`Star` over `Auto`).
-        let app: View = Grid::new()
-            .rows([GridLength::STAR, GridLength::Auto])
-            .keyed_children(ypo_ui::layout::keyed_views([
-                ("nav", View::from(nav)),
-                ("bar", bar),
-            ]))
-            .into();
+        let app = shell::over_bar(nav, bar);
         shell::window_frame(ipc::CONFIG_TITLE, app)
     }
 }

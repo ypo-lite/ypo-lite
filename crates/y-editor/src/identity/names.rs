@@ -82,7 +82,7 @@ static TEST: Names = Names {
     carry_magic: 0x5445_5354,
     config_exe: "test-editor-config.exe",
     config_instance: "YpoLite.TestEditorConfig",
-    config_title: "test-editor \u{2014} Configuration",
+    config_title: "test-editor - Configuration",
     commands: &[],
     host_sections: &[],
     magnifier: None,

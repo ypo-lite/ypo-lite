@@ -1,17 +1,14 @@
 //! The temporary copies of a user's text: a converted file, a copy unpacked
-//! from a backup. None is to stay behind. Each is opened to be deleted with
-//! its last handle, which the system closes however the process ends; what a
-//! power cut leaves is swept at the next start.
+//! from a backup. None is to stay behind: each is a
+//! [`ScratchFile`], and what a power cut leaves is swept at the next start.
 
-use std::fs::{self, File, OpenOptions};
+use std::fs;
 use std::io;
-use std::os::windows::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicU32, Ordering};
 
-use windows::Win32::Foundation::{GENERIC_READ, GENERIC_WRITE};
-use windows::Win32::Storage::FileSystem::{DELETE, FILE_FLAG_DELETE_ON_CLOSE};
+use y_core::scratch::ScratchFile;
 
 /// Where the copies go, once the application has said.
 static FOLDER: OnceLock<PathBuf> = OnceLock::new();
@@ -25,26 +22,14 @@ pub fn set_scratch_folder(folder: PathBuf) {
 
 /// Removes the copies of `folder` that no process holds.
 fn sweep(folder: &Path) {
-    for entry in fs::read_dir(folder).into_iter().flatten().flatten() {
-        let name = entry.file_name();
+    y_core::scratch::sweep(folder, |name| {
         let name = name.to_string_lossy();
-        if name.starts_with("y-dit-") && name.ends_with(".tmp") {
-            // Opens only if nobody has it, and it goes as this is closed.
-            let _ = OpenOptions::new()
-                .access_mode(GENERIC_READ.0 | DELETE.0)
-                .share_mode(0)
-                .custom_flags(FILE_FLAG_DELETE_ON_CLOSE.0)
-                .open(entry.path());
-        }
-    }
+        name.starts_with("y-dit-") && name.ends_with(".tmp")
+    });
 }
 
 /// A temporary file that is deleted when this is dropped, or the process ends.
-pub struct Scratch {
-    path: PathBuf,
-    /// Its closing is what deletes the file (once no reader has it open).
-    _held: File,
-}
+pub struct Scratch(ScratchFile);
 
 impl Scratch {
     /// An empty one.
@@ -63,14 +48,7 @@ impl Scratch {
         let path = folder.join(format!("y-dit-{}-{n}.tmp", std::process::id()));
         // Others open it sharing its deletion, as Rust's files and
         // `open_shared` do.
-        let held = OpenOptions::new()
-            .create(true)
-            .truncate(true)
-            .write(true)
-            .access_mode(GENERIC_READ.0 | GENERIC_WRITE.0 | DELETE.0)
-            .custom_flags(FILE_FLAG_DELETE_ON_CLOSE.0)
-            .open(&path)?;
-        Ok(Self { path, _held: held })
+        ScratchFile::create(path).map(Self)
     }
 
     /// A temporary file holding `bytes`.
@@ -80,13 +58,13 @@ impl Scratch {
     /// It cannot be written.
     pub fn holding(bytes: &[u8]) -> io::Result<Self> {
         let scratch = Self::new()?;
-        fs::write(&scratch.path, bytes)?;
+        fs::write(scratch.path(), bytes)?;
         Ok(scratch)
     }
 
     /// Where the file is.
     pub fn path(&self) -> &Path {
-        &self.path
+        self.0.path()
     }
 }
 

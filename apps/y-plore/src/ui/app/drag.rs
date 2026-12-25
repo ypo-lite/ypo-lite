@@ -8,8 +8,7 @@ use windows::Win32::System::Ole::{
 };
 use windows::Win32::UI::HiDpi::GetSystemMetricsForDpi;
 use windows::Win32::UI::WindowsAndMessaging::{
-    IsZoomed, SM_CXFRAME, SM_CXPADDEDBORDER, SW_RESTORE, SWP_NOSIZE, SWP_NOZORDER, SendMessageW,
-    SetWindowPos, WM_CLOSE,
+    SM_CXFRAME, SM_CXPADDEDBORDER, SendMessageW, WM_CLOSE,
 };
 use y_core::window::{self, post_box};
 use y_plore::model::history::{self as tabs_model, Entry, TabSet};
@@ -96,11 +95,8 @@ impl App {
         let border = unsafe {
             GetSystemMetricsForDpi(SM_CXFRAME, dpi) + GetSystemMetricsForDpi(SM_CXPADDEDBORDER, dpi)
         };
-        let s = |v: f32| (v * scale) as i32;
-        (
-            at.0 - border - s(8.0) - grab_dx.min(s(36.0)),
-            at.1 - s(20.0),
-        )
+        let (x, y) = carry::dropped_at(at, grab_dx, scale);
+        (x - border, y)
     }
 
     /// A tab dragged out of the strip was dropped: on another y-plore
@@ -148,13 +144,7 @@ impl App {
         }
         let (x, y) = self.window_origin_for(at, grab_dx);
         if lone && !copy {
-            // SAFETY: our own window.
-            unsafe {
-                if IsZoomed(hwnd).as_bool() {
-                    y_core::window::show(hwnd, SW_RESTORE);
-                }
-                let _ = SetWindowPos(hwnd, None, x, y, 0, 0, SWP_NOSIZE | SWP_NOZORDER);
-            }
+            carry::move_window(hwnd, (x, y));
             return;
         }
         if !copy {

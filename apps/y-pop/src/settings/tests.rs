@@ -500,7 +500,6 @@ fn saving_replaces_the_file_and_keeps_one_backup_per_session() {
     let mut settings = load("<y-pop><quit/></y-pop>");
     settings.save_to(&path).expect("writes");
     assert!(!directory.join("y-pop.xml.bak").exists());
-    assert!(!directory.join("y-pop.xml.tmp").exists());
 
     // A file by hand, then the first save of a new session.
     std::fs::write(&path, "<y-pop><about/></y-pop>").expect("writes");

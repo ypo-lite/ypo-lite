@@ -54,7 +54,6 @@ use crate::identity::{
 };
 use crate::preview::split::{Mode, Viewing};
 use crate::startup::location;
-use closing::shutdown_allowed;
 use content::Document;
 use content::text_at_mut;
 use focus::{Focus, Grab};
@@ -392,7 +391,7 @@ impl WindowHandler for App {
             }
             // So that the tabs' tooltip goes before their menu shows.
             WM_RBUTTONDOWN => {
-                self.relay_tip(hwnd, msg, wparam, lparam);
+                self.relay_tip(msg, wparam, lparam);
                 None
             }
             // On the text, the system turns it into WM_CONTEXTMENU.
@@ -488,7 +487,7 @@ impl WindowHandler for App {
             // holds refuses it, and Windows shows why.
             WM_QUERYENDSESSION => Some(LRESULT(isize::from(self.may_end_session(hwnd)))),
             WM_ENDSESSION if wparam.0 == 0 => {
-                shutdown_allowed(hwnd);
+                window::allow_shutdown(hwnd);
                 handled
             }
             // Windows is shutting down: nothing can be asked any more.

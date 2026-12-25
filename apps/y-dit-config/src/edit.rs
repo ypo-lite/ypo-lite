@@ -6,7 +6,7 @@
 //! is first set, not only when the user changes it.
 
 use y_core::frame::{PINNED_PIXELS, PINNED_SHARE, PinnedMark, PinnedShow, PinnedWidth};
-use y_core::keys::Keys;
+use y_core::keys::{KeyEdit, KeyList};
 use y_editor::commands::Command;
 use y_editor::config::clipboard::{ENTRIES, System};
 use y_editor::config::{
@@ -18,7 +18,6 @@ use y_textedit::{Language, LanguageFont, WrapIndent};
 
 use crate::colours::{self, Change, Scope};
 use crate::icons::{self, IconChange};
-use crate::keys;
 
 /// The unit a size is shown and typed in.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -181,10 +180,8 @@ pub enum Edit {
     RemoveIcon(usize),
     Icon(usize, IconChange),
     // Keys
-    /// A key for a command, in place of another or added.
-    SetKey(Command, Option<Keys>, Keys),
-    RemoveKey(Command, Keys),
-    ResetKeys(Command),
+    /// A change of the Keys screen.
+    Key(KeyEdit<Command>),
     // General
     Restore(bool),
     CompressBackups(bool),
@@ -243,9 +240,7 @@ pub fn apply(file: &mut SettingsFile, edit: Edit) -> bool {
             file.icons().remove(at);
         }
         Edit::Icon(at, change) => icons::change(file, at, change),
-        Edit::SetKey(command, old, new) => keys::set(file, command, old, new),
-        Edit::RemoveKey(command, old) => keys::remove(file, command, old),
-        Edit::ResetKeys(command) => keys::reset(file, command),
+        Edit::Key(edit) => file.apply(edit),
         edit => change(&mut file.settings, edit),
     }
     file.settings != before
@@ -336,9 +331,7 @@ fn change(settings: &mut Settings, edit: Edit) {
         | Edit::AddIcon
         | Edit::RemoveIcon(_)
         | Edit::Icon(..)
-        | Edit::SetKey(..)
-        | Edit::RemoveKey(..)
-        | Edit::ResetKeys(_) => {}
+        | Edit::Key(_) => {}
         Edit::Restore(on) => settings.restore_session = on,
         Edit::CompressBackups(on) => settings.compress_backups = on,
         Edit::NewWindow(on) => settings.new_window = on,

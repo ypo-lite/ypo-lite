@@ -1,0 +1,32 @@
+// Resource script: compiled by build.rs through `y_build::embed_resources`.
+// Version information only: the config apps ship without an `.ico`.
+// `@VERSION@` and `@VERSION_COMMAS@` are filled in from Cargo.toml.
+
+1 VERSIONINFO
+ FILEVERSION    @VERSION_COMMAS@
+ PRODUCTVERSION @VERSION_COMMAS@
+ FILEFLAGSMASK  0x3fL
+ FILEFLAGS      0x0L
+ FILEOS         0x40004L   // VOS_NT_WINDOWS32
+ FILETYPE       0x1L       // VFT_APP
+ FILESUBTYPE    0x0L
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904b0"   // US English, Unicode
+        BEGIN
+            VALUE "CompanyName",      "ypo-lite"
+            VALUE "FileDescription",  "Y-View-config"
+            VALUE "FileVersion",      "@VERSION@"
+            VALUE "InternalName",     "y-view-config"
+            VALUE "LegalCopyright",   "Copyright (C) 2026"
+            VALUE "OriginalFilename", "y-view-config.exe"
+            VALUE "ProductName",      "Y-View-config"
+            VALUE "ProductVersion",   "@VERSION@"
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x409, 1200
+    END
+END

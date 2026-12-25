@@ -221,12 +221,7 @@ impl Store {
 ///
 /// It cannot be written.
 pub(crate) fn put(file: &Path, bytes: &[u8]) -> io::Result<()> {
-    if let Some(folder) = file.parent() {
-        fs::create_dir_all(folder)?;
-    }
-    let draft = file.with_extension("tmp");
-    fs::write(&draft, bytes)?;
-    fs::rename(&draft, file)
+    y_core::file::replace(file, bytes)
 }
 
 /// [`put`] for the backup's files, compressed (`pack`) if `compress`.

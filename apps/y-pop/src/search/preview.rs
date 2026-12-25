@@ -9,6 +9,7 @@
 
 use windows::Win32::Foundation::RECT;
 use y_core::Result;
+use y_core::color::unpremultiply;
 use y_core::menu::MenuDesign;
 use y_core::menu::preview::RgbaImage;
 use y_core::overlay::{Canvas, TextAlign};
@@ -321,20 +322,16 @@ impl Painter<'_> {
 /// The canvas's premultiplied `0xAARRGGBB` words as straight-alpha RGBA.
 fn bitmap(canvas: &mut Canvas) -> RgbaImage {
     let (width, height) = canvas.size();
-    let straight = |channel: u32, alpha: u32| ((channel * 255 + alpha / 2) / alpha).min(255) as u8;
     let rgba = canvas
         .pixels_mut()
         .iter()
         .flat_map(|&pixel| {
-            let alpha = pixel >> 24;
-            if alpha == 0 {
-                return [0; 4];
-            }
+            let [blue, green, red, alpha] = pixel.to_le_bytes();
             [
-                straight((pixel >> 16) & 0xFF, alpha),
-                straight((pixel >> 8) & 0xFF, alpha),
-                straight(pixel & 0xFF, alpha),
-                alpha as u8,
+                unpremultiply(red, alpha),
+                unpremultiply(green, alpha),
+                unpremultiply(blue, alpha),
+                alpha,
             ]
         })
         .collect();

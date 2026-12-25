@@ -2,14 +2,14 @@
 //! is, the title bar button's, and doing what was chosen.
 
 use windows::Win32::Foundation::{HWND, LPARAM, POINT, WPARAM};
-use y_core::popmenu::{self, Close, Item, Outcome};
+use y_core::popmenu::{self, Item};
 use y_core::window::{self, lparam_point};
 use y_textedit::{Command as Editing, TextEdit};
 
 use super::App;
 use super::content::text_at;
 use super::input::focus_later;
-use crate::app::contextmenu::{self, Context, Plain, TextState, Ticks};
+use crate::app::contextmenu::{self, Context, TextState, Ticks};
 use crate::commands::Command;
 use crate::identity::WM_MENU_DONE;
 use crate::preview::split::Mode;
@@ -166,13 +166,8 @@ impl App {
         window::invalidate(hwnd, None);
         window::defer(move || {
             let hwnd = HWND(window as _);
-            let id = match popmenu::track(hwnd, &items, at, dark, &mut Plain) {
-                Ok(Outcome {
-                    close: Close::Chose(id),
-                    ..
-                }) => id,
-                _ => 0,
-            };
+            let chosen = popmenu::choose(hwnd, &items, at, dark);
+            let id = chosen.ok().flatten().unwrap_or(0);
             window::post(hwnd, WM_MENU_DONE, WPARAM(id as usize), LPARAM(0));
         });
     }

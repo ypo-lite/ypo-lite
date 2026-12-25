@@ -7,12 +7,13 @@
 
 use windows::Win32::Foundation::{HWND, LPARAM, RECT, WPARAM};
 use windows::Win32::UI::Controls::{
-    NMTTDISPINFOW, SetWindowTheme, TTF_TRANSPARENT, TTM_ADDTOOLW, TTM_NEWTOOLRECTW, TTM_POP,
-    TTM_RELAYEVENT, TTM_SETMAXTIPWIDTH, TTS_ALWAYSTIP, TTS_NOPREFIX, TTTOOLINFOW,
+    NMHDR, NMTTDISPINFOW, SetWindowTheme, TTF_TRANSPARENT, TTM_ADDTOOLW, TTM_NEWTOOLRECTW, TTM_POP,
+    TTM_RELAYEVENT, TTM_SETMAXTIPWIDTH, TTN_GETDISPINFOW, TTS_ALWAYSTIP, TTS_NOPREFIX, TTTOOLINFOW,
 };
 use windows::Win32::UI::WindowsAndMessaging::{MSG, SendMessageW, WM_THEMECHANGED};
 use windows::core::{PCWSTR, PWSTR};
 
+use super::Frame;
 use crate::window::{Control, wide};
 
 /// `LPSTR_TEXTCALLBACKW`: "ask me for the text".
@@ -137,6 +138,36 @@ impl TabTip {
                 Some(LPARAM(&msg as *const _ as isize)),
             );
         }
+    }
+
+    /// A mouse message of the window, for the tip of `frame`'s tabs: it is told
+    /// which is under the pointer, and decides when to show or hide.
+    pub fn relay_tabs(&mut self, frame: &Frame, message: u32, wparam: WPARAM, lparam: LPARAM) {
+        let (tab, text) = frame
+            .hovered_tab()
+            .map_or((None, String::new()), |(tab, text)| (Some(tab), text));
+        self.set_dark(frame.is_dark());
+        self.set_area(frame.tabs_area(self.owner));
+        self.hover(tab, &text);
+        self.relay(message, wparam, lparam);
+    }
+
+    /// `WM_NOTIFY`: answers if it is this tip's, asking for its text or not;
+    /// `false` if it is another control's.
+    ///
+    /// # Safety
+    /// `lparam` must be that of a `WM_NOTIFY`.
+    pub unsafe fn on_notify(&self, lparam: LPARAM) -> bool {
+        // SAFETY: WM_NOTIFY always carries an NMHDR.
+        let header = unsafe { &*(lparam.0 as *const NMHDR) };
+        if !self.is(header.hwndFrom) {
+            return false;
+        }
+        if header.code == TTN_GETDISPINFOW {
+            // SAFETY: the structure that goes with this code.
+            unsafe { self.answer(lparam) };
+        }
+        true
     }
 
     /// Whether `hwnd` is the tooltip control (a `WM_NOTIFY` from it).

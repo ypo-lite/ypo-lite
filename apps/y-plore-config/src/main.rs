@@ -21,7 +21,7 @@
 //! - [`file_icons`]: the icons read from files, in the background.
 //! - [`screens`]: the navigation pane's screens, their titles and ledes.
 //! - [`watch`]: noticing that either file changed on disk.
-//! - [`prefs`]: the screen that was open, in `y-plore-config.ini` next to
+//! - `ypo_ui::remembered`: the screen that was open, in `y-plore-config.ini` next to
 //!   `y-plore.xml`, never in it.
 //!
 //! **Two files.** `y-plore.xml` holds the settings: only this app (or a
@@ -62,7 +62,6 @@ mod marks_view;
 mod open_with_view;
 mod pickers;
 mod places_view;
-mod prefs;
 mod problems;
 mod screens;
 mod simple;
@@ -88,9 +87,12 @@ use y_plore::look::Source;
 use y_plore::settings::Settings;
 use y_plore::settings::edit::Draft;
 
-use prefs::Prefs;
 use ui::prelude::*;
+use ui::remembered;
 use watch::{Files, Stamps};
+
+/// Keeps the screen open, next to `y-plore.xml`.
+const PREFS: &str = "y-plore-config.ini";
 
 fn main() {
     // One editor at a time: two windows over one file would overwrite each
@@ -127,7 +129,6 @@ struct ConfigApp {
     folders: folders::Loaded,
     /// The files' stamps when last looked at, for telling which one changed.
     stamps: Stamps,
-    prefs: Prefs,
     screen: Screen,
     /// Whether the settings changed since the last load or save.
     dirty: bool,
@@ -361,13 +362,7 @@ impl Component for ConfigApp {
             Err(error) => {
                 let screen = page("Couldn't load y-plore.xml", error, ypo_ui::layout::empty());
                 let bar = self.bar("y-plore.xml couldn't be loaded", false, None, context);
-                let app: View = Grid::new()
-                    .rows([GridLength::STAR, GridLength::Auto])
-                    .keyed_children(ypo_ui::layout::keyed_views([
-                        ("page", cell(shell::page_frame(screen, layout), 0, 0)),
-                        ("bar", bar),
-                    ]))
-                    .into();
+                let app = shell::over_bar(shell::page_frame(screen, layout), bar);
                 return shell::window_frame(ipc::CONFIG_TITLE, app);
             }
         };
@@ -391,49 +386,24 @@ impl Component for ConfigApp {
             .into();
         let page = shell::page_frame(screen, layout);
 
-        let mut footer_view: Option<View> = None;
-        let menu_items = self.nav_items();
-        let content = page;
-        // The paths only fit a labelled pane; on the icon rail they're in the
-        // status tooltip instead.
-        if layout.pane_expanded {
-            let path =
-                |path: &Path| text::caption(path.display().to_string()).opacity(emphasis::SUBTLE);
-            let footer = Stack::vertical(space::XXS)
-                .child("caption", text::caption("Settings from"))
-                .child("settings", path(&self.files.settings))
-                .child("folders-caption", text::caption("Folders from"))
-                .child("folders", path(&self.files.folders));
-            footer_view = Some(
-                Border::new()
-                    .padding(Thickness::uniform(space::M))
-                    .content(footer)
-                    .into(),
-            );
-        }
-
-        let mut nav = shell::pane_mode(NavigationView::new(), layout)
-            .on_selected_tag_changed(context.callback(|tag: Option<std::rc::Rc<str>>| {
+        let nav = shell::navigation(
+            layout,
+            self.nav_items(),
+            page,
+            &[
+                ("Settings from", &self.files.settings),
+                ("Folders from", &self.files.folders),
+            ],
+            context.callback(|tag: Option<std::rc::Rc<str>>| {
                 Msg::Navigated(tag.map(|tag| tag.to_string()))
-            }))
-            .grid_row(0)
-            .keyed_menu_items(ypo_ui::layout::keyed_views(menu_items))
-            .content(content);
-        if let Some(footer) = footer_view {
-            nav = nav.pane_footer(footer);
-        }
+            }),
+        );
 
         let (status, healthy) = self.status(draft);
         let bar = self.bar(&status, healthy, Some(draft), context);
 
         // Nav takes the height the bar doesn't (`Star` over `Auto`).
-        let app: View = Grid::new()
-            .rows([GridLength::STAR, GridLength::Auto])
-            .keyed_children(ypo_ui::layout::keyed_views([
-                ("nav", View::from(nav)),
-                ("bar", bar),
-            ]))
-            .into();
+        let app = shell::over_bar(nav, bar);
         // Always the same wrapper, the app always its first child: if the root
         // changed shape when a picker opens (later phases), the reactor would
         // rebuild the whole app under it and every scroll position would be lost.
@@ -596,7 +566,9 @@ impl ConfigApp {
     fn open(files: Files, screen: Option<Screen>) -> ConfigApp {
         // Before reading, so that a change made while reading is seen.
         let stamps = files.stamps();
-        let prefs = Prefs::load(&prefs::path_for(&files.settings));
+        let last = remembered::screen(&files.settings, PREFS)
+            .and_then(|word| Screen::parse(&word))
+            .unwrap_or(Screen::General);
         let read = read_settings(&files.settings);
         let folders = folders::load_from(&files.folders);
         ConfigApp {
@@ -606,8 +578,7 @@ impl ConfigApp {
             settings_warnings: read.warnings,
             folders,
             stamps,
-            screen: screen.unwrap_or(prefs.last_screen),
-            prefs,
+            screen: screen.unwrap_or(last),
             files,
             dirty: false,
             save_error: None,
@@ -1194,8 +1165,7 @@ impl ConfigApp {
     fn go(&mut self, screen: Screen) {
         self.close_editors();
         self.screen = screen;
-        self.prefs.last_screen = screen;
-        self.prefs.save(&prefs::path_for(&self.files.settings));
+        remembered::keep_screen(&self.files.settings, PREFS, screen.word());
     }
 
     /// Writes `y-plore.xml`, unless it changed on disk since it was read: then
@@ -1285,15 +1255,12 @@ impl ConfigApp {
     }
 
     fn nav_item(&self, screen: Screen) -> View {
-        NavigationViewItem::new()
-            .tag(screen.word())
-            .is_selected(screen == self.screen)
-            .icon(screens::symbol(screen))
-            .content(text::body(match self.problems.count(screen) {
-                0 => screens::title(screen).to_owned(),
-                _ => format!("{} ⚠", screens::title(screen)),
-            }))
-            .into()
+        let name = match self.problems.count(screen) {
+            0 => screens::title(screen).to_owned(),
+            _ => format!("{} ⚠", screens::title(screen)),
+        };
+        let selected = screen == self.screen;
+        shell::nav_item(screen.word(), selected, screens::symbol(screen), name)
     }
 
     fn status(&self, draft: &Draft) -> (String, bool) {
@@ -1345,42 +1312,21 @@ impl ConfigApp {
         draft: Option<&Draft>,
         context: &ViewContext<Self>,
     ) -> View {
-        let ask = |question: &str, yes: (&str, fn() -> Msg), no: (&str, fn() -> Msg)| -> View {
-            let ((yes_label, yes), (no_label, no)) = (yes, no);
-            Stack::horizontal(space::S)
-                .child("ask", text::body(question))
-                .child(
-                    "yes",
-                    button(yes_label, true, true, context.callback(move |()| yes())),
-                )
-                .child(
-                    "no",
-                    button(no_label, false, true, context.callback(move |()| no())),
-                )
-                .into()
-        };
         let extra: Option<View> = if self.changed_on_disk {
-            Some(ask(
+            Some(shell::bar_question(
                 "Read it again?",
-                ("Reload", || Msg::ReloadConfirmed),
-                ("Keep mine", || Msg::KeepMine),
+                ("Reload", context.callback(|()| Msg::ReloadConfirmed)),
+                ("Keep mine", context.callback(|()| Msg::KeepMine)),
             ))
         } else if self.confirming_reload {
-            Some(ask(
-                "Discard unsaved changes?",
-                ("Discard", || Msg::ReloadConfirmed),
-                ("Keep editing", || Msg::ReloadCancelled),
+            Some(shell::discard_question(
+                context.callback(|()| Msg::ReloadConfirmed),
+                context.callback(|()| Msg::ReloadCancelled),
             ))
         } else {
-            self.undo.as_ref().map(|undo| {
-                Stack::horizontal(space::S)
-                    .child("what", text::body(undo.label.clone()))
-                    .child(
-                        "undo",
-                        button("Undo", false, true, context.callback(|()| Msg::Undo)),
-                    )
-                    .into()
-            })
+            self.undo
+                .as_ref()
+                .map(|undo| shell::bar_undo(&undo.label, context.callback(|()| Msg::Undo)))
         };
 
         let detail = format!(

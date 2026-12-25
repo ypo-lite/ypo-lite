@@ -213,6 +213,21 @@ pub fn size(items: &[Item], dpi: u32) -> (i32, i32) {
     levels::layout(items, dpi).1
 }
 
+/// [`track`] for a menu that needs nothing of its window while it is open:
+/// the id chosen, `None` if it was dismissed. A modal loop, as `track` is.
+///
+/// # Errors
+///
+/// The menu's window cannot be made.
+pub fn choose(owner: HWND, items: &[Item], at: POINT, dark: bool) -> Result<Option<u32>> {
+    struct Nothing;
+    impl Controller for Nothing {}
+    Ok(match track(owner, items, at, dark, &mut Nothing)?.close {
+        Close::Chose(id) => Some(id),
+        Close::Dismissed(_) => None,
+    })
+}
+
 /// Shows the menu with its top-left corner near `at` (kept inside the work
 /// area) and runs it until something is chosen or it is dismissed.
 pub fn track(
