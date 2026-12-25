@@ -31,7 +31,7 @@ apps are WinUI 3 editors for those files.
 | ![Y-Pop's popup menu](apps/y-pop/docs/images/y-pop_menu_01.png) | ![Y-Pop's search window](apps/y-pop/docs/images/y-pop_search_01.png) |
 | **Y-Pop**: menus | **Y-Pop**: search |
 | ![Y-Snap's action overlay](apps/y-snap/docs/images/y-snap_overlay_01.png) | ![Y-Plore's window](apps/y-plore/docs/images/y-plore_main.png) |
-| **Y-Snap** | **Y-Plore** |
+| **Y-Snap**: overlay on *Notepad* | **Y-Plore** |
 | ![Y-Dit's window](apps/y-dit/docs/images/y-dit_main.png) | ![Y-View's window](apps/y-view/docs/images/y-view_main.png) |
 | **Y-Dit** | **Y-View** |
 
