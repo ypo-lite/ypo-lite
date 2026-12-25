@@ -79,7 +79,7 @@ PowerToys' Command Palette, a launcher with a comparable job to Y-Pop's search:
 | ![Y-Snap, Y-Pop, Y-Coustic and Y-Plore in Process Explorer](docs/images/ypo-lite_memory.png) | ![PowerToys Command Palette, 190 MB private](docs/images/powertoys-palette_memory.png) |
 | **Ypo-Lite**, private bytes / working set:<br>Y-Snap 2.1 / 6.6 MB, Y-Pop 2.3 / 4.8 MB,<br>Y-Coustic 1.7 / 3.4 MB, Y-Plore 6.7 / 29.8 MB | **PowerToys**: Command Palette (`Microsoft.CmdPal.UI.exe`) 190.3 / 270.6 MB |
 
-Y-Dit, which is not in that picture, holds 2760 K (about 2.7 MB) of private
+Y-View, which is not in that picture, holds 2852 K (about 2.8 MB) of private
 memory.
 
 These are the private bytes and working set Windows reports on one machine,
