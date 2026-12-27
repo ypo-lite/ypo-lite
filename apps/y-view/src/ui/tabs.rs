@@ -37,7 +37,7 @@ impl App {
     /// picture read again.
     pub(super) fn show_page(&mut self, hwnd: HWND) {
         self.tab.show(self.pages.current());
-        self.gallery.rewind();
+        self.browser.gallery.rewind();
         self.warnings.clear();
         // Not the picture of the tab left.
         self.shown.ahead.picture = None;

@@ -35,6 +35,9 @@ Without the settings app, the file is opened in the program Windows gives
 saves `y-plore.xml`; Y-Plore sees the file change and takes the new settings
 at once, in every window.
 
+If the session (the tabs, the windows' places) cannot be saved, for example on
+a full disk or in a read-only folder, the status bar says so, once.
+
 ## The buttons at the right of the bar
 
 **⋯** opens a menu of what has no other button: *New window*, *Open second

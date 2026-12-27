@@ -14,6 +14,7 @@ use windows::Win32::System::Ole::{OleInitialize, OleUninitialize};
 use windows::Win32::UI::WindowsAndMessaging::{
     AllowSetForegroundWindow, DispatchMessageW, MSG, PM_REMOVE, PeekMessageW, TranslateMessage,
 };
+use y_explorer::threads;
 
 use crate::shell::{pathlist, shellmenu};
 
@@ -47,7 +48,8 @@ pub fn open_apart(
         // Dropped at the end of the block: the helper reads to the end.
         input.write_all(pathlist::encode(paths).as_bytes())?;
     }
-    std::thread::spawn(move || match child.wait_with_output() {
+    // Without it the files still open; only a failure goes unsaid (logged).
+    threads::spawn("open-wait", move || match child.wait_with_output() {
         Ok(output) if !output.status.success() => {
             failed(String::from_utf8_lossy(&output.stderr).trim().to_string());
         }

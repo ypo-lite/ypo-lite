@@ -61,8 +61,7 @@ pub(super) fn on_key(state: &Rc<RefCell<State>>, key: u16) {
         return;
     }
     let Some(row) = focused_row(list) else { return };
-    // SAFETY: only reads the keyboard's state.
-    let ctrl = unsafe { GetKeyState(i32::from(VK_CONTROL.0)) } < 0;
+    let ctrl = y_core::keyboard::is_down(VK_CONTROL);
     if ctrl && key == u16::from(b'C') {
         let path = state.borrow().path_of(row);
         if let Some(path) = path {
@@ -115,8 +114,7 @@ pub(super) fn on_notify(state: &Rc<RefCell<State>>, lparam: LPARAM) -> Option<LR
             let row = unsafe { &*(lparam.0 as *const NMITEMACTIVATE) }.iItem;
             if let Ok(row) = usize::try_from(row) {
                 act(state, Act::Open(row));
-                // SAFETY: only reads the keyboard's state.
-                if unsafe { GetKeyState(i32::from(VK_RETURN.0)) } < 0 {
+                if y_core::keyboard::is_down(VK_RETURN) {
                     act(state, Act::Toggle(row));
                 }
             }

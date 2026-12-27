@@ -15,6 +15,8 @@ use std::path::Path;
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
+use y_explorer::threads;
+
 /// What was found of one folder.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum FolderState {
@@ -142,7 +144,8 @@ pub fn check(paths: &[String], limit: Duration) -> Vec<FolderState> {
         let root_path = root.as_ref().map(Root::path);
         let folders: Vec<String> = members.iter().map(|&at| paths[at].clone()).collect();
         let send = send.clone();
-        std::thread::spawn(move || {
+        // One that cannot start answers nothing: its folders are unreachable.
+        threads::spawn("folder-check", move || {
             if let Some(root_path) = root_path {
                 let answer = std::fs::metadata(&root_path)
                     .map(|_| ())

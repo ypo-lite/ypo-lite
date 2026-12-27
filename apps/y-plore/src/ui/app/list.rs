@@ -5,7 +5,7 @@ use std::path::Path;
 
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, WPARAM};
 use windows::Win32::UI::Controls::NMHDR;
-use windows::Win32::UI::Input::KeyboardAndMouse::{GetKeyState, VK_ESCAPE, VK_SHIFT};
+use windows::Win32::UI::Input::KeyboardAndMouse::{VK_ESCAPE, VK_SHIFT};
 use y_core::monitor::cursor_position;
 use y_core::window::{self, lparam_point, post_box, take_box};
 use y_plore::controls::popmenu;
@@ -224,8 +224,7 @@ impl App {
         let dark = self.frame.is_dark();
         // Shift with a mouse click goes straight to the shell menu; Shift+F10
         // is only the keyboard way to the same menu as the menu key.
-        // SAFETY: reads the keyboard state of this thread.
-        let extended = !deleted && !keyboard && unsafe { GetKeyState(VK_SHIFT.0 as i32) } < 0;
+        let extended = !deleted && !keyboard && y_core::keyboard::is_down(VK_SHIFT);
         let window = hwnd.0 as isize;
         window::defer(move || {
             let hwnd = HWND(window as _);

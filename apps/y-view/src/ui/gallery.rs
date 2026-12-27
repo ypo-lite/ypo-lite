@@ -52,6 +52,23 @@ pub(super) struct Gallery {
     worker: Option<Worker>,
 }
 
+impl Gallery {
+    pub(super) fn leave_bar(&mut self, hwnd: HWND) {
+        if std::mem::take(&mut self.lit) {
+            window::invalidate(hwnd, None);
+        }
+    }
+
+    /// The thumb is let go; true if it was held.
+    pub(super) fn release_bar(&mut self, hwnd: HWND) -> bool {
+        let held = self.held.take().is_some();
+        if held {
+            window::invalidate(hwnd, None);
+        }
+        held
+    }
+}
+
 impl App {
     /// The file of the thumbnail at a point of what is under the title bar.
     pub(super) fn tile_file(&self, hwnd: HWND, (x, y): (i32, i32)) -> Option<std::path::PathBuf> {
@@ -143,17 +160,17 @@ impl App {
 
     fn scroll(&self, tiles: Tiles) -> i32 {
         tiles.clamp(if !self.tab.browsing {
-            self.gallery.strip_scroll
+            self.browser.gallery.strip_scroll
         } else {
-            self.gallery.grid_scroll
+            self.browser.gallery.grid_scroll
         })
     }
 
     fn set_scroll(&mut self, tiles: Tiles, scroll: i32) {
         if !self.tab.browsing {
-            self.gallery.strip_scroll = tiles.clamp(scroll);
+            self.browser.gallery.strip_scroll = tiles.clamp(scroll);
         } else {
-            self.gallery.grid_scroll = tiles.clamp(scroll);
+            self.browser.gallery.grid_scroll = tiles.clamp(scroll);
         }
     }
 
@@ -215,31 +232,31 @@ impl App {
             room: (side, side.saturating_sub(under).max(1)),
             ..self.setting(hwnd)
         };
-        let missing = self.gallery.thumbs.want(files, setting);
-        if self.gallery.worker.is_none() {
+        let missing = self.browser.gallery.thumbs.want(files, setting);
+        if self.browser.gallery.worker.is_none() {
             if missing.is_empty() {
                 return;
             }
             let window = hwnd.0 as isize;
-            self.gallery.worker = Worker::start(move |reply: Reply| {
+            self.browser.gallery.worker = Worker::start(move |reply: Reply| {
                 // Undelivered, it is dropped: the window is gone.
                 let _ = window::post_box(HWND(window as _), WM_THUMB, WPARAM(0), reply);
             })
             .ok();
         }
-        if let Some(worker) = &self.gallery.worker {
+        if let Some(worker) = &self.browser.gallery.worker {
             worker.ask(missing);
         }
     }
 
     pub(super) fn thumb_read(&mut self, hwnd: HWND, reply: Reply) {
-        if self.gallery.thumbs.receive(reply) {
+        if self.browser.gallery.thumbs.receive(reply) {
             window::invalidate(hwnd, None);
         }
     }
 
     pub(super) fn forget_thumb(&mut self, file: &std::path::Path) {
-        self.gallery.thumbs.forget(file);
+        self.browser.gallery.thumbs.forget(file);
     }
 
     /// What to draw of the thumbnails.
@@ -283,7 +300,7 @@ impl App {
                     side: tiles.cell,
                     pad,
                     label,
-                    picture: file.and_then(|file| self.gallery.thumbs.get(&file)),
+                    picture: file.and_then(|file| self.browser.gallery.thumbs.get(&file)),
                     current: self.tab.walk.index() == Some(index),
                 }
             })
@@ -299,7 +316,7 @@ impl App {
                 Some(Bar {
                     area,
                     thumb: (thumb.start as i32, thumb.length as i32),
-                    lit: self.gallery.lit || self.gallery.held.is_some(),
+                    lit: self.browser.gallery.lit || self.browser.gallery.held.is_some(),
                 })
             });
         Some(Shelf {
@@ -362,7 +379,7 @@ impl App {
         // SAFETY: a plain query of the keyboard layout.
         let character = unsafe { MapVirtualKeyW(u32::from(key), MAPVK_VK_TO_CHAR) };
         match char::from_u32(character) {
-            Some(' ') => self.typed.is_typing(Instant::now()),
+            Some(' ') => self.browser.typed.is_typing(Instant::now()),
             Some(character) => character != '\0' && !character.is_control(),
             None => false,
         }
@@ -374,12 +391,12 @@ impl App {
         let Some(character) = char::from_u32(code as u32).filter(|c| !c.is_control()) else {
             return;
         };
-        if let Some(side) = self.side.as_mut().filter(|side| side.is_active()) {
+        if let Some(side) = self.browser.side.as_mut().filter(|side| side.is_active()) {
             side.char(character);
             window::invalidate(hwnd, None);
             return;
         }
-        if !self.tab.browsing || !self.typed.add(character, Instant::now()) {
+        if !self.tab.browsing || !self.browser.typed.add(character, Instant::now()) {
             return;
         }
         let names: Vec<String> = (0..self.tab.walk.len())
@@ -392,8 +409,8 @@ impl App {
             .tab
             .walk
             .index()
-            .map_or(0, |at| at + usize::from(self.typed.is_first()));
-        let prefix = String::from_utf16_lossy(self.typed.text());
+            .map_or(0, |at| at + usize::from(self.browser.typed.is_first()));
+        let prefix = String::from_utf16_lossy(self.browser.typed.text());
         if let Some(found) = find_prefix(&names, from, &prefix) {
             self.select_at(hwnd, found);
         }
@@ -459,7 +476,7 @@ impl App {
             .hit((y - area.1) as f32, area.3 as f32, min)
         {
             Some(TrackHit::Thumb(offset)) => {
-                self.gallery.held = Some(offset);
+                self.browser.gallery.held = Some(offset);
                 window::capture_mouse(hwnd);
                 window::invalidate(hwnd, None);
             }
@@ -480,7 +497,7 @@ impl App {
     /// The pointer moved: the thumb follows while held, and the bar is lit
     /// under the pointer. True while the thumb is held.
     pub(super) fn move_bar(&mut self, hwnd: HWND, at: (i32, i32)) -> bool {
-        if let Some(offset) = self.gallery.held {
+        if let Some(offset) = self.browser.gallery.held {
             if let (tiles, Some(area)) = self.grid(hwnd) {
                 let min = font::scale(THUMB, window::dpi(hwnd)) as f32;
                 let start = (at.1 - area.1) as f32 - offset;
@@ -492,8 +509,8 @@ impl App {
             return true;
         }
         let lit = self.on_bar(hwnd, at);
-        if lit != self.gallery.lit {
-            self.gallery.lit = lit;
+        if lit != self.browser.gallery.lit {
+            self.browser.gallery.lit = lit;
             window::invalidate(hwnd, None);
         }
         if lit {
@@ -508,21 +525,6 @@ impl App {
             let _ = unsafe { TrackMouseEvent(&mut track) };
         }
         false
-    }
-
-    pub(super) fn leave_bar(&mut self, hwnd: HWND) {
-        if std::mem::take(&mut self.gallery.lit) {
-            window::invalidate(hwnd, None);
-        }
-    }
-
-    /// The thumb is let go; true if it was held.
-    pub(super) fn release_bar(&mut self, hwnd: HWND) -> bool {
-        let held = self.gallery.held.take().is_some();
-        if held {
-            window::invalidate(hwnd, None);
-        }
-        held
     }
 
     fn scroll_grid(&mut self, hwnd: HWND, to: i32) {

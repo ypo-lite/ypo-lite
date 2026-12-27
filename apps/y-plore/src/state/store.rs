@@ -69,20 +69,38 @@ enum Request {
 const FLUSH_WAIT: Duration = Duration::from_secs(2);
 
 impl Writer {
-    /// Starts the thread, writing to `path`.
-    pub fn start(path: PathBuf) -> Self {
-        Self::with_delay(path, DEBOUNCE)
+    /// Starts the thread, writing to `path`. `failed` is called, on that
+    /// thread, with why the file could not be written: once, and again only
+    /// after a write that worked.
+    pub fn start(path: PathBuf, failed: impl Fn(String) + Send + 'static) -> Self {
+        Self::with_delay(path, DEBOUNCE, failed)
     }
 
-    fn with_delay(path: PathBuf, delay: Duration) -> Self {
+    /// Whether there is a thread to write: without one nothing is saved.
+    pub fn running(&self) -> bool {
+        self.thread.is_some()
+    }
+
+    fn with_delay(
+        path: PathBuf,
+        delay: Duration,
+        failed: impl Fn(String) + Send + 'static,
+    ) -> Self {
         let (sender, receiver) = mpsc::channel::<Request>();
         let thread = std::thread::Builder::new()
             .name("state-writer".into())
             .spawn(move || {
                 let mut waiting: Option<State> = None;
-                let write = |waiting: &mut Option<State>| {
-                    if let Some(state) = waiting.take() {
-                        let _ = y_core::file::replace(&path, encode(&state));
+                let mut said = false;
+                let mut write = |waiting: &mut Option<State>| {
+                    let Some(state) = waiting.take() else { return };
+                    match y_core::file::replace(&path, encode(&state)) {
+                        Ok(()) => said = false,
+                        Err(error) if !said => {
+                            said = true;
+                            failed(format!("The session could not be saved: {error}"));
+                        }
+                        Err(_) => {}
                     }
                 };
                 loop {
@@ -105,6 +123,7 @@ impl Writer {
                     }
                 }
             })
+            // Without it `running` says so.
             .ok();
         Self {
             sender: thread.is_some().then_some(sender),
@@ -173,7 +192,7 @@ mod tests {
     #[test]
     fn the_last_state_given_is_written_when_the_writer_goes() {
         let path = scratch("last");
-        let writer = Writer::with_delay(path.clone(), Duration::from_secs(60));
+        let writer = Writer::with_delay(path.clone(), Duration::from_secs(60), |_| {});
         writer.save(state(r"C:\one"));
         writer.save(state(r"C:\two"));
         drop(writer);
@@ -184,9 +203,30 @@ mod tests {
     }
 
     #[test]
+    fn a_write_that_fails_is_said_once() {
+        let path = scratch("refused");
+        let folder = path.parent().expect("folder").to_path_buf();
+        // A file where the state file's folder is to be.
+        std::fs::create_dir_all(folder.parent().expect("above")).expect("made");
+        std::fs::write(&folder, "in the way").expect("written");
+        let (said, heard) = mpsc::channel();
+        let writer = Writer::with_delay(path, Duration::from_secs(60), move |why| {
+            let _ = said.send(why);
+        });
+        for name in [r"C:\one", r"C:\two"] {
+            writer.save(state(name));
+            writer.flush();
+        }
+        drop(writer);
+        let heard: Vec<String> = heard.iter().collect();
+        assert_eq!(heard.len(), 1, "{heard:?}");
+        let _ = std::fs::remove_dir_all(folder.parent().expect("above"));
+    }
+
+    #[test]
     fn a_flush_writes_at_once_and_the_writer_goes_on() {
         let path = scratch("flush");
-        let writer = Writer::with_delay(path.clone(), Duration::from_secs(60));
+        let writer = Writer::with_delay(path.clone(), Duration::from_secs(60), |_| {});
         writer.save(state(r"C:\one"));
         writer.flush();
         assert_eq!(

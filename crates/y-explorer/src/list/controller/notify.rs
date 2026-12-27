@@ -2,6 +2,7 @@
 //! takes, a rename ended.
 
 use super::*;
+use y_core::keyboard::is_down;
 
 impl View {
     /// A `WM_NOTIFY` of the window: `None` if it is not the list's. The
@@ -13,13 +14,11 @@ impl View {
 
     /// What the list tells, as the app is to hear it.
     pub(super) fn on_list(&mut self, notice: Notice) -> Option<Event> {
-        // SAFETY: reads the keyboard state of this thread.
-        let held = |key: u16| unsafe { GetKeyState(i32::from(key)) } < 0;
         match notice {
             // Ctrl+Enter opens tabs instead (see `Event::OpenInTabs`).
-            Notice::Activated(row) => (!held(VK_CONTROL.0)).then_some(Event::Open(row)),
-            Notice::Entered(row) => (!held(VK_CONTROL.0)).then_some(Event::OpenSelection(row)),
-            Notice::Key(key) => self.on_key(key, held(VK_CONTROL.0), held(VK_SHIFT.0)),
+            Notice::Activated(row) => (!is_down(VK_CONTROL)).then_some(Event::Open(row)),
+            Notice::Entered(row) => (!is_down(VK_CONTROL)).then_some(Event::OpenSelection(row)),
+            Notice::Key(key) => self.on_key(key, is_down(VK_CONTROL), is_down(VK_SHIFT)),
             Notice::HeaderClicked(key) => Some(Event::Sort(key)),
             Notice::HeaderMenu { column, at } => Some(Event::HeaderMenu { column, at }),
             Notice::SelectionChanged => Some(Event::Selection),

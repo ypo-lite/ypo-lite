@@ -2,6 +2,7 @@
 //! in it, the choice.
 
 use super::*;
+use y_core::keyboard::is_down;
 
 impl NavBar {
     /// Opens quick jump over `items` (the box takes the go-to box's place):
@@ -157,11 +158,11 @@ impl NavBar {
             k if k == VK_UP.0 => self.step_jump(-1),
             k if k == VK_NEXT.0 => self.step_jump(VISIBLE as isize),
             k if k == VK_PRIOR.0 => self.step_jump(-(VISIBLE as isize)),
-            k if k == VK_RETURN.0 => self.confirm_jump(key_down(VK_MENU.0)),
+            k if k == VK_RETURN.0 => self.confirm_jump(is_down(VK_MENU)),
             k if k == VK_ESCAPE.0 => self.close_box(true),
             // A recent folder taken away (as in a browser's address bar);
             // plain Delete stays the edit's.
-            k if k == VK_DELETE.0 && key_down(VK_SHIFT.0) => return self.forget_jump_row(),
+            k if k == VK_DELETE.0 && is_down(VK_SHIFT) => return self.forget_jump_row(),
             _ => return false,
         }
         true

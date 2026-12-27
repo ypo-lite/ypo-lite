@@ -63,7 +63,8 @@ impl App {
         }
     }
 
-    /// `WM_OPEN_FAILED`: files could not be opened; the status bar says so.
+    /// `WM_OPEN_FAILED` and `WM_STATE_FAILED`: files could not be opened, or
+    /// the session saved; the status bar says so.
     pub(super) fn on_open_failed(&mut self, hwnd: HWND, lparam: LPARAM) {
         // SAFETY: posted by `say_failed` for this message, taken once.
         let said = unsafe { take_box::<String>(lparam) };

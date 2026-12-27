@@ -53,7 +53,7 @@ const OWN_KEYS: [u16; 12] = [
 impl App {
     /// The width the sidebar takes from the grid, 0 when there is none.
     pub(super) fn side_width(&self, hwnd: HWND) -> i32 {
-        let Some(side) = self.side.as_ref().filter(|_| self.side_shown()) else {
+        let Some(side) = self.browser.side.as_ref().filter(|_| self.side_shown()) else {
             return 0;
         };
         let (width, _) = window::client_size(hwnd);
@@ -76,13 +76,13 @@ impl App {
 
     fn sync_side(&mut self, hwnd: HWND) {
         if !self.side_shown() {
-            if let Some(side) = &mut self.side {
+            if let Some(side) = &mut self.browser.side {
                 side.set_active(false);
                 side.set_shown(false);
             }
             return;
         }
-        if self.side.is_none() {
+        if self.browser.side.is_none() {
             self.make_side(hwnd);
         }
         let top = self.top();
@@ -90,7 +90,7 @@ impl App {
         let (width, height) = window::client_size(hwnd);
         let scale = window::dpi_scale(hwnd);
         let folder = self.tab.walk.dir().map(Path::to_string_lossy);
-        if let Some(side) = &mut self.side {
+        if let Some(side) = &mut self.browser.side {
             side.set_shown(true);
             side.place(top, height - top - status, width, scale);
             let folder = folder.as_deref().unwrap_or(tab::START);
@@ -117,13 +117,13 @@ impl App {
         let mut side = Sidebar::new(hwnd, pane, self.frame.palette(), options);
         // SAFETY: a plain query.
         side.set_focused(unsafe { GetFocus() } == hwnd);
-        self.side = Some(side);
+        self.browser.side = Some(side);
         sidebar::refresh_if_stale(hwnd);
     }
 
     pub(super) fn recolour_side(&mut self) {
         let colors = self.frame.palette();
-        if let Some(side) = &mut self.side {
+        if let Some(side) = &mut self.browser.side {
             side.set_colors(colors);
         }
     }
@@ -142,16 +142,16 @@ impl App {
             WM_PLACES => {
                 // SAFETY: posted by `sidebar::refresh`, taken once.
                 unsafe { sidebar::received(hwnd, lparam) };
-                if let Some(side) = &mut self.side {
+                if let Some(side) = &mut self.browser.side {
                     side.places_changed();
                 }
-                self.fill_start();
+                self.browser.fill_start();
                 done
             }
             WM_TREE_LISTED => {
                 // SAFETY: posted by y-explorer for this message, taken once.
                 let listed = unsafe { window::take_box::<TreeListed>(lparam) };
-                if let Some(side) = &mut self.side {
+                if let Some(side) = &mut self.browser.side {
                     // A folder found gone has nothing of ours to close.
                     let _ = side.tree_listed(*listed);
                 }
@@ -160,7 +160,7 @@ impl App {
             filecache::WM_FILE_ICON => {
                 // SAFETY: as above.
                 filecache::received(*unsafe { window::take_box::<filecache::Arrived>(lparam) });
-                self.repaint_start();
+                self.browser.repaint_start();
                 window::invalidate(hwnd, None);
                 done
             }
@@ -168,18 +168,18 @@ impl App {
                 // SAFETY: as above.
                 let loaded = unsafe { window::take_box::<looks::Loaded>(lparam) };
                 let _ = looks::received(*loaded);
-                self.repaint_start();
+                self.browser.repaint_start();
                 window::invalidate(hwnd, None);
                 done
             }
             WM_SETFOCUS | WM_KILLFOCUS => {
-                if let Some(side) = &mut self.side {
+                if let Some(side) = &mut self.browser.side {
                     side.set_focused(msg == WM_SETFOCUS);
                 }
                 None
             }
             WM_CAPTURECHANGED => {
-                let event = self.side.as_mut().and_then(Sidebar::capture_lost);
+                let event = self.browser.side.as_mut().and_then(Sidebar::capture_lost);
                 self.side_event(hwnd, event);
                 None
             }
@@ -195,7 +195,7 @@ impl App {
         wparam: WPARAM,
         lparam: LPARAM,
     ) -> Option<LRESULT> {
-        let side = self.side.as_mut()?;
+        let side = self.browser.side.as_mut()?;
         let (x, y) = window::lparam_point(lparam);
         let done = Some(LRESULT(0));
         match msg {
@@ -274,18 +274,18 @@ impl App {
             Event::OpenInTab(path) => self.open_folder_tab(hwnd, path),
             Event::Menu(path, at) => folder_menu(hwnd, path, at, self.dark),
             Event::ToList => {
-                if let Some(side) = &mut self.side {
+                if let Some(side) = &mut self.browser.side {
                     side.set_active(false);
                 }
             }
             Event::Resized => {
-                if let Some(side) = &self.side {
+                if let Some(side) = &self.browser.side {
                     let width = side.pane().width;
                     self.remember(hwnd, |config| config.sidebar_width = width);
                 }
             }
             Event::ViewChanged => {
-                if let Some(side) = &self.side {
+                if let Some(side) = &self.browser.side {
                     let folders = side.pane().folders;
                     if folders != self.config.sidebar_folders {
                         self.remember(hwnd, |config| config.sidebar_folders = folders);

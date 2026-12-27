@@ -3,7 +3,7 @@
 //! view, the overlay of a drive, folder looks, the shelf and the favourites.
 
 use windows::Win32::Foundation::{HWND, POINT, WPARAM};
-use windows::Win32::UI::Input::KeyboardAndMouse::{GetFocus, GetKeyState, VK_SHIFT};
+use windows::Win32::UI::Input::KeyboardAndMouse::{GetFocus, VK_SHIFT};
 use y_core::menu::PopupMenu;
 use y_core::monitor::cursor_position;
 use y_core::window::{self, post_box};
@@ -280,7 +280,7 @@ impl App {
         change(&mut arrangement);
         sidebar::set_arrangement(arrangement);
         let window = hwnd.0 as isize;
-        std::thread::spawn(move || {
+        self.worker(hwnd, "places", move || {
             let changed = folders::update(&folders::path(), |f| {
                 f.places = arrangement;
                 Ok(())
@@ -505,7 +505,7 @@ impl App {
             toplevel::set_look(folder, look.clone());
         }
         let (folder, window) = (folder.to_string(), hwnd.0 as isize);
-        std::thread::spawn(move || {
+        self.worker(hwnd, "look", move || {
             let changed = folders::update(&folders::path(), |f| {
                 f.set_look(&folder, look.clone());
                 Ok(())
@@ -545,7 +545,7 @@ impl App {
         let add = !self.is_favourite(folder);
         let folder = folder.to_string();
         let window = hwnd.0 as isize;
-        std::thread::spawn(move || {
+        self.worker(hwnd, "favourite", move || {
             let said = match folders::update(&folders::path(), |f| {
                 if add {
                     f.add_favourite(&folder)
@@ -571,8 +571,7 @@ impl App {
 
     /// `WM_KEYDOWN` while the sidebar has the keyboard.
     pub(super) fn on_side_key(&mut self, hwnd: HWND, wparam: WPARAM) {
-        // SAFETY: a plain key state query.
-        let shift = unsafe { GetKeyState(i32::from(VK_SHIFT.0)) } < 0;
+        let shift = y_core::keyboard::is_down(VK_SHIFT);
         let event = self
             .sidebar
             .as_mut()

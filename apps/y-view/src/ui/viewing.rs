@@ -117,6 +117,15 @@ impl Choices for ViewChoices {
     }
 }
 
+impl ViewButton {
+    /// The pointer has left the window.
+    pub(super) fn leave(&mut self, hwnd: HWND) {
+        if std::mem::take(&mut self.hover) {
+            window::invalidate(hwnd, None);
+        }
+    }
+}
+
 impl App {
     /// Whether the grid's cells are named: unless said otherwise, when more
     /// than pictures are listed.
@@ -142,8 +151,8 @@ impl App {
         Button {
             picture,
             word,
-            hover: self.view_button.hover,
-            open: self.view_button.open,
+            hover: self.browser.view_button.hover,
+            open: self.browser.view_button.open,
         }
     }
 
@@ -218,7 +227,7 @@ impl App {
         };
         let corner = window::to_screen(hwnd, corner);
         let (choices, colors) = (self.choices(), self.frame.palette());
-        self.view_button.open = true;
+        self.browser.view_button.open = true;
         window::invalidate(hwnd, None);
         // Its window is made outside this message.
         window::defer(move || match zoom {
@@ -228,7 +237,7 @@ impl App {
     }
 
     pub(super) fn view_popup_closed(&mut self, hwnd: HWND) {
-        self.view_button.open = false;
+        self.browser.view_button.open = false;
         window::invalidate(hwnd, None);
     }
 
@@ -265,8 +274,8 @@ impl App {
         let (x, y) = window::lparam_point(lparam);
         let area = self.view_button_area(hwnd);
         let on = area.is_some_and(|a| x >= a.left && x < a.right && y >= a.top && y < a.bottom);
-        if on != self.view_button.hover {
-            self.view_button.hover = on;
+        if on != self.browser.view_button.hover {
+            self.browser.view_button.hover = on;
             window::invalidate(hwnd, area.as_ref());
         }
         if !on {
@@ -278,11 +287,5 @@ impl App {
             self.open_view_popup(hwnd, false);
         }
         Some(LRESULT(0))
-    }
-
-    pub(super) fn leave_view_button(&mut self, hwnd: HWND) {
-        if std::mem::take(&mut self.view_button.hover) {
-            window::invalidate(hwnd, None);
-        }
     }
 }

@@ -23,10 +23,11 @@ use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, WPARAM};
 use windows::Win32::System::Ole::{OleFlushClipboard, OleInitialize, OleUninitialize};
 use windows::Win32::UI::WindowsAndMessaging::{
     AllowSetForegroundWindow, DispatchMessageW, IsWindow, MSG, PM_REMOVE, PeekMessageW,
-    PostMessageW, TranslateMessage, WM_TIMER, WS_EX_TOOLWINDOW, WS_POPUP,
+    PostMessageW, PostQuitMessage, TranslateMessage, WM_QUIT, WM_TIMER, WS_EX_TOOLWINDOW, WS_POPUP,
 };
 use windows::core::Result;
 use y_core::window::{self, WindowHandler, WindowSpec};
+use y_explorer::threads;
 
 use crate::controls::popmenu::{self, Close, Controller, Item};
 use crate::shell::pathlist;
@@ -102,7 +103,17 @@ impl Session {
                 let paths = pathlist::encode(&self.args.paths);
                 // On its own thread: the menu does not wait for the helper to
                 // read. Dropping `input` ends what it reads.
-                std::thread::spawn(move || input.write_all(paths.as_bytes()));
+                let told = threads::spawn("menu-paths", move || {
+                    // It fails only if the helper is gone.
+                    let _ = input.write_all(paths.as_bytes());
+                });
+                if !told {
+                    // It would take the selection for none, and show the
+                    // folder's menu.
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    return;
+                }
             }
             // SAFETY: lets the helper take the foreground for its menu.
             let _ = unsafe { AllowSetForegroundWindow(child.id()) };
@@ -127,6 +138,11 @@ impl Session {
             // SAFETY: the thread's own message loop.
             unsafe {
                 if PeekMessageW(&mut msg, None, 0, 0, PM_REMOVE).as_bool() {
+                    if msg.message == WM_QUIT {
+                        // For the outer loop: dispatching it would drop it.
+                        PostQuitMessage(msg.wParam.0 as i32);
+                        return;
+                    }
                     if !self.on_message(&msg) {
                         let _ = TranslateMessage(&msg);
                         DispatchMessageW(&msg);
@@ -396,4 +412,28 @@ pub fn run_host(args: &[String]) -> Result<()> {
         OleUninitialize();
     }
     result
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_quit_met_while_waiting_is_still_there_after() {
+        let mut session = Session::new(SpawnArgs {
+            parent: 0,
+            at: POINT::default(),
+            extended: false,
+            dir: String::new(),
+            paths: Vec::new(),
+        });
+        let mut msg = MSG::default();
+        // SAFETY: this test thread's own queue.
+        let left = unsafe {
+            PostQuitMessage(7);
+            session.wait_ready(Duration::from_secs(5));
+            PeekMessageW(&mut msg, None, 0, 0, PM_REMOVE).as_bool()
+        };
+        assert!(left && msg.message == WM_QUIT && msg.wParam.0 == 7);
+    }
 }

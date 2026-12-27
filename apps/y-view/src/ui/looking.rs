@@ -230,7 +230,7 @@ impl App {
     }
 
     pub(super) fn button_up(&mut self, hwnd: HWND) {
-        let bar = self.release_bar(hwnd);
+        let bar = self.browser.gallery.release_bar(hwnd);
         if self.pointer.drag.take().is_some() || bar {
             // It tells the window at once: not from inside this message.
             window::defer(window::release_capture);
@@ -238,7 +238,7 @@ impl App {
     }
 
     pub(super) fn capture_lost(&mut self, hwnd: HWND) {
-        self.release_bar(hwnd);
+        self.browser.gallery.release_bar(hwnd);
         self.pointer.drag = None;
     }
 }

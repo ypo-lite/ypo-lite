@@ -38,7 +38,6 @@ mod paint;
 mod shortcut;
 mod split;
 
-use shortcut::key_down;
 pub use shortcut::{
     FAVOURITE_BASE, Shortcut, favourite_for, key_text, set_favourite_keys, set_key_table,
     shortcut_for, with_key,

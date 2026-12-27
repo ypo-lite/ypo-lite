@@ -11,7 +11,7 @@ use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows::Win32::Graphics::Gdi::{HDC, InvalidateRect, ScreenToClient};
 use windows::Win32::UI::Controls::WM_MOUSELEAVE;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    GetDoubleClickTime, GetFocus, GetKeyState, VK_CONTROL, VK_F2, VK_MENU, VK_SHIFT,
+    GetDoubleClickTime, GetFocus, VK_CONTROL, VK_F2, VK_MENU, VK_SHIFT,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     DLGC_WANTARROWS, DLGC_WANTCHARS, GetCursorPos, GetScrollInfo, GetSystemMetrics, SB_HORZ,
@@ -24,6 +24,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
     WM_MOUSEHWHEEL, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_NOTIFY, WM_PAINT, WM_PRINTCLIENT,
     WM_RBUTTONDOWN, WM_SETFOCUS, WM_SIZE, WM_THEMECHANGED, WM_TIMER, WM_VSCROLL,
 };
+use y_core::keyboard::is_down;
 use y_core::window::{WindowHandler, hiword, loword, lparam_point, track_mouse_leave};
 
 use super::gesture::{Gesture, is_drag, scroll_step};
@@ -42,11 +43,6 @@ const EN_CHANGE: usize = 0x0300;
 
 pub struct Handler {
     pub core: Core,
-}
-
-fn held(key: u16) -> bool {
-    // SAFETY: only reads the keyboard's state.
-    unsafe { GetKeyState(i32::from(key)) < 0 }
 }
 
 /// What the view is told after the user changed the selection or the focus.
@@ -341,8 +337,8 @@ fn rename_tick(core: &Core, hwnd: HWND) {
 fn key_down(core: &Core, hwnd: HWND, code: u16) {
     y_core::window::kill_timer(hwnd, RENAME_TIMER);
     let keys = Keys {
-        shift: held(VK_SHIFT.0),
-        control: held(VK_CONTROL.0),
+        shift: is_down(VK_SHIFT),
+        control: is_down(VK_CONTROL),
     };
     let Some((key, parent)) = with(core, |s| (s.on_key(code, keys), s.parent)) else {
         return;

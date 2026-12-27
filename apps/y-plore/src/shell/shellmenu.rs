@@ -97,12 +97,14 @@ struct ShellPopup(HMENU);
 
 impl ShellPopup {
     fn new() -> Result<Self> {
+        // SAFETY: no argument; the menu made is owned by `Self`.
         unsafe { CreatePopupMenu() }.map(Self)
     }
 }
 
 impl Drop for ShellPopup {
     fn drop(&mut self) {
+        // SAFETY: the menu `new` made, destroyed this once.
         let _ = unsafe { DestroyMenu(self.0) };
     }
 }
@@ -139,8 +141,10 @@ fn invoke(menu: &IContextMenu, owner: HWND, command: u32, mask: u32, at: POINT) 
 pub fn open_together(owner: HWND, paths: &[String]) -> Result<()> {
     let menu = bind(owner, "", paths)?;
     let popup = ShellPopup::new()?;
+    // SAFETY: the menu is alive, and the ids it may give are the range passed.
     unsafe { menu.QueryContextMenu(popup.0, 0, FIRST_COMMAND, LAST_COMMAND, CMF_DEFAULTONLY) }
         .ok()?;
+    // SAFETY: `popup` is a live menu.
     let command = unsafe { GetMenuDefaultItem(popup.0, 0, GMDI_USEDISABLED) };
     if !(FIRST_COMMAND..=LAST_COMMAND).contains(&command) {
         return Err(Error::new(E_FAIL, "these files have no default command"));
@@ -166,9 +170,11 @@ pub fn prepare(owner: HWND, dir: &str, paths: &[String], extended: bool) -> Resu
     let menu = bind(owner, dir, paths)?;
     let popup = ShellPopup::new()?;
     let flags = CMF_NORMAL | CMF_EXPLORE | if extended { CMF_EXTENDEDVERBS } else { 0 };
+    // SAFETY: the menu is alive, and the ids it may give are the range passed.
     let queried = unsafe { menu.QueryContextMenu(popup.0, 0, FIRST_COMMAND, LAST_COMMAND, flags) };
     let build = started.elapsed();
     queried.ok()?;
+    // SAFETY: `popup` is a live menu.
     let items = unsafe { GetMenuItemCount(Some(popup.0)) };
     Ok(Prepared {
         menu,
@@ -202,7 +208,9 @@ impl Prepared {
             build,
             items,
         } = self;
-        // SAFETY: `GetCommandString` writes at most 64 UTF-16 units in `verb`.
+        // SAFETY: `popup`, `menu` and the caller's `owner` are alive while the
+        // menu is tracked; `GetCommandString` writes at most 64 UTF-16 units
+        // (128 bytes) in `verb`.
         unsafe {
             ACTIVE.with(|active| {
                 *active.borrow_mut() = Some(Active {

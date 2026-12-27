@@ -86,7 +86,7 @@ impl App {
                 let _ = window::post_box(HWND(window as _), WM_PATH_KIND, WPARAM(0), answer);
             });
         if let Err(error) = spawned {
-            self.start.arrived();
+            self.browser.start.arrived();
             self.warn(hwnd, format!("Not opened: {error}"));
         }
     }
@@ -103,7 +103,7 @@ impl App {
         }
         match then {
             Then::InTab => {
-                self.start.arrived();
+                self.browser.start.arrived();
                 self.open_in_tab(hwnd, &path, folder);
             }
             Then::Open if folder => self.open_dir(hwnd, &path),

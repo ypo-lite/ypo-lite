@@ -13,6 +13,7 @@
 //! tab-list menu to offer.
 
 use std::cell::RefCell;
+use std::sync::atomic::{AtomicIsize, Ordering};
 
 use windows::Win32::Foundation::{HWND, LPARAM, RECT, WPARAM};
 use windows::Win32::Graphics::Gdi::{MONITOR_DEFAULTTONULL, MonitorFromRect};
@@ -25,7 +26,7 @@ use windows::core::Result;
 use y_core::window::{self, WindowSpec, post_box};
 use y_plore::look::{Look, Looks};
 use y_plore::model::history::{Second, TabSet};
-use y_plore::msgs::{WM_GIT_CHOICES, WM_RECENT, WM_SELECT_NAME};
+use y_plore::msgs::{WM_GIT_CHOICES, WM_RECENT, WM_SELECT_NAME, WM_STATE_FAILED};
 use y_plore::settings::{Favourite, Loaded};
 use y_plore::state::store::Writer;
 use y_plore::state::{Pane, Place, Session, State, WindowState, history, recent, shelf};
@@ -111,6 +112,10 @@ impl Registry {
     /// marked as changed now.
     fn save(&self) {
         let Some(writer) = &self.writer else { return };
+        // Who hears of it if the write fails: the most recently active.
+        if let Some((hwnd, _)) = self.windows.iter().rev().find(|(w, _)| !w.0.is_null()) {
+            TOLD.store(hwnd.0 as isize, Ordering::Relaxed);
+        }
         let windows = self
             .windows
             .iter()
@@ -132,6 +137,19 @@ impl Registry {
             state.previous.iter_mut().for_each(Session::drop_trees);
         }
         writer.save(state);
+    }
+}
+
+/// The window a failed write of the state file is told to.
+static TOLD: AtomicIsize = AtomicIsize::new(0);
+
+/// The writer of the state file could not write it, `why`; called on its
+/// thread.
+pub fn state_failed(why: String) {
+    let hwnd = HWND(TOLD.load(Ordering::Relaxed) as _);
+    if !hwnd.0.is_null() {
+        // The window is gone: nobody to tell.
+        let _ = post_box(hwnd, WM_STATE_FAILED, WPARAM(0), why);
     }
 }
 
