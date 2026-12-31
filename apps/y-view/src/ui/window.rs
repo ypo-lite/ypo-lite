@@ -21,8 +21,6 @@ use y_core::keys::KeyTable;
 use y_core::resources::{IconSize, app_icon_or_stock};
 use y_core::window::{self, WindowHandler, WindowIcons, WindowSpec};
 use y_core::{clipboard, font, memory, theme};
-use y_explorer::list::control::Typed;
-use y_explorer::sidebar::Sidebar;
 use y_explorer::startpage::TileMenu;
 use y_explorer::win_msgs::{WM_START_MENU, WM_START_OPEN};
 use y_view::backdrop::Backdrop;
@@ -38,10 +36,10 @@ use y_view::status;
 use y_view::view::View;
 use y_view::walk::Step;
 
+use super::browser::Browser;
 use super::chrome;
 use super::files::Files;
 use super::fullscreen::Before;
-use super::gallery::Gallery;
 use super::looking::Pointer;
 use super::menu::{self, Checked};
 use super::messages::{
@@ -57,9 +55,8 @@ use super::renaming::Renaming;
 use super::session::Keeping;
 use super::shown::Shown;
 use super::side::folder_menu;
-use super::start::Start as StartShown;
 use super::toolbar::Toolbar;
-use super::viewing::{ViewButton, ViewChoices};
+use super::viewing::ViewChoices;
 use super::zooming::ZoomChoices;
 use y_view::pasted::{self, Held};
 use y_view::session::{Folders, Keeper, Restored};
@@ -109,15 +106,12 @@ pub(super) struct App {
     pub(super) pointer: Pointer,
     /// While the window covers the screen: where it was.
     pub(super) full: Option<Before>,
-    pub(super) gallery: Gallery,
+    /// The grid and what stands around it.
+    pub(super) browser: Browser,
     /// The title bar, with its tabs.
     pub(super) frame: Frame,
     pub(super) pages: Pages,
     pub(super) tip: Option<TabTip>,
-    /// Beside the grid, from the first time it shows one.
-    pub(super) side: Option<Sidebar>,
-    /// The page of places of a tab on no folder.
-    pub(super) start: StartShown,
     pub(super) toolbar: Toolbar,
     /// Deleting, renaming, copying.
     pub(super) files: Files,
@@ -129,10 +123,6 @@ pub(super) struct App {
     pub(super) keeping: Keeping,
     /// Paths the disk is being asked about.
     pub(super) probe: Probe,
-    /// In the status bar, while browsing.
-    pub(super) view_button: ViewButton,
-    /// The letters typed to jump to a name of the grid.
-    pub(super) typed: Typed,
     pub(super) keys: Rc<KeyTable<Command>>,
 }
 
@@ -172,16 +162,12 @@ pub fn run(start: Start) -> windows::core::Result<()> {
         frame: Frame::new(),
         pages: Pages::default(),
         tip: None,
-        side: None,
-        start: StartShown::waiting(waiting),
         toolbar: Toolbar::default(),
-        view_button: ViewButton::default(),
         files: Files::default(),
         pasting: Pasting::default(),
         renaming: None,
         keeping: Keeping::new(folders),
         probe: Probe::default(),
-        typed: Typed::default(),
         keys: Rc::new(command::key_table(&config.keys).0),
         config,
         shown: Shown::default(),
@@ -189,7 +175,7 @@ pub fn run(start: Start) -> windows::core::Result<()> {
         sizing: false,
         pointer: Pointer::default(),
         full: None,
-        gallery: Gallery::default(),
+        browser: Browser::waiting(waiting),
     };
     let (position, size) = match &start {
         Start::Tab(_, [x, y, w, h]) => ((*x, *y), (*w, *h)),
@@ -344,7 +330,7 @@ impl App {
         paint::draw(hwnd, hdc, (left, self.top()), &scene);
         self.paint_view_button(hwnd, hdc);
         self.paint_toolbar(hwnd, hdc);
-        if let Some(side) = self.side.as_mut().filter(|_| left > 0) {
+        if let Some(side) = self.browser.side.as_mut().filter(|_| left > 0) {
             side.paint(hdc);
         }
     }
@@ -627,7 +613,7 @@ impl WindowHandler for App {
                 self.request(hwnd);
             }
             // The start page takes the keys back from the window.
-            WM_SETFOCUS => self.focus_start(),
+            WM_SETFOCUS => self.browser.focus_start(),
             WM_START_OPEN => {
                 // SAFETY: posted by the start page with a `String`, taken once.
                 let path = unsafe { window::take_box::<String>(lparam) };
@@ -652,7 +638,7 @@ impl WindowHandler for App {
             WM_CHAR => self.type_ahead(hwnd, wparam.0),
             WM_KEYDOWN => {
                 let command = menu::of_key(&self.keys, wparam.0 as u16)?;
-                let on_side = self.side.as_ref().is_some_and(Sidebar::is_active);
+                let on_side = self.browser.side_has_keys();
                 if on_side
                     && matches!(
                         command,
@@ -675,9 +661,9 @@ impl WindowHandler for App {
             WM_LBUTTONUP => self.button_up(hwnd),
             WM_CAPTURECHANGED => self.capture_lost(hwnd),
             WM_MOUSELEAVE => {
-                self.leave_bar(hwnd);
+                self.browser.gallery.leave_bar(hwnd);
                 self.leave_toolbar(hwnd);
-                self.leave_view_button(hwnd);
+                self.browser.view_button.leave(hwnd);
             }
             // The mouse's back and forward buttons.
             WM_APPCOMMAND => {
@@ -721,7 +707,7 @@ impl WindowHandler for App {
                 // SAFETY: posted by `run` with a `Page` and its file, taken
                 // once.
                 let tab = unsafe { window::take_box::<(Page, Option<Held>)>(lparam) };
-                self.start.arrived();
+                self.browser.start.arrived();
                 let (page, held) = *tab;
                 self.take_page(hwnd, page, held);
             }

@@ -27,8 +27,8 @@ use windows::Win32::Graphics::Gdi::{
 };
 use windows::Win32::UI::Controls::WM_MOUSELEAVE;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    GetKeyState, VK_APPS, VK_CONTROL, VK_DOWN, VK_END, VK_F10, VK_HOME, VK_LEFT, VK_NEXT, VK_PRIOR,
-    VK_RETURN, VK_RIGHT, VK_SHIFT, VK_SPACE, VK_UP,
+    VK_APPS, VK_CONTROL, VK_DOWN, VK_END, VK_F10, VK_HOME, VK_LEFT, VK_NEXT, VK_PRIOR, VK_RETURN,
+    VK_RIGHT, VK_SHIFT, VK_SPACE, VK_UP,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     DLGC_WANTARROWS, DLGC_WANTCHARS, DestroyWindow, GetClientRect, SW_HIDE, SW_SHOWNA,
@@ -725,8 +725,7 @@ impl WindowHandler for Handler {
                 Some(LRESULT(0))
             }
             WM_SYSKEYDOWN if wparam.0 as u16 == VK_F10.0 => {
-                // SAFETY: reads the keyboard state of this thread.
-                let shift = unsafe { GetKeyState(i32::from(VK_SHIFT.0)) } < 0;
+                let shift = y_core::keyboard::is_down(VK_SHIFT);
                 if !shift {
                     return None;
                 }

@@ -89,7 +89,7 @@ impl App {
         self.keeping.keeper = Some(keeper);
         self.warnings.extend(warning);
         if any {
-            self.start.arrived();
+            self.browser.start.arrived();
             self.show_page(hwnd);
         }
     }

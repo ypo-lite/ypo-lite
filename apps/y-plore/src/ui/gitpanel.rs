@@ -34,7 +34,7 @@ use windows::Win32::UI::Controls::{
     WM_MOUSELEAVE,
 };
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    GetFocus, GetKeyState, VK_CONTROL, VK_ESCAPE, VK_F5, VK_LEFT, VK_RETURN, VK_RIGHT,
+    GetFocus, VK_CONTROL, VK_ESCAPE, VK_F5, VK_LEFT, VK_RETURN, VK_RIGHT,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     DestroyWindow, GetClientRect, IDC_SIZEWE, LoadCursorW, MoveWindow, SW_HIDE, SW_SHOWNA,

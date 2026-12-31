@@ -298,9 +298,9 @@ impl App {
     /// Items dropped on the empty strip: a worker tells the folders from the
     /// files (the UI thread does not touch the disk) and posts them back
     /// (`WM_STRIP_OPEN`); what is gone is left out.
-    fn sort_dropped(&self, hwnd: HWND, x: i32, items: Vec<String>) {
+    fn sort_dropped(&mut self, hwnd: HWND, x: i32, items: Vec<String>) {
         let window = hwnd.0 as isize;
-        std::thread::spawn(move || {
+        self.worker(hwnd, "drop", move || {
             let sorted = classify(items);
             let _ = post_box(
                 HWND(window as _),
@@ -313,9 +313,9 @@ impl App {
 
     /// Items dropped on the shelf's zone: a worker tells the folders from the
     /// files, and `WM_SHELF_DROP` brings them back to be put on the shelf.
-    fn shelve_dropped(&self, hwnd: HWND, items: Vec<String>) {
+    fn shelve_dropped(&mut self, hwnd: HWND, items: Vec<String>) {
         let window = hwnd.0 as isize;
-        std::thread::spawn(move || {
+        self.worker(hwnd, "drop", move || {
             let _ = post_box(HWND(window as _), WM_SHELF_DROP, WPARAM(0), classify(items));
         });
     }

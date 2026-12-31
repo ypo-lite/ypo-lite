@@ -50,7 +50,7 @@ impl App {
         if self.config.background != old.background {
             self.follow_system_theme(hwnd);
         }
-        if let Some(side) = &mut self.side {
+        if let Some(side) = &mut self.browser.side {
             if self.config.sidebar_width != old.sidebar_width {
                 let scale = window::dpi_scale(hwnd);
                 side.set_width_px(f32::from(self.config.sidebar_width) * scale, scale);

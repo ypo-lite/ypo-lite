@@ -4,7 +4,7 @@
 //! The module that sends or handles a message re-exports it, so it is still
 //! reached as `navbar::WM_NAV_KEY` and the like.
 //!
-//! Free: 2 to 9. Next after the last: 65.
+//! Free: 2 to 9. Next after the last: 68.
 //!
 //! A `Box<T>` in `lParam` is put there by `y_core::window::post_box` and
 //! taken back, once, by `y_core::window::take_box` (or the sending module's
@@ -78,6 +78,9 @@ pub const WM_DRAGDONE: u32 = WM_APP + 19;
 /// Files could not be opened (by a program of `<open-with>` or by Windows'
 /// own): `lParam` a `Box<String>`, what the status bar says.
 pub const WM_OPEN_FAILED: u32 = WM_APP + 66;
+/// The state file could not be written: `lParam` a `Box<String>`, what the
+/// status bar says.
+pub const WM_STATE_FAILED: u32 = WM_APP + 67;
 
 // --- The shell menu's helper process (`shell/menuhost.rs`) ---------------------
 

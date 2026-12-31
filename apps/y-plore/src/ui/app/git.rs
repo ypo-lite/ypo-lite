@@ -326,7 +326,7 @@ impl App {
             timeout: Duration::from_secs(u64::from(self.settings.git.timeout)),
         };
         let window = hwnd.0 as isize;
-        std::thread::spawn(move || {
+        let started = self.worker(hwnd, "git-look", move || {
             let folder = request.folder.clone();
             let looked = session::look(&request, |root| {
                 let reading = (folder.clone(), root.to_string());
@@ -339,6 +339,13 @@ impl App {
             };
             let _ = post_box(HWND(window as _), WM_GIT_LOOKED, WPARAM(0), answered);
         });
+        if !started {
+            // No look is under way, and none is tried again until asked for.
+            self.git.screen.pane_mut(pane).turns = Turns::default();
+            if let Some(repo) = self.git.screen.repo_of_mut(pane) {
+                repo.pace.ended(Instant::now(), Duration::ZERO, false);
+            }
+        }
     }
 
     /// git started to read: said, unless there is a status to keep showing.
@@ -530,7 +537,7 @@ impl App {
             gitpanel::Event::Open { root, relative } => {
                 let window = hwnd.0 as isize;
                 // Whether its folder is still there is the disk's to say.
-                std::thread::spawn(move || {
+                self.worker(hwnd, "git-locate", move || {
                     let found = panel::locate(&root, &relative);
                     let _ = post_box(HWND(window as _), WM_GIT_LOCATED, WPARAM(0), found);
                 });
@@ -616,7 +623,7 @@ impl App {
         }
         self.git.asking = true;
         let window = hwnd.0 as isize;
-        std::thread::spawn(move || {
+        self.git.asking = self.worker(hwnd, "git-propose", move || {
             let proposal = ask::propose(&root);
             let _ = post_box(HWND(window as _), WM_GIT_PROPOSAL, WPARAM(0), proposal);
         });
@@ -665,7 +672,7 @@ impl App {
     /// then brings the file back to every window.
     fn git_write(&mut self, hwnd: HWND, changes: Vec<Change>, done: &'static str) {
         let window = hwnd.0 as isize;
-        std::thread::spawn(move || {
+        self.worker(hwnd, "git-trust", move || {
             let said = match folders::update(&folders::path(), |f| f.change_trust(&changes)) {
                 Ok(()) => done.to_string(),
                 Err(error) => error,

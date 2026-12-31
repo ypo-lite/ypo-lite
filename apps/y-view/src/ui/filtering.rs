@@ -58,7 +58,7 @@ impl App {
     fn set_filter(&mut self, hwnd: HWND, text: &str) {
         if self.tab.walk.set_filter(text) {
             self.warnings.clear();
-            self.gallery.rewind();
+            self.browser.gallery.rewind();
             self.look_afresh();
             self.arrive(hwnd);
             window::invalidate(hwnd, None);

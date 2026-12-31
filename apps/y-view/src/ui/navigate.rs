@@ -15,7 +15,7 @@ impl App {
     /// Notes where the tab is now, as a step if it has moved.
     pub(super) fn record(&mut self) {
         if self.tab.record() {
-            self.gallery.rewind();
+            self.browser.gallery.rewind();
         }
     }
 
@@ -52,7 +52,7 @@ impl App {
     }
 
     fn show_step(&mut self, hwnd: HWND) {
-        self.gallery.rewind();
+        self.browser.gallery.rewind();
         self.follow(hwnd);
         window::invalidate(hwnd, None);
     }

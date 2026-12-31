@@ -1,17 +1,52 @@
 //! Where pictures open from the grid, and the one browser tab when the
 //! settings ask for one: the grid has a tab to itself, and the other tabs each
-//! show a picture.
+//! show a picture. [`Browser`] is what the window keeps for the grid.
 
 use std::path::PathBuf;
 
 use windows::Win32::Foundation::HWND;
 use y_core::window;
+use y_explorer::list::control::Typed;
+use y_explorer::sidebar::Sidebar;
 use y_view::config::{StripSide, TabMode};
 use y_view::folder::Kind;
 use y_view::formats;
 use y_view::pages::{Page, Place};
 
+use super::gallery::Gallery;
+use super::start::Start;
+use super::viewing::ViewButton;
 use super::window::App;
+
+/// The grid, what stands beside it or in its place, and what is used on it.
+#[derive(Default)]
+pub(super) struct Browser {
+    /// The thumbnails, of the grid and of the strip.
+    pub(super) gallery: Gallery,
+    /// Beside the grid, from the first time it shows one.
+    pub(super) side: Option<Sidebar>,
+    /// The page of places of a tab on no folder.
+    pub(super) start: Start,
+    /// The letters typed to jump to a name of the grid.
+    pub(super) typed: Typed,
+    /// In the status bar, while browsing.
+    pub(super) view_button: ViewButton,
+}
+
+impl Browser {
+    /// `waiting` as [`Start::waiting`] takes it.
+    pub(super) fn waiting(waiting: bool) -> Browser {
+        Browser {
+            start: Start::waiting(waiting),
+            ..Browser::default()
+        }
+    }
+
+    /// Whether the sidebar has the keys.
+    pub(super) fn side_has_keys(&self) -> bool {
+        self.side.as_ref().is_some_and(Sidebar::is_active)
+    }
+}
 
 impl App {
     pub(super) fn one_browser(&self) -> bool {

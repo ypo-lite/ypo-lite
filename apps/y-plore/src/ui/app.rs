@@ -61,8 +61,8 @@ use y_plore::msgs::{
     WM_DRAGDONE, WM_FAVOURITE_DONE, WM_FILEOP, WM_GIT_ANSWER, WM_GIT_CHANGED, WM_GIT_CHOICES,
     WM_GIT_LOCATED, WM_GIT_LOOKED, WM_GIT_PANEL, WM_GIT_PROPOSAL, WM_GIT_READING, WM_INSTANCE_OPEN,
     WM_LISTED_SECOND, WM_MENU_DONE, WM_OPEN_FAILED, WM_SELECT_NAME, WM_SHELF_DROP, WM_SHELF_TAB,
-    WM_SIDEBAR_COMMAND, WM_STRIP_DRAG, WM_STRIP_OPEN, WM_SWITCH_TAB, WM_TAB_COMMAND, WM_TAB_HOVER,
-    WM_TAB_PICKED,
+    WM_SIDEBAR_COMMAND, WM_STATE_FAILED, WM_STRIP_DRAG, WM_STRIP_OPEN, WM_SWITCH_TAB,
+    WM_TAB_COMMAND, WM_TAB_HOVER, WM_TAB_PICKED,
 };
 use y_plore::settings::{AddressBar, Loaded, Settings};
 use y_plore::shell::dragdrop::{self, DragQuery, RoutedTarget};
@@ -1030,7 +1030,7 @@ impl WindowHandler for App {
                 self.on_menu_done(hwnd, lparam);
                 Some(LRESULT(0))
             }
-            WM_OPEN_FAILED => {
+            WM_OPEN_FAILED | WM_STATE_FAILED => {
                 self.on_open_failed(hwnd, lparam);
                 Some(LRESULT(0))
             }

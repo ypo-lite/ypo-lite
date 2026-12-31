@@ -6,10 +6,11 @@ use windows::Win32::Foundation::HWND;
 use windows::Win32::UI::Input::KeyboardAndMouse::GetFocus;
 use y_core::window;
 use y_explorer::process_window;
-use y_explorer::sidebar::{self, Sidebar};
+use y_explorer::sidebar;
 use y_explorer::startpage::{StartPage, current_groups};
 use y_view::pages::Page;
 
+use super::browser::Browser;
 use super::paint;
 use super::probe::Then;
 use super::window::App;
@@ -37,66 +38,10 @@ impl Start {
     }
 }
 
-impl App {
-    /// Whether the tab shown has the start page.
-    pub(super) fn start_wanted(&self) -> bool {
-        !self.start.waiting && self.tab.walk.is_blank()
-    }
-
-    pub(super) fn sync_start(&mut self, hwnd: HWND) {
-        if !self.start_wanted() {
-            self.hide_start(hwnd);
-            return;
-        }
-        let scale = window::dpi_scale(hwnd);
-        if self.start.page.is_none() {
-            // What is read for the whole process comes to this window.
-            process_window::set_receiver(hwnd);
-            let page = StartPage::create(hwnd, scale, self.frame.palette(), false);
-            self.start.page = page.ok().inspect(StartPage::hand_back);
-            self.start.scale = scale;
-        }
-        let left = self.side_width(hwnd);
-        let top = self.top();
-        let (width, height) = window::client_size(hwnd);
-        let height = height - top - paint::status_height(hwnd, self.bar());
-        let Some(page) = &self.start.page else {
-            return;
-        };
-        if scale != self.start.scale {
-            self.start.scale = scale;
-            page.set_scale(scale);
-        }
-        page.place(left, top, width - left, height);
-        if !self.start.shown {
-            self.start.shown = true;
-            page.reset();
-            page.set_groups(current_groups(&[]));
-            page.show(true);
-            // Read again if old: a drive may have come or gone.
-            sidebar::refresh_if_stale(hwnd);
-            self.focus_start();
-        }
-    }
-
-    fn hide_start(&mut self, hwnd: HWND) {
-        let Some(page) = &self.start.page else {
-            return;
-        };
-        if !std::mem::take(&mut self.start.shown) {
-            return;
-        }
-        // SAFETY: a plain query.
-        let focused = unsafe { GetFocus() } == page.hwnd();
-        page.show(false);
-        if focused {
-            window::focus(hwnd);
-        }
-    }
-
-    /// Gives the page the keys, unless the sidebar has them.
-    pub(super) fn focus_start(&mut self) {
-        let side = self.side.as_ref().is_some_and(Sidebar::is_active);
+impl Browser {
+    /// Gives the start page the keys, unless the sidebar has them.
+    pub(super) fn focus_start(&self) {
+        let side = self.side_has_keys();
         if let Some(page) = self.start.page.as_ref().filter(|_| self.start.shown)
             && !side
         {
@@ -105,7 +50,7 @@ impl App {
     }
 
     /// The places have been read.
-    pub(super) fn fill_start(&mut self) {
+    pub(super) fn fill_start(&self) {
         if let Some(page) = self.start.page.as_ref().filter(|_| self.start.shown) {
             page.set_groups(current_groups(&[]));
         }
@@ -116,9 +61,67 @@ impl App {
             page.repaint();
         }
     }
+}
+
+impl App {
+    /// Whether the tab shown has the start page.
+    pub(super) fn start_wanted(&self) -> bool {
+        !self.browser.start.waiting && self.tab.walk.is_blank()
+    }
+
+    pub(super) fn sync_start(&mut self, hwnd: HWND) {
+        if !self.start_wanted() {
+            self.hide_start(hwnd);
+            return;
+        }
+        let scale = window::dpi_scale(hwnd);
+        if self.browser.start.page.is_none() {
+            // What is read for the whole process comes to this window.
+            process_window::set_receiver(hwnd);
+            let page = StartPage::create(hwnd, scale, self.frame.palette(), false);
+            self.browser.start.page = page.ok().inspect(StartPage::hand_back);
+            self.browser.start.scale = scale;
+        }
+        let left = self.side_width(hwnd);
+        let top = self.top();
+        let (width, height) = window::client_size(hwnd);
+        let height = height - top - paint::status_height(hwnd, self.bar());
+        let Some(page) = &self.browser.start.page else {
+            return;
+        };
+        if scale != self.browser.start.scale {
+            self.browser.start.scale = scale;
+            page.set_scale(scale);
+        }
+        page.place(left, top, width - left, height);
+        if !self.browser.start.shown {
+            self.browser.start.shown = true;
+            page.reset();
+            page.set_groups(current_groups(&[]));
+            page.show(true);
+            // Read again if old: a drive may have come or gone.
+            sidebar::refresh_if_stale(hwnd);
+            self.browser.focus_start();
+        }
+    }
+
+    fn hide_start(&mut self, hwnd: HWND) {
+        let Some(page) = &self.browser.start.page else {
+            return;
+        };
+        if !std::mem::take(&mut self.browser.start.shown) {
+            return;
+        }
+        // SAFETY: a plain query.
+        let focused = unsafe { GetFocus() } == page.hwnd();
+        page.show(false);
+        if focused {
+            window::focus(hwnd);
+        }
+    }
 
     pub(super) fn recolour_start(&mut self) {
-        if let Some(page) = &self.start.page {
+        if let Some(page) = &self.browser.start.page {
             page.set_colors(self.frame.palette());
         }
     }
@@ -133,7 +136,7 @@ impl App {
             return;
         }
         self.tab.clear();
-        self.gallery.rewind();
+        self.browser.gallery.rewind();
         self.tab.browsing = false;
         self.look_afresh();
         self.shown.ahead.picture = None;

@@ -4,11 +4,12 @@
 //! (`y_plore::shortcuts`); here are the keys held and the window's state.
 
 use windows::Win32::Foundation::HWND;
-use windows::Win32::UI::Input::KeyboardAndMouse::{GetKeyState, VK_CONTROL, VK_MENU, VK_SHIFT};
+use windows::Win32::UI::Input::KeyboardAndMouse::{VK_CONTROL, VK_MENU, VK_SHIFT};
 use windows::Win32::UI::WindowsAndMessaging::{GetClassNameW, MSG, WM_KEYDOWN, WM_SYSKEYDOWN};
 
 use std::cell::RefCell;
 
+use y_core::keyboard::is_down;
 use y_plore::settings::favourites::{Favourite, Keys};
 pub use y_plore::shortcuts::Shortcut;
 use y_plore::shortcuts::{KeyEntry, KeyTable, favourite_keys};
@@ -17,11 +18,6 @@ use y_plore::shortcuts::{KeyEntry, KeyTable, favourite_keys};
 /// index.
 pub const FAVOURITE_BASE: usize = 1000;
 
-pub(super) fn key_down(key: u16) -> bool {
-    // SAFETY: a plain key state query.
-    unsafe { GetKeyState(i32::from(key)) < 0 }
-}
-
 /// Window-wide shortcuts, to be caught before the focused control sees them.
 pub fn shortcut_for(msg: &MSG) -> Option<Shortcut> {
     if msg.message != WM_KEYDOWN && msg.message != WM_SYSKEYDOWN {
@@ -29,9 +25,9 @@ pub fn shortcut_for(msg: &MSG) -> Option<Shortcut> {
     }
     let shortcut = KEY_TABLE.with_borrow(|table| {
         table.decide(
-            key_down(VK_CONTROL.0),
-            key_down(VK_MENU.0),
-            key_down(VK_SHIFT.0),
+            is_down(VK_CONTROL),
+            is_down(VK_MENU),
+            is_down(VK_SHIFT),
             crate::ui::frame::dragging(),
             msg.wParam.0 as u16,
         )
@@ -98,9 +94,9 @@ pub fn favourite_for(msg: &MSG) -> Option<usize> {
         return None;
     }
     let pressed = Keys {
-        ctrl: key_down(VK_CONTROL.0),
-        alt: key_down(VK_MENU.0),
-        shift: key_down(VK_SHIFT.0),
+        ctrl: is_down(VK_CONTROL),
+        alt: is_down(VK_MENU),
+        shift: is_down(VK_SHIFT),
         key: msg.wParam.0 as u16,
     };
     FAVOURITE_KEYS.with_borrow(|keys| keys.iter().position(|k| *k == Some(pressed)))

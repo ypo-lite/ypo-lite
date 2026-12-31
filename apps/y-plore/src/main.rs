@@ -122,11 +122,12 @@ fn open_windows(stats: Option<Stats>) -> Result<()> {
     let select = asked.as_ref().and_then(|asked| asked.select.clone());
     let given = asked.map(|asked| asked.folder);
     let (session, state) = state::at_start(state, loaded.settings.restore, given.is_some());
-    toplevel::begin_session(
-        state,
-        loaded.settings.recent_keep,
-        store::Writer::start(path),
-    );
+    let writer = store::Writer::start(path, toplevel::state_failed);
+    if !writer.running() {
+        let why = "The session will not be saved: Windows could not start a thread";
+        loaded.warnings.push(why.to_string());
+    }
+    toplevel::begin_session(state, loaded.settings.recent_keep, writer);
     let settings = loaded.settings.clone();
     let mut warnings = Some(loaded.warnings);
     let mut next_loaded = || Loaded {

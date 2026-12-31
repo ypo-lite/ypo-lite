@@ -3,8 +3,25 @@
 //! what another process or window sends it (`WM_COPYDATA`).
 
 use super::*;
+use y_explorer::threads;
 
 impl App {
+    /// Starts `job` on a worker named `name`. False if Windows refuses the
+    /// thread, which the status bar then says.
+    pub(super) fn worker(
+        &mut self,
+        hwnd: HWND,
+        name: &str,
+        job: impl FnOnce() + Send + 'static,
+    ) -> bool {
+        let started = threads::spawn(name, job);
+        if !started {
+            self.notice = Some("Not done: Windows could not start a thread".to_string());
+            self.update_status(hwnd);
+        }
+        started
+    }
+
     /// What is ours follows the DPI the frame is about to take.
     pub(super) fn children_dpi(&mut self, dpi: u32) {
         for pane in std::iter::once(&mut self.main).chain(&mut self.second) {

@@ -36,7 +36,8 @@ uses its `config`, `command` and `ipc`.
 The window is `src/ui/`: `window.rs` (state and messages), `paint.rs`, `menu.rs`,
 `navigate.rs`, `looking.rs` (mouse and view), `gallery.rs` (strip and grid),
 `tabs.rs`, `files.rs`, `pasting.rs`, `session.rs`, `renaming.rs`, `toolbar.rs`, `side.rs`, `start.rs`,
-`probe.rs`.
+`probe.rs`, `browser.rs` (where the grid's pictures open, and `Browser`:
+what the window keeps for the grid, as `App::browser`).
 
 ## Things to know
 
