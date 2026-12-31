@@ -191,7 +191,9 @@ fn records(bytes: &[u8]) -> Vec<(u32, String)> {
             break;
         };
         let units: Vec<u16> = name
-            .chunks_exact(2)
+            .as_chunks::<2>()
+            .0
+            .iter()
             .map(|pair| u16::from_le_bytes([pair[0], pair[1]]))
             .collect();
         found.push((action, String::from_utf16_lossy(&units)));

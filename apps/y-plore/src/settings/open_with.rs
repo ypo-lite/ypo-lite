@@ -310,10 +310,46 @@ fn expand(args: &str, files: &[&Path]) -> String {
     out
 }
 
+/// `<open-with launch>`: which process makes a launch.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum LaunchMode {
+    /// A helper process (`y-plore --open`) asks the shell.
+    #[default]
+    Helper,
+    /// y-plore starts the program itself (`shell::direct`), the helper doing
+    /// what it cannot.
+    Direct,
+    /// y-plore asks the shell itself: what that loads stays in it.
+    Inside,
+}
+
+impl LaunchMode {
+    const ALL: [Self; 3] = [Self::Helper, Self::Direct, Self::Inside];
+
+    /// The value in the file.
+    pub(super) fn name(self) -> &'static str {
+        match self {
+            Self::Helper => "helper",
+            Self::Direct => "direct",
+            Self::Inside => "inside",
+        }
+    }
+}
+
 /// Reads `<open-with>` into `loaded`.
 pub(super) fn read(section: Element<'_>, loaded: &mut Loaded) {
     for (name, value) in section.attributes() {
         let what = match name {
+            "launch" => match LaunchMode::ALL
+                .into_iter()
+                .find(|m| m.name() == value.trim())
+            {
+                Some(mode) => {
+                    loaded.settings.open_launch = mode;
+                    continue;
+                }
+                None => format!("launch is \"helper\", \"direct\" or \"inside\", not \"{value}\""),
+            },
             "ask-above" => match value.trim().parse::<u8>() {
                 Ok(many) if OPEN_ASK_ABOVE.contains(&many) => {
                     loaded.settings.open_ask_above = many;
@@ -580,12 +616,12 @@ mod tests {
 
 #[cfg(test)]
 mod round_trip {
-    use crate::settings::{Settings, edit::Draft};
+    use crate::settings::{LaunchMode, Settings, edit::Draft};
 
     #[test]
     fn a_save_keeps_the_rules_their_comments_and_unread_attributes() {
         let file = r#"<y-plore>
-  <open-with ask-above="3">
+  <open-with ask-above="3" launch="direct">
     <!-- code -->
     <program extensions="rs md" path="y-dit" mine="1"/>
     <unknown path="y-dit" args="%1" confirm="no"/>
@@ -601,5 +637,6 @@ mod round_trip {
         let again = Settings::parse(&xml);
         assert_eq!(again.settings.open_with, loaded.settings.open_with);
         assert_eq!(again.settings.open_ask_above, 3);
+        assert_eq!(again.settings.open_launch, LaunchMode::Direct);
     }
 }

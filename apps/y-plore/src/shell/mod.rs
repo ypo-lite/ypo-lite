@@ -3,6 +3,7 @@
 //! `menuhost`, behind our popup menu, `controls::popmenu`).
 
 pub use y_explorer::list::clipfiles;
+pub mod direct;
 pub mod dragdrop;
 pub use y_explorer::list::fileops;
 pub mod menuhost;

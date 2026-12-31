@@ -176,8 +176,8 @@ fn utf16_without_mark(head: &[u8]) -> Option<Encoding> {
         return None;
     }
     let (mut even, mut odd) = (0, 0);
-    for pair in head.chunks_exact(2) {
-        if pair == [0, 0] {
+    for pair in head.as_chunks::<2>().0 {
+        if *pair == [0, 0] {
             return None;
         }
         even += usize::from(pair[0] == 0);

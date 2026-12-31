@@ -186,7 +186,7 @@ fn dib(w: u32, h: u32, pixels: &[u8]) -> Option<Vec<u8>> {
     let mut out = header(40, w, h, 32);
     out.reserve_exact(pixels.len());
     for line in pixels.chunks_exact(row).rev() {
-        for pixel in line.chunks_exact(4) {
+        for pixel in line.as_chunks::<4>().0 {
             let white = 255 - pixel[3];
             out.extend(pixel[..3].iter().map(|c| c.saturating_add(white)));
             out.push(255);
@@ -217,7 +217,7 @@ fn dib_v5(w: u32, h: u32, pixels: &[u8]) -> Option<Vec<u8>> {
     out.resize(HEADER as usize, 0);
     out.reserve_exact(pixels.len());
     for line in pixels.chunks_exact(row).rev() {
-        for pixel in line.chunks_exact(4) {
+        for pixel in line.as_chunks::<4>().0 {
             let alpha = pixel[3];
             out.extend(pixel[..3].iter().map(|&c| unpremultiply(c, alpha)));
             out.push(pixel[3]);

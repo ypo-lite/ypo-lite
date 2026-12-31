@@ -70,7 +70,7 @@ impl TextView {
         write_format(self.target, &mut out);
         let (len, time) = self.stamp.map_or((0, None), Stamp::parts);
         out.extend_from_slice(&len.to_le_bytes());
-        out.extend_from_slice(&time.map_or(u64::MAX, |t| t).to_le_bytes());
+        out.extend_from_slice(&time.unwrap_or(u64::MAX).to_le_bytes());
         self.buffer.changes().write(&mut out);
         out
     }

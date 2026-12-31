@@ -67,7 +67,7 @@ use crate::tree::Reveal;
 pub use favourites::{Favourite, Keys};
 pub use git::GitSettings;
 pub use marks::MarkStyles;
-pub use open_with::{OpenRule, Program, Target, Way};
+pub use open_with::{LaunchMode, OpenRule, Program, Target, Way};
 
 pub const FILE_NAME: &str = "y-plore.xml";
 
@@ -265,6 +265,8 @@ pub struct Settings {
     pub open_with: Vec<OpenRule>,
     /// `<open-with ask-above>`: above this many starts, a selection asks first.
     pub open_ask_above: u8,
+    /// `<open-with launch>`: which process makes a launch.
+    pub open_launch: LaunchMode,
 }
 
 impl Default for Settings {
@@ -306,6 +308,7 @@ impl Default for Settings {
             keys: Vec::new(),
             open_with: Vec::new(),
             open_ask_above: 5,
+            open_launch: LaunchMode::Helper,
         }
     }
 }

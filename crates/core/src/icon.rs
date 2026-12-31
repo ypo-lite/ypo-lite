@@ -162,7 +162,7 @@ impl Icon {
     pub fn to_bitmap(&self, size: i32) -> Option<Bitmap> {
         let mut dib = self.drawn(size)?;
         // Premultiplied as `to_bitmap`'s callers have had it.
-        for pixel in dib.bytes_mut().chunks_exact_mut(4) {
+        for pixel in dib.bytes_mut().as_chunks_mut::<4>().0 {
             let a = pixel[3] as u32;
             pixel[0] = ((pixel[0] as u32 * a) / 255) as u8; // B
             pixel[1] = ((pixel[1] as u32 * a) / 255) as u8; // G
@@ -184,12 +184,16 @@ impl Icon {
         // mask gives them one: those are straight already.
         let dib = self.drawn(size)?;
         let pixels = dib.bytes();
-        let masked = pixels.chunks_exact(4).all(|p| p[3] == 0 || p[3] == 255);
+        let masked = pixels
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .all(|p| p[3] == 0 || p[3] == 255);
         let row = size as usize * 4;
         let mut straight = Vec::with_capacity(pixels.len() / 4);
         // The bitmap is bottom-up.
         for line in pixels.chunks_exact(row).rev() {
-            for p in line.chunks_exact(4) {
+            for p in line.as_chunks::<4>().0 {
                 let alpha = u32::from(p[3]);
                 let channel = |value: u8| match alpha {
                     0 => 0,
@@ -213,10 +217,10 @@ impl Icon {
         // and leaves every alpha byte at 0 — premultiplied below, that is a
         // fully invisible icon. Rebuild the alpha from the icon's mask.
         let pixels = dib.bytes_mut();
-        if pixels.chunks_exact(4).all(|pixel| pixel[3] == 0)
+        if pixels.as_chunks::<4>().0.iter().all(|pixel| pixel[3] == 0)
             && let Some(mask) = self.mask(size)
         {
-            for (pixel, covered) in pixels.chunks_exact_mut(4).zip(mask) {
+            for (pixel, covered) in pixels.as_chunks_mut::<4>().0.iter_mut().zip(mask) {
                 pixel[3] = if covered { 255 } else { 0 };
             }
         }
@@ -249,7 +253,9 @@ impl Icon {
         let mut pixels = Vec::with_capacity(bgra.len() / 4);
         for line in bgra.chunks_exact(row).rev() {
             pixels.extend(
-                line.chunks_exact(4)
+                line.as_chunks::<4>()
+                    .0
+                    .iter()
                     .map(|bgra| u32::from_le_bytes([bgra[0], bgra[1], bgra[2], bgra[3]])),
             );
         }
@@ -266,7 +272,7 @@ impl Icon {
         let mut rgba = Vec::with_capacity(bgra.len());
         // The bitmap is bottom-up and premultiplied; a PNG is top-down and straight.
         for line in bgra.chunks_exact(row).rev() {
-            for pixel in line.chunks_exact(4) {
+            for pixel in line.as_chunks::<4>().0 {
                 let alpha = pixel[3] as u32;
                 let straight = |channel: u8| {
                     (channel as u32 * 255)
@@ -295,7 +301,9 @@ impl Icon {
         let dib = self.draw_into(size, DI_MASK, 0xFF)?;
         Some(
             dib.bytes()
-                .chunks_exact(4)
+                .as_chunks::<4>()
+                .0
+                .iter()
                 .map(|pixel| pixel[0] == 0)
                 .collect(),
         )
@@ -430,19 +438,21 @@ fn icon_of_bgra(width: i32, height: i32, pixels: &[u8]) -> Option<Icon> {
 /// BGRA pixels made straight. Premultiplied ones (no channel above alpha) are
 /// divided by it; a bitmap with no alpha at all (every byte 0) becomes opaque.
 fn unpremultiply_or_opaque(pixels: &mut [u8]) {
-    if pixels.chunks_exact(4).all(|pixel| pixel[3] == 0) {
-        for pixel in pixels.chunks_exact_mut(4) {
+    if pixels.as_chunks::<4>().0.iter().all(|pixel| pixel[3] == 0) {
+        for pixel in pixels.as_chunks_mut::<4>().0 {
             pixel[3] = 255;
         }
         return;
     }
     let premultiplied = pixels
-        .chunks_exact(4)
+        .as_chunks::<4>()
+        .0
+        .iter()
         .all(|pixel| pixel[..3].iter().all(|&channel| channel <= pixel[3]));
     if !premultiplied {
         return;
     }
-    for pixel in pixels.chunks_exact_mut(4) {
+    for pixel in pixels.as_chunks_mut::<4>().0 {
         let alpha = pixel[3] as u32;
         if alpha != 0 && alpha != 255 {
             for channel in &mut pixel[..3] {

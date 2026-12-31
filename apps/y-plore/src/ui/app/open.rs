@@ -10,9 +10,10 @@ use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
 use y_core::dialog::{self, OpenChoice};
 use y_core::window::{self, post_box, take_box};
 use y_plore::msgs::WM_OPEN_FAILED;
-use y_plore::settings::Program;
 use y_plore::settings::open_with::{self, Way};
-use y_plore::shell::openhost;
+use y_plore::settings::{LaunchMode, Program};
+use y_plore::shell::direct;
+use y_plore::shell::openhost::{self, Launch};
 
 use super::{App, Side};
 
@@ -77,12 +78,13 @@ impl App {
     pub(super) fn open_file(&mut self, hwnd: HWND, path: &str) {
         let file = Path::new(path);
         let Way::Program { program, confirm } = self.way_of(path) else {
-            y_core::shell::open(file);
+            self.open_system(hwnd, path);
             return;
         };
         let program = program.clone();
+        let mode = self.settings.open_launch;
         if !confirm {
-            run_program(hwnd, &program, file);
+            run_program(mode, hwnd, &program, file);
             return;
         }
         let (window, file) = (hwnd.0 as isize, file.to_path_buf());
@@ -91,11 +93,32 @@ impl App {
             let path = file.to_string_lossy();
             let question = format!("Open {} with {}?", file_name(&path), program_name(&program));
             match dialog::ask_open_with(hwnd, &question, "Y-Plore", true) {
-                OpenChoice::Open => run_program(hwnd, &program, &file),
-                OpenChoice::Choose => y_core::shell::choose_program(&file),
+                OpenChoice::Open => run_program(mode, hwnd, &program, &file),
+                OpenChoice::Choose => choose_program(mode, hwnd, &path),
                 OpenChoice::Cancel => {}
             }
         });
+    }
+
+    /// Opens the file at `path` with what Windows has for it.
+    pub(super) fn open_system(&self, hwnd: HWND, path: &str) {
+        match self.settings.open_launch {
+            LaunchMode::Inside => {
+                y_core::shell::open(Path::new(path));
+                return;
+            }
+            LaunchMode::Direct => {
+                let started = direct::system_start(path).is_some_and(|start| {
+                    y_core::shell::spawn(&start.program, Some(&start.arguments), None).is_ok()
+                });
+                if started {
+                    return;
+                }
+            }
+            LaunchMode::Helper => {}
+        }
+        let what = format!("{} could not be opened", file_name(path));
+        launch(hwnd, &Launch::File(path), what);
     }
 
     /// Opens what is selected in pane `side`, more than one item: only if all
@@ -111,6 +134,7 @@ impl App {
             self.way_of_all(&paths)
         };
         let count = paths.len();
+        let mode = self.settings.open_launch;
         let (starts, confirm) = match way {
             Some(Way::System) => (Starts::System(paths), false),
             Some(Way::Program { program, confirm }) => {
@@ -154,7 +178,7 @@ impl App {
             }
             _ if too_many => format!("Open {count} files, {each}?"),
             _ => {
-                start_all(hwnd, starts);
+                start_all(mode, hwnd, starts);
                 return;
             }
         };
@@ -162,7 +186,7 @@ impl App {
         window::defer(move || {
             let hwnd = HWND(window as _);
             if dialog::ask_open_with(hwnd, &question, "Y-Plore", false) == OpenChoice::Open {
-                start_all(hwnd, starts);
+                start_all(mode, hwnd, starts);
             }
         });
     }
@@ -180,19 +204,12 @@ fn program_name(program: &Program) -> String {
     name.strip_suffix(".exe").unwrap_or(name).to_string()
 }
 
-fn start_all(hwnd: HWND, starts: Starts) {
+/// Several of Windows' own programs go to the helper in every mode.
+fn start_all(mode: LaunchMode, hwnd: HWND, starts: Starts) {
     match starts {
         Starts::System(paths) => {
-            let window = hwnd.0 as isize;
-            let failed = move |why: String| {
-                say_failed(
-                    HWND(window as _),
-                    format!("The files could not be opened: {why}"),
-                );
-            };
-            if let Err(error) = openhost::open_apart(&paths, failed) {
-                say_failed(hwnd, format!("The files could not be opened: {error}"));
-            }
+            let what = "The files could not be opened".to_string();
+            launch(hwnd, &Launch::Together(&paths), what);
         }
         Starts::Program {
             program,
@@ -200,45 +217,90 @@ fn start_all(hwnd: HWND, starts: Starts) {
             paths,
             ranges,
         } => {
-            // One failure is the program's: the others would say the same.
-            let _ = ranges.into_iter().all(|range| {
-                let files: Vec<&Path> = paths[range].iter().map(Path::new).collect();
-                start(hwnd, &program, &target, &program.arguments(&files))
-            });
+            let starts: Vec<String> = ranges
+                .into_iter()
+                .map(|range| {
+                    let files: Vec<&Path> = paths[range].iter().map(Path::new).collect();
+                    program.arguments(&files)
+                })
+                .collect();
+            start(mode, hwnd, &program, &target, &starts);
         }
     }
 }
 
-/// Starts `program` on `file`.
-fn run_program(hwnd: HWND, program: &Program, file: &Path) {
-    let (target, arguments) = program.command(file);
-    start(hwnd, program, &target, &arguments);
+/// Windows' own chooser for the file at `path`.
+fn choose_program(mode: LaunchMode, hwnd: HWND, path: &str) {
+    if mode == LaunchMode::Inside {
+        y_core::shell::choose_program(Path::new(path));
+        return;
+    }
+    let what = format!("{} could not be opened", file_name(path));
+    launch(hwnd, &Launch::Choose(path), what);
 }
 
-/// One start. A program that cannot be started is said in the status bar, not
-/// replaced by Windows' own: the file does not open in a program the person
-/// did not choose.
-fn start(hwnd: HWND, program: &Program, target: &str, arguments: &str) -> bool {
-    let started = y_core::shell::execute(
-        hwnd,
-        &y_core::shell::Execute {
-            target,
-            arguments: Some(arguments),
-            directory: None,
-            elevate: false,
-            usage: y_core::shell::Usage::Logged,
-        },
-    );
-    let Err(error) = started else {
-        return true;
-    };
-    let why = error.message();
+/// Starts `program` on `file`.
+fn run_program(mode: LaunchMode, hwnd: HWND, program: &Program, file: &Path) {
+    let (target, arguments) = program.command(file);
+    start(mode, hwnd, program, &target, &[arguments]);
+}
+
+/// The starts of `program`. One that cannot be started is said in the status
+/// bar, not replaced by Windows' own: the file does not open in a program the
+/// person did not choose.
+fn start(mode: LaunchMode, hwnd: HWND, program: &Program, target: &str, starts: &[String]) {
+    let what = format!("{} could not be started", program.path);
+    let mut left = starts;
+    match mode {
+        LaunchMode::Inside => {
+            for arguments in starts {
+                let request = y_core::shell::Execute {
+                    target,
+                    arguments: Some(arguments),
+                    directory: None,
+                    elevate: false,
+                    usage: y_core::shell::Usage::Logged,
+                };
+                if let Err(error) = y_core::shell::execute(hwnd, &request) {
+                    say_why(hwnd, &what, &error.message());
+                    return;
+                }
+            }
+            return;
+        }
+        // What `CreateProcess` refuses (a registered name, a program that
+        // asks for elevation) is the helper's, from there on.
+        LaunchMode::Direct if direct::is_plain_program(target) => {
+            while let Some((arguments, rest)) = left.split_first() {
+                if y_core::shell::spawn(target, Some(arguments), None).is_err() {
+                    break;
+                }
+                left = rest;
+            }
+        }
+        LaunchMode::Direct | LaunchMode::Helper => {}
+    }
+    if !left.is_empty() {
+        let starts = left;
+        launch(hwnd, &Launch::Program { target, starts }, what);
+    }
+}
+
+/// Launches `what` out of this process (see `openhost`); if that fails, the
+/// status bar says `failure` and why.
+fn launch(hwnd: HWND, what: &Launch<'_>, failure: String) {
+    let window = hwnd.0 as isize;
+    let said = failure.clone();
+    let failed = move |why: String| say_why(HWND(window as _), &said, &why);
+    if let Err(error) = openhost::launch_apart(what, failed) {
+        say_failed(hwnd, format!("{failure}: {error}"));
+    }
+}
+
+/// Has the status bar say `failure` and why.
+fn say_why(hwnd: HWND, failure: &str, why: &str) {
     let why = why.trim_end_matches(['.', ' ', '\r', '\n']);
-    say_failed(
-        hwnd,
-        format!("{} could not be started: {why}", program.path),
-    );
-    false
+    say_failed(hwnd, format!("{failure}: {why}"));
 }
 
 /// Has the status bar of `hwnd` say `what`; from any thread.

@@ -131,7 +131,11 @@ impl Decoder {
                 if whole >= 2 && (0xD800..0xDC00).contains(&self.unit(&data[whole - 2..whole])) {
                     whole -= 2;
                 }
-                let units = data[..whole].chunks_exact(2).map(|pair| self.unit(pair));
+                let units = data[..whole]
+                    .as_chunks::<2>()
+                    .0
+                    .iter()
+                    .map(|pair| self.unit(pair));
                 let text: String = char::decode_utf16(units)
                     .map(|c| c.unwrap_or(char::REPLACEMENT_CHARACTER))
                     .collect();

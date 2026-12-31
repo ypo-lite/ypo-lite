@@ -15,10 +15,10 @@ use std::path::Path;
 use windows_reactor::*;
 use y_plore::ipc::Screen;
 use y_plore::settings::edit::OPEN_ASK_ABOVE;
-use y_plore::settings::{OpenRule, Settings, Target};
+use y_plore::settings::{LaunchMode, OpenRule, Settings, Target};
 
 use crate::edit::{self, Edit, Fallback, TextField, Typing, shown};
-use crate::simple::number_setting;
+use crate::simple::{choice, number_setting};
 use crate::ui::prelude::*;
 use crate::{ConfigApp, Msg};
 
@@ -27,6 +27,12 @@ pub struct OpenWithContext<'a> {
     pub problems: &'a crate::problems::Problems,
     pub typing: &'a Typing,
 }
+
+const LAUNCH: &[(LaunchMode, &str)] = &[
+    (LaunchMode::Helper, "Helper process"),
+    (LaunchMode::Direct, "Direct"),
+    (LaunchMode::Inside, "In Y-Plore"),
+];
 
 /// Extensions, program, arguments, then ↑ ↓ ✕.
 const COLUMNS: [Column; 4] = [
@@ -43,6 +49,20 @@ pub fn open_with_view(
     context: &ViewContext<ConfigApp>,
 ) -> View {
     let body = Stack::vertical(space::XL)
+        .child(
+            "launch",
+            section(
+                "Starting programs",
+                setting(
+                    "How a file is opened",
+                    "Helper process: a second Y-Plore asks Windows, then leaves. Direct: Y-Plore starts \
+                     the program itself, and uses the helper for what it cannot. In Y-Plore: Windows is \
+                     asked from Y-Plore, which keeps the libraries this loads.",
+                    choice(context, LAUNCH, settings.open_launch, Edit::OpenLaunch),
+                    viewport,
+                ),
+            ),
+        )
         .child(
             "several",
             section(

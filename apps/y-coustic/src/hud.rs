@@ -567,7 +567,7 @@ impl Hud {
             WM_HUD_WHEEL => {
                 let delta = forward::take_wheel();
                 let row = self.current.as_ref()?.row.clone()?;
-                (delta != 0).then(|| Request::Change {
+                (delta != 0).then_some(Request::Change {
                     row,
                     change: Change::Scroll(delta as f32 / 120.0),
                 })

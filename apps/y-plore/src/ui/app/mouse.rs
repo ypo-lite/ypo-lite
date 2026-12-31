@@ -114,10 +114,7 @@ impl App {
             }
             return true;
         }
-        if self.view_button_down(hwnd, x, y) {
-            return true;
-        }
-        false
+        self.view_button_down(hwnd, x, y)
     }
 
     /// `WM_MBUTTONUP`: the sidebar, the bar or a tab.

@@ -12,8 +12,9 @@ use windows::Win32::System::Threading::{
     STARTUPINFOW,
 };
 use windows::Win32::UI::Shell::{
-    ASSOCF_INIT_IGNOREUNKNOWN, ASSOCSTR_EXECUTABLE, AssocQueryStringW, SEE_MASK_FLAG_LOG_USAGE,
-    SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW, ShellExecuteExW, ShellExecuteW,
+    ASSOCF_INIT_IGNOREUNKNOWN, ASSOCSTR_COMMAND, ASSOCSTR_DDECOMMAND, ASSOCSTR_DELEGATEEXECUTE,
+    ASSOCSTR_EXECUTABLE, AssocQueryStringW, SEE_MASK_FLAG_LOG_USAGE, SEE_MASK_NOCLOSEPROCESS,
+    SHELLEXECUTEINFOW, ShellExecuteExW, ShellExecuteW,
 };
 use windows::Win32::UI::Shell::{
     OAIF_ALLOW_REGISTRATION, OAIF_EXEC, OPENASINFO, SHOP_FILEPATH, SHObjectProperties,
@@ -109,6 +110,43 @@ pub fn has_association(extension: &str) -> bool {
     // extension it has no program for. S_FALSE is "this is the length
     // needed"; an error is no association.
     sized.is_ok() && length > 1
+}
+
+/// A part of what Windows has registered to open an extension.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Association {
+    /// The command line, `%1` and the like not replaced.
+    Command,
+    /// The COM handler the shell calls instead of the command line.
+    DelegateExecute,
+    /// What is sent to a running program through DDE.
+    Dde,
+}
+
+/// What Windows has for "open" on the extension `extension` (written without
+/// its dot), if anything.
+pub fn association(extension: &str, kind: Association) -> Option<String> {
+    let name = HSTRING::from(format!(".{extension}"));
+    let kind = match kind {
+        Association::Command => ASSOCSTR_COMMAND,
+        Association::DelegateExecute => ASSOCSTR_DELEGATEEXECUTE,
+        Association::Dde => ASSOCSTR_DDECOMMAND,
+    };
+    let mut buffer = [0u16; 2048];
+    let mut length = buffer.len() as u32;
+    // SAFETY: `name` is a valid wide string; the buffer's length goes with it.
+    let done = unsafe {
+        AssocQueryStringW(
+            ASSOCF_INIT_IGNOREUNKNOWN,
+            kind,
+            &name,
+            PCWSTR::null(),
+            Some(PWSTR(buffer.as_mut_ptr())),
+            &mut length,
+        )
+    };
+    // `length` counts the NUL; a longer answer is an error.
+    (done.is_ok() && length > 1).then(|| String::from_utf16_lossy(&buffer[..length as usize - 1]))
 }
 
 /// Whether Windows is told that the user started a program.

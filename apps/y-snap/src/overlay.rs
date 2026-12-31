@@ -915,7 +915,7 @@ impl ClickHandler {
     }
 
     fn post_hover(&self) {
-        let index = self.hovered.map_or(usize::MAX, |index| index);
+        let index = self.hovered.unwrap_or(usize::MAX);
         self.post(WM_OVERLAY_HOVER, index);
     }
 }

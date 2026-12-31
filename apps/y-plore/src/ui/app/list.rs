@@ -1,8 +1,6 @@
 //! The list and its files: the list's events, file operations and their
 //! outcome, the context menu, the watcher of the folder shown, type-to-filter.
 
-use std::path::Path;
-
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, WPARAM};
 use windows::Win32::UI::Controls::NMHDR;
 use windows::Win32::UI::Input::KeyboardAndMouse::{VK_ESCAPE, VK_SHIFT};
@@ -475,7 +473,7 @@ impl App {
                 else {
                     return;
                 };
-                y_core::shell::open(Path::new(&path));
+                self.open_system(hwnd, &path);
                 return;
             }
             menu::ID_OPEN_SECOND => {

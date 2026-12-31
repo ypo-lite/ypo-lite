@@ -22,8 +22,8 @@ use y_plore::settings::favourites::Keys;
 use y_plore::settings::git::GitView;
 use y_plore::settings::marks::{Bar, MarkColor, MarkIcon, MarkStyle};
 use y_plore::settings::{
-    AddressBar, CloseButton, InstanceOpen, Narrow, NewTab, PINNED_PIXELS, PINNED_SHARE, PinnedMark,
-    PinnedShow, PinnedWidth, Restore, Settings,
+    AddressBar, CloseButton, InstanceOpen, LaunchMode, Narrow, NewTab, PINNED_PIXELS, PINNED_SHARE,
+    PinnedMark, PinnedShow, PinnedWidth, Restore, Settings,
 };
 use y_plore::settings::{OpenRule, Program, Target};
 use y_plore::shortcuts::Shortcut;
@@ -260,6 +260,8 @@ pub enum Edit {
     RecentKeep(usize),
     /// `<open-with ask-above>`.
     OpenAskAbove(u8),
+    /// `<open-with launch>`.
+    OpenLaunch(LaunchMode),
     /// Where a new tab opens; `Folder` keeps the folder already chosen, else
     /// starts from the one given (the user's folder, a sensible start).
     NewTabKind(NewTabKind, String),
@@ -919,6 +921,7 @@ fn apply_to(settings: &mut Settings, edit: Edit) -> bool {
         Edit::Restore(restore) => set(&mut settings.restore, restore),
         Edit::SessionTree(on) => set(&mut settings.session_tree, on),
         Edit::RecentKeep(keep) => set(&mut settings.recent_keep, clamp(keep, &RECENT_KEEP)),
+        Edit::OpenLaunch(mode) => set(&mut settings.open_launch, mode),
         Edit::OpenAskAbove(starts) => {
             set(&mut settings.open_ask_above, clamp(starts, &OPEN_ASK_ABOVE))
         }

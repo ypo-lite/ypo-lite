@@ -166,9 +166,9 @@ fn main() -> Result<()> {
     if args.first().map(String::as_str) == Some("--host") {
         return y_plore::shell::menuhost::run_host(&args[1..]);
     }
-    // So is the one that opens a selection (openhost.rs).
+    // So is the one that opens files (openhost.rs).
     if args.first().map(String::as_str) == Some(y_plore::shell::openhost::ARG) {
-        std::process::exit(y_plore::shell::openhost::run());
+        std::process::exit(y_plore::shell::openhost::run(&args[1..]));
     }
     ui::frameid::init();
     let started = Instant::now();

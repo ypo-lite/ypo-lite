@@ -113,7 +113,9 @@ fn read_glyph(reader: &mut Reader) -> Option<Glyph> {
 
     let pixels = reader
         .take(width as usize * height as usize * 4)?
-        .chunks_exact(4)
+        .as_chunks::<4>()
+        .0
+        .iter()
         .map(|word| u32::from_le_bytes([word[0], word[1], word[2], word[3]]))
         .collect();
     Some(Glyph {

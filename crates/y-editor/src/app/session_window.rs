@@ -372,15 +372,15 @@ impl App {
         let (view, backed) = match tab.backup {
             Some(key) => match self.restore_changes(tab, key, folder) {
                 Some(view) => (view, true),
-                None => match self.open_saved(tab) {
-                    Some(view) => (view, false),
-                    None => return None,
-                },
+                None => {
+                    let view = self.open_saved(tab)?;
+                    (view, false)
+                }
             },
-            None => match self.open_saved(tab) {
-                Some(view) => (view, false),
-                None => return None,
-            },
+            None => {
+                let view = self.open_saved(tab)?;
+                (view, false)
+            }
         };
         let mut editor = self.new_editor(view);
         if !backed && let Some(path) = &tab.path {

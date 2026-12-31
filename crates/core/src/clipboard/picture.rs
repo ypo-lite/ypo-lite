@@ -216,7 +216,9 @@ impl<'a> Alpha<'a> {
         let start = header + if repeated { 12 } else { 0 };
         let pixels = dib.get(start..start.checked_add(length)?)?;
         pixels
-            .chunks_exact(4)
+            .as_chunks::<4>()
+            .0
+            .iter()
             .any(|pixel| pixel[3] != 0)
             .then_some(Alpha {
                 width,

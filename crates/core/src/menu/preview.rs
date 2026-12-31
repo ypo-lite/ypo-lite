@@ -257,7 +257,9 @@ fn draw_row(dc: HDC, row: &PreviewRow<'_>, data: &ItemData, rect: RECT) {
 
 /// GDI's BGRA pixels as opaque RGBA: GDI leaves the alpha byte at 0.
 fn opaque_rgba(bgra: &[u8]) -> Vec<u8> {
-    bgra.chunks_exact(4)
+    bgra.as_chunks::<4>()
+        .0
+        .iter()
         .flat_map(|pixel| [pixel[2], pixel[1], pixel[0], 255])
         .collect()
 }

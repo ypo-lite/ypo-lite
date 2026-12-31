@@ -243,6 +243,10 @@ it: the program Windows has for it. If the program cannot be started, the
 status bar says so and nothing else opens. The settings are in the
 [configuration reference](configuration.md#open-with).
 
+A file is opened by a short-lived second y-plore, so that what Windows loads
+to do it does not stay in the explorer. [`launch`](configuration.md#open-with)
+on `<open-with>` changes that.
+
 With **several files selected**, Enter and *Open* open them all, if they all
 open the same way (one kind of file, or one of your program lines); otherwise
 nothing opens and the status bar says so. Above 5 windows (`ask-above` in

@@ -242,6 +242,16 @@ programs, or all without an extension; else nothing opens. A line with `%*` in
 `args` takes them in one start, otherwise one start each. `<open-with ask-above="5">`
 (the default; 1 to 20): above that many starts, y-plore asks first.
 
+**Which process starts the program.** `<open-with launch="helper">`:
+
+| `launch` | |
+| --- | --- |
+| `helper` (default) | a second `y-plore` asks Windows, then exits: what that loads leaves with it |
+| `direct` | y-plore reads the command Windows has for the extension, or takes your `path`, and starts it itself; no second process. The helper still does what this cannot: Store apps and other COM handlers, DDE, programs, scripts and shortcuts, *Choose program…*. Windows is not told of the launch (recent files, frequent programs) |
+| `inside` | y-plore asks Windows itself; the DLLs this loads (about thirty, more with other programs' extensions) stay in it |
+
+Several files for Windows' own programs use the helper in every mode.
+
 Only the first `<no-extension>` and the first `<unknown>` count. A program
 that cannot be started is said in the status bar (*y-dit could not be started:
 …*); the file is not opened by another program, and *Open with system choice*

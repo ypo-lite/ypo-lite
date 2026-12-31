@@ -192,7 +192,13 @@ fn blend(hdc: HDC, x: i32, y: i32, size: i32, pixels: &[u32]) {
     let Some(mut picture) = Dib::new(size, size, Rows::TopDown) else {
         return;
     };
-    for (bytes, pixel) in picture.bytes_mut().chunks_exact_mut(4).zip(pixels) {
+    for (bytes, pixel) in picture
+        .bytes_mut()
+        .as_chunks_mut::<4>()
+        .0
+        .iter_mut()
+        .zip(pixels)
+    {
         bytes.copy_from_slice(&pixel.to_le_bytes());
     }
     let Some(source) = MemoryDc::new(Some(hdc)) else {

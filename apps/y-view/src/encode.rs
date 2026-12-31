@@ -117,16 +117,23 @@ pub fn write_whole(mut whole: Whole, target: &Path) -> std::result::Result<(), S
         }
         return png.finish();
     }
-    let alpha = whole.pixels.chunks_exact(4).any(|pixel| pixel[3] != 255);
+    let alpha = whole
+        .pixels
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .any(|pixel| pixel[3] != 255);
     let mut png = Png::new(target);
     png.start(width, height, alpha)?;
     let mut opaque = vec![0; if alpha { 0 } else { width as usize * 3 }];
     for row in whole.pixels.chunks_exact_mut(width.max(1) as usize * 4) {
         if alpha {
-            row.chunks_exact_mut(4).for_each(straighten);
+            let pixels = row.as_chunks_mut::<4>().0.iter_mut();
+            pixels.for_each(|pixel| straighten(pixel));
             png.row(row)?;
         } else {
-            for (to, from) in opaque.chunks_exact_mut(3).zip(row.chunks_exact(4)) {
+            let to = opaque.as_chunks_mut::<3>().0.iter_mut();
+            for (to, from) in to.zip(row.as_chunks::<4>().0) {
                 to.copy_from_slice(&from[..3]);
             }
             png.row(&opaque)?;

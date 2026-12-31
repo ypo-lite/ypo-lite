@@ -425,8 +425,9 @@ mod tests {
         let image = window(skins::resolve_design(Theme::Flat, overrides));
         let found = image
             .rgba
-            .chunks_exact(4)
-            .any(|pixel| pixel == [0xFF, 0x00, 0x80, 0xFF]);
+            .as_chunks::<4>()
+            .0
+            .contains(&[0xFF, 0x00, 0x80, 0xFF]);
         assert!(found);
     }
 }

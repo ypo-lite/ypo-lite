@@ -159,7 +159,7 @@ pub fn render_png(config: &Config, sample: Sample) -> Option<Vec<u8>> {
         let _ = unsafe { GdiFlush() };
     }
     let mut rgba = dib.bytes_mut().to_vec();
-    for pixel in rgba.chunks_exact_mut(4) {
+    for pixel in rgba.as_chunks_mut::<4>().0 {
         pixel.swap(0, 2);
         // GDI's text leaves no alpha.
         pixel[3] = 255;

@@ -244,10 +244,7 @@ impl Reader {
             element.attr("extension"),
             element.attr("name"),
         ) {
-            (Some(name), None, None) => match self.language(element, name) {
-                Some(language) => vec![Target::Language(language)],
-                None => return None,
-            },
+            (Some(name), None, None) => vec![Target::Language(self.language(element, name)?)],
             (None, Some(written), None) => written
                 .split_whitespace()
                 .map(|e| Target::Extension(e.trim_start_matches('.').to_lowercase()))

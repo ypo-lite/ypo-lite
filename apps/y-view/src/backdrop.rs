@@ -31,7 +31,7 @@ impl Backdrop {
         if self == Backdrop::Keep {
             return;
         }
-        for (at, pixel) in (0u32..).zip(pixels.chunks_exact_mut(4)) {
+        for (at, pixel) in (0u32..).zip(pixels.as_chunks_mut::<4>().0) {
             let through = 255 - u32::from(pixel[3]);
             if through == 0 {
                 continue;

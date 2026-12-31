@@ -23,7 +23,8 @@ use windows::Win32::UI::WindowsAndMessaging::{
     WINDOWPLACEMENT, WM_CLOSE, WPF_RESTORETOMAXIMIZED, WS_CLIPCHILDREN, WS_OVERLAPPEDWINDOW,
 };
 use windows::core::Result;
-use y_core::window::{self, WindowSpec, post_box};
+use y_core::resources::{IconSize, app_icon_or_stock};
+use y_core::window::{self, WindowIcons, WindowSpec, post_box};
 use y_plore::look::{Look, Looks};
 use y_plore::model::history::{Second, TabSet};
 use y_plore::msgs::{WM_GIT_CHOICES, WM_RECENT, WM_SELECT_NAME, WM_STATE_FAILED};
@@ -851,6 +852,10 @@ fn show(
     let title = format!("{} — Y-Plore", tabs.active().title());
     let spec = WindowSpec::new(CLASS, &title)
         .with_style(WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN, WINDOW_EX_STYLE(0))
+        .with_icons(WindowIcons {
+            large: Some(app_icon_or_stock(IconSize::Large)),
+            small: Some(app_icon_or_stock(IconSize::Small)),
+        })
         .with_bounds(position, size);
     let hwnd = window::create(&spec, Box::new(App::new(tabs, stats, loaded, pane)))?;
     y_core::window::show(hwnd, command);

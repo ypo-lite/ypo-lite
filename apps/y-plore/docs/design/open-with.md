@@ -43,6 +43,14 @@ Reference: `docs/configuration.md` (`<open-with>`).
 | `has_association`, `choose_program` | `crates/core/src/shell.rs` |
 | The three-button question | `crates/core/src/dialog.rs` (`ask_open_with`) |
 
+`ShellExecute` loads about thirty shell DLLs into its caller and they stay, so
+`launch` on `<open-with>` says who calls it: by default the helper of
+`shell/openhost.rs` (`y-plore --open`, started with `CreateProcess`);
+`direct` starts the program with `CreateProcess` from what
+`AssocQueryString` says (`shell/direct.rs`), which loads nothing more, and
+leaves to the helper whatever it does not read; `inside` is the call from
+y-plore itself.
+
 ## Not built
 
 - The start page's tiles and the sidebar open folders only: no change.

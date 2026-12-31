@@ -275,6 +275,13 @@
     all with %* in args. ask-above="5" on <open-with> (1 to 20): above that
     many starts, Y-Plore asks first.
 
+    launch="helper" on <open-with>: which process starts the program.
+      "helper"  a second y-plore asks Windows, then exits (default).
+      "direct"  y-plore starts the program itself; the helper does what it
+                cannot (Store apps, programs and scripts, DDE). Lightest.
+      "inside"  y-plore asks Windows itself, and keeps the DLLs this loads.
+    Several files for Windows' own programs always use the helper.
+
     A <program> with the extension is used first. Only the first
     <no-extension> and the first <unknown> count. Without any entry, Windows
     decides, as in Explorer.
@@ -283,7 +290,7 @@
       <no-extension path="y-dit" confirm="no"/>
       <unknown path="y-dit" confirm="yes"/>
   -->
-  <open-with ask-above="5">
+  <open-with ask-above="5" launch="helper">
   </open-with>
 
   <!--
