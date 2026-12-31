@@ -5,6 +5,7 @@ executable, with no runtime, no background service and nothing injected into
 your other programs.**
 
 [![release](https://github.com/ypo-lite/ypo-lite/actions/workflows/release.yml/badge.svg)](https://github.com/ypo-lite/ypo-lite/actions/workflows/release.yml)
+[![winget](https://img.shields.io/winget/v/Ypo-Lite.Ypo-Lite)](https://winstall.app/apps/Ypo-Lite.Ypo-Lite)
 
 <p align="center">
     <picture>
@@ -91,7 +92,20 @@ leaves out on purpose.
 
 ## Install
 
-Ypo-Lite needs Windows 10 or 11 (x64). Download one of these from the
+Ypo-Lite needs Windows 10 or 11 (x64). With
+[winget](https://learn.microsoft.com/windows/package-manager/winget/):
+
+```powershell
+winget install Ypo-Lite.Ypo-Lite
+```
+
+This installs all the tools silently, for your user only, and the Windows App
+Runtime if needed. A first install does not start them: open them from the
+Start menu. `winget upgrade Ypo-Lite.Ypo-Lite` updates them, keeping your
+choice of tools and restarting those that were running. A new release can take
+a few days to reach winget.
+
+Or download one of these from the
 [latest release](https://github.com/ypo-lite/ypo-lite/releases/latest):
 
 - **The installer**, `ypo-lite-setup-<version>.exe`. It installs for your user

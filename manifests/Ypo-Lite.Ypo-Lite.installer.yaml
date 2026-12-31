@@ -1,0 +1,22 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.12.0.schema.json
+
+PackageIdentifier: Ypo-Lite.Ypo-Lite
+PackageVersion: @VERSION@
+InstallerType: inno
+Scope: user
+UpgradeBehavior: install
+# Inno Setup's uninstall key: the AppId of installer/ypo-lite.iss plus "_is1".
+ProductCode: '{B3C1F0E2-6D4A-4E0B-9A57-0C4E7A1D2F68}_is1'
+ReleaseDate: @DATE@
+# Only the *-config.exe settings apps need it; a silent install does not
+# download it (see installer/ypo-lite.iss), so winget has to.
+Dependencies:
+  PackageDependencies:
+  - PackageIdentifier: Microsoft.WindowsAppRuntime.2
+    MinimumVersion: @RUNTIME@
+Installers:
+- Architecture: x64
+  InstallerUrl: https://github.com/ypo-lite/ypo-lite/releases/download/release/@VERSION@/ypo-lite-setup-@VERSION@.exe
+  InstallerSha256: @SHA256@
+ManifestType: installer
+ManifestVersion: 1.12.0

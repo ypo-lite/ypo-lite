@@ -1,0 +1,104 @@
+# Submits a new version of Ypo-Lite.Ypo-Lite to winget (microsoft/winget-pkgs).
+#
+# Runs when a full GitHub release is published (release.yml only creates drafts,
+# so this is the moment you press "Publish release"), when a pre-release is
+# promoted to a full one, or by hand with a tag, to retry or to dry-run.
+#
+# The manifests are this repository's templates in manifests/, filled in by
+# scripts/winget-manifests.ps1. Microsoft's wingetcreate validates them and
+# opens the pull request. See docs/design/winget.md.
+#
+# The token is a classic PAT with the `public_repo` scope. That scope can write
+# to every public repository its account can, this one included: give it an
+# expiry date, or use an account that has no rights here. Only the `submit` job
+# sees it, and that job checks nothing out.
+name: winget
+
+on:
+  release:
+    types: [released]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to submit, e.g. release/0.6.0
+        required: true
+      dry-run:
+        description: Build the manifests without opening the PR
+        type: boolean
+        default: true
+
+permissions: {}
+
+jobs:
+  manifests:
+    # Windows for `winget validate`, so that a dry run checks the manifests too.
+    runs-on: windows-2025
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Fill in the manifests
+        shell: pwsh
+        env:
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          ./scripts/winget-manifests.ps1 -Tag $env:TAG -OutDir winget
+          Get-ChildItem winget | ForEach-Object { "== $($_.Name)"; Get-Content $_.FullName }
+
+      - name: Validate the manifests
+        shell: pwsh
+        run: |
+          winget --version
+          winget validate winget
+          if ($LASTEXITCODE) { throw "winget validate failed: $LASTEXITCODE" }
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: winget-manifests
+          path: winget/
+          if-no-files-found: error
+          retention-days: 14
+
+  submit:
+    needs: manifests
+    if: github.event_name == 'release' || !inputs.dry-run
+    runs-on: windows-2025
+    timeout-minutes: 10
+    environment: winget
+    permissions: {}
+    env:
+      # Pinned and checked: it is given the PAT.
+      WINGETCREATE_VERSION: 1.28.1.0
+      WINGETCREATE_SHA256: 63d980ba79e97042395bd6eb5992c2db9e01e9e7a8a22958a95c288f27310413
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: winget-manifests
+          path: winget
+
+      - name: Get wingetcreate
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $exe = Join-Path $env:RUNNER_TEMP 'wingetcreate.exe'
+          Invoke-WebRequest "https://github.com/microsoft/winget-create/releases/download/v$env:WINGETCREATE_VERSION/wingetcreate.exe" -OutFile $exe -MaximumRetryCount 3
+          if ((Get-FileHash $exe -Algorithm SHA256).Hash -ne $env:WINGETCREATE_SHA256) { throw 'wingetcreate.exe: wrong checksum' }
+
+      - name: Submit to winget
+        shell: pwsh
+        env:
+          WINGET_CREATE_GITHUB_TOKEN: ${{ secrets.WINGET_TOKEN }}
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
+          # It is built for .NET 9: a newer runtime will do.
+          DOTNET_ROLL_FORWARD: Major
+        run: |
+          # Without a token, wingetcreate would wait for an interactive login.
+          if (-not $env:WINGET_CREATE_GITHUB_TOKEN) { throw 'the WINGET_TOKEN secret is not set' }
+          $version = $env:TAG -replace '^release/'
+          & "$env:RUNNER_TEMP\wingetcreate.exe" submit --no-open --prtitle "New version: Ypo-Lite.Ypo-Lite version $version" winget
+          if ($LASTEXITCODE) { throw 'wingetcreate failed' }

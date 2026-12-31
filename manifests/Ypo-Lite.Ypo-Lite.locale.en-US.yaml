@@ -1,0 +1,36 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.12.0.schema.json
+
+PackageIdentifier: Ypo-Lite.Ypo-Lite
+PackageVersion: @VERSION@
+PackageLocale: en-US
+Publisher: Ypo-Lite
+PublisherUrl: https://github.com/ypo-lite
+PublisherSupportUrl: https://github.com/ypo-lite/ypo-lite/issues
+PackageName: Ypo-Lite
+PackageUrl: https://github.com/ypo-lite/ypo-lite
+License: GPL-3.0-or-later
+LicenseUrl: https://github.com/ypo-lite/ypo-lite/blob/main/LICENSE
+ShortDescription: Small native Windows tools for window management, launching, volume control, files, text and images.
+Description: |-
+  Ypo-Lite is a suite of small native Windows tools written in Rust, each a single executable:
+  - Y-Snap moves, resizes, rolls up, fades or pins the window under the pointer, from hotkeys, mouse gestures and an on-screen overlay.
+  - Y-Pop launches anything from tray menus, or by typing a few letters.
+  - Y-Coustic steps or mutes the master volume, the microphone and any application from hotkeys, the mouse wheel and the tray icon.
+  - Y-Dit is a small text editor that opens large files without loading them.
+  - Y-Plore is a light file explorer, with tabs, two panes and git status.
+  - Y-View is a light image viewer, with tabs and a grid of thumbnails.
+  Each tool comes with a settings app. Configuration is plain XML in %APPDATA%\Ypo-Lite.
+Moniker: ypo-lite
+Tags:
+- file-manager
+- hotkeys
+- image-viewer
+- launcher
+- rust
+- text-editor
+- tray
+- volume
+- window-manager
+ReleaseNotesUrl: https://github.com/ypo-lite/ypo-lite/releases/tag/release/@VERSION@
+ManifestType: defaultLocale
+ManifestVersion: 1.12.0

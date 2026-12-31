@@ -98,8 +98,15 @@ jobs:
           TAG: ${{ github.ref_name }}
           REPOSITORY: ${{ github.repository }}
         run: |
+          # A version with a suffix (release/0.6.0-rc1) is a pre-release: it is
+          # not shown as the latest one, nor submitted to winget.
+          prerelease=()
+          if [[ "$TAG" == *-* ]]; then
+            prerelease=(--prerelease)
+          fi
           gh release create "$TAG" dist/* \
             --repo "$REPOSITORY" \
+            "${prerelease[@]}" \
             --draft \
             --verify-tag \
             --title "Ypo-Lite ${TAG#release/}" \
