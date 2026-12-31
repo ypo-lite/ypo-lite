@@ -13,9 +13,6 @@ edition = "2024"
 license = "GPL-3.0-or-later"
 
 [workspace.dependencies]
-regex = { version = "1.10", default-features = false, features = [
-    "std", "perf", "unicode-bool", "unicode-case", "unicode-gencat", "unicode-perl", "unicode-script",
-] }
 y-core = { path = "crates/core" }
 y-git = { path = "crates/y-git" }
 y-explorer = { path = "crates/y-explorer" }
@@ -34,6 +31,9 @@ y-coustic = { path = "apps/y-coustic" }
 y-dit = { path = "apps/y-dit" }
 
 embed-resource = "3.0.11"
+regex = { version = "1.10", default-features = false, features = [
+    "std", "perf", "unicode-bool", "unicode-case", "unicode-gencat", "unicode-perl", "unicode-script",
+] }
 
 # Direct, only for `#[implement]`: the macro emits `::windows_core::` paths. Same
 # version as the one `windows` re-exports.
