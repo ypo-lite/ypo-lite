@@ -32,15 +32,10 @@ it.
 
 Everything has a name in the command palette (`Ctrl+Shift+P`).
 
-![A Markdown file in Y-Dit, the source beside its preview](docs/images/y-dit_markdown.png)
-
 ## Get it
 
-Y-Dit runs on Windows 10 and 11. From version 0.6.0-rc2, a pre-release, it comes
-with Ypo-Lite's installer and portable zip, on the
-[releases page](https://github.com/ypo-lite/ypo-lite/releases). See
-[Install](../../README.md#install). The settings app also needs the Windows App
-Runtime.
+Y-Dit runs on Windows 10 and 11. From version 0.6.0-rc2, a pre-release, it comes with Ypo-Lite's installer and portable zip, on the [releases page](https://github.com/ypo-lite/ypo-lite/releases).\
+See [Install](../../README.md#install). The settings app also needs the Windows App Runtime.
 
 Or build it from source:
 
@@ -48,6 +43,16 @@ Or build it from source:
 cargo build --release -p y-dit
 cargo build --release -p y-dit-config   # the settings app, optional
 ```
+
+## Why reinvent the wheel?
+
+Yet another rewrite of *notepad* or *notepad++*...
+
+The main goal of `Y-Dit` is to be a light markdown viewer and editor (without loading a web browser).\
+The same kind of features that the new *notepad* but without the memory usage of `WinUI`.\
+It's also a app which uses the crate `y-editor` where most of the code is. Crate that we'll be reuse in other apps.
+
+![A Markdown file in Y-Dit, the source beside its preview](docs/images/y-dit_markdown.png)
 
 ## Documentation
 
