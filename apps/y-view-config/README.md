@@ -23,8 +23,6 @@ default.
 | --- | --- |
 | [User manual](docs/user-manual.md) | every screen of the app |
 | [Development notes](docs/development.md) | how the app is built, and the limits found |
-| [Plan](docs/design/plan.md) | what was decided and why, what was built |
-| [`todo/`](docs/todo/) | what to look at in a real window |
 | [UI toolkit](../../crates/ui-kit/docs/ui-toolkit.md) | the shared `ui-kit` the screens are built from |
 
 The settings themselves are described in Y-View's
