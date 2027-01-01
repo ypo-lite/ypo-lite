@@ -44,6 +44,29 @@ often the best way to keep a tool small. The Unix philosophy helps with those ch
 GUIPro relied on plugins: you enabled what you wanted and accepted its memory cost.
 Ypo-Lite has no plugin system today. We will see how this need evolves.
 
+## Do not reinvent the wheel
+
+Windows already provides a lot of functions and features, tested on millions of
+computers and already on yours. We look there first.
+
+We do not need an external crate to load an image when the system can do it and has
+codecs for it. In the same way, leaves copying, moving and deleting files to the
+Windows Shell.
+
+## Security
+
+**Every dependency is a risk.** A new crate brings code we did not write (or read),
+often with its own dependencies, and any of them can have a security issue.\
+We already have enough to check on our side. Before adding one, we ask whether
+Windows can do the job.
+
+**Speed does not justify bypassing the system.** Windows copy and move can be slow,
+and it is tempting to write a "faster" one. That is a risk we do not want to take.\
+The system functions tell Windows that a copy is taking place, and recent versions pass
+this on to the antivirus, which can check that there is no harm. They also carry
+over details that are easy to miss or forget, such as *alternate data streams*: one
+of them is what marks a file as downloaded from the Internet.
+
 ## Our technical choices
 
 **Rust.** Six years of using it, years of research on these tools and a much improved
