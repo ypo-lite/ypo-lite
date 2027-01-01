@@ -1,6 +1,7 @@
 # Ypo-Lite
 
-**Small native Windows tools, written in Rust. Each one is a single small executable, with no runtime, no background service and nothing injected into your other programs.**
+*Graphical User Interface Productivity* ([GUIPro](http://glatigny.github.io/guipro/)) ported/written in Rust.\
+Still with low memory footprint and the same goal for the past 20 years, *but now with some cool graphical interfaces to configure them!*
 
 [![release](https://github.com/ypo-lite/ypo-lite/actions/workflows/release.yml/badge.svg)](https://github.com/ypo-lite/ypo-lite/actions/workflows/release.yml)
 [![winget](https://img.shields.io/winget/v/Ypo-Lite.Ypo-Lite)](https://winstall.app/apps/Ypo-Lite.Ypo-Lite)
